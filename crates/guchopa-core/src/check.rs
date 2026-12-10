@@ -1,6 +1,8 @@
 //! Rule checking: the definite rule breaks on a board.
 
-use crate::geom::{Edge, Line};
+use std::fmt;
+
+use crate::geom::{Edge, Line, Place};
 use crate::grid::Grid;
 use crate::hand::Hand;
 use crate::puzzle::Puzzle;
@@ -33,6 +35,46 @@ pub enum Violation {
         /// The edge whose sign is broken.
         edge: Edge,
     },
+}
+
+impl fmt::Display for Violation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // People count rows, columns and positions from 1.
+        match *self {
+            Violation::Triple { line, start, hand } => {
+                let (name, number, crossing) = describe(line);
+                let from = usize::from(start) + 1;
+                let to = from + 2;
+                write!(
+                    f,
+                    "{hand} three times in a row in {name} {number}, \
+                     from {crossing} {from} to {crossing} {to}"
+                )
+            }
+            Violation::Quota { line, hand, count } => {
+                let (name, number, _) = describe(line);
+                write!(
+                    f,
+                    "{hand} {count} times in {name} {number}, more than the quota allows"
+                )
+            }
+            Violation::Sign { edge } => write!(
+                f,
+                "the hands at {} and {} break the sign between them",
+                Place(edge.first()),
+                Place(edge.second())
+            ),
+        }
+    }
+}
+
+/// The name of the kind of `line`, its number as a person counts it, and the
+/// name of the kind of line that crosses it.
+fn describe(line: Line) -> (&'static str, usize, &'static str) {
+    match line {
+        Line::Row(row) => ("row", usize::from(row) + 1, "column"),
+        Line::Col(col) => ("column", usize::from(col) + 1, "row"),
+    }
 }
 
 /// Lists the definite rule breaks of `cells` on the board of `puzzle`.
@@ -78,6 +120,9 @@ pub fn violations(puzzle: &Puzzle, cells: &Grid) -> Vec<Violation> {
 /// Whether `cells` is a solution of `puzzle`: a board of the same size on
 /// which every cell is filled, every given of the puzzle is kept and no rule
 /// is broken.
+///
+/// This is the test for a board that a player has filled in. A board that
+/// is known to keep the rules has its own type, [`Solution`](crate::Solution).
 pub fn is_solved(puzzle: &Puzzle, cells: &Grid) -> bool {
     cells.size() == puzzle.size()
         && cells.is_full()
@@ -558,6 +603,42 @@ mod tests {
 
         // A board of another size is no solution either.
         assert!(!is_solved(&puzzle, &stripes(TWO, 6)));
+    }
+
+    #[test]
+    fn messages_count_from_one() {
+        let triple = Violation::Triple {
+            line: Line::Row(2),
+            start: 1,
+            hand: R,
+        };
+        assert_eq!(
+            triple.to_string(),
+            "rock three times in a row in row 3, from column 2 to column 4"
+        );
+        let triple = Violation::Triple {
+            line: Line::Col(4),
+            start: 13,
+            hand: S,
+        };
+        assert_eq!(
+            triple.to_string(),
+            "scissors three times in a row in column 5, from row 14 to row 16"
+        );
+        let quota = Violation::Quota {
+            line: Line::Col(0),
+            hand: P,
+            count: 4,
+        };
+        assert_eq!(
+            quota.to_string(),
+            "paper 4 times in column 1, more than the quota allows"
+        );
+        let sign = Violation::Sign { edge: down(1, 2) };
+        assert_eq!(
+            sign.to_string(),
+            "the hands at row 2, column 3 and row 3, column 3 break the sign between them"
+        );
     }
 
     #[test]

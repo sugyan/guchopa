@@ -12,6 +12,7 @@ mod hand;
 mod puzzle;
 mod rules;
 mod sign;
+mod solution;
 #[cfg(test)]
 mod testing;
 
@@ -23,3 +24,4 @@ pub use hand::{Hand, HandSet, HandSetIter, Hands};
 pub use puzzle::{Puzzle, PuzzleError};
 pub use rules::{MAX_SIZE, Rules, RulesError};
 pub use sign::Sign;
+pub use solution::{Solution, SolutionError};
