@@ -124,34 +124,39 @@ history=$(mktemp)
 trap 'rm -f "$history"' EXIT
 trap 'exit 2' HUP INT TERM
 
+# Awk programs do not all read a NUL character, so the one that git log
+# writes in front of every commit travels as the control character 1, and
+# what was that character before becomes the control character 2.
+marked() {
+    tr '\000\001' '\001\002'
+}
+
 if git rev-parse --verify --quiet HEAD >/dev/null; then
     # Fails here, with the message of git, when the range does not exist.
     git rev-list --quiet "$range" --
 
-    # Each commit starts with a line that holds the control character 1 and
-    # the abbreviated hash. The message follows, then a line that holds the
-    # control character 2, then the patch. A merge is compared with each of
-    # its parents, which repeats its message, and the first commit has a
-    # patch as well; the two settings in front keep it that way whatever
-    # the user has configured.
+    # The messages. Each commit starts with a line that holds a NUL
+    # character and the abbreviated hash, and no line of a message starts
+    # like that, so no message can pass for the start of a commit or hide
+    # what follows it.
+    git log --format='%x00%h%n%B' "$range" -- | marked |
+        awk '
+            substr($0, 1, 1) == "\001" { hash = substr($0, 2); next }
+            NF { print "commit " hash ": " $0 }
+        ' >"$history"
+
+    # The patches, with the settings of the user out of the way: the first
+    # commit has a patch as well, and a merge is compared with each of its
+    # parents.
     git -c log.showRoot=true -c log.diffMerges=separate log -m -p \
         --no-color --no-ext-diff --no-textconv --no-prefix \
-        --format='%x01%h%n%B%n%x02' "$range" -- |
+        --format='%x00%h' "$range" -- | marked |
         awk '
             # The number of lines that a hunk spans on one side, from "-3,7"
             # or "+3,7"; a missing number stands for one line.
             function span(side,    parts) {
                 return split(side, parts, ",") > 1 ? parts[2] + 0 : 1
             }
-            substr($0, 1, 1) == "\001" {
-                hash = substr($0, 2)
-                part = seen[hash]++ ? "repeated message" : "message"
-                old = new = 0
-                next
-            }
-            $0 == "\002" { part = "patch"; next }
-            part == "message" && NF { print "commit " hash ": " $0 }
-            part != "patch" { next }
             # Inside a hunk, where old and new count the lines that are left
             # of it on each side. Only there is the first character of a line
             # a mark; an added line that starts with "++ " is no file header.
@@ -170,13 +175,14 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
                 }
                 next
             }
+            substr($0, 1, 1) == "\001" { hash = substr($0, 2); next }
             substr($0, 1, 4) == "+++ " {
                 file = substr($0, 5)
                 sub(/\t$/, "", file)
                 next
             }
             substr($0, 1, 3) == "@@ " { old = span($2); new = span($3) }
-        ' >"$history"
+        ' >>"$history"
 fi
 
 check 'session link' -Ei "$session_link"
