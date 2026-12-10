@@ -170,6 +170,7 @@ export function HintPanel({
         aria-live="polite"
         aria-atomic="true"
         tabIndex={open && scrolls ? 0 : undefined}
+        data-scrolls={(open && scrolls) || undefined}
       >
         {frame !== undefined && (
           <div key={position} className="guchopa-hint-frame" data-kind={frame.kind}>

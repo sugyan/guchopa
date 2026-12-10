@@ -151,6 +151,7 @@ describe("HintPanel", () => {
     const { user, container } = setup(sampleSteps.pair);
     const region = live(container);
     expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toHaveAttribute("data-scrolls");
 
     // The next frame is shorter and starts at its top.
     region.scrollTop = 80;
@@ -158,6 +159,7 @@ describe("HintPanel", () => {
     await user.click(button("Next"));
     expect(region.scrollTop).toBe(0);
     expect(region).not.toHaveAttribute("tabindex");
+    expect(region).not.toHaveAttribute("data-scrolls");
   });
 
   it("adds no stop for the keyboard while the text fits, or while the panel is closed", () => {

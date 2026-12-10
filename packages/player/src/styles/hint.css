@@ -43,12 +43,15 @@
     max-height: var(--guchopa-hint-room, none);
   }
 
-  /* Where the text goes on beyond an edge, a shadow lies on that edge. */
   .guchopa-player .guchopa-hint[data-open] > .guchopa-hint-text {
-    --guchopa-hint-shade: color-mix(in srgb, var(--guchopa-color-text) 22%, transparent);
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  /* Where a text that scrolls goes on beyond an edge, a shadow lies on that edge. */
+  .guchopa-player .guchopa-hint-text[data-scrolls] {
+    --guchopa-hint-shade: color-mix(in srgb, var(--guchopa-color-text) 22%, transparent);
     background:
       linear-gradient(var(--guchopa-hint-surface) 40%, transparent) top / 100% 1.25rem no-repeat
         local,
