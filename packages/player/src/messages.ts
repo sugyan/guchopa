@@ -1,4 +1,4 @@
-import type { Difficulty } from "./engine/types.js";
+import type { Cell, Difficulty, Line, Technique } from "./engine/types.js";
 import type { Assists } from "./state/types.js";
 
 /** How a cell relates to one of its neighbours through a sign, seen from the cell. */
@@ -22,6 +22,132 @@ export interface CellDescription {
   /** The cell takes part in a rule violation that the board shows. */
   conflict: boolean;
   signs: readonly SignRelation[];
+}
+
+/** Two cells that a sign joins, in the order of their line. */
+export type CellPair = readonly [Cell, Cell];
+
+/** The cells of one line that take the same hand. */
+export interface HintPlacement {
+  /** The name of the hand. */
+  hand: string;
+  cells: readonly Cell[];
+}
+
+/**
+ * What a line already holds of a hand: `count` cells, where a full line
+ * holds it in `quota` cells.
+ */
+export interface HandCount {
+  line: Line;
+  /** The name of the hand. */
+  hand: string;
+  count: number;
+  quota: number;
+}
+
+/**
+ * Everything the hints say. The texts are built from structured parameters:
+ * lines and cells with zero-based numbers, and the names of hands as the
+ * symbol set gives them. Inside a sentence about one line, cells are named
+ * by what tells them apart there: the column in a row, the row in a column.
+ */
+export interface HintMessages {
+  /** The accessible name of the hint panel. */
+  panel: string;
+  back: string;
+  next: string;
+  apply: string;
+  close: string;
+  /** Where a frame stands among the frames of a hint; both numbers count from one. */
+  progress(current: number, total: number): string;
+  /** The name of every technique and what it is about, without naming cells. */
+  technique: Record<Technique, { name: string; description: string }>;
+  /** Points at a row or a column. */
+  lookAtLine(line: Line): string;
+  /** Points at a cell. */
+  lookAtCell(cell: Cell): string;
+  /** What follows from a reason: the hands that cells of the line take. */
+  conclusion(parts: { line: Line; placements: readonly HintPlacement[] }): string;
+
+  /** Two neighbouring cells hold `hand`. */
+  pair(parts: { line: Line; cells: CellPair; hand: string }): string;
+  /** The empty cell `middle` lies between two cells that hold `hand`. */
+  sandwich(parts: { line: Line; middle: Cell; hand: string }): string;
+  /** A sign joins `cells`, of which `from` is filled and holds `hand`. */
+  sign(parts: {
+    line: Line;
+    sign: "same" | "differ";
+    cells: CellPair;
+    from: Cell;
+    hand: string;
+  }): string;
+  /** The line holds `hand` as often as it may. */
+  quotaFull(parts: HandCount): string;
+  /** An empty = pair lies next to `cap`, which holds `hand`. */
+  equalPairCapped(parts: { line: Line; pair: CellPair; cap: Cell; hand: string }): string;
+  /** An empty = pair in a line that has room for only one more `hand`. */
+  equalPairQuota(parts: HandCount & { pair: CellPair }): string;
+  /** Each empty x pair holds `hand` exactly once. */
+  crossPairs(parts: { line: Line; pairs: readonly CellPair[]; hand: string }): string;
+  /**
+   * Each empty = pair with an empty cell on either side holds `hand` exactly
+   * twice among its four cells. `blocks` lists the four cells of each.
+   */
+  blocks(parts: { line: Line; blocks: readonly (readonly Cell[])[]; hand: string }): string;
+  /** Says that the groups named before, and the cells counted here, use up the quota. */
+  usedUp(parts: HandCount): string;
+  /** The line needs exactly one more `hand`; its other empty cells take `other`. */
+  lastOne(parts: { line: Line; hand: string; other: string }): string;
+  /** The last `hand` cannot go into `cell`: `cells` would hold `triple` three times in a row. */
+  blockedByTriple(parts: {
+    line: Line;
+    cell: Cell;
+    cells: readonly Cell[];
+    triple: string;
+  }): string;
+  /** The last `hand` cannot go into `cell`: the sign between `pair` would break. */
+  blockedBySign(parts: { line: Line; cell: Cell; sign: "same" | "differ"; pair: CellPair }): string;
+  /** The line can be completed in `total` ways only. */
+  lineEnumeration(parts: { line: Line; total: number }): string;
+  /** The accessible name of one completion: the names of its hands in line order. */
+  completion(hands: readonly string[]): string;
+
+  /** The captions of the frames of a what-if. */
+  assumptionTitle: string;
+  /** `current` counts the implications of the chain from one. */
+  implicationTitle(current: number, total: number): string;
+  contradictionTitle: string;
+  conclusionTitle: string;
+  /** Assumes `hand` in a cell. */
+  assume(parts: { cell: Cell; hand: string }): string;
+  /** A cell would have to hold two hands at once. */
+  conflict(parts: { cell: Cell; hands: readonly [string, string] }): string;
+  /** `cells` hold `hand` three times in a row. */
+  brokenTriple(parts: { line: Line; cells: readonly Cell[]; hand: string }): string;
+  /** The line holds `hand` in `count` cells, more than its quota. */
+  brokenQuota(parts: HandCount): string;
+  /** The hands of `pair` break the sign between them. */
+  brokenSign(parts: { line: Line; sign: "same" | "differ"; pair: CellPair }): string;
+  /** The assumption failed: the cell holds `hand` instead of `assumed`. */
+  refuted(parts: { cell: Cell; assumed: string; hand: string }): string;
+
+  /** Shown while the engine works on a hint. */
+  searching: string;
+  /** There is no hint because entries are wrong; `count` of them were flagged. */
+  mistakes(count: number): string;
+  /** The title of the panel when no technique finds a step. */
+  stuckTitle: string;
+  /** Offers to reveal a cell instead of a hint. */
+  stuck: string;
+  /** The label of the button that reveals the cell. */
+  reveal: string;
+  /** Announces a revealed cell. */
+  revealed(parts: { cell: Cell; hand: string }): string;
+  /** The engine failed to answer. */
+  failed: string;
+  /** The engine has no hints for this kind of puzzle. */
+  unsupported: string;
 }
 
 /**
@@ -59,6 +185,8 @@ export interface Messages {
   solvedDetail(assists: Assists): string;
   /** What assistive technology announces when the board is solved. */
   solvedAnnouncement: string;
+  /** Everything the hints say. */
+  hints: HintMessages;
 }
 
 const NEIGHBOURS: Record<SignRelation["neighbour"], string> = {
@@ -78,6 +206,214 @@ const RELATIONS: Record<SignRelation["relation"], string> = {
 function counted(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+/** "a", "a and b" or "a, b and c". */
+function listed(items: readonly (string | number)[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${String(items.at(-1))}`;
+}
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function lineNoun(line: Line): string {
+  return "row" in line ? "row" : "column";
+}
+
+function lineName(line: Line): string {
+  return "row" in line ? `row ${line.row + 1}` : `column ${line.col + 1}`;
+}
+
+function cellName(cell: Cell): string {
+  return `the cell in row ${cell.row + 1}, column ${cell.col + 1}`;
+}
+
+/** The numbers that tell the cells of a line apart, counted from one. */
+function numbersIn(line: Line, cells: readonly Cell[]): number[] {
+  return cells.map((cell) => ("row" in line ? cell.col : cell.row) + 1);
+}
+
+/** Cells of a line by what tells them apart: "column 4", "columns 4 and 5" or "rows 1, 2 and 6". */
+function placesIn(line: Line, cells: readonly Cell[]): string {
+  const noun = "row" in line ? "column" : "row";
+  return `${noun}${cells.length === 1 ? "" : "s"} ${listed(numbersIn(line, cells))}`;
+}
+
+/** Neighbouring cells of a line from the first to the last: "columns 3 to 5". */
+function spanIn(line: Line, cells: readonly Cell[]): string {
+  const numbers = numbersIn(line, cells);
+  return `${"row" in line ? "columns" : "rows"} ${numbers[0] ?? 0} to ${numbers.at(-1) ?? 0}`;
+}
+
+/** "the cell in column 4" or "the cells in columns 4 and 5". */
+function cellsIn(line: Line, cells: readonly Cell[]): string {
+  return `the cell${cells.length === 1 ? "" : "s"} in ${placesIn(line, cells)}`;
+}
+
+const SIGNS = { same: "=", differ: "×" } as const;
+
+const SIGN_MEANINGS = {
+  same: "they hold the same hand",
+  differ: "they hold different hands",
+} as const;
+
+const hints: HintMessages = {
+  panel: "Hint",
+  back: "Back",
+  next: "Next",
+  apply: "Apply",
+  close: "Close",
+  progress: (current, total) => `Step ${current} of ${total}`,
+  technique: {
+    pair: {
+      name: "Pair",
+      description: "Two equal hands side by side cannot get a third one next to them.",
+    },
+    sandwich: {
+      name: "Sandwich",
+      description: "An empty cell between two equal hands cannot hold a third one.",
+    },
+    sign: {
+      name: "Sign",
+      description: "A sign next to a filled cell decides its neighbour.",
+    },
+    "quota-full": {
+      name: "Full count",
+      description: "A line that holds all it may of one hand takes the other hand everywhere else.",
+    },
+    "equal-pair-capped": {
+      name: "Blocked = pair",
+      description: "An empty = pair next to a hand cannot hold that hand twice.",
+    },
+    "equal-pair-quota": {
+      name: "No room for a = pair",
+      description: "An empty = pair needs room for the same hand twice.",
+    },
+    "cross-pair-count": {
+      name: "Counting × pairs",
+      description: "An empty × pair holds each hand exactly once.",
+    },
+    "last-one": {
+      name: "Last one",
+      description: "When a line needs one more of a hand, try every empty cell for it.",
+    },
+    "balanced-block": {
+      name: "Balanced block",
+      description: "An empty = pair with an empty cell on each side holds each hand exactly twice.",
+    },
+    "line-enumeration": {
+      name: "All completions",
+      description: "When a line can be completed in a few ways only, look for what they share.",
+    },
+    "what-if-short": {
+      name: "What if?",
+      description: "Assume a hand in a cell and follow what it forces.",
+    },
+    "what-if-long": {
+      name: "What if? Long chain",
+      description: "Assume a hand in a cell and follow what it forces, step by step.",
+    },
+  },
+  lookAtLine: (line) => `Look at ${lineName(line)}.`,
+  lookAtCell: (cell) => `Look at ${cellName(cell)}.`,
+  conclusion: ({ line, placements }) => {
+    const parts = placements.map(({ hand, cells }) => `${cellsIn(line, cells)} must be ${hand}`);
+    return `So ${parts.join(", and ")}.`;
+  },
+
+  pair: ({ line, cells, hand }) =>
+    `In ${lineName(line)}, ${cellsIn(line, cells)} both hold ${hand}. ` +
+    `A third ${hand} next to them would make three in a row.`,
+  sandwich: ({ line, middle, hand }) =>
+    `In ${lineName(line)}, the empty cell in ${placesIn(line, [middle])} lies between two cells ` +
+    `that hold ${hand}. A third ${hand} there would make three in a row.`,
+  sign: ({ line, sign, cells, from, hand }) =>
+    `In ${lineName(line)}, a ${SIGNS[sign]} sign joins ${cellsIn(line, cells)}: ` +
+    `${SIGN_MEANINGS[sign]}. ${capitalised(cellsIn(line, [from]))} holds ${hand}.`,
+  quotaFull: ({ line, hand, count }) =>
+    `${capitalised(lineName(line))} already holds ${hand} in ${count} cells, ` +
+    `as many as a ${lineNoun(line)} may hold.`,
+  equalPairCapped: ({ line, pair, cap, hand }) =>
+    `In ${lineName(line)}, a = sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `${SIGN_MEANINGS.same}. Next to them, ${cellsIn(line, [cap])} holds ${hand}, ` +
+    `so ${hand} in both would make three in a row.`,
+  equalPairQuota: ({ line, pair, hand, count, quota }) =>
+    `In ${lineName(line)}, a = sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `${SIGN_MEANINGS.same}. The ${lineNoun(line)} may hold ${hand} in ${quota} cells and ` +
+    `already does in ${count}, so there is no room for two more.`,
+  crossPairs: ({ line, pairs, hand }) =>
+    pairs.length === 1
+      ? `In ${lineName(line)}, a × sign joins the empty cells in ` +
+        `${placesIn(line, pairs[0] ?? [])}: exactly one of them is ${hand}.`
+      : `In ${lineName(line)}, × signs join the empty cells in ` +
+        `${listed(pairs.map((pair) => placesIn(line, pair)))}: ` +
+        `each pair holds ${hand} exactly once.`,
+  blocks: ({ line, blocks: groups, hand }) => {
+    const inner = groups.map((cells) => placesIn(line, cells.slice(1, 3)));
+    const outer = groups.map((cells) => spanIn(line, cells));
+    return groups.length === 1
+      ? `In ${lineName(line)}, a = sign joins the empty cells in ${inner[0] ?? ""}, and the ` +
+          `cells on both sides of them are empty too. Whatever the pair holds, its two ` +
+          `neighbours hold the other hand, so ${outer[0] ?? ""} hold ${hand} exactly twice.`
+      : `In ${lineName(line)}, = signs join the empty cells in ${listed(inner)}, and the ` +
+          `cells on both sides of each pair are empty too. Whatever a pair holds, its two ` +
+          `neighbours hold the other hand, so ${listed(outer)} hold ${hand} exactly twice each.`;
+  },
+  usedUp: ({ line, hand, count, quota }) => {
+    const placed =
+      count === 0
+        ? ""
+        : `With the ${counted(count, "cell that already holds", "cells that already hold")} ` +
+          `${hand}, `;
+    return capitalised(`${placed}that makes ${quota}, as many as the ${lineNoun(line)} may hold.`);
+  },
+  lastOne: ({ line, hand, other }) =>
+    `${capitalised(lineName(line))} needs exactly one more ${hand}; ` +
+    `its other empty cells will be ${other}.`,
+  blockedByTriple: ({ line, cell, cells, triple }) =>
+    `Not in ${placesIn(line, [cell])}: ${spanIn(line, cells)} would then be ${triple} ` +
+    `three times in a row.`,
+  blockedBySign: ({ line, cell, sign, pair }) =>
+    `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]} sign between ` +
+    `${placesIn(line, pair)}.`,
+  lineEnumeration: ({ line, total }) =>
+    total === 1
+      ? `${capitalised(lineName(line))} can be completed in one way only.`
+      : `${capitalised(lineName(line))} can be completed in ${total} ways only. ` +
+        `They agree in the marked cells.`,
+  completion: (hands) => hands.join(", "),
+
+  assumptionTitle: "Suppose…",
+  implicationTitle: (current, total) => `Then… (${current} of ${total})`,
+  contradictionTitle: "Contradiction",
+  conclusionTitle: "Conclusion",
+  assume: ({ cell, hand }) =>
+    `Suppose ${cellName(cell)} holds ${hand}, and follow what that forces.`,
+  conflict: ({ cell, hands: [first, second] }) =>
+    `Now ${cellName(cell)} would have to be ${first} and ${second} at once.`,
+  brokenTriple: ({ line, cells, hand }) =>
+    `Now ${lineName(line)} holds ${hand} three times in a row, in ${spanIn(line, cells)}.`,
+  brokenQuota: ({ line, hand, count, quota }) =>
+    `Now ${lineName(line)} holds ${hand} in ${count} cells, but it may hold it in ${quota} only.`,
+  brokenSign: ({ line, sign, pair }) =>
+    `Now the ${SIGNS[sign]} sign in ${lineName(line)} joins two ` +
+    `${sign === "same" ? "different" : "equal"} hands, in ${placesIn(line, pair)}.`,
+  refuted: ({ cell, assumed, hand }) =>
+    `${capitalised(cellName(cell))} cannot hold ${assumed}, so it must be ${hand}.`,
+
+  searching: "Looking for a hint…",
+  mistakes: (count) =>
+    count === 1
+      ? "1 entry is incorrect. Correct it to get a hint."
+      : `${count} entries are incorrect. Correct them to get a hint.`,
+  stuckTitle: "No hint available",
+  stuck: "No technique finds the next step on this board. You can reveal the marked cell instead.",
+  reveal: "Reveal the cell",
+  revealed: ({ cell, hand }) => `Revealed: ${cellName(cell)} is ${hand}.`,
+  failed: "The hint could not be worked out. You can keep playing and try again.",
+  unsupported: "Hints are not available for this puzzle.",
+};
 
 /** The English user interface. */
 export const defaultMessages: Messages = {
@@ -128,4 +464,5 @@ export const defaultMessages: Messages = {
     return used.length === 0 ? "Without any checks or hints." : `With ${used.join(" and ")}.`;
   },
   solvedAnnouncement: "Puzzle solved.",
+  hints,
 };
