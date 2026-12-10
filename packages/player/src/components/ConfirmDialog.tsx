@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type MouseEvent } from "react";
+import { useId, useRef } from "react";
 import { Button } from "./Button.js";
+import { Modal, type ModalHandle } from "./Modal.js";
 
 /** The properties of `ConfirmDialog`. */
 export interface ConfirmDialogProps {
@@ -15,8 +16,8 @@ export interface ConfirmDialogProps {
 }
 
 /**
- * A modal question with two answers, built on the native `<dialog>`. Render
- * it while the question is open and remove it in `onConfirm` and `onCancel`.
+ * A modal question with two answers. Render it while the question is open
+ * and remove it in `onConfirm` and `onCancel`.
  */
 export function ConfirmDialog({
   title,
@@ -27,11 +28,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  // Closing the dialog from the effect cleanup fires a close event that is
-  // not an answer. Strict mode runs effects twice on mount; without this flag
-  // the first cleanup would cancel the dialog the moment it opens.
-  const closedByCleanup = useRef(false);
+  const modal = useRef<ModalHandle>(null);
   // Answers go through `close()`, so the browser restores the focus and runs
   // the same steps as for the Escape key. This carries the answer across the
   // close event.
@@ -41,24 +38,7 @@ export function ConfirmDialog({
   const titleId = useId();
   const messageId = useId();
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) return;
-    element.showModal();
-    // The safe answer has the focus: Cancel when the action destroys something.
-    (destructive ? cancelButton : confirmButton).current?.focus();
-    return () => {
-      if (!element.open) return;
-      closedByCleanup.current = true;
-      element.close();
-    };
-  }, [destructive]);
-
   const handleClose = () => {
-    if (closedByCleanup.current) {
-      closedByCleanup.current = false;
-      return;
-    }
     const given = answer.current;
     answer.current = "cancel";
     if (given === "confirm") onConfirm();
@@ -67,22 +47,17 @@ export function ConfirmDialog({
 
   const close = (given: "confirm" | "cancel") => {
     answer.current = given;
-    dialog.current?.close();
-  };
-
-  const handleClick = (event: MouseEvent) => {
-    // Only the backdrop belongs to the dialog element itself.
-    if (event.target === event.currentTarget) close("cancel");
+    modal.current?.close();
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="guchopa-dialog"
-      aria-labelledby={titleId}
-      aria-describedby={messageId}
+    <Modal
+      ref={modal}
+      labelledBy={titleId}
+      describedBy={messageId}
+      // The safe answer has the focus: Cancel when the action destroys something.
+      initialFocus={destructive ? cancelButton : confirmButton}
       onClose={handleClose}
-      onClick={handleClick}
     >
       <div className="guchopa-dialog-body">
         <h2 id={titleId} className="guchopa-dialog-title">
@@ -111,6 +86,6 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </dialog>
+    </Modal>
   );
 }
