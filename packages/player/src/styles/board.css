@@ -110,7 +110,7 @@
   }
 
   .guchopa-player .guchopa-hand[data-ghost] {
-    opacity: 0.38;
+    opacity: 0.45;
   }
 
   .guchopa-player .guchopa-glyph {
@@ -165,7 +165,7 @@
   /* What a hint points at. */
   .guchopa-player .guchopa-cell[data-highlight="line"] {
     background-image: linear-gradient(
-      color-mix(in srgb, var(--guchopa-color-hint) 10%, transparent) 0 0
+      color-mix(in srgb, var(--guchopa-color-hint) 16%, transparent) 0 0
     );
   }
 
