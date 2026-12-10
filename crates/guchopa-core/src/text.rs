@@ -501,7 +501,7 @@ mod tests {
     use crate::rules::RulesError;
     use crate::testing::{
         SMALL, SMALL_SOLUTION, THREE_HANDS, THREE_HANDS_SOLUTION, TWO_HANDS, TWO_HANDS_SOLUTION,
-        grid, stripes,
+        grid, scattered, stripes,
     };
     use Hand::{Paper as P, Rock as R, Scissors as S};
 
@@ -728,6 +728,31 @@ mod tests {
                 );
                 assert_eq!(parse(&text), puzzle);
             }
+        }
+    }
+
+    #[test]
+    fn scattered_clues_round_trip_on_every_size() {
+        for rules in [TWO, THREE] {
+            for &n in rules.sizes() {
+                let puzzle = scattered(rules, n);
+                // The helper really scatters clues of every kind.
+                let cells = Cell::count(n);
+                let edges = Edge::count(n);
+                let givens = puzzle.givens().count();
+                let signs = puzzle.signs().count();
+                assert!(cells / 4 < givens && givens < cells * 3 / 4, "{puzzle}");
+                assert!(edges / 4 < signs && signs < edges * 3 / 4, "{puzzle}");
+
+                let text = puzzle.to_string();
+                assert_eq!(parse(&text), puzzle, "{text}");
+                assert_eq!(parse(&text).to_string(), text);
+            }
+        }
+        // Every hand and every sign occurs somewhere.
+        let text = scattered(THREE, 12).to_string();
+        for symbol in ['R', 'P', 'S', '.', '=', 'x', '>', '<', 'v', '^'] {
+            assert!(text.contains(symbol), "{symbol} in\n{text}");
         }
     }
 

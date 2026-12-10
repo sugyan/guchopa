@@ -308,7 +308,7 @@ mod tests {
 
     use super::*;
     use crate::check::{Violation, violations};
-    use crate::testing::{SMALL, SMALL_SOLUTION, THREE_HANDS, TWO_HANDS, grid};
+    use crate::testing::{SMALL, SMALL_SOLUTION, THREE_HANDS, TWO_HANDS, grid, scattered};
     use Hand::{Paper as P, Rock as R, Scissors as S};
 
     const TWO: Rules = Rules { hands: Hands::Two };
@@ -624,6 +624,34 @@ mod tests {
         assert_eq!(json["signs"]["right"][0].as_array().unwrap().len(), 5);
         assert_eq!(json["signs"]["down"].as_array().unwrap().len(), 5);
         assert_eq!(json["signs"]["down"][0].as_array().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn scattered_clues_survive_json_on_every_size() {
+        for rules in [TWO, THREE] {
+            for &n in rules.sizes() {
+                let puzzle = scattered(rules, n);
+                let json = to_value(&puzzle).unwrap();
+                // Every clue sits where the shape says.
+                for (cell, hand) in puzzle.givens().iter() {
+                    let entry = &json["givens"][usize::from(cell.row)][usize::from(cell.col)];
+                    assert_eq!(entry, &to_value(hand).unwrap(), "{cell:?}");
+                }
+                for (edge, sign) in puzzle.signs().iter() {
+                    let list = match edge.dir {
+                        Dir::Right => "right",
+                        Dir::Down => "down",
+                    };
+                    let (row, col) = (usize::from(edge.cell.row), usize::from(edge.cell.col));
+                    let entry = &json["signs"][list][row][col];
+                    assert_eq!(entry, &to_value(sign).unwrap(), "{edge:?}");
+                }
+                assert_eq!(from_value::<Puzzle>(json).unwrap(), puzzle);
+
+                let text = serde_json::to_string(&puzzle).unwrap();
+                assert_eq!(serde_json::from_str::<Puzzle>(&text).unwrap(), puzzle);
+            }
+        }
     }
 
     #[test]

@@ -1,9 +1,11 @@
 //! Helpers shared by the unit tests of this crate.
 
-use crate::geom::Cell;
-use crate::grid::Grid;
+use crate::geom::{Cell, Edge};
+use crate::grid::{Grid, Signs};
 use crate::hand::Hand;
+use crate::puzzle::Puzzle;
 use crate::rules::Rules;
+use crate::sign::Sign;
 
 /// A puzzle with two hands, 5 givens and 8 signs, and one solution.
 pub(crate) const TWO_HANDS: &str = "\
@@ -81,6 +83,38 @@ pub(crate) fn grid(rows: &[&str]) -> Grid {
         }
     }
     grid
+}
+
+/// A puzzle of size `n` with a clue in about half of its cells and on about
+/// half of its edges. The clues look random but are always the same. They
+/// usually contradict each other: the puzzle serves to move clues around,
+/// not to be solved.
+pub(crate) fn scattered(rules: Rules, n: u8) -> Puzzle {
+    // A linear congruential generator, seeded by the board.
+    let mut state = 12_345 + u32::from(n) * 1_000 + rules.hands as u32;
+    let mut below = |bound: usize| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (state >> 16) as usize % bound
+    };
+    let hands: Vec<Hand> = rules.hands.iter().collect();
+    let signs: Vec<Sign> = Sign::ALL
+        .into_iter()
+        .filter(|sign| sign.valid_for(rules.hands))
+        .collect();
+    let mut puzzle = Puzzle::new(rules, Grid::new(n), Signs::new(n)).unwrap();
+    for cell in Cell::all(n) {
+        if below(2) == 0 {
+            let hand = hands[below(hands.len())];
+            puzzle.set_given(cell, Some(hand)).unwrap();
+        }
+    }
+    for edge in Edge::all(n) {
+        if below(2) == 0 {
+            let sign = signs[below(signs.len())];
+            puzzle.set_sign(edge, Some(sign)).unwrap();
+        }
+    }
+    puzzle
 }
 
 /// The board whose cell in row `r` and column `c` holds the hand with index
