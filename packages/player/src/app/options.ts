@@ -1,0 +1,113 @@
+import type {
+  Difficulty,
+  EngineInfo,
+  GameInfo,
+  GenerateRequest,
+  Rules,
+  Style,
+} from "../engine/types.js";
+
+/** What the form of `PuzzleApp` asks for, apart from the seed. */
+export interface Settings {
+  hands: Rules["hands"];
+  size: number;
+  style: Style;
+  /** `null` asks for a puzzle of any difficulty. */
+  difficulty: Difficulty | null;
+}
+
+/** What the form offers next to its settings: each list holds the choices for one setting. */
+export interface Options {
+  /** The games, each by the number of its hands. */
+  games: Rules["hands"][];
+  /** The sizes of the chosen game. */
+  sizes: number[];
+  /** The styles of the chosen size. */
+  styles: Style[];
+  /** The difficulties that the chosen size and style can reach, easiest first. */
+  difficulties: Difficulty[];
+}
+
+/** The size the form starts with where an engine offers it. */
+const FAVOURITE_SIZE = 6;
+
+/**
+ * What an engine can be asked for: its games without the styles that reach
+ * no difficulty, the sizes that are left without a style and the games that
+ * are left without a size.
+ */
+function offered(info: EngineInfo): GameInfo[] {
+  return info.games
+    .map((game) => ({
+      rules: game.rules,
+      sizes: game.sizes
+        .map(({ size, styles }) => ({
+          size,
+          styles: styles.filter((style) => style.difficulties.length > 0),
+        }))
+        .filter(({ styles }) => styles.length > 0),
+    }))
+    .filter(({ sizes }) => sizes.length > 0);
+}
+
+/**
+ * The settings that an engine offers and that come closest to the wanted
+ * ones, with the choices next to them. A wanted game or style that is not
+ * offered gives way to the first one, a size to the nearest one, and a
+ * difficulty to "any". Returns `null` when the engine offers nothing.
+ */
+export function settle(
+  info: EngineInfo,
+  wanted: Partial<Settings>,
+): { settings: Settings; options: Options } | null {
+  const games = offered(info);
+  const game = games.find(({ rules }) => rules.hands === wanted.hands) ?? games[0];
+  if (game === undefined) return null;
+
+  const target = wanted.size ?? FAVOURITE_SIZE;
+  // The sort is stable: of two sizes that are equally near, the one listed first wins.
+  const [size] = game.sizes.toSorted(
+    (a, b) => Math.abs(a.size - target) - Math.abs(b.size - target),
+  );
+  if (size === undefined) return null;
+
+  const style =
+    size.styles.find((item) => item.style === (wanted.style ?? "mixed")) ?? size.styles[0];
+  if (style === undefined) return null;
+
+  const difficulty =
+    wanted.difficulty != null && style.difficulties.includes(wanted.difficulty)
+      ? wanted.difficulty
+      : null;
+
+  return {
+    settings: { hands: game.rules.hands, size: size.size, style: style.style, difficulty },
+    options: {
+      games: games.map(({ rules }) => rules.hands),
+      sizes: game.sizes.map((item) => item.size),
+      styles: size.styles.map((item) => item.style),
+      difficulties: [...style.difficulties],
+    },
+  };
+}
+
+/** The settings that a request stands for. */
+export function settingsOf(request: GenerateRequest): Settings {
+  return {
+    hands: request.rules.hands,
+    size: request.size,
+    style: request.style ?? "mixed",
+    difficulty: request.difficulty ?? null,
+  };
+}
+
+/** The request for a puzzle with the given settings and seed. */
+export function requestFor(settings: Settings, seed: string): GenerateRequest {
+  return {
+    rules: { hands: settings.hands },
+    size: settings.size,
+    seed,
+    ...(settings.difficulty === null ? {} : { difficulty: settings.difficulty }),
+    style: settings.style,
+  };
+}
