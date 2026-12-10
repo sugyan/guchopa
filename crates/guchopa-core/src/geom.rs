@@ -22,6 +22,8 @@ use std::fmt;
 ///
 /// Cells are ordered in row-major order, the order of [`Cell::all`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct Cell {
     /// The row, counted from the top and starting at 0.
     pub row: u8,
@@ -109,6 +111,8 @@ impl Cell {
 /// and from top to bottom in a column. Lines are ordered rows first, the
 /// order of [`Line::all`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum Line {
     /// The row with this number, counted from the top and starting at 0.
     Row(u8),
@@ -227,6 +231,8 @@ impl Line {
 
 /// The direction from the first cell of an edge to its second cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum Dir {
     /// Towards the neighbour on the right, along a row.
     Right,

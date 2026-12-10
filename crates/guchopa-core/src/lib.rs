@@ -11,6 +11,8 @@ mod grid;
 mod hand;
 mod puzzle;
 mod rules;
+#[cfg(feature = "serde")]
+mod serde_impl;
 mod sign;
 mod solution;
 #[cfg(test)]
