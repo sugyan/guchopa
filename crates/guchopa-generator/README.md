@@ -105,3 +105,12 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
   its name only, and `Serialize` for `Stats`, as `{ "givens": 4, "signs": 6, "attempts": 1 }`.
   The feature enables the `serde` feature of `guchopa-core`, which covers the puzzle and the
   solution.
+
+## Measuring
+
+The example `generate_stats` generates puzzles for a range of seeds and prints the average
+numbers of givens and signs per style, and the time per puzzle:
+
+```bash
+cargo run --release -p guchopa-generator --example generate_stats
+```
