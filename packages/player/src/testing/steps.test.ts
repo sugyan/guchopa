@@ -1,0 +1,317 @@
+import { describe, expect, test } from "vitest";
+import type { Reason, Step } from "../engine/types.js";
+import { handAt } from "../state/geometry.js";
+import { bruteForceSolutions } from "./brute-force.js";
+import { allSampleSteps, samplePuzzle, sampleSteps, type SampleStep } from "./steps.js";
+import { verifyStep } from "./verify-step.js";
+
+function reasons(step: Step): Reason[] {
+  return step.reason.kind === "what-if"
+    ? [step.reason, ...step.reason.chain.map((item) => item.reason)]
+    : [step.reason];
+}
+
+describe("sample steps", () => {
+  test("have distinct names", () => {
+    const names = allSampleSteps.map((sample) => sample.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  test.each(allSampleSteps)(
+    "$name: the board keeps the givens and agrees with the solution",
+    (sample) => {
+      const { puzzle, solution } = sample.fixture;
+      expect(sample.cells).toHaveLength(puzzle.size);
+      sample.cells.forEach((row, r) => {
+        expect(row).toHaveLength(puzzle.size);
+        row.forEach((hand, c) => {
+          if (hand !== null) expect(hand, `${r},${c}`).toBe(solution[r]?.[c]);
+          if (puzzle.givens[r]?.[c] !== null) expect(hand, `${r},${c}`).not.toBeNull();
+        });
+      });
+      expect(sample.cells.flat()).toContain(null);
+    },
+  );
+
+  test.each(allSampleSteps)("$name: the step is a valid certificate for its board", (sample) => {
+    expect(() => {
+      verifyStep(sample.fixture.puzzle, sample.cells, sample.step);
+    }).not.toThrow();
+  });
+
+  test.each(allSampleSteps)(
+    "$name: every action fills an empty cell as the solution does",
+    (sample) => {
+      expect(sample.step.actions.length).toBeGreaterThan(0);
+      for (const action of sample.step.actions) {
+        expect(action.kind).toBe("place");
+        expect(handAt(sample.cells, action.cell)).toBeNull();
+        expect(action.hand).toBe(handAt(sample.fixture.solution, action.cell));
+      }
+    },
+  );
+
+  test.each(allSampleSteps)(
+    "$name: the puzzle that starts on its board has the same solution",
+    (sample) => {
+      const puzzle = samplePuzzle(sample);
+      expect(puzzle.givens).toEqual(sample.cells);
+      expect(puzzle.signs).toEqual(sample.fixture.puzzle.signs);
+      expect(bruteForceSolutions(puzzle, 2)).toEqual([sample.fixture.solution]);
+    },
+  );
+
+  test("cover every technique and every kind of reason", () => {
+    expect(new Set(allSampleSteps.map((sample) => sample.step.technique))).toEqual(
+      new Set([
+        "pair",
+        "sandwich",
+        "sign",
+        "quota-full",
+        "equal-pair-capped",
+        "equal-pair-quota",
+        "cross-pair-count",
+        "last-one",
+        "balanced-block",
+        "line-enumeration",
+        "what-if-short",
+        "what-if-long",
+      ]),
+    );
+    expect(new Set(allSampleSteps.map((sample) => sample.step.reason.kind)).size).toBe(11);
+  });
+
+  test("cover both kinds of witness, with a triple of either hand", () => {
+    const witnesses = allSampleSteps
+      .flatMap((sample) => reasons(sample.step))
+      .flatMap((reason) => (reason.kind === "last-one" ? reason.blocked : []))
+      .map(({ witness }) => witness);
+    expect(witnesses.map((witness) => witness.kind)).toEqual(
+      expect.arrayContaining(["triple", "sign"]),
+    );
+    const { reason } = sampleSteps.lastOne.step;
+    const open = sampleSteps.lastOneOpen.step.reason;
+    if (reason.kind !== "last-one" || open.kind !== "last-one") throw new Error("not a last-one");
+    // The triple is made by the hand itself in one sample and by the other hand in the other.
+    expect(
+      reason.blocked.map(({ witness }) => witness.kind === "triple" && witness.hand),
+    ).toContain(reason.hand);
+    expect(open.blocked.map(({ witness }) => witness.kind === "triple" && witness.hand)).toContain(
+      1 - open.hand,
+    );
+    expect(reason.free).toHaveLength(1);
+    expect(open.free.length).toBeGreaterThan(1);
+  });
+
+  test("cover every way a what-if chain can end", () => {
+    const ends = allSampleSteps.flatMap(({ step }) => {
+      if (step.reason.kind !== "what-if") return [];
+      const { contradiction } = step.reason;
+      return [contradiction.kind === "rule" ? contradiction.violation.kind : contradiction.kind];
+    });
+    expect(new Set(ends)).toEqual(new Set(["conflict", "triple", "quota", "sign"]));
+  });
+
+  test("use every simple reason inside a what-if chain or as a step, in rows and in columns", () => {
+    const all = allSampleSteps.flatMap((sample) => reasons(sample.step));
+    const lines = all.flatMap((reason) => ("line" in reason ? [Object.keys(reason.line)[0]] : []));
+    expect(new Set(lines)).toEqual(new Set(["row", "col"]));
+    const signs = all.flatMap((reason) => (reason.kind === "sign" ? [reason.sign] : []));
+    expect(new Set(signs)).toEqual(new Set(["same", "differ"]));
+    expect(new Set(all.map((reason) => "hand" in reason && reason.hand))).toEqual(
+      new Set([0, 1, false]),
+    );
+  });
+
+  test("the long chain has several rounds", () => {
+    const { reason } = sampleSteps.whatIfLong.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    expect(reason.chain.length).toBeGreaterThan(4);
+    expect(reason.chain.map((item) => item.round)).toEqual([1, 1, 1, 2, 2]);
+  });
+});
+
+/** A copy of the step of a sample that a test may change. */
+function copyOf(sample: SampleStep): Step {
+  return structuredClone(sample.step);
+}
+
+function check(sample: SampleStep, step: Step, cells = sample.cells) {
+  return () => {
+    verifyStep(sample.fixture.puzzle, cells, step);
+  };
+}
+
+describe("verifyStep", () => {
+  const { pair, sandwich, sign, quotaFull, equalPairCapped, crossPairCount } = sampleSteps;
+  const { lastOne, balancedBlock, lineEnumeration, whatIfConflict, whatIfTriple, whatIfLong } =
+    sampleSteps;
+
+  test("rejects actions that are missing, extra, wrong or out of order", () => {
+    const missing = copyOf(pair);
+    missing.actions.pop();
+    expect(check(pair, missing)).toThrow("the actions are not what follows");
+
+    const wrong = copyOf(pair);
+    wrong.actions = wrong.actions.map((action) => ({ ...action, hand: 1 }));
+    expect(check(pair, wrong)).toThrow("the actions are not what follows");
+
+    const reversed = copyOf(pair);
+    reversed.actions.reverse();
+    expect(check(pair, reversed)).toThrow("the actions are not what follows");
+
+    const extra = copyOf(sandwich);
+    extra.actions.push({ kind: "place", cell: { row: 0, col: 4 }, hand: 0 });
+    expect(check(sandwich, extra)).toThrow("the actions are not what follows");
+  });
+
+  test("rejects a technique that does not fit the reason", () => {
+    expect(check(pair, { ...copyOf(pair), technique: "sandwich" })).toThrow(
+      "the technique sandwich does not give a pair reason",
+    );
+  });
+
+  test("rejects a premise that the board does not show", () => {
+    const hand = copyOf(pair);
+    if (hand.reason.kind !== "pair") throw new Error("not a pair");
+    hand.reason.hand = 0;
+    expect(check(pair, hand)).toThrow("the cells of a pair do not hold the hand");
+
+    const apart = copyOf(pair);
+    if (apart.reason.kind !== "pair") throw new Error("not a pair");
+    apart.reason.cells = [
+      { row: 2, col: 3 },
+      { row: 2, col: 5 },
+    ];
+    expect(check(pair, apart)).toThrow("the cells of a pair are not adjacent");
+
+    // The same step on the board before the entries it relies on.
+    expect(check(sandwich, sandwich.step, sandwich.fixture.puzzle.givens)).toThrow(
+      "the cells of a sandwich do not hold the hand",
+    );
+    expect(check(quotaFull, quotaFull.step, quotaFull.fixture.puzzle.givens)).toThrow(
+      "the counted cells are not the cells that hold the hand",
+    );
+  });
+
+  test("rejects a sign that is not on the board or not next to its placed end", () => {
+    const other = copyOf(sign);
+    if (other.reason.kind !== "sign") throw new Error("not a sign");
+    other.reason.sign = "same";
+    expect(check(sign, other)).toThrow("the edge does not carry the stated sign");
+
+    const far = copyOf(sign);
+    if (far.reason.kind !== "sign") throw new Error("not a sign");
+    far.reason.from = { row: 5, col: 1 };
+    expect(check(sign, far)).toThrow("the placed end is not an end of the edge");
+  });
+
+  test("rejects pairs and blocks that are not what they claim", () => {
+    const cap = copyOf(equalPairCapped);
+    if (cap.reason.kind !== "equal-pair-capped") throw new Error("not a capped pair");
+    cap.reason.cap = { row: 4, col: 1 };
+    expect(check(equalPairCapped, cap)).toThrow("the cap is not next to the pair");
+
+    const count = copyOf(crossPairCount);
+    if (count.reason.kind !== "cross-pair-count") throw new Error("not a pair count");
+    count.reason.pairs = [];
+    expect(check(crossPairCount, count)).toThrow("there is no pair");
+
+    const block = copyOf(balancedBlock);
+    if (block.reason.kind !== "balanced-block") throw new Error("not a balanced block");
+    block.reason.blocks = [{ row: 6, col: 4, dir: "down" }];
+    expect(check(balancedBlock, block)).toThrow("a pair does not carry the stated sign");
+
+    const overlap = copyOf(balancedBlock);
+    if (overlap.reason.kind !== "balanced-block") throw new Error("not a balanced block");
+    overlap.reason.pairs.push({ row: 6, col: 4, dir: "down" });
+    expect(check(balancedBlock, overlap)).toThrow("two groups of cells overlap");
+  });
+
+  test("rejects a witness that would not break anything", () => {
+    const step = copyOf(lastOne);
+    if (step.reason.kind !== "last-one") throw new Error("not a last-one");
+    const [first] = step.reason.blocked;
+    if (first === undefined) throw new Error("nothing is blocked");
+    first.witness = {
+      kind: "triple",
+      cells: [
+        { row: 0, col: 1 },
+        { row: 1, col: 1 },
+        { row: 2, col: 1 },
+      ],
+      hand: 1,
+    };
+    expect(check(lastOne, step)).toThrow("a witness is not three equal hands in a row");
+
+    const free = copyOf(lastOne);
+    if (free.reason.kind !== "last-one") throw new Error("not a last-one");
+    free.reason.free.unshift(...free.reason.blocked.splice(0, 1).map((item) => item.cell));
+    expect(check(lastOne, free)).toThrow("a free cell is blocked");
+  });
+
+  test("rejects a list of completions that is not complete", () => {
+    const step = copyOf(lineEnumeration);
+    if (step.reason.kind !== "line-enumeration") throw new Error("not an enumeration");
+    step.reason.completions.pop();
+    expect(check(lineEnumeration, step)).toThrow("the completions are not all");
+    step.reason.total = 4;
+    expect(check(lineEnumeration, step)).toThrow("the total is not the number of completions");
+  });
+
+  test("rejects a chain with an implication that does not follow", () => {
+    const step = copyOf(whatIfLong);
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    // Without the first round, the second round has nothing to stand on.
+    step.reason.chain = step.reason.chain.filter((item) => item.round === 2);
+    step.reason.chain.forEach((item) => (item.round = 1));
+    expect(check(whatIfLong, step)).toThrow("the cells of a pair do not hold the hand");
+  });
+
+  test("rejects a chain that fills a cell that is filled, or that is not sorted", () => {
+    const filled = copyOf(whatIfTriple);
+    if (filled.reason.kind !== "what-if") throw new Error("not a what-if");
+    const [first] = filled.reason.chain;
+    if (first === undefined) throw new Error("the chain is empty");
+    filled.reason.chain.push({ ...first, round: 2 });
+    expect(check(whatIfTriple, filled)).toThrow("an implication fills a cell that is filled");
+
+    const unsorted = copyOf(whatIfLong);
+    if (unsorted.reason.kind !== "what-if") throw new Error("not a what-if");
+    unsorted.reason.chain.reverse();
+    expect(check(whatIfLong, unsorted)).toThrow("the chain is not sorted by round");
+  });
+
+  test("rejects a contradiction that the chain does not reach", () => {
+    const rule = copyOf(whatIfTriple);
+    if (rule.reason.kind !== "what-if") throw new Error("not a what-if");
+    rule.reason.chain.pop();
+    expect(check(whatIfTriple, rule)).toThrow("the chain does not break the stated rule");
+
+    const conflict = copyOf(whatIfConflict);
+    if (conflict.reason.kind !== "what-if") throw new Error("not a what-if");
+    conflict.reason.chain.pop();
+    expect(check(whatIfConflict, conflict)).toThrow("there is no conflict on the cell");
+  });
+
+  test("rejects an assumption on a filled cell and a what-if inside a chain", () => {
+    const given = copyOf(whatIfConflict);
+    if (given.reason.kind !== "what-if") throw new Error("not a what-if");
+    given.reason.cell = { row: 3, col: 1 };
+    expect(check(whatIfConflict, given)).toThrow("the assumed cell is not empty");
+
+    const nested = copyOf(whatIfConflict);
+    if (nested.reason.kind !== "what-if") throw new Error("not a what-if");
+    const [first] = nested.reason.chain;
+    if (first === undefined) throw new Error("the chain is empty");
+    first.reason = structuredClone(nested.reason);
+    expect(check(whatIfConflict, nested)).toThrow("a what-if chain uses a what-if");
+  });
+
+  test("covers the two-hand game only", () => {
+    const { puzzle } = sampleSteps.pair.fixture;
+    expect(() => {
+      verifyStep({ ...puzzle, rules: { hands: 3 } }, pair.cells, pair.step);
+    }).toThrow("only the two-hand game has hint steps");
+  });
+});
