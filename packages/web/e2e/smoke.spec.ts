@@ -43,6 +43,13 @@ function expectCentred(offsets: number[]) {
   expect(Math.max(...offsets)).toBeLessThan(0.5);
 }
 
+/** The left edge of an element in the window, in pixels. */
+async function leftEdge(locator: Locator): Promise<number> {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error("the element has no box");
+  return box.x;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("grid")).toBeVisible();
@@ -68,6 +75,19 @@ test("shows the board of the first puzzle", async ({ page }) => {
   );
   expect(overflow).toBe(0);
   expectCentred(await signOffsets(page));
+});
+
+test("the columns run from the left on a page written from right to left", async ({ page }) => {
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  expect(await leftEdge(cell(page, 0, 0))).toBeLessThan(await leftEdge(cell(page, 0, 1)));
+  expectCentred(await signOffsets(page));
+
+  // The arrow keys keep their directions on the screen.
+  await cell(page, 0, 0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(cell(page, 0, 1)).toBeFocused();
 });
 
 test("a click takes an empty cell to rock, to paper and back", async ({ page }) => {
