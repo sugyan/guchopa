@@ -1,0 +1,32 @@
+{
+  "name": "guchopa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A logic puzzle played with janken hands: web player and web app workspace.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write package.json tsconfig.base.json eslint.config.js .prettierrc.json packages",
+    "format:check": "prettier --check package.json tsconfig.base.json eslint.config.js .prettierrc.json packages",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.7",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}
