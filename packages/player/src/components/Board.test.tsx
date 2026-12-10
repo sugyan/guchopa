@@ -66,10 +66,12 @@ describe("structure", () => {
     expect(cellAt(0, 2).querySelector(".guchopa-hand")).not.toHaveAttribute("data-ghost");
   });
 
-  it("marks givens for the style sheet", () => {
+  it("marks givens for the style sheet and as read-only", () => {
     render(<Board puzzle={easy4.puzzle} />);
     expect(cellAt(1, 1)).toHaveAttribute("data-given");
+    expect(cellAt(1, 1)).toHaveAttribute("aria-readonly", "true");
     expect(cellAt(0, 0)).not.toHaveAttribute("data-given");
+    expect(cellAt(0, 0)).not.toHaveAttribute("aria-readonly");
   });
 
   it("draws with the symbols it is given and uses their names", () => {

@@ -50,6 +50,7 @@ export const CellView = memo(function CellView({
       className="guchopa-cell"
       tabIndex={tabbable ? 0 : -1}
       aria-label={label}
+      aria-readonly={given || undefined}
       aria-invalid={flagged || (conflict && !given) || undefined}
       data-row={row}
       data-col={col}
