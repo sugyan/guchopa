@@ -15,6 +15,7 @@ use super::step::{Action, Difficulty, Reason, Step, Technique};
 
 mod pair;
 mod sandwich;
+mod sign;
 #[cfg(test)]
 mod soundness;
 #[cfg(test)]
@@ -30,9 +31,10 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 2] = [
+pub(crate) const IN_LINE: [(Technique, Scan); 3] = [
     (Technique::Pair, pair::scan),
     (Technique::Sandwich, sandwich::scan),
+    (Technique::Sign, sign::scan),
 ];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
@@ -79,6 +81,9 @@ enum Kind {
     Pair { pos: u8 },
     /// The cells at `pos` and `pos + 2` hold the hand.
     Sandwich { pos: u8 },
+    /// The slot at `pos` is signed, and of its two ends the one at `from`
+    /// is placed.
+    Sign { pos: u8, from: u8 },
 }
 
 impl Instance {
@@ -112,6 +117,7 @@ impl Instance {
         match self.kind {
             Kind::Pair { .. } => Technique::Pair,
             Kind::Sandwich { .. } => Technique::Sandwich,
+            Kind::Sign { .. } => Technique::Sign,
         }
     }
 
@@ -137,6 +143,7 @@ impl Instance {
         match self.kind {
             Kind::Pair { pos } => pair::reason(view, pos, hand),
             Kind::Sandwich { pos } => sandwich::reason(view, pos, hand),
+            Kind::Sign { pos, from } => sign::reason(view, pos, from, hand),
         }
     }
 

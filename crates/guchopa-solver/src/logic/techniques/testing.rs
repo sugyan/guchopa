@@ -3,7 +3,7 @@
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Hand, HandSet, Hands, Line, Puzzle, Rules, Sign};
+use guchopa_core::{Cell, Dir, Edge, Hand, HandSet, Hands, Line, Puzzle, Rules, Sign};
 
 use super::{IN_LINE, Instance, bits};
 use crate::logic::state::{LineView, State};
@@ -17,6 +17,16 @@ const TWO: Rules = Rules { hands: Hands::Two };
 /// The cell in the given row and column.
 pub(crate) fn cell(row: u8, col: u8) -> Cell {
     Cell::new(row, col)
+}
+
+/// The edge from the cell in the given row and column to the right.
+pub(crate) fn right(row: u8, col: u8) -> Edge {
+    Edge::new(cell(row, col), Dir::Right)
+}
+
+/// The edge from the cell in the given row and column downwards.
+pub(crate) fn down(row: u8, col: u8) -> Edge {
+    Edge::new(cell(row, col), Dir::Down)
 }
 
 /// The action that puts `hand` into the cell in the given row and column.
@@ -89,6 +99,11 @@ impl Sketch {
     /// The cell at position `pos`.
     pub(crate) fn cell(&self, pos: usize) -> Cell {
         self.line.cell(u8::try_from(pos).unwrap())
+    }
+
+    /// The edge of the slot `pos`.
+    pub(crate) fn edge(&self, pos: usize) -> Edge {
+        self.line.edge(u8::try_from(pos).unwrap())
     }
 
     /// The action that puts `hand` into the cell at `pos`.

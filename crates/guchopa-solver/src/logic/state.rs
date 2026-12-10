@@ -11,6 +11,15 @@ const MAX_LINES: usize = 2 * MAX_SIZE as usize;
 pub(crate) const TWO_HANDS: [(Hand, Hand); 2] =
     [(Hand::Rock, Hand::Paper), (Hand::Paper, Hand::Rock)];
 
+/// The other hand of the two-hand game.
+pub(crate) fn other(hand: Hand) -> Hand {
+    if hand == Hand::Rock {
+        Hand::Paper
+    } else {
+        Hand::Rock
+    }
+}
+
 /// One row or column of a board, as the techniques see it.
 ///
 /// A view is a handful of bit sets, so that a technique can test its premise
@@ -62,6 +71,16 @@ impl LineView {
             .into_iter()
             .map(|(hand, _)| hand)
             .find(|&hand| self.held(hand) >> pos & 1 != 0)
+    }
+
+    /// The slots that carry `=`.
+    pub(crate) fn same(&self) -> u16 {
+        self.same
+    }
+
+    /// The slots that carry `x`.
+    pub(crate) fn differ(&self) -> u16 {
+        self.differ
     }
 
     /// The view of a line with the given cells and signs, which are listed
@@ -290,7 +309,7 @@ mod tests {
                     }
                     let same = positions(signs.line(line), |sign| sign == Some(Sign::Same));
                     let differ = positions(signs.line(line), |sign| sign == Some(Sign::Differ));
-                    assert_eq!((view.same, view.differ), (same, differ));
+                    assert_eq!((view.same(), view.differ()), (same, differ));
                     // The view of the same cells and signs, built directly.
                     let cells: Vec<Option<Hand>> = cells.line(line).collect();
                     let signs: Vec<Option<Sign>> = signs.line(line).collect();
@@ -318,7 +337,7 @@ mod tests {
         // The signs are those of the puzzle all the same.
         let signs = puzzle.signs().line(Line::Row(0));
         let same = positions(signs, |sign| sign == Some(Sign::Same));
-        assert_eq!(state.view(Line::Row(0)).same, same);
+        assert_eq!(state.view(Line::Row(0)).same(), same);
     }
 
     #[test]
@@ -365,6 +384,16 @@ mod tests {
         assert_eq!(column.empty(), 0x7ffe);
         assert_eq!(state.view(Line::Row(15)).held(Hand::Paper), 1 << 15);
         assert_eq!(state.view(Line::Row(15)).hand(15), Some(Hand::Paper));
+    }
+
+    #[test]
+    fn the_two_hands_are_each_the_other_of_the_other() {
+        assert_eq!(other(Hand::Rock), Hand::Paper);
+        assert_eq!(other(Hand::Paper), Hand::Rock);
+        for (hand, rest) in TWO_HANDS {
+            assert_eq!(other(hand), rest);
+        }
+        assert_eq!(TWO_HANDS[0].0, Hand::Rock);
     }
 
     #[test]
