@@ -12,6 +12,8 @@
 //! The module has these types and the configuration of a solver. The solver
 //! itself is not part of the crate yet.
 
+#[cfg(test)]
+mod state;
 mod step;
 
 pub use step::{
