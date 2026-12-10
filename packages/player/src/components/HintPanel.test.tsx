@@ -144,9 +144,9 @@ describe("HintPanel", () => {
     setup(sampleSteps.lastOne, { index: 1 });
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual([
-      "Not in row 1: that would break the = sign between rows 2 and 3.",
+      "Not in row 1: that would break the =\u00a0sign between rows 2 and 3.",
       "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
-      "Not in row 6: that would break the = sign between rows 2 and 3.",
+      "Not in row 6: that would break the =\u00a0sign between rows 2 and 3.",
     ]);
   });
 

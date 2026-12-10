@@ -135,7 +135,7 @@ describe("simple steps", () => {
     const [nudge, explanation] = framesOf(sampleSteps.sign);
     expect(nudge?.highlight).toEqual({ lines: [{ col: 1 }] });
     expect(texts(defined(explanation))).toEqual([
-      "In column 2, a × sign joins the cells in rows 4 and 5: they hold different hands. " +
+      "In column 2, a ×\u00a0sign joins the cells in rows 4 and 5: they hold different hands. " +
         "The cell in row 5 holds paper.",
       "So the cell in row 4 must be rock.",
     ]);
@@ -147,7 +147,7 @@ describe("simple steps", () => {
     const same = framesOf(sampleSteps.signSame);
     expect(same[0]?.highlight).toEqual({ lines: [{ row: 3 }] });
     expect(texts(defined(same[1]))).toEqual([
-      "In row 4, a = sign joins the cells in columns 2 and 3: they hold the same hand. " +
+      "In row 4, a =\u00a0sign joins the cells in columns 2 and 3: they hold the same hand. " +
         "The cell in column 3 holds paper.",
       "So the cell in column 2 must be paper.",
     ]);
@@ -163,7 +163,7 @@ describe("simple steps", () => {
   test("the = pairs point at their sign", () => {
     const capped = defined(framesOf(sampleSteps.equalPairCapped)[1]);
     expect(texts(capped)).toEqual([
-      "In column 2, a = sign joins the empty cells in rows 2 and 3: they hold the same hand. " +
+      "In column 2, a =\u00a0sign joins the empty cells in rows 2 and 3: they hold the same hand. " +
         "Next to them, the cell in row 4 holds rock, so rock in both would make three in a row.",
       "So the cells in rows 2 and 3 must be paper.",
     ]);
@@ -174,7 +174,7 @@ describe("simple steps", () => {
 
     const quota = defined(framesOf(sampleSteps.equalPairQuota)[1]);
     expect(texts(quota)).toEqual([
-      "In column 2, a = sign joins the empty cells in rows 3 and 4: they hold the same hand. " +
+      "In column 2, a =\u00a0sign joins the empty cells in rows 3 and 4: they hold the same hand. " +
         "The column may hold paper in 4 cells and already does in 3, " +
         "so there is no room for two more.",
       "So the cells in rows 3 and 4 must be rock.",
@@ -185,7 +185,7 @@ describe("simple steps", () => {
   test("counting pairs adds up to the quota", () => {
     const frame = defined(framesOf(sampleSteps.crossPairCount)[1]);
     expect(texts(frame)).toEqual([
-      "In row 3, a × sign joins the empty cells in columns 3 and 4: exactly one of them is paper.",
+      "In row 3, a ×\u00a0sign joins the empty cells in columns 3 and 4: exactly one of them is paper.",
       "With the 2 cells that already hold paper, that makes 3, as many as the row may hold.",
       "So the cells in columns 1 and 5 must be rock.",
     ]);
@@ -195,10 +195,10 @@ describe("simple steps", () => {
   test("a balanced block names its four cells and the pairs beside it", () => {
     const frame = defined(framesOf(sampleSteps.balancedBlock)[1]);
     expect(texts(frame)).toEqual([
-      "In column 5, rows 3 to 6 are empty and a = sign joins the middle two. Whatever those " +
+      "In column 5, rows 3 to 6 are empty and a =\u00a0sign joins the middle two. Whatever those " +
         "two hold, the cells beside them hold the other hand, so the four cells hold paper " +
         "exactly twice.",
-      "In column 5, a × sign joins the empty cells in rows 7 and 8: exactly one of them is paper.",
+      "In column 5, a ×\u00a0sign joins the empty cells in rows 7 and 8: exactly one of them is paper.",
       "With the 2 cells that already hold paper, that makes 5, as many as the column may hold.",
       "So the cells in rows 1 and 2 must be rock.",
     ]);
@@ -218,9 +218,9 @@ describe("simple steps", () => {
       {
         kind: "list",
         items: [
-          "Not in row 1: that would break the = sign between rows 2 and 3.",
+          "Not in row 1: that would break the =\u00a0sign between rows 2 and 3.",
           "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
-          "Not in row 6: that would break the = sign between rows 2 and 3.",
+          "Not in row 6: that would break the =\u00a0sign between rows 2 and 3.",
         ],
       },
       {
@@ -236,7 +236,7 @@ describe("simple steps", () => {
     expect(texts(defined(framesOf(sampleSteps.lastOneOpen)[1]))).toEqual([
       "Row 4 needs exactly one more rock; its other empty cells will be paper.",
       "Not in column 1: columns 3 to 5 would then be paper three times in a row.",
-      "Not in column 3: that would break the × sign between columns 2 and 3.",
+      "Not in column 3: that would break the ×\u00a0sign between columns 2 and 3.",
       "So the cells in columns 1 and 3 must be paper.",
     ]);
   });
@@ -329,7 +329,7 @@ describe("what-if steps", () => {
       ],
       [
         "Then… (2 of 2)",
-        "In column 2, a = sign joins the cells in rows 2 and 3: they hold the same hand. " +
+        "In column 2, a =\u00a0sign joins the cells in rows 2 and 3: they hold the same hand. " +
           "The cell in row 2 holds rock.",
         "So the cell in row 3 must be rock.",
       ],
@@ -370,7 +370,7 @@ describe("what-if steps", () => {
   test("a broken sign marks the sign and its two cells", () => {
     const contradiction = defined(framesOf(sampleSteps.whatIfSign).at(-2));
     expect(texts(contradiction)).toEqual([
-      "Now the × sign in row 6 joins two equal hands, in columns 4 and 5.",
+      "Now the ×\u00a0sign in row 6 joins two equal hands, in columns 4 and 5.",
     ]);
     expect(contradiction.marks).toEqual({
       cells: [at(5, 3), at(5, 4)],
@@ -383,8 +383,8 @@ describe("what-if steps", () => {
     expect([frame.title, ...texts(frame)]).toEqual([
       "Then… (3 of 5)",
       "Row 4 needs exactly one more rock; its other empty cells will be paper.",
-      "Not in column 2: that would break the = sign between columns 2 and 3.",
-      "Not in column 3: that would break the = sign between columns 2 and 3.",
+      "Not in column 2: that would break the =\u00a0sign between columns 2 and 3.",
+      "Not in column 3: that would break the =\u00a0sign between columns 2 and 3.",
       "Not in column 6: columns 2 to 4 would then be paper three times in a row.",
       "So the cell in column 4 must be rock.",
     ]);

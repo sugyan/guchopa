@@ -139,11 +139,11 @@ describe("hint texts", () => {
   it("says what a sign means", () => {
     const cells = [at(0, 2), at(0, 3)] as const;
     expect(hints.sign({ line: row, sign: "same", cells, from: cells[0], hand: "rock" })).toBe(
-      "In row 1, a = sign joins the cells in columns 3 and 4: they hold the same hand. " +
+      "In row 1, a =\u00a0sign joins the cells in columns 3 and 4: they hold the same hand. " +
         "The cell in column 3 holds rock.",
     );
     expect(hints.sign({ line: row, sign: "differ", cells, from: cells[1], hand: "paper" })).toBe(
-      "In row 1, a × sign joins the cells in columns 3 and 4: they hold different hands. " +
+      "In row 1, a ×\u00a0sign joins the cells in columns 3 and 4: they hold different hands. " +
         "The cell in column 4 holds paper.",
     );
   });
@@ -160,7 +160,7 @@ describe("hint texts", () => {
       "That makes 3, as many as the row may hold.",
     );
     expect(hints.equalPairQuota({ ...count, count: 2, pair: [at(3, 5), at(4, 5)] })).toBe(
-      "In column 6, a = sign joins the empty cells in rows 4 and 5: they hold the same hand. " +
+      "In column 6, a =\u00a0sign joins the empty cells in rows 4 and 5: they hold the same hand. " +
         "The column may hold paper in 3 cells and already does in 2, " +
         "so there is no room for two more.",
     );
@@ -173,15 +173,15 @@ describe("hint texts", () => {
     const first = [at(0, 0), at(0, 1)] as const;
     const second = [at(0, 3), at(0, 4)] as const;
     expect(hints.crossPairs({ line: row, pairs: [first], hand: "rock" })).toBe(
-      "In row 1, a × sign joins the empty cells in columns 1 and 2: exactly one of them is rock.",
+      "In row 1, a ×\u00a0sign joins the empty cells in columns 1 and 2: exactly one of them is rock.",
     );
     expect(hints.crossPairs({ line: row, pairs: [first, second], hand: "rock" })).toBe(
-      "In row 1, × signs join the empty cells in columns 1 and 2 and columns 4 and 5: " +
+      "In row 1, ×\u00a0signs join the empty cells in columns 1 and 2 and columns 4 and 5: " +
         "each pair holds rock exactly once.",
     );
     const block = (start: number) => [0, 1, 2, 3].map((offset) => at(start + offset, 5));
     expect(hints.blocks({ line: col, blocks: [block(0), block(4)], hand: "rock" })).toBe(
-      "In column 6, rows 1 to 4 and rows 5 to 8 are empty and a = sign joins the middle two " +
+      "In column 6, rows 1 to 4 and rows 5 to 8 are empty and a =\u00a0sign joins the middle two " +
         "of each group. Whatever those two hold, the cells beside them hold the other hand, " +
         "so each group holds rock exactly twice.",
     );
@@ -196,7 +196,7 @@ describe("hint texts", () => {
         hand: "paper",
       }),
     ).toBe(
-      "In row 1, a = sign joins the empty cells in columns 2 and 3: they hold the same hand. " +
+      "In row 1, a =\u00a0sign joins the empty cells in columns 2 and 3: they hold the same hand. " +
         "Next to them, the cell in column 1 holds paper, so paper in both would make three " +
         "in a row.",
     );
@@ -221,7 +221,7 @@ describe("hint texts", () => {
         sign: "differ",
         pair: [at(0, 2), at(0, 3)],
       }),
-    ).toBe("Not in column 1: that would break the × sign between columns 3 and 4.");
+    ).toBe("Not in column 1: that would break the ×\u00a0sign between columns 3 and 4.");
   });
 
   it("counts the completions of a line", () => {
@@ -247,10 +247,10 @@ describe("hint texts", () => {
     ).toBe("Now column 6 holds rock three times in a row, in rows 1 to 3.");
     const pair = [at(0, 5), at(1, 5)] as const;
     expect(hints.brokenSign({ line: col, sign: "same", pair })).toBe(
-      "Now the = sign in column 6 joins two different hands, in rows 1 and 2.",
+      "Now the =\u00a0sign in column 6 joins two different hands, in rows 1 and 2.",
     );
     expect(hints.brokenSign({ line: col, sign: "differ", pair })).toBe(
-      "Now the × sign in column 6 joins two equal hands, in rows 1 and 2.",
+      "Now the ×\u00a0sign in column 6 joins two equal hands, in rows 1 and 2.",
     );
     expect(hints.refuted({ cell, assumed: "paper", hand: "rock" })).toBe(
       "The cell in row 3, column 1 cannot hold paper, so it must be rock.",

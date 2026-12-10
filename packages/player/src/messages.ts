@@ -251,6 +251,7 @@ function cellsIn(line: Line, cells: readonly Cell[]): string {
   return `the cell${cells.length === 1 ? "" : "s"} in ${placesIn(line, cells)}`;
 }
 
+/** A sign and the word after it stay on one line, hence the no-break spaces around here. */
 const SIGNS = { same: "=", differ: "×" } as const;
 
 const SIGN_MEANINGS = {
@@ -283,16 +284,16 @@ const hints: HintMessages = {
       description: "A line that holds all it may of one hand takes the other hand everywhere else.",
     },
     "equal-pair-capped": {
-      name: "Blocked = pair",
-      description: "An empty = pair next to a hand cannot hold that hand twice.",
+      name: "Blocked =\u00a0pair",
+      description: "An empty =\u00a0pair next to a hand cannot hold that hand twice.",
     },
     "equal-pair-quota": {
-      name: "No room for a = pair",
-      description: "An empty = pair needs room for the same hand twice.",
+      name: "No room for a =\u00a0pair",
+      description: "An empty =\u00a0pair needs room for the same hand twice.",
     },
     "cross-pair-count": {
-      name: "Counting × pairs",
-      description: "An empty × pair holds each hand exactly once.",
+      name: "Counting ×\u00a0pairs",
+      description: "An empty ×\u00a0pair holds each hand exactly once.",
     },
     "last-one": {
       name: "Last one",
@@ -300,7 +301,8 @@ const hints: HintMessages = {
     },
     "balanced-block": {
       name: "Balanced block",
-      description: "An empty = pair with an empty cell on each side holds each hand exactly twice.",
+      description:
+        "An empty =\u00a0pair with an empty cell on each side holds each hand exactly twice.",
     },
     "line-enumeration": {
       name: "All completions",
@@ -329,33 +331,33 @@ const hints: HintMessages = {
     `In ${lineName(line)}, the empty cell in ${placesIn(line, [middle])} lies between two cells ` +
     `that hold ${hand}. A third ${hand} there would make three in a row.`,
   sign: ({ line, sign, cells, from, hand }) =>
-    `In ${lineName(line)}, a ${SIGNS[sign]} sign joins ${cellsIn(line, cells)}: ` +
+    `In ${lineName(line)}, a ${SIGNS[sign]}\u00a0sign joins ${cellsIn(line, cells)}: ` +
     `${SIGN_MEANINGS[sign]}. ${capitalised(cellsIn(line, [from]))} holds ${hand}.`,
   quotaFull: ({ line, hand, count }) =>
     `${capitalised(lineName(line))} already holds ${hand} in ${count} cells, ` +
     `as many as a ${lineNoun(line)} may hold.`,
   equalPairCapped: ({ line, pair, cap, hand }) =>
-    `In ${lineName(line)}, a = sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `In ${lineName(line)}, a =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. Next to them, ${cellsIn(line, [cap])} holds ${hand}, ` +
     `so ${hand} in both would make three in a row.`,
   equalPairQuota: ({ line, pair, hand, count, quota }) =>
-    `In ${lineName(line)}, a = sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `In ${lineName(line)}, a =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. The ${lineNoun(line)} may hold ${hand} in ${quota} cells and ` +
     `already does in ${count}, so there is no room for two more.`,
   crossPairs: ({ line, pairs, hand }) =>
     pairs.length === 1
-      ? `In ${lineName(line)}, a × sign joins the empty cells in ` +
+      ? `In ${lineName(line)}, a ×\u00a0sign joins the empty cells in ` +
         `${placesIn(line, pairs[0] ?? [])}: exactly one of them is ${hand}.`
-      : `In ${lineName(line)}, × signs join the empty cells in ` +
+      : `In ${lineName(line)}, ×\u00a0signs join the empty cells in ` +
         `${listed(pairs.map((pair) => placesIn(line, pair)))}: ` +
         `each pair holds ${hand} exactly once.`,
   blocks: ({ line, blocks: groups, hand }) => {
     const spans = listed(groups.map((cells) => spanIn(line, cells)));
     return groups.length === 1
-      ? `In ${lineName(line)}, ${spans} are empty and a = sign joins the middle two. ` +
+      ? `In ${lineName(line)}, ${spans} are empty and a =\u00a0sign joins the middle two. ` +
           `Whatever those two hold, the cells beside them hold the other hand, ` +
           `so the four cells hold ${hand} exactly twice.`
-      : `In ${lineName(line)}, ${spans} are empty and a = sign joins the middle two of ` +
+      : `In ${lineName(line)}, ${spans} are empty and a =\u00a0sign joins the middle two of ` +
           `each group. Whatever those two hold, the cells beside them hold the other hand, ` +
           `so each group holds ${hand} exactly twice.`;
   },
@@ -374,7 +376,7 @@ const hints: HintMessages = {
     `Not in ${placesIn(line, [cell])}: ${spanIn(line, cells)} would then be ${triple} ` +
     `three times in a row.`,
   blockedBySign: ({ line, cell, sign, pair }) =>
-    `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]} sign between ` +
+    `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]}\u00a0sign between ` +
     `${placesIn(line, pair)}.`,
   lineEnumeration: ({ line, total }) =>
     total === 1
@@ -396,7 +398,7 @@ const hints: HintMessages = {
   brokenQuota: ({ line, hand, count, quota }) =>
     `Now ${lineName(line)} holds ${hand} in ${count} cells, but it may hold it in ${quota} only.`,
   brokenSign: ({ line, sign, pair }) =>
-    `Now the ${SIGNS[sign]} sign in ${lineName(line)} joins two ` +
+    `Now the ${SIGNS[sign]}\u00a0sign in ${lineName(line)} joins two ` +
     `${sign === "same" ? "different" : "equal"} hands, in ${placesIn(line, pair)}.`,
   refuted: ({ cell, assumed, hand }) =>
     `${capitalised(cellName(cell))} cannot hold ${assumed}, so it must be ${hand}.`,
