@@ -5,6 +5,62 @@ use crate::grid::Grid;
 use crate::hand::Hand;
 use crate::rules::Rules;
 
+/// A puzzle with two hands, 5 givens and 8 signs, and one solution.
+pub(crate) const TWO_HANDS: &str = "\
++-------------+
+| . . R . . . |
+|             |
+| . . . . . . |
+|   =     x   |
+| . . .x. . . |
+|         x x |
+| . .x. . . R |
+|   x         |
+| . P . . . . |
+|         x   |
+| R . . P . . |
++-------------+";
+
+/// The rows of the solution of [`TWO_HANDS`].
+pub(crate) const TWO_HANDS_SOLUTION: [&str; 6] =
+    ["PRRPRP", "RPPRPR", "RPRPRP", "PRPRPR", "PPRRPR", "RRPPRP"];
+
+/// A puzzle with three hands, 5 givens and 8 signs, and one solution.
+pub(crate) const THREE_HANDS: &str = "\
+hands=3
++-------------+
+| . . .=. . . |
+|     ^       |
+| . . . . . . |
+|       ^   = |
+| . . . S . . |
+|       v     |
+| . . . .=. S |
+| =           |
+| . R . . . . |
+|             |
+| R>. . . S . |
++-------------+";
+
+/// The rows of the solution of [`THREE_HANDS`].
+pub(crate) const THREE_HANDS_SOLUTION: [&str; 6] =
+    ["RPSSRP", "PSRPSR", "PPSSRR", "SRRPPS", "SRPRPS", "RSPRSP"];
+
+/// A small puzzle with two hands, 2 givens and 3 signs, and one solution.
+pub(crate) const SMALL: &str = "\
++---------+
+| .=. . . |
+|         |
+| .xR . . |
+|         |
+| . . . . |
+|       x |
+| P . . . |
++---------+";
+
+/// The rows of the solution of [`SMALL`].
+pub(crate) const SMALL_SOLUTION: [&str; 4] = ["RRPP", "PRPR", "RPRP", "PPRR"];
+
 /// Builds a grid from one string per row, with the letter of a hand or `.`
 /// for an empty cell in every column.
 pub(crate) fn grid(rows: &[&str]) -> Grid {

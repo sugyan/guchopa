@@ -499,66 +499,16 @@ mod tests {
 
     use super::*;
     use crate::rules::RulesError;
-    use crate::testing::{grid, stripes};
+    use crate::testing::{
+        SMALL, SMALL_SOLUTION, THREE_HANDS, THREE_HANDS_SOLUTION, TWO_HANDS, TWO_HANDS_SOLUTION,
+        grid, stripes,
+    };
     use Hand::{Paper as P, Rock as R, Scissors as S};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
         hands: Hands::Three,
     };
-
-    /// A puzzle with two hands, 5 givens and 8 signs, and one solution.
-    const TWO_HANDS: &str = "\
-+-------------+
-| . . R . . . |
-|             |
-| . . . . . . |
-|   =     x   |
-| . . .x. . . |
-|         x x |
-| . .x. . . R |
-|   x         |
-| . P . . . . |
-|         x   |
-| R . . P . . |
-+-------------+";
-
-    const TWO_HANDS_SOLUTION: [&str; 6] =
-        ["PRRPRP", "RPPRPR", "RPRPRP", "PRPRPR", "PPRRPR", "RRPPRP"];
-
-    /// A puzzle with three hands, 5 givens and 8 signs, and one solution.
-    const THREE_HANDS: &str = "\
-hands=3
-+-------------+
-| . . .=. . . |
-|     ^       |
-| . . . . . . |
-|       ^   = |
-| . . . S . . |
-|       v     |
-| . . . .=. S |
-| =           |
-| . R . . . . |
-|             |
-| R>. . . S . |
-+-------------+";
-
-    const THREE_HANDS_SOLUTION: [&str; 6] =
-        ["RPSSRP", "PSRPSR", "PPSSRR", "SRRPPS", "SRPRPS", "RSPRSP"];
-
-    /// A small puzzle with two hands, 2 givens and 3 signs, and one solution.
-    const SMALL: &str = "\
-+---------+
-| .=. . . |
-|         |
-| .xR . . |
-|         |
-| . . . . |
-|       x |
-| P . . . |
-+---------+";
-
-    const SMALL_SOLUTION: [&str; 4] = ["RRPP", "PRPR", "RPRP", "PPRR"];
 
     fn right(row: u8, col: u8) -> Edge {
         Edge::new(Cell::new(row, col), Dir::Right)

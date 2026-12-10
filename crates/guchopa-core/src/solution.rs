@@ -226,7 +226,7 @@ mod tests {
     use crate::geom::Dir;
     use crate::grid::Signs;
     use crate::hand::Hands;
-    use crate::testing::{grid, stripes};
+    use crate::testing::{SMALL_SOLUTION, THREE_HANDS_SOLUTION, grid, stripes};
     use Hand::{Paper as P, Rock as R, Scissors as S};
 
     const TWO: Rules = Rules { hands: Hands::Two };
@@ -257,7 +257,8 @@ mod tests {
         puzzle
     }
 
-    /// A puzzle of size 4 with exactly one solution, which is `SMALL`.
+    /// The puzzle of size 4 that `testing::SMALL` draws; its one solution is
+    /// `SMALL_SOLUTION`.
     fn small_puzzle() -> Puzzle {
         puzzle(
             TWO,
@@ -270,11 +271,6 @@ mod tests {
             ],
         )
     }
-
-    const SMALL: [&str; 4] = ["RRPP", "PRPR", "RPRP", "PPRR"];
-
-    /// A valid board of the three-hand game.
-    const JANKEN: [&str; 6] = ["RPSSRP", "PSRPSR", "PPSSRR", "SRRPPS", "SRPRPS", "RSPRSP"];
 
     #[test]
     fn accepts_the_striped_boards_of_every_size() {
@@ -376,7 +372,7 @@ mod tests {
 
     #[test]
     fn gives_access_to_the_hands() {
-        let solution = solution(TWO, &SMALL);
+        let solution = solution(TWO, &SMALL_SOLUTION);
         assert_eq!(solution.get(Cell::new(0, 0)), R);
         assert_eq!(solution.get(Cell::new(0, 3)), P);
         assert_eq!(solution.get(Cell::new(3, 0)), P);
@@ -403,14 +399,14 @@ mod tests {
 
     #[test]
     fn names_the_sign_on_every_edge() {
-        let two = solution(TWO, &SMALL);
+        let two = solution(TWO, &SMALL_SOLUTION);
         assert_eq!(two.sign(right(0, 0)), Sign::Same);
         assert_eq!(two.sign(right(0, 1)), Sign::Differ);
         assert_eq!(two.sign(down(0, 0)), Sign::Differ);
         assert_eq!(two.sign(down(0, 1)), Sign::Same);
 
         // Paper beats rock, scissors beat paper, rock beats scissors.
-        let three = solution(THREE, &JANKEN);
+        let three = solution(THREE, &THREE_HANDS_SOLUTION);
         assert_eq!(three.sign(right(0, 0)), Sign::SecondWins);
         assert_eq!(three.sign(right(0, 2)), Sign::Same);
         assert_eq!(three.sign(right(0, 3)), Sign::SecondWins);
@@ -434,7 +430,7 @@ mod tests {
 
     #[test]
     fn satisfies_a_puzzle_whose_clues_it_keeps() {
-        let solution = solution(TWO, &SMALL);
+        let solution = solution(TWO, &SMALL_SOLUTION);
         assert!(solution.satisfies(&small_puzzle()));
         assert!(solution.satisfies(&puzzle(TWO, 4, &[], &[])));
 
@@ -448,14 +444,14 @@ mod tests {
 
     #[test]
     fn does_not_satisfy_a_puzzle_with_another_given() {
-        let solution = solution(TWO, &SMALL);
+        let solution = solution(TWO, &SMALL_SOLUTION);
         let other = puzzle(TWO, 4, &[(Cell::new(1, 1), R), (Cell::new(2, 3), R)], &[]);
         assert!(!solution.satisfies(&other));
     }
 
     #[test]
     fn does_not_satisfy_a_puzzle_with_a_broken_sign() {
-        let solution = solution(TWO, &SMALL);
+        let solution = solution(TWO, &SMALL_SOLUTION);
         for (edge, sign) in [
             (right(0, 0), Sign::Differ),
             (right(3, 1), Sign::Same),
@@ -478,7 +474,7 @@ mod tests {
 
     #[test]
     fn win_signs_and_ties_with_three_hands() {
-        let solution = solution(THREE, &JANKEN);
+        let solution = solution(THREE, &THREE_HANDS_SOLUTION);
         let givens = [
             (Cell::new(2, 3), S),
             (Cell::new(3, 5), S),
@@ -524,7 +520,7 @@ mod tests {
         }
         // 90 boards keep the rules, and exactly one of them solves the puzzle.
         assert_eq!(valid, 90);
-        assert_eq!(solved, [grid(&SMALL)]);
+        assert_eq!(solved, [grid(&SMALL_SOLUTION)]);
     }
 
     #[test]
@@ -553,7 +549,7 @@ mod tests {
 
     #[test]
     fn debug_shows_the_rows() {
-        let solution = solution(TWO, &SMALL);
+        let solution = solution(TWO, &SMALL_SOLUTION);
         assert_eq!(
             format!("{solution:?}"),
             r#"Solution { rules: Rules { hands: Two }, rows: ["RRPP", "PRPR", "RPRP", "PPRR"] }"#
@@ -563,19 +559,19 @@ mod tests {
     #[test]
     #[should_panic(expected = "the cell is outside the board")]
     fn get_rejects_a_cell_beyond_the_board() {
-        solution(TWO, &SMALL).get(Cell::new(0, 4));
+        solution(TWO, &SMALL_SOLUTION).get(Cell::new(0, 4));
     }
 
     #[test]
     #[should_panic(expected = "the edge is outside the board")]
     fn sign_rejects_an_edge_that_leaves_the_board() {
-        solution(TWO, &SMALL).sign(down(3, 0));
+        solution(TWO, &SMALL_SOLUTION).sign(down(3, 0));
     }
 
     #[test]
     #[should_panic(expected = "the line is outside the board")]
     fn line_rejects_a_line_beyond_the_board() {
-        let solution = solution(TWO, &SMALL);
+        let solution = solution(TWO, &SMALL_SOLUTION);
         let _ = solution.line(Line::Row(4));
     }
 
