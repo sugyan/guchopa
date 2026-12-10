@@ -3,13 +3,33 @@ export { Player } from "./components/Player.js";
 export type { PlayerProps, RuleFeedback, SolveResult } from "./components/Player.js";
 export { Board } from "./components/Board.js";
 export type { BoardHandle, BoardHighlight, BoardProps } from "./components/Board.js";
+export { HintPanel } from "./components/HintPanel.js";
+export type { HintPanelHandle, HintPanelProps } from "./components/HintPanel.js";
 export type { Theme } from "./components/root.js";
 
 // How the hands look and what the user interface says.
 export { handSymbols, letterSymbols } from "./symbols/index.js";
 export type { HandSymbol, SymbolSet } from "./symbols/index.js";
 export { defaultMessages } from "./messages.js";
-export type { CellDescription, Messages, SignRelation } from "./messages.js";
+export type {
+  CellDescription,
+  CellPair,
+  HandCount,
+  HintMessages,
+  HintPlacement,
+  Messages,
+  SignRelation,
+} from "./messages.js";
+
+// Hints: a step of the engine as frames for staged disclosure.
+export { hintFrames, stuckFrame } from "./hint/frames.js";
+export type {
+  HintCompletion,
+  HintContext,
+  HintFrame,
+  HintFrameKind,
+  HintPiece,
+} from "./hint/frames.js";
 
 // The game state, for hosts that build their own player around the board.
 export {

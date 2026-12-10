@@ -1,22 +1,29 @@
 # guchopa-player
 
 React components for playing [guchopa](../../README.md) puzzles: a board with pointer, touch and
-keyboard input, undo and redo, live rule feedback, a check against the solution and a completion
-banner. The package also holds the engine contract, the JSON shapes and the `Engine` interface
+keyboard input, undo and redo, live rule feedback, a check against the solution, hints that explain
+the next step, and a completion banner. The package also holds the engine contract, the JSON shapes and the `Engine` interface
 that a puzzle generator implements, so a host can connect any engine to the player.
 
 ## Usage
 
 ```tsx
-import { Player, type GenerateResult } from "guchopa-player";
+import { Player, type Engine, type GenerateResult } from "guchopa-player";
 import "guchopa-player/styles.css";
 
-function Game({ result, onNewPuzzle }: { result: GenerateResult; onNewPuzzle: () => void }) {
+interface GameProps {
+  engine: Engine;
+  result: GenerateResult;
+  onNewPuzzle: () => void;
+}
+
+function Game({ engine, result, onNewPuzzle }: GameProps) {
   return (
     <Player
       puzzle={result.puzzle}
       solution={result.solution}
       difficulty={result.difficulty}
+      engine={engine}
       onNewPuzzle={onNewPuzzle}
       onSolved={({ assists }) => console.log("solved", assists)}
     />
@@ -32,18 +39,20 @@ progress.
 
 ### Properties of `Player`
 
-| Property       | Type                              | Meaning                                                                                                                                      |
-| -------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `puzzle`       | `Puzzle`                          | The puzzle to play.                                                                                                                          |
-| `solution`     | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                            |
-| `difficulty`   | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                  |
-| `onNewPuzzle`  | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner.                                                           |
-| `onSolved`     | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                               |
-| `symbols`      | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                               |
-| `messages`     | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                  |
-| `ruleFeedback` | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged. |
-| `theme`        | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                          |
-| `className`    | `string`                          | Optional. An additional class for the outer element.                                                                                         |
+| Property        | Type                              | Meaning                                                                                                                                      |
+| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `puzzle`        | `Puzzle`                          | The puzzle to play.                                                                                                                          |
+| `solution`      | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                            |
+| `difficulty`    | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                  |
+| `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                       |
+| `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                    |
+| `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner.                                                           |
+| `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                               |
+| `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                               |
+| `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                  |
+| `ruleFeedback`  | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged. |
+| `theme`         | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                          |
+| `className`     | `string`                          | Optional. An additional class for the outer element.                                                                                         |
 
 ### Input
 
@@ -60,7 +69,36 @@ The keyboard works while the focus is inside the player, so several players can 
 | Space, Enter                        | Advance the cell like a tap.                                  |
 | Ctrl+Z or Cmd+Z                     | Undo.                                                         |
 | Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                         |
-| Escape                              | Remove the selection.                                         |
+| `H`                                 | Ask for a hint, when the player has an engine.                |
+| Escape                              | Close an open hint; otherwise remove the selection.           |
+
+### Hints
+
+With an `engine`, the player has a Hint button. It asks `engine.hint` about the current board and
+acts on the answer:
+
+- A step opens the hint panel under the board. The hint is disclosed in stages: the first frame
+  names the technique and points at the row, column or cell to look at; the next one explains the
+  step, with its starting point highlighted and the hands it places drawn translucently on the
+  board; the last frame offers to apply it. A what-if goes through its assumption, every move the
+  assumption forces, the contradiction and the conclusion. Applying a hint is one move for undo.
+- Wrong entries are flagged as by a check, and no hint is given until they are corrected.
+- When the engine finds no step, the player offers to reveal one cell from the solution: the
+  selected cell if it is empty, otherwise the first empty one.
+- When the engine fails, the player says so and the game goes on.
+
+Any change of the board closes an open hint, and an answer that arrives for a board that has
+changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
+board however often the hint is opened, and the cells that were revealed.
+
+The panel lies under the board, and the page scrolls just far enough to keep it in view. With
+`hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
+wide, so a large board and its explanation are visible together. Beside the board the panel is
+outside the column of the player, on the side where a line of text ends: a host that asks for it
+keeps 21rem free there.
+
+The hints cover the two-hand game. For a three-hand puzzle the player says that hints are not
+available; it never explains a step that it does not fully understand.
 
 ### Theming
 
@@ -81,7 +119,7 @@ you pass as `className`:
 | `--guchopa-board-max`                                                       | Largest width of the board.                                                    |
 | `--guchopa-gap`                                                             | Space between two cells.                                                       |
 | `--guchopa-color-bg`                                                        | Background of the player.                                                      |
-| `--guchopa-color-surface`                                                   | Background of buttons, the dialog and the banner.                              |
+| `--guchopa-color-surface`                                                   | Background of buttons, the dialog, the banner and the hint panel.              |
 | `--guchopa-color-text`                                                      | Text.                                                                          |
 | `--guchopa-color-muted`                                                     | Secondary text.                                                                |
 | `--guchopa-color-line`                                                      | Borders.                                                                       |
@@ -90,7 +128,7 @@ you pass as `className`:
 | `--guchopa-color-rock`, `--guchopa-color-paper`, `--guchopa-color-scissors` | The hands.                                                                     |
 | `--guchopa-color-sign`                                                      | The signs between cells.                                                       |
 | `--guchopa-color-select`                                                    | Selection and focus rings.                                                     |
-| `--guchopa-color-hint`                                                      | Highlights of a hint.                                                          |
+| `--guchopa-color-hint`                                                      | Highlights of a hint and the tint of the hint panel.                           |
 | `--guchopa-color-error`                                                     | Rule violations and wrong entries.                                             |
 | `--guchopa-color-success`                                                   | The completion banner.                                                         |
 
@@ -109,9 +147,15 @@ The player is assembled from parts that a host can also use on its own.
   given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
   lines, cells, signs, target cells and translucent "ghost" hands, for example to illustrate a
   hint.
+- `hintFrames` turns a `Step` of the engine into the frames of a hint: each has a title, pieces
+  of text and the `highlight` that the board shows with it. It is a pure function that takes its
+  texts from the `messages`, and it throws for a step that it does not cover. `stuckFrame` is the
+  frame for a board without a step.
+- `HintPanel` shows such frames one at a time, with buttons to step, to apply and to close, and
+  announces every frame to assistive technology.
 - `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, selection,
   undo and redo, the entries flagged by a check, and how much help was used. The reducer is pure;
-  actions carry their own timestamps.
+  actions carry their own timestamps. `revealTarget` picks the cell that a reveal fills.
 - `violations` lists the rule breaks among the filled cells of a board in a fixed order, and
   `violationMarks` turns them into the cells and signs to mark.
 - `handSymbols` and `letterSymbols` are the built-in symbol sets.
@@ -119,9 +163,22 @@ The player is assembled from parts that a host can also use on its own.
   the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
   `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings.
 
-`guchopa-player/testing` has support for tests and demos: `fixtures`, a handful of puzzles with
-their solutions; `createFixtureEngine`, an `Engine` that serves them without WebAssembly; and
-`parsePuzzle` and `parseSolution`, which read the text format of the project.
+Every string of the hints is part of `Messages`, under `hints`: the texts are functions of
+structured parameters such as lines, cells and the names of hands, so a translation can reword
+them freely.
+
+`guchopa-player/testing` has support for tests and demos:
+
+- `fixtures`, a handful of puzzles with their solutions;
+- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `hint` reports
+  wrong entries, answers with a sample step on a board it has one for, and otherwise finds no
+  step; the options `steps` and `hint` script it;
+- `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
+  and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
+  first step a solver would find on their board;
+- `verifyStep`, which checks that a step follows from a board by its own reason, without a
+  solver;
+- `parsePuzzle` and `parseSolution`, which read the text format of the project.
 
 ## Development
 
@@ -135,5 +192,5 @@ npm run e2e     # browser tests of the web app, against the production build
 npm run dev     # development server of the web app; /gallery.html shows the player in many states
 ```
 
-The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `symbols/`,
-`components/`, `styles/` and `testing/`.
+The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `hint/` (the
+frames of a hint), `symbols/`, `components/`, `styles/` and `testing/`.
