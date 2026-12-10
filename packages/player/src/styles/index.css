@@ -1,5 +1,6 @@
 @import "./tokens.css";
 @import "./board.css";
 @import "./controls.css";
+@import "./hint.css";
 @import "./dialog.css";
 @import "./motion.css";

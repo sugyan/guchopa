@@ -1,0 +1,261 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
+import { defaultMessages } from "../messages.js";
+import { handSymbols } from "../symbols/hands.js";
+import { letterSymbols } from "../symbols/letters.js";
+import { sampleSteps, type SampleStep } from "../testing/steps.js";
+import { HintPanel, type HintPanelHandle, type HintPanelProps } from "./HintPanel.js";
+
+function framesOf({ fixture, cells, step }: SampleStep): HintFrame[] {
+  return hintFrames(step, {
+    puzzle: fixture.puzzle,
+    cells,
+    symbols: handSymbols,
+    messages: defaultMessages,
+  });
+}
+
+/** A panel that steps through its frames by itself, as a host makes it. */
+function Stepping(props: Partial<HintPanelProps> & Pick<HintPanelProps, "frames">) {
+  const [index, setIndex] = useState(props.index ?? 0);
+  return (
+    <HintPanel
+      onApply={() => undefined}
+      onClose={() => undefined}
+      {...props}
+      index={index}
+      onIndexChange={setIndex}
+    />
+  );
+}
+
+function setup(sample: SampleStep, props: Partial<HintPanelProps> = {}) {
+  const user = userEvent.setup();
+  const onApply = vi.fn<() => void>();
+  const onClose = vi.fn<() => void>();
+  const view = render(
+    <Stepping frames={framesOf(sample)} onApply={onApply} onClose={onClose} {...props} />,
+  );
+  return { user, onApply, onClose, ...view };
+}
+
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function names(): (string | null)[] {
+  return screen.getAllByRole("button").map((element) => element.textContent);
+}
+
+/** The region that assistive technology reads out. */
+function live(container: HTMLElement): HTMLElement {
+  const region = container.querySelector<HTMLElement>("[aria-live]");
+  if (region === null) throw new Error("no live region");
+  return region;
+}
+
+describe("HintPanel", () => {
+  it("shows the first frame in a named region", () => {
+    setup(sampleSteps.pair);
+    const region = screen.getByRole("region", { name: "Hint" });
+    expect(within(region).getByText("Pair")).toBeInTheDocument();
+    expect(within(region).getByText("Step 1 of 2")).toBeInTheDocument();
+    expect(within(region).getByText("Look at row 3.")).toBeInTheDocument();
+    expect(names()).toEqual(["Back", "Next", "Close"]);
+    expect(button("Back")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("steps forward to the last frame, which offers to apply, and back again", async () => {
+    const { user, onApply } = setup(sampleSteps.pair);
+    await user.click(button("Next"));
+    expect(screen.getByText("Step 2 of 2")).toBeInTheDocument();
+    expect(screen.getByText("So the cells in columns 3 and 6 must be rock.")).toBeInTheDocument();
+    expect(screen.queryByText("Look at row 3.")).not.toBeInTheDocument();
+    expect(names()).toEqual(["Back", "Apply", "Close"]);
+    expect(onApply).not.toHaveBeenCalled();
+
+    await user.click(button("Back"));
+    expect(screen.getByText("Look at row 3.")).toBeInTheDocument();
+    expect(names()).toEqual(["Back", "Next", "Close"]);
+    await user.click(button("Back"));
+    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
+  });
+
+  it("reports Apply and Close", async () => {
+    const { user, onApply, onClose } = setup(sampleSteps.pair, { index: 1 });
+    await user.click(button("Apply"));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    await user.click(button("Close"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus on the leading button from the first frame to Apply", async () => {
+    const { user, onApply } = setup(sampleSteps.whatIfConflict);
+    button("Next").focus();
+    for (let frame = 1; frame < 6; frame++) await user.keyboard("{Enter}");
+    expect(screen.getByText("Step 6 of 6")).toBeInTheDocument();
+    expect(button("Apply")).toHaveFocus();
+    await user.keyboard(" ");
+    expect(onApply).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces every frame through one live region that outlasts them", async () => {
+    const { user, container, rerender } = setup(sampleSteps.pair);
+    const region = live(container);
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toHaveAttribute("aria-atomic", "true");
+    expect(region).toHaveTextContent(/^PairStep 1 of 2Two equal hands .*Look at row 3\.$/);
+    // The buttons are not read out with the frame.
+    expect(within(region).queryByRole("button")).not.toBeInTheDocument();
+
+    await user.click(button("Next"));
+    expect(live(container)).toBe(region);
+    expect(region).toHaveTextContent(/^PairStep 2 of 2In row 3, .* must be rock\.$/);
+
+    // A closed panel keeps the region, empty, for the next hint.
+    rerender(<Stepping frames={null} />);
+    expect(live(container)).toBe(region);
+    expect(region).toBeEmptyDOMElement();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container.firstElementChild).not.toHaveAttribute("data-open");
+  });
+
+  it("lists what blocks the other cells", () => {
+    setup(sampleSteps.lastOne, { index: 1 });
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      "Not in row 1: that would break the = sign between rows 2 and 3.",
+      "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
+      "Not in row 6: that would break the = sign between rows 2 and 3.",
+    ]);
+  });
+
+  it("draws the completions of a line as rows of hands and marks where they agree", () => {
+    const { container } = setup(sampleSteps.lineEnumeration, { index: 1, symbols: letterSymbols });
+    const rows = screen.getAllByRole("img");
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveAccessibleName("paper, rock, rock, paper, rock, rock, paper, paper");
+    expect(rows[0]).toHaveTextContent("PRRPRRPP");
+    for (const row of rows) {
+      const slots = [...row.children];
+      expect(slots).toHaveLength(8);
+      const marked = (attribute: string) =>
+        slots.flatMap((slot, position) => (slot.hasAttribute(attribute) ? [position] : []));
+      expect(marked("data-placed")).toEqual([1]);
+      expect(marked("data-agreeing")).toEqual([0, 2, 3]);
+    }
+    expect(container.querySelector(".guchopa-hint-completions")).toHaveStyle({
+      "--guchopa-n": "8",
+    });
+  });
+
+  it("tells the kind of every frame of a what-if", async () => {
+    const { user, container } = setup(sampleSteps.whatIfTriple);
+    const kinds: (string | null)[] = [];
+    const titles: (string | null)[] = [];
+    for (;;) {
+      const frame = container.querySelector(".guchopa-hint-frame");
+      kinds.push(frame?.getAttribute("data-kind") ?? null);
+      titles.push(container.querySelector(".guchopa-hint-title")?.textContent ?? null);
+      if (screen.queryByRole("button", { name: "Next" }) === null) break;
+      await user.click(button("Next"));
+    }
+    expect(kinds).toEqual([
+      "nudge",
+      "assumption",
+      "implication",
+      "implication",
+      "implication",
+      "contradiction",
+      "conclusion",
+    ]);
+    expect(titles).toEqual([
+      "What if?",
+      "Suppose…",
+      "Then… (1 of 3)",
+      "Then… (2 of 3)",
+      "Then… (3 of 3)",
+      "Contradiction",
+      "Conclusion",
+    ]);
+  });
+
+  it("shows a single frame without a counter or a way back", async () => {
+    const onApply = vi.fn<() => void>();
+    const user = userEvent.setup();
+    render(
+      <Stepping
+        frames={[stuckFrame({ row: 0, col: 0 }, defaultMessages)]}
+        applyLabel="Reveal the cell"
+        onApply={onApply}
+      />,
+    );
+    expect(screen.getByText("No hint available")).toBeInTheDocument();
+    expect(screen.queryByText(/^Step/)).not.toBeInTheDocument();
+    expect(names()).toEqual(["Reveal the cell", "Close"]);
+    await user.click(button("Reveal the cell"));
+    expect(onApply).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays within its frames when the index does not", () => {
+    setup(sampleSteps.pair, { index: 7 });
+    expect(screen.getByText("Step 2 of 2")).toBeInTheDocument();
+    expect(names()).toEqual(["Back", "Apply", "Close"]);
+  });
+
+  it("uses the messages it is given", () => {
+    const messages = {
+      ...defaultMessages,
+      hints: {
+        ...defaultMessages.hints,
+        panel: "Tipp",
+        back: "Zurück",
+        next: "Weiter",
+        close: "Schließen",
+        progress: (current: number, total: number) => `${current}/${total}`,
+      },
+    };
+    setup(sampleSteps.pair, { messages });
+    expect(screen.getByRole("region", { name: "Tipp" })).toBeInTheDocument();
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    expect(names()).toEqual(["Zurück", "Weiter", "Schließen"]);
+  });
+
+  it("is a themed root on its own and passes on its class", () => {
+    const { container } = setup(sampleSteps.pair, { theme: "dark", className: "mine" });
+    expect(container.firstElementChild).toHaveClass("guchopa-player", "guchopa-hint", "mine");
+    expect(container.firstElementChild).toHaveAttribute("data-theme", "dark");
+    expect(container.firstElementChild).toHaveAttribute("data-open");
+  });
+
+  it("lets a host move the focus to it and ask whether it has it", async () => {
+    function Host() {
+      const panel = useRef<HintPanelHandle>(null);
+      const [answer, setAnswer] = useState("");
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              const before = panel.current?.hasFocus() ?? false;
+              panel.current?.focus();
+              setAnswer(`${String(before)} ${String(panel.current?.hasFocus() ?? false)}`);
+            }}
+          >
+            ask
+          </button>
+          <output>{answer}</output>
+          <Stepping ref={panel} frames={framesOf(sampleSteps.pair)} />
+        </>
+      );
+    }
+    render(<Host />);
+    await userEvent.setup().click(button("ask"));
+    expect(button("Next")).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("false true");
+  });
+});

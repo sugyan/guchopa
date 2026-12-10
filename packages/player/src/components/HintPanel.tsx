@@ -1,0 +1,181 @@
+import { useImperativeHandle, useRef, type Ref } from "react";
+import type { HintFrame, HintPiece } from "../hint/frames.js";
+import { defaultMessages, type Messages } from "../messages.js";
+import { handSymbols } from "../symbols/hands.js";
+import type { SymbolSet } from "../symbols/types.js";
+import { Button } from "./Button.js";
+import { classNames, customProperties, Root, type Theme } from "./root.js";
+
+/** What a host can ask of a rendered hint panel. */
+export interface HintPanelHandle {
+  /** Moves the keyboard focus to the button that leads on: Next, or Apply on the last frame. */
+  focus(): void;
+  /** Whether the keyboard focus is inside the panel. */
+  hasFocus(): boolean;
+}
+
+/** The properties of `HintPanel`. */
+export interface HintPanelProps {
+  /**
+   * The frames of the open hint, as `hintFrames` returns them. With `null`
+   * or without frames the panel is closed: it takes no room and keeps only
+   * its live region, so that the first frame of the next hint is announced.
+   */
+  frames: readonly HintFrame[] | null;
+  /** The frame to show, counted from zero. */
+  index: number;
+  /** Back or Next was pressed. */
+  onIndexChange: (index: number) => void;
+  /** The button of the last frame was pressed. */
+  onApply: () => void;
+  onClose: () => void;
+  /** The label of the button of the last frame. Default: `messages.hints.apply`. */
+  applyLabel?: string | undefined;
+  symbols?: SymbolSet | undefined;
+  messages?: Messages | undefined;
+  /** Used when the panel is not rendered inside another component of the player. */
+  theme?: Theme | undefined;
+  className?: string | undefined;
+  ref?: Ref<HintPanelHandle> | undefined;
+}
+
+function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
+  switch (piece.kind) {
+    case "text":
+      return <p className="guchopa-hint-paragraph">{piece.text}</p>;
+    case "conclusion":
+      return <p className="guchopa-hint-conclusion">{piece.text}</p>;
+    case "list":
+      return (
+        <ul className="guchopa-hint-list">
+          {piece.items.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      );
+    case "completions": {
+      const size = Math.max(0, ...piece.rows.map((row) => row.hands.length));
+      return (
+        <div className="guchopa-hint-completions" style={customProperties({ "--guchopa-n": size })}>
+          {piece.rows.map((row, index) => (
+            <div key={index} className="guchopa-hint-completion" role="img" aria-label={row.label}>
+              {row.hands.map((hand, position) => (
+                <span
+                  key={position}
+                  className="guchopa-hint-slot"
+                  data-placed={piece.placed.includes(position) || undefined}
+                  data-agreeing={piece.agreeing.includes(position) || undefined}
+                >
+                  <span className="guchopa-hand" data-hand={hand}>
+                    {symbols.hands[hand].render()}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    }
+  }
+}
+
+/**
+ * Shows a hint one frame at a time, with buttons to step back and forth, to
+ * apply the hint from its last frame and to close it. The panel is part of
+ * the page, not a dialog: it belongs under the board, which stays in view
+ * and usable while the hint is read.
+ *
+ * Assistive technology hears every frame, because the text sits in a live
+ * region that exists before the first frame arrives. Render the panel for
+ * as long as hints can be asked for, and pass `frames` while one is open.
+ */
+export function HintPanel({
+  frames,
+  index,
+  onIndexChange,
+  onApply,
+  onClose,
+  applyLabel,
+  symbols = handSymbols,
+  messages = defaultMessages,
+  theme,
+  className,
+  ref,
+}: HintPanelProps) {
+  const { hints } = messages;
+  const root = useRef<HTMLDivElement>(null);
+  const leading = useRef<HTMLButtonElement>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus() {
+        leading.current?.focus();
+      },
+      hasFocus() {
+        return root.current?.contains(document.activeElement) ?? false;
+      },
+    }),
+    [],
+  );
+
+  const total = frames?.length ?? 0;
+  const position = Math.min(Math.max(index, 0), total - 1);
+  const frame = frames?.[position];
+  const last = position === total - 1;
+
+  return (
+    <Root
+      ref={root}
+      theme={theme}
+      className={classNames("guchopa-hint", className)}
+      role={frame === undefined ? undefined : "region"}
+      aria-label={frame === undefined ? undefined : hints.panel}
+      data-open={frame !== undefined || undefined}
+    >
+      <div className="guchopa-hint-text" aria-live="polite" aria-atomic="true">
+        {frame !== undefined && (
+          <div key={position} className="guchopa-hint-frame" data-kind={frame.kind}>
+            <p className="guchopa-hint-head">
+              <span className="guchopa-hint-title">{frame.title}</span>
+              {total > 1 && (
+                <span className="guchopa-hint-progress">{hints.progress(position + 1, total)}</span>
+              )}
+            </p>
+            {frame.pieces.map((piece, at) => (
+              <Piece key={at} piece={piece} symbols={symbols} />
+            ))}
+          </div>
+        )}
+      </div>
+      {frame !== undefined && (
+        <div className="guchopa-hint-actions">
+          {total > 1 && (
+            <Button
+              disabled={position === 0}
+              onPress={() => {
+                onIndexChange(position - 1);
+              }}
+            >
+              {hints.back}
+            </Button>
+          )}
+          <Button
+            ref={leading}
+            variant="primary"
+            onPress={() => {
+              if (last) onApply();
+              else onIndexChange(position + 1);
+            }}
+          >
+            {last ? (applyLabel ?? hints.apply) : hints.next}
+          </Button>
+          <span className="guchopa-hint-spacer" />
+          <Button variant="quiet" onPress={onClose}>
+            {hints.close}
+          </Button>
+        </div>
+      )}
+    </Root>
+  );
+}
