@@ -14,6 +14,7 @@ use super::state::{LineView, State};
 use super::step::{Action, Difficulty, Reason, Step, Technique};
 
 mod pair;
+mod sandwich;
 #[cfg(test)]
 mod soundness;
 #[cfg(test)]
@@ -29,7 +30,10 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 1] = [(Technique::Pair, pair::scan)];
+pub(crate) const IN_LINE: [(Technique, Scan); 2] = [
+    (Technique::Pair, pair::scan),
+    (Technique::Sandwich, sandwich::scan),
+];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
 /// whole board, in the order of the solver: by technique in the order of the
@@ -73,6 +77,8 @@ pub(crate) struct Instance {
 enum Kind {
     /// The cells at `pos` and `pos + 1` hold the hand.
     Pair { pos: u8 },
+    /// The cells at `pos` and `pos + 2` hold the hand.
+    Sandwich { pos: u8 },
 }
 
 impl Instance {
@@ -105,6 +111,7 @@ impl Instance {
     pub(crate) fn technique(&self) -> Technique {
         match self.kind {
             Kind::Pair { .. } => Technique::Pair,
+            Kind::Sandwich { .. } => Technique::Sandwich,
         }
     }
 
@@ -129,6 +136,7 @@ impl Instance {
         let (view, hand) = (&self.view, self.hand);
         match self.kind {
             Kind::Pair { pos } => pair::reason(view, pos, hand),
+            Kind::Sandwich { pos } => sandwich::reason(view, pos, hand),
         }
     }
 
