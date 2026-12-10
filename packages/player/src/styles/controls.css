@@ -139,6 +139,17 @@
     gap: 0.5rem;
   }
 
+  /* On the narrowest phones the buttons move together, so that all five share one row. */
+  @media (max-width: 22.4rem) {
+    .guchopa-player .guchopa-controls {
+      gap: 0.25rem;
+    }
+
+    .guchopa-player .guchopa-controls .guchopa-button {
+      padding-inline: 0.5rem;
+    }
+  }
+
   .guchopa-player .guchopa-status {
     min-height: 1.4em;
     margin: 0;

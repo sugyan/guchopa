@@ -151,6 +151,21 @@ test.describe("generating", () => {
   });
 });
 
+test.describe("the buttons of a game on the narrowest phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+
+  test("share one row under a board that fills the window", async ({ page }) => {
+    await page.goto("/?size=10&seed=0");
+    const buttons = page.getByRole("group", { name: "Game controls" }).getByRole("button");
+    await expect(buttons).toHaveCount(5);
+    const tops = await buttons.evaluateAll((all) =>
+      all.map((button) => Math.round(button.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size).toBe(1);
+    expect(await overflow(page)).toBe(0);
+  });
+});
+
 test.describe("the history", () => {
   test("back returns to the form and forward to the puzzle", async ({ page }) => {
     await page.goto("/");
