@@ -9,6 +9,25 @@ use crate::rng::Draw;
 /// The largest number of rows of a board.
 const LINES: usize = MAX_SIZE as usize;
 
+/// The pairs `[i, j]` of two lines of the largest board with `i < j`, in
+/// ascending order of `j` and then of `i`. The pairs of a board of size `n`
+/// are the first `n * (n - 1) / 2` of them.
+const PAIRS: [[u8; 2]; LINES * (LINES - 1) / 2] = {
+    let mut pairs = [[0; 2]; LINES * (LINES - 1) / 2];
+    let mut index = 0;
+    let mut second = 1;
+    while second < MAX_SIZE {
+        let mut first = 0;
+        while first < second {
+            pairs[index] = [first, second];
+            index += 1;
+            first += 1;
+        }
+        second += 1;
+    }
+    pairs
+};
+
 /// A full board that changes by *switch moves*, each of which turns a valid
 /// board into another valid board.
 ///
@@ -131,31 +150,19 @@ impl SwitchChain {
 
     /// Draws a switch move and makes it; tells whether it was accepted.
     ///
-    /// A proposal makes four calls of [`Draw::below`] in this order, with
-    /// `n` for the size of the board:
+    /// A proposal makes two calls of [`Draw::below`], both with the number
+    /// of pairs of lines, `n * (n - 1) / 2` for a board of size `n`: the
+    /// first result is the number of the pair of rows and the second the
+    /// number of the pair of columns. The pairs `(i, j)` of two lines with
+    /// `i < j` are numbered from zero in ascending order of `j` and then
+    /// of `i`: `(0, 1)`, `(0, 2)`, `(1, 2)`, `(0, 3)` and so on.
     ///
-    /// 1. the first row: `below(n)`;
-    /// 2. the second row: `below(n - 1)`, counted among the rows other
-    ///    than the first, so a result that is not below the first row
-    ///    stands for the row after it;
-    /// 3. the first column: `below(n)`;
-    /// 4. the second column: `below(n - 1)`, counted in the same way among
-    ///    the columns other than the first.
-    ///
-    /// All four are drawn whatever the board holds.
+    /// Both numbers are drawn whatever the board holds.
     pub fn propose<R: Rng + ?Sized>(&mut self, rng: &mut R) -> bool {
-        let n = u32::from(self.size);
-        let mut pair = || {
-            let first = rng.below(n);
-            let second = rng.below(n - 1);
-            [
-                first as usize,
-                (second + u32::from(second >= first)) as usize,
-            ]
-        };
-        let rows = pair();
-        let cols = pair();
-        self.switch_at(rows, cols)
+        let pairs = u32::from(self.size) * (u32::from(self.size) - 1) / 2;
+        let rows = PAIRS[rng.below(pairs) as usize];
+        let cols = PAIRS[rng.below(pairs) as usize];
+        self.switch_at(rows.map(usize::from), cols.map(usize::from))
     }
 
     /// Makes `proposals` proposals, one after the other, and returns how
@@ -386,36 +393,46 @@ mod tests {
     }
 
     #[test]
-    fn a_proposal_draws_two_rows_and_then_two_columns() {
+    fn the_pairs_of_lines_are_numbered_by_their_second_line() {
+        assert_eq!(PAIRS[..6], [[0, 1], [0, 2], [1, 2], [0, 3], [1, 3], [2, 3]]);
+        assert_eq!(PAIRS[PAIRS.len() - 1], [14, 15]);
+        // The pairs of a smaller board come first, each once.
+        for size in 2..=MAX_SIZE {
+            let count = usize::from(size) * (usize::from(size) - 1) / 2;
+            let mut expected: Vec<[u8; 2]> = pairs(size).collect();
+            expected.sort_by_key(|&[first, second]| [second, first]);
+            assert_eq!(PAIRS[..count], expected, "{size}");
+        }
+    }
+
+    #[test]
+    fn a_proposal_draws_the_rows_and_then_the_columns() {
         let start = SwitchChain::new(&diagonal_board(TWO, 6).unwrap());
-        // The four numbers of a proposal are below 6, 5, 6 and 5. The
-        // script gives 0, 0, 1 and 1: the rows 0 and 1, because a second
-        // number that is not below the first stands for the line after it,
-        // and the columns 1 and 2.
-        let mut rng = Scripted::new([1, 1, 0x2aaa_aaac, 0x3333_3334]);
+        // A board of size 6 has 15 pairs of lines. The script gives the
+        // numbers 0 and 2: the rows 0 and 1 and the columns 1 and 2.
+        let mut rng = Scripted::new([1, 0x2222_2223]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
-        assert_eq!(rng.taken(), 4);
+        assert_eq!(rng.taken(), 2);
         let mut expected = start.clone();
         assert!(expected.switch([0, 1], [1, 2]));
         assert_eq!(chain, expected);
 
-        // 3, 2, 5 and 4: the rows 3 and 2 and the columns 5 and 4, because
-        // a second number below the first stands for itself.
-        let mut rng = Scripted::new([0x8000_0001, 0x6666_6667, 0xd555_5556, 0xcccc_cccd]);
+        // 5 and 14: the rows 2 and 3 and the columns 4 and 5.
+        let mut rng = Scripted::new([0x5555_5556, 0xeeee_eeef]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
-        assert_eq!(rng.taken(), 4);
+        assert_eq!(rng.taken(), 2);
         let mut expected = start.clone();
-        assert!(expected.switch([3, 2], [5, 4]));
+        assert!(expected.switch([2, 3], [4, 5]));
         assert_eq!(chain, expected);
 
-        // A proposal that is refused takes its four numbers as well: the
-        // rows 0 and 1 and the columns 3 and 0.
-        let mut rng = Scripted::new([1, 1, 0x8000_0001, 1]);
+        // A proposal that is refused takes its two numbers as well: 0 and
+        // 3 are the rows 0 and 1 and the columns 0 and 3.
+        let mut rng = Scripted::new([1, 0x3333_3334]);
         let mut chain = start.clone();
         assert!(!chain.propose(&mut rng));
-        assert_eq!(rng.taken(), 4);
+        assert_eq!(rng.taken(), 2);
         assert_eq!(chain, start);
     }
 
