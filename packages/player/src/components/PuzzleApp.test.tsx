@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type {
@@ -390,6 +390,38 @@ describe("generating", () => {
 
     pending.resolve(result({ rules: { hands: 2 }, size: 6, seed: "0" }));
     await screen.findByRole("grid");
+  });
+
+  it("reports to the host as it is when the engine answers", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    const seen: number[] = [];
+    function Host() {
+      const [count, setCount] = useState(0);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setCount(count + 1);
+            }}
+          >
+            Count
+          </button>
+          <PuzzleApp engine={engine} onGenerated={() => seen.push(count)} />
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Host />);
+    await form();
+    await user.click(button("Generate"));
+    // The host renders twice while the engine works; each time its callback is a new one.
+    await user.click(button("Count"));
+    await user.click(button("Count"));
+    pending.resolve(result({ rules: { hands: 2 }, size: 6, seed: "0" }));
+    await screen.findByRole("grid");
+    expect(seen).toEqual([2]);
   });
 
   it("asks once however often the busy button is pressed", async () => {

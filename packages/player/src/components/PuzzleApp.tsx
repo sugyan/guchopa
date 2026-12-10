@@ -153,6 +153,12 @@ export function PuzzleApp({
   /** The view changed under the focus, which is to move to the app itself. */
   const refocus = useRef(false);
 
+  // The engine answers later, and the host may have rendered again by then.
+  const generatedHandler = useRef(onGenerated);
+  useEffect(() => {
+    generatedHandler.current = onGenerated;
+  });
+
   const loadOffer = () => {
     // An engine that throws instead of rejecting fails like any other.
     new Promise<EngineInfo>((resolve) => {
@@ -181,7 +187,7 @@ export function PuzzleApp({
         setFailure(null);
         setShown({ request: started.request, result });
         setWanted(settingsOf(started.request));
-        onGenerated?.(started.request, result);
+        generatedHandler.current?.(started.request, result);
       },
       (error: unknown) => {
         if (!current()) return;
