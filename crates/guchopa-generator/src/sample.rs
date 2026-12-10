@@ -17,9 +17,9 @@ const THREE_HAND_SIZES: [u8; 1] = [6];
 /// `rules`, in ascending order: 4, 6 and 8 with two hands, and 6 with three.
 ///
 /// These are the sizes at which drawing rows until a whole board fits is
-/// fast: a board takes about 4 attempts at 4x4 and about 700 at 6x6 with
-/// two hands, 144,000 at 8x8 and 15,000 at 6x6 with three hands. The next
-/// sizes would take billions.
+/// fast: a board takes about 14 attempts at 4x4 and about 700 at 6x6 with
+/// two hands, 144,000 at 8x8 and 15,000 at 6x6 with three hands. The
+/// number grows too fast for the sizes after these.
 pub const fn sampled_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
         Hands::Two => &TWO_HAND_SIZES,

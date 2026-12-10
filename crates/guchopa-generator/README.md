@@ -63,7 +63,7 @@ already work for the three-hand game, the first at 6x6 and the second on every b
 1. **A full board.** `sample_solution` draws the rows of the board one after the other, each
    uniformly from the table of all valid lines, and starts over as soon as a row breaks a column.
    Every valid board has the same chance in each attempt, so the boards that come out are exactly
-   uniformly distributed. The number of attempts grows fast with the board: about 4 at 4x4, 700
+   uniformly distributed. The number of attempts grows fast with the board: about 14 at 4x4, 700
    at 6x6 and 144,000 at 8x8 with two hands, and 15,000 at 6x6 with three hands. Larger boards
    need a different sampler, which is planned.
 2. **Every clue.** The board is given away completely: a hand in every cell and a sign on every
