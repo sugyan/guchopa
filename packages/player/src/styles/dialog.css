@@ -1,0 +1,42 @@
+@layer guchopa {
+  .guchopa-player .guchopa-dialog {
+    width: min(22rem, calc(100vw - 2rem));
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--guchopa-radius) * 1.4);
+    background: var(--guchopa-color-surface);
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.3);
+    color: var(--guchopa-color-text);
+  }
+
+  .guchopa-player .guchopa-dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .guchopa-player .guchopa-dialog-body {
+    display: grid;
+    gap: 0.625rem;
+    padding: 1.25rem;
+  }
+
+  .guchopa-player .guchopa-dialog-title {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .guchopa-player .guchopa-dialog-message {
+    margin: 0;
+    color: var(--guchopa-color-muted);
+    font-size: 0.9375rem;
+  }
+
+  .guchopa-player .guchopa-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+}

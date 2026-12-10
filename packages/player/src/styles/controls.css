@@ -1,0 +1,153 @@
+@layer guchopa {
+  /*
+   * The player is a single column that is as wide as its widest part, the
+   * board or the row of buttons, and never wider than the space it is given.
+   */
+  .guchopa-player.guchopa-game,
+  .guchopa-player .guchopa-game {
+    display: grid;
+    grid-template-columns: fit-content(100%);
+    justify-content: center;
+    row-gap: 0.75rem;
+  }
+
+  .guchopa-player .guchopa-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+  }
+
+  .guchopa-player .guchopa-badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--guchopa-color-text) 9%, transparent);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .guchopa-player .guchopa-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4em;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0 0.95rem;
+    border: 1px solid var(--guchopa-color-line);
+    border-radius: var(--guchopa-radius);
+    background: var(--guchopa-color-surface);
+    color: var(--guchopa-color-text);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    appearance: none;
+  }
+
+  .guchopa-player .guchopa-button:focus-visible {
+    outline: 2px solid var(--guchopa-color-select);
+    outline-offset: 2px;
+  }
+
+  .guchopa-player .guchopa-button[data-variant="primary"] {
+    border-color: transparent;
+    background: var(--guchopa-color-text);
+    color: var(--guchopa-color-bg);
+  }
+
+  .guchopa-player .guchopa-button[data-variant="danger"] {
+    border-color: transparent;
+    background: var(--guchopa-color-error);
+    color: var(--guchopa-color-surface);
+  }
+
+  .guchopa-player .guchopa-button[data-variant="quiet"] {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .guchopa-player .guchopa-button[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* Hover styles would stick after a tap on a touch screen. */
+  @media (hover: hover) {
+    .guchopa-player .guchopa-button:not([aria-disabled="true"]):hover {
+      background: color-mix(in srgb, var(--guchopa-color-text) 7%, var(--guchopa-color-surface));
+    }
+
+    .guchopa-player .guchopa-button[data-variant="primary"]:not([aria-disabled="true"]):hover {
+      background: color-mix(in srgb, var(--guchopa-color-text) 86%, var(--guchopa-color-bg));
+    }
+
+    .guchopa-player .guchopa-button[data-variant="danger"]:not([aria-disabled="true"]):hover {
+      background: color-mix(in srgb, var(--guchopa-color-error) 86%, var(--guchopa-color-text));
+    }
+
+    .guchopa-player .guchopa-button[data-variant="quiet"]:not([aria-disabled="true"]):hover {
+      background: color-mix(in srgb, var(--guchopa-color-text) 8%, transparent);
+    }
+  }
+
+  .guchopa-player .guchopa-button[data-icon] {
+    padding: 0;
+  }
+
+  .guchopa-player .guchopa-icon {
+    display: block;
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  .guchopa-player .guchopa-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .guchopa-player .guchopa-status {
+    min-height: 1.4em;
+    margin: 0;
+    color: var(--guchopa-color-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  .guchopa-player .guchopa-banner {
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--guchopa-color-success) 50%, transparent);
+    border-radius: var(--guchopa-radius);
+    background: color-mix(in srgb, var(--guchopa-color-success) 13%, var(--guchopa-color-surface));
+    text-align: center;
+  }
+
+  .guchopa-player .guchopa-banner-title {
+    margin: 0;
+    color: var(--guchopa-color-success);
+    font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+
+  .guchopa-player .guchopa-banner-detail {
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+
+  .guchopa-player .guchopa-banner .guchopa-button {
+    margin-top: 0.5rem;
+  }
+}

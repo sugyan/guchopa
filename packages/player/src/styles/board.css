@@ -1,0 +1,228 @@
+@layer guchopa {
+  /*
+   * The frame scrolls sideways when a board does not fit even with the
+   * smallest cells; otherwise it is invisible.
+   */
+  .guchopa-player.guchopa-board-frame,
+  .guchopa-player .guchopa-board-frame {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /*
+   * The board is as wide as its cells: they grow with the space the board is
+   * given, between the smallest and the largest cell size, and the board never
+   * exceeds its maximal width. `--guchopa-n` is the number of cells per side.
+   */
+  .guchopa-player .guchopa-board {
+    --guchopa-track-max: min(
+      var(--guchopa-cell-max),
+      (var(--guchopa-board-max) - (var(--guchopa-n) - 1) * var(--guchopa-gap)) / var(--guchopa-n)
+    );
+    --guchopa-track-min: min(var(--guchopa-cell-min), var(--guchopa-track-max));
+    position: relative;
+    width: fit-content;
+    margin-inline: auto;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .guchopa-player .guchopa-grid {
+    display: grid;
+    gap: var(--guchopa-gap);
+  }
+
+  .guchopa-player .guchopa-row {
+    display: grid;
+    grid-template-columns: repeat(
+      var(--guchopa-n),
+      minmax(var(--guchopa-track-min), var(--guchopa-track-max))
+    );
+    gap: var(--guchopa-gap);
+  }
+
+  .guchopa-player .guchopa-cell {
+    position: relative;
+    min-width: 0;
+    aspect-ratio: 1;
+    border: 1px solid var(--guchopa-color-line);
+    border-radius: min(var(--guchopa-radius), 22%);
+    background: var(--guchopa-color-cell);
+    cursor: pointer;
+    outline: none;
+  }
+
+  .guchopa-player .guchopa-cell[data-given] {
+    border-color: transparent;
+    background: var(--guchopa-color-given);
+    cursor: default;
+  }
+
+  /*
+   * The selected cell wears a heavy ring; a cell that only has the keyboard
+   * focus wears a lighter one. Both lie inside the cell, so the frame never
+   * cuts them off.
+   */
+  .guchopa-player .guchopa-cell:focus-visible {
+    border-color: var(--guchopa-color-select);
+    box-shadow: inset 0 0 0 1px var(--guchopa-color-select);
+  }
+
+  .guchopa-player .guchopa-cell[data-selected] {
+    border-color: var(--guchopa-color-select);
+    box-shadow: inset 0 0 0 2px var(--guchopa-color-select);
+  }
+
+  /* A solved board shows no selection, only the keyboard focus. */
+  .guchopa-player .guchopa-board[data-solved] .guchopa-cell[data-selected]:not(:focus-visible) {
+    border-color: var(--guchopa-color-line);
+    box-shadow: none;
+  }
+
+  .guchopa-player
+    .guchopa-board[data-solved]
+    .guchopa-cell[data-given][data-selected]:not(:focus-visible) {
+    border-color: transparent;
+  }
+
+  /* A hand, or the ghost of one, fills its cell. */
+  .guchopa-player .guchopa-hand {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-hand[data-hand="0"] {
+    color: var(--guchopa-color-rock);
+  }
+
+  .guchopa-player .guchopa-hand[data-hand="1"] {
+    color: var(--guchopa-color-paper);
+  }
+
+  .guchopa-player .guchopa-hand[data-hand="2"] {
+    color: var(--guchopa-color-scissors);
+  }
+
+  .guchopa-player .guchopa-hand[data-ghost] {
+    opacity: 0.38;
+  }
+
+  .guchopa-player .guchopa-glyph {
+    display: block;
+    width: 70%;
+    height: 70%;
+    font-family: var(--guchopa-font);
+  }
+
+  /*
+   * A cell that takes part in a rule violation is hatched and outlined, so
+   * the mark does not depend on colour.
+   */
+  .guchopa-player .guchopa-cell[data-conflict]::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--guchopa-color-error) 30%, transparent) 0 2px,
+      transparent 2px 7px
+    );
+    box-shadow: inset 0 0 0 2px var(--guchopa-color-error);
+    pointer-events: none;
+  }
+
+  /* An entry that a check found to be wrong carries a badge in its corner. */
+  .guchopa-player .guchopa-cell[data-flagged] {
+    border-color: var(--guchopa-color-error);
+  }
+
+  .guchopa-player .guchopa-cell-flag {
+    position: absolute;
+    top: 3%;
+    right: 3%;
+    width: clamp(0.7rem, 32%, 1.15rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--guchopa-color-error);
+    box-shadow: 0 0 0 1.5px var(--guchopa-color-cell);
+    color: var(--guchopa-color-cell);
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-cell-flag svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* What a hint points at. */
+  .guchopa-player .guchopa-cell[data-highlight="line"] {
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--guchopa-color-hint) 10%, transparent) 0 0
+    );
+  }
+
+  .guchopa-player .guchopa-cell[data-highlight="cell"] {
+    border-color: var(--guchopa-color-hint);
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--guchopa-color-hint) 24%, transparent) 0 0
+    );
+  }
+
+  .guchopa-player .guchopa-cell[data-highlight="target"] {
+    border-color: transparent;
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--guchopa-color-hint) 10%, transparent) 0 0
+    );
+    outline: 2px dashed var(--guchopa-color-hint);
+    outline-offset: -2px;
+  }
+
+  /*
+   * The signs lie over the grid, each centred on the border between the two
+   * cells it joins. `--guchopa-x` and `--guchopa-y` count cells from the top
+   * left corner of the board to the centre of the sign.
+   */
+  .guchopa-player .guchopa-signs {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-sign {
+    position: absolute;
+    top: calc(
+      var(--guchopa-y) * (100% + var(--guchopa-gap)) / var(--guchopa-n) - var(--guchopa-gap) / 2
+    );
+    left: calc(
+      var(--guchopa-x) * (100% + var(--guchopa-gap)) / var(--guchopa-n) - var(--guchopa-gap) / 2
+    );
+    width: clamp(0.8125rem, (100% + var(--guchopa-gap)) / var(--guchopa-n) * 0.34, 1.5rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--guchopa-color-bg);
+    color: var(--guchopa-color-sign);
+    transform: translate(-50%, -50%);
+  }
+
+  .guchopa-player .guchopa-sign svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* A broken sign is drawn inverted. */
+  .guchopa-player .guchopa-sign[data-broken] {
+    background: var(--guchopa-color-error);
+    color: var(--guchopa-color-bg);
+  }
+
+  .guchopa-player .guchopa-sign[data-highlight] {
+    box-shadow: 0 0 0 2px var(--guchopa-color-hint);
+  }
+}

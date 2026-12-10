@@ -1,0 +1,106 @@
+/*
+ * The theme of the player. Every rule of the stylesheet sits in the cascade
+ * layer `guchopa` and under the root class `.guchopa-player`, so nothing
+ * leaks into the page and the unlayered styles of a host always win.
+ *
+ * Hosts restyle the player by setting the custom properties below on the
+ * root element, for example through the `className` prop of a component.
+ */
+@layer guchopa {
+  .guchopa-player {
+    --guchopa-font:
+      system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+    --guchopa-radius: 0.625rem;
+
+    /* The largest and the smallest side of a cell, and the widest board. */
+    --guchopa-cell-max: 4rem;
+    --guchopa-cell-min: 1.5rem;
+    --guchopa-board-max: 35rem;
+    /* The space between two cells. */
+    --guchopa-gap: 0.25rem;
+
+    --guchopa-color-bg: #f3f4f7;
+    --guchopa-color-surface: #ffffff;
+    --guchopa-color-text: #1d2330;
+    --guchopa-color-muted: #5b6475;
+    --guchopa-color-line: #c5cbd6;
+    --guchopa-color-cell: #ffffff;
+    --guchopa-color-given: #e1e5ec;
+    --guchopa-color-rock: #e8590c;
+    --guchopa-color-paper: #1c7ed6;
+    --guchopa-color-scissors: #0b9b6f;
+    --guchopa-color-sign: #454d5e;
+    --guchopa-color-select: #1d2330;
+    --guchopa-color-hint: #7048e8;
+    --guchopa-color-error: #d6336c;
+    --guchopa-color-success: #2b8a3e;
+
+    box-sizing: border-box;
+    background: var(--guchopa-color-bg);
+    color: var(--guchopa-color-text);
+    color-scheme: light;
+    font-family: var(--guchopa-font);
+    font-size: 1rem;
+    line-height: 1.4;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .guchopa-player:not([data-theme="light"]) {
+      --guchopa-color-bg: #14161b;
+      --guchopa-color-surface: #232730;
+      --guchopa-color-text: #e8ebf1;
+      --guchopa-color-muted: #9aa3b3;
+      --guchopa-color-line: #3b4250;
+      --guchopa-color-cell: #2b303b;
+      --guchopa-color-given: #1b1e26;
+      --guchopa-color-rock: #ff922b;
+      --guchopa-color-paper: #4dabf7;
+      --guchopa-color-scissors: #38d9a9;
+      --guchopa-color-sign: #b6bece;
+      --guchopa-color-select: #f1f3f7;
+      --guchopa-color-hint: #b197fc;
+      --guchopa-color-error: #ff6b8b;
+      --guchopa-color-success: #51cf66;
+      color-scheme: dark;
+    }
+  }
+
+  .guchopa-player[data-theme="dark"] {
+    --guchopa-color-bg: #14161b;
+    --guchopa-color-surface: #232730;
+    --guchopa-color-text: #e8ebf1;
+    --guchopa-color-muted: #9aa3b3;
+    --guchopa-color-line: #3b4250;
+    --guchopa-color-cell: #2b303b;
+    --guchopa-color-given: #1b1e26;
+    --guchopa-color-rock: #ff922b;
+    --guchopa-color-paper: #4dabf7;
+    --guchopa-color-scissors: #38d9a9;
+    --guchopa-color-sign: #b6bece;
+    --guchopa-color-select: #f1f3f7;
+    --guchopa-color-hint: #b197fc;
+    --guchopa-color-error: #ff6b8b;
+    --guchopa-color-success: #51cf66;
+    color-scheme: dark;
+  }
+
+  .guchopa-player *,
+  .guchopa-player *::before,
+  .guchopa-player *::after {
+    box-sizing: border-box;
+  }
+
+  /* Text for assistive technology only. */
+  .guchopa-player .guchopa-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
