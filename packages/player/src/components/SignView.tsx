@@ -8,16 +8,16 @@ import { customProperties } from "./root.js";
  */
 const STROKES: Record<Edge["dir"], Record<Sign, string>> = {
   right: {
-    same: "M4.6 6.1h6.8M4.6 9.9h6.8",
-    differ: "M5.1 5.1l5.8 5.8M10.9 5.1l-5.8 5.8",
-    "first-wins": "M6.1 4.4 10.3 8l-4.2 3.6",
-    "second-wins": "M9.9 4.4 5.7 8l4.2 3.6",
+    same: "M4.1 5.9h7.8M4.1 10.1h7.8",
+    differ: "M4.7 4.7l6.6 6.6M11.3 4.7l-6.6 6.6",
+    "first-wins": "M5.9 3.9 10.6 8l-4.7 4.1",
+    "second-wins": "M10.1 3.9 5.4 8l4.7 4.1",
   },
   down: {
-    same: "M4.6 6.1h6.8M4.6 9.9h6.8",
-    differ: "M5.1 5.1l5.8 5.8M10.9 5.1l-5.8 5.8",
-    "first-wins": "M4.4 6.1 8 10.3l3.6-4.2",
-    "second-wins": "M4.4 9.9 8 5.7l3.6 4.2",
+    same: "M4.1 5.9h7.8M4.1 10.1h7.8",
+    differ: "M4.7 4.7l6.6 6.6M11.3 4.7l-6.6 6.6",
+    "first-wins": "M3.9 5.9 8 10.6l4.1-4.7",
+    "second-wins": "M3.9 10.1 8 5.4l4.1 4.7",
   },
 };
 
@@ -66,7 +66,7 @@ export const SignView = memo(function SignView({
           d={STROKES[dir][sign]}
           fill="none"
           stroke="currentColor"
-          strokeWidth="2.1"
+          strokeWidth="2.3"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
