@@ -14,6 +14,7 @@ import type {
   Technique,
 } from "../engine/types.js";
 import { allFixtures, type Fixture } from "./fixtures.js";
+import { allSampleSteps, type SampleStep } from "./steps.js";
 
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
 
@@ -36,6 +37,8 @@ const LADDER: readonly [Technique, Difficulty][] = [
 export interface FixtureEngineOptions {
   /** The puzzles to serve. Default: every fixture that has a difficulty. */
   fixtures?: readonly Fixture[];
+  /** The steps `hint` can answer with, each on its own board. Default: every sample step. */
+  steps?: readonly SampleStep[];
   /** Answers `hint` instead of the built-in answer, for tests that need a particular hint. */
   hint?: (puzzle: Puzzle, board: Board) => Hint | Promise<Hint>;
   /** Supplies the seeds instead of the random number generator, for reproducible tests. */
@@ -53,6 +56,28 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Whether a puzzle is the fixture, or the fixture with further cells of its
+ * solution given. Such a puzzle has the solution of the fixture and no other.
+ */
+function poses(fixture: Fixture, puzzle: Puzzle): boolean {
+  const { rules, size, signs, givens } = fixture.puzzle;
+  return (
+    sameJson(
+      { rules, size, signs },
+      { rules: puzzle.rules, size: puzzle.size, signs: puzzle.signs },
+    ) &&
+    givens.every((row, r) =>
+      row.every((given, c) => {
+        const posed = puzzle.givens[r]?.[c] ?? null;
+        return given === null
+          ? posed === null || posed === fixture.solution[r]?.[c]
+          : posed === given;
+      }),
+    )
+  );
+}
+
+/**
  * An engine that serves canned puzzles instead of generating them. It
  * implements the whole `Engine` interface, validates requests and rejects
  * what it cannot serve with the error codes of the engine contract, so
@@ -61,10 +86,12 @@ function sameJson(a: unknown, b: unknown): boolean {
  * - `generate` picks among the fixtures of the requested rules, size and
  *   difficulty by seed, so the same request always gives the same puzzle.
  *   Every fixture counts as style `mixed`.
- * - `hint` knows the solutions of its fixtures: it reports mistakes and a
- *   solved board, and answers `stuck` otherwise, because it has no solver
- *   that could find a step. Pass `hint` in the options to script other
- *   answers.
+ * - `hint` knows the solutions of its fixtures, also when further cells of a
+ *   solution are given: it reports mistakes and a solved board. It has no
+ *   solver that could find a step. On the board of a sample step it answers
+ *   with that step, the first one when several samples share a board, and
+ *   with `stuck` on every other board. Pass `steps` or `hint` in the options
+ *   to script other answers.
  */
 export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine {
   const served = (options.fixtures ?? allFixtures).filter(
@@ -141,7 +168,7 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
 
   const hint = (puzzle: Puzzle, board: Board): Hint | Promise<Hint> => {
     if (options.hint) return options.hint(puzzle, board);
-    const fixture = (options.fixtures ?? allFixtures).find((item) => sameJson(item.puzzle, puzzle));
+    const fixture = (options.fixtures ?? allFixtures).find((item) => poses(item, puzzle));
     if (!fixture) throw createEngineError("unsupported", "the puzzle is not one of the fixtures");
     const entries = fixture.solution.flatMap((row, r) =>
       row.map((hand, c) => ({
@@ -154,7 +181,11 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
       .filter(({ hand, entry }) => entry !== null && entry !== hand)
       .map(({ cell }) => cell);
     if (mistakes.length > 0) return { kind: "mistakes", cells: mistakes };
-    return entries.every(({ entry }) => entry !== null) ? { kind: "solved" } : { kind: "stuck" };
+    if (entries.every(({ entry }) => entry !== null)) return { kind: "solved" };
+    const sample = (options.steps ?? allSampleSteps).find(
+      (item) => sameJson(item.fixture.puzzle, fixture.puzzle) && sameJson(item.cells, board.cells),
+    );
+    return sample ? { kind: "step", step: structuredClone(sample.step) } : { kind: "stuck" };
   };
 
   return {

@@ -4,6 +4,7 @@ import { isSeed } from "../engine/seed.js";
 import type { Board, GenerateRequest, Hint } from "../engine/types.js";
 import { createFixtureEngine } from "./fixture-engine.js";
 import { fixtures } from "./fixtures.js";
+import { allSampleSteps, samplePuzzle, sampleSteps } from "./steps.js";
 
 const request = (overrides: Partial<GenerateRequest> = {}): GenerateRequest => ({
   rules: { hands: 2 },
@@ -155,9 +156,85 @@ describe("hint", () => {
     expect(await createFixtureEngine().hint(puzzle, board())).toEqual({ kind: "stuck" });
   });
 
+  test("answers with a sample step on the board of that sample", async () => {
+    const engine = createFixtureEngine();
+    const { pair, sandwich } = sampleSteps;
+    expect(await engine.hint(pair.fixture.puzzle, { cells: pair.cells })).toEqual({
+      kind: "step",
+      step: pair.step,
+    });
+    expect(await engine.hint(sandwich.fixture.puzzle, { cells: sandwich.cells })).toEqual({
+      kind: "step",
+      step: sandwich.step,
+    });
+    // One entry further, the sample no longer applies.
+    const further = sandwich.cells.map((row, r) =>
+      row.map((hand, c) =>
+        r === 5 && c === 5 ? (sandwich.fixture.solution[r]?.[c] ?? null) : hand,
+      ),
+    );
+    expect(further).not.toEqual(sandwich.cells);
+    expect(await engine.hint(sandwich.fixture.puzzle, { cells: further })).toEqual({
+      kind: "stuck",
+    });
+  });
+
+  test("hands out copies of the sample steps", async () => {
+    const { pair } = sampleSteps;
+    const hint = await createFixtureEngine().hint(pair.fixture.puzzle, { cells: pair.cells });
+    expect(hint.kind === "step" && hint.step).not.toBe(pair.step);
+  });
+
+  test("answers with the first of the samples that share a board", async () => {
+    const { lastOneOpen, whatIfConflict, whatIfTriple } = sampleSteps;
+    expect(whatIfConflict.cells).toEqual(lastOneOpen.cells);
+    const { puzzle: shared } = lastOneOpen.fixture;
+    const cells = lastOneOpen.cells;
+    expect(await createFixtureEngine().hint(shared, { cells })).toEqual({
+      kind: "step",
+      step: lastOneOpen.step,
+    });
+    const scripted = createFixtureEngine({ steps: [whatIfTriple, whatIfConflict] });
+    expect(await scripted.hint(shared, { cells })).toEqual({
+      kind: "step",
+      step: whatIfTriple.step,
+    });
+    expect(await createFixtureEngine({ steps: [] }).hint(shared, { cells })).toEqual({
+      kind: "stuck",
+    });
+  });
+
+  test.each(allSampleSteps)(
+    "knows the puzzle that starts on the board of $name",
+    async (sample) => {
+      const engine = createFixtureEngine({ steps: [sample] });
+      const start = samplePuzzle(sample);
+      expect(await engine.hint(start, { cells: sample.cells })).toEqual({
+        kind: "step",
+        step: sample.step,
+      });
+      expect(await engine.hint(start, { cells: sample.fixture.solution })).toEqual({
+        kind: "solved",
+      });
+    },
+  );
+
   test("rejects puzzles it does not know", async () => {
-    const unknown = { ...puzzle, givens: puzzle.givens.map((row) => row.map(() => null)) };
-    expect(await rejection(createFixtureEngine().hint(unknown, board()))).toBe("unsupported");
+    const engine = createFixtureEngine();
+    const fewer = { ...puzzle, givens: puzzle.givens.map((row) => row.map(() => null)) };
+    expect(await rejection(engine.hint(fewer, board()))).toBe("unsupported");
+    // A further given has to agree with the solution of the fixture.
+    const wrong = {
+      ...puzzle,
+      givens: board((cells) => {
+        if (cells[0]) cells[0][0] = 1;
+      }).cells,
+    };
+    expect(await rejection(engine.hint(wrong, board()))).toBe("unsupported");
+    const signs = { ...puzzle.signs, right: puzzle.signs.right.map((row) => row.map(() => null)) };
+    expect(await rejection(engine.hint({ ...puzzle, signs }, board()))).toBe("unsupported");
+    const only = createFixtureEngine({ fixtures: [fixtures.easy6] });
+    expect(await rejection(only.hint(puzzle, board()))).toBe("unsupported");
   });
 
   test("can be scripted", async () => {
