@@ -1,5 +1,7 @@
 //! Signs: relations between the hands of two neighbouring cells.
 
+use std::fmt;
+
 use crate::hand::{Hand, Hands};
 
 /// A sign on an edge, which relates the hands of its two cells.
@@ -93,6 +95,19 @@ impl Sign {
             Sign::FirstWins => Sign::SecondWins,
             Sign::SecondWins => Sign::FirstWins,
         }
+    }
+}
+
+/// Writes the name of the sign: `same`, `differ`, `first-wins` or
+/// `second-wins`.
+impl fmt::Display for Sign {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(match self {
+            Sign::Same => "same",
+            Sign::Differ => "differ",
+            Sign::FirstWins => "first-wins",
+            Sign::SecondWins => "second-wins",
+        })
     }
 }
 
@@ -252,6 +267,12 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn display_is_the_name_of_the_sign() {
+        let names: Vec<String> = Sign::ALL.iter().map(Sign::to_string).collect();
+        assert_eq!(names, ["same", "differ", "first-wins", "second-wins"]);
     }
 
     #[test]

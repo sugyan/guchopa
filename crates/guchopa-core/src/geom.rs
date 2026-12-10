@@ -16,6 +16,7 @@
 //! `u8`.
 
 use std::cmp::Ordering;
+use std::fmt;
 
 /// A cell of the board.
 ///
@@ -387,6 +388,22 @@ const fn successor(coordinate: u8) -> u8 {
     }
 }
 
+/// Formats a cell for a message to a person, who counts rows and columns
+/// from 1: `row 1, column 2` is `Cell { row: 0, col: 1 }`.
+pub(crate) struct Place(pub(crate) Cell);
+
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Cell { row, col } = self.0;
+        write!(
+            f,
+            "row {}, column {}",
+            usize::from(row) + 1,
+            usize::from(col) + 1
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -675,6 +692,12 @@ mod tests {
                 assert_eq!(cell.edges(n).collect::<Vec<_>>(), touching);
             }
         }
+    }
+
+    #[test]
+    fn places_count_from_one() {
+        assert_eq!(Place(cell(0, 1)).to_string(), "row 1, column 2");
+        assert_eq!(Place(cell(255, 255)).to_string(), "row 256, column 256");
     }
 
     #[test]
