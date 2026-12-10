@@ -440,6 +440,7 @@ function Game({
             )}
             {offersHelp && (
               <Button
+                variant="quiet"
                 label={messages.help.title}
                 onPress={() => {
                   setHelping(true);

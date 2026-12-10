@@ -25,10 +25,17 @@
     gap: 0.25rem;
   }
 
-  /* The question mark of the button that opens the rules. */
+  /* The question mark of the button that opens the rules, in a ring. */
   .guchopa-player .guchopa-help-mark {
-    font-size: 1.125rem;
+    display: grid;
+    place-items: center;
+    width: 1.625rem;
+    height: 1.625rem;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    font-size: 0.9375rem;
     font-weight: 800;
+    line-height: 1;
   }
 
   .guchopa-player .guchopa-badge {
