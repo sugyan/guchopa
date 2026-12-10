@@ -16,6 +16,7 @@ use super::step::{Action, Difficulty, Reason, Step, Technique};
 mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
+mod last_one;
 mod pair;
 mod quota_full;
 mod sandwich;
@@ -35,7 +36,7 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 7] = [
+pub(crate) const IN_LINE: [(Technique, Scan); 8] = [
     (Technique::Pair, pair::scan),
     (Technique::Sandwich, sandwich::scan),
     (Technique::Sign, sign::scan),
@@ -43,6 +44,7 @@ pub(crate) const IN_LINE: [(Technique, Scan); 7] = [
     (Technique::EqualPairCapped, equal_pair_capped::scan),
     (Technique::EqualPairQuota, equal_pair_quota::scan),
     (Technique::CrossPairCount, cross_pair_count::scan),
+    (Technique::LastOne, last_one::scan),
 ];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
@@ -102,6 +104,8 @@ enum Kind {
     EqualPairQuota { pos: u8 },
     /// The pairs of `x` and the cells that hold the hand fill its quota.
     CrossPairCount,
+    /// The line lacks the hand once, and some cells cannot take it.
+    LastOne,
 }
 
 impl Instance {
@@ -140,6 +144,7 @@ impl Instance {
             Kind::EqualPairCapped { .. } => Technique::EqualPairCapped,
             Kind::EqualPairQuota { .. } => Technique::EqualPairQuota,
             Kind::CrossPairCount => Technique::CrossPairCount,
+            Kind::LastOne => Technique::LastOne,
         }
     }
 
@@ -170,6 +175,7 @@ impl Instance {
             Kind::EqualPairCapped { pos, cap } => equal_pair_capped::reason(view, pos, cap, hand),
             Kind::EqualPairQuota { pos } => equal_pair_quota::reason(view, pos, hand),
             Kind::CrossPairCount => cross_pair_count::reason(view, hand),
+            Kind::LastOne => last_one::reason(view, hand),
         }
     }
 
