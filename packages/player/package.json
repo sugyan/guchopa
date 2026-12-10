@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -b",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "peerDependencies": {
     "react": "^19.0.0",

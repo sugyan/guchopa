@@ -1,1 +1,35 @@
-export {};
+export type {
+  Action,
+  Blocked,
+  Board as BoardState,
+  Cell,
+  Contradiction,
+  Difficulty,
+  Edge,
+  Engine,
+  EngineError,
+  EngineErrorCode,
+  EngineInfo,
+  GameInfo,
+  GenerateRequest,
+  GenerateResult,
+  GenerateStats,
+  Hand,
+  Hint,
+  Implication,
+  Line,
+  Puzzle,
+  Reason,
+  Rules,
+  Sign,
+  SizeInfo,
+  Step,
+  Style,
+  StyleInfo,
+  Technique,
+  Violation,
+  Witness,
+} from "./engine/types.js";
+export type { EngineFailure } from "./engine/errors.js";
+export { createEngineError, engineErrorCode, toEngineError } from "./engine/errors.js";
+export { isSeed, MAX_SEED, parseSeed, randomSeed } from "./engine/seed.js";
