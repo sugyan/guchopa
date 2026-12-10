@@ -85,6 +85,11 @@ uses. This is repeated until nothing changes. If undecided cells remain, the sea
 the one whose row and column have the fewest patterns left and have run out of patterns most
 often so far, and tries its hands in ascending order. The results are the same on every platform.
 
+The solutions of a puzzle do not depend on this order, but the solution that is found first
+does. A program that turns a seed into a board with `solve_with` therefore gets other boards for
+its seeds when the choice of the branch cell changes. `tests/exact/golden.rs` pins the first
+boards of a few searches so that such a change does not pass unnoticed.
+
 A solver reuses the memory of its last search, so build one and keep it when many puzzles are
 checked. The example `exact_timing` measures the uniqueness check on the puzzles that a generator
 works with: on the way from a board with every clue to a puzzle from which no clue can be

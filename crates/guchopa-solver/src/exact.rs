@@ -53,7 +53,9 @@ const FEW_PATTERNS: usize = 8;
 /// which keeps the proof that a puzzle has no second solution short.
 ///
 /// The search is deterministic: the same puzzle gives the same solutions in
-/// the same order on every platform.
+/// the same order on every platform. The order follows from the choice of
+/// the branch cell, so a change to that choice changes the order, and with
+/// it the first solutions of a puzzle that has several.
 ///
 /// # Cost
 ///
@@ -167,6 +169,13 @@ impl ExactSolver {
     /// are more than twenty times as frequent as the average. A caller that
     /// needs evenly distributed boards has to mix the result further or to
     /// draw them in another way.
+    ///
+    /// Which board a sequence of answers leads to depends on the cell that
+    /// every branch chooses, as the type describes it. For a caller that
+    /// turns a seed into a board this way, that rule is part of what a seed
+    /// stands for: a change to it gives the same seed another board. The
+    /// tests of the crate pin the first boards of a few searches to make
+    /// such a change visible.
     ///
     /// # Panics
     ///

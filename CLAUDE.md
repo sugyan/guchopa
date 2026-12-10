@@ -117,7 +117,11 @@ needs no random number generator.
 - `testing.rs`: helpers for the unit tests.
 - `tests/exact/`: one test binary. `common.rs` has a solver by brute force on top of
   `guchopa_core::violations` and random puzzles; the other modules compare the two solvers and
-  pin the known numbers of full boards.
+  pin the known numbers of full boards. `golden.rs` pins the first boards of a few searches.
+  The set of solutions of a puzzle never depends on the search order, but the first board of
+  `solve_with` does. Nothing in the generator draws boards with `solve_with` yet; once
+  something does, the choice of the branch cell is part of what a seed means, and a change
+  that moves the boards of `golden.rs` also raises `GENERATOR_VERSION`.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
 

@@ -5,6 +5,7 @@ mod common;
 mod counts;
 mod cross_check;
 mod examples;
+mod golden;
 mod limits;
 mod order;
 mod sizes;
