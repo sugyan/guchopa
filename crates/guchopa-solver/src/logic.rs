@@ -15,9 +15,10 @@
 //! The solver reasons about the two-hand game only and refuses a puzzle of
 //! the three-hand game with [`Unsupported`].
 //!
-//! The solver does not climb the whole ladder yet. A technique that it
-//! does not apply has its name, its tier and its reason all the same, but a
-//! puzzle that needs it is left unfinished and unrated for now.
+//! The solver does not climb the whole ladder yet: it applies the
+//! techniques up to [`Technique::LastOne`]. The four techniques above have
+//! their names, tiers and reasons, but a puzzle that needs one of them is
+//! left unfinished and unrated for now.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -77,6 +78,33 @@ impl Default for LogicConfig {
 
 /// A solver that fills a board step by step with the techniques of the
 /// ladder; the [module](self) describes how.
+///
+/// ```
+/// use guchopa_core::Puzzle;
+/// use guchopa_solver::logic::{Difficulty, LogicSolver, Technique};
+///
+/// let puzzle: Puzzle = "
+///     +---------+
+///     | .=. . . |
+///     |         |
+///     | .xR . . |
+///     |         |
+///     | . . . . |
+///     |       x |
+///     | P . . . |
+///     +---------+"
+///     .parse()
+///     .expect("the text is a puzzle");
+///
+/// let solver = LogicSolver::default();
+/// let result = solver.solve_with_difficulty(&puzzle).expect("a puzzle with two hands");
+/// let solution = result.solution.expect("the techniques solve the puzzle");
+/// assert!(solution.satisfies(&puzzle));
+/// assert_eq!(result.difficulty, Some(Difficulty::Easy));
+/// // The sign beside the rock comes first: it makes its other end a paper.
+/// assert_eq!(result.steps[0].technique, Technique::Sign);
+/// assert_eq!(solver.solvable(&puzzle), Ok(true));
+/// ```
 #[derive(Debug, Clone, Default)]
 pub struct LogicSolver {
     config: LogicConfig,
@@ -240,12 +268,20 @@ fn check_rules(puzzle: &Puzzle) -> Result<(), Unsupported> {
 #[cfg(test)]
 mod tests {
     use guchopa_core::Hand::{Paper as P, Rock as R};
-    use guchopa_core::{Cell, Hand, Signs};
+    use guchopa_core::{Cell, Dir, Edge, Hand, Line, Sign, Signs};
 
     use super::*;
 
     /// The rules of the two-hand game.
     const TWO: Rules = Rules { hands: Hands::Two };
+
+    /// The solver that stops after the techniques of the lowest tier.
+    fn easy_solver() -> LogicSolver {
+        LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Easy,
+            ..LogicConfig::default()
+        })
+    }
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")
@@ -268,6 +304,19 @@ mod tests {
             placed.set(action.cell(), Some(action.hand()));
         }
     }
+
+    /// A puzzle with one solution that the techniques of the lowest tier
+    /// find.
+    const SMALL: &str = "
+        +---------+
+        | .=. . . |
+        |         |
+        | .xR . . |
+        |         |
+        | . . . . |
+        |       x |
+        | P . . . |
+        +---------+";
 
     #[test]
     fn three_hands_are_refused() {
@@ -430,5 +479,191 @@ mod tests {
     #[should_panic(expected = "the grid and the puzzle differ in size")]
     fn the_next_step_of_a_board_of_another_size_panics() {
         let _ = LogicSolver::default().next_step(&blank(TWO, 4), &Grid::new(6));
+    }
+
+    #[test]
+    fn the_small_example_is_easy() {
+        let puzzle = puzzle(SMALL);
+        let result = LogicSolver::default()
+            .solve_with_difficulty(&puzzle)
+            .unwrap();
+
+        let solution = result.solution.as_ref().expect("the puzzle is solved");
+        assert!(solution.satisfies(&puzzle));
+        let rows: Vec<String> = (0..4)
+            .map(|row| {
+                let hands = solution.line(Line::Row(row));
+                hands.map(|hand| hand.letter()).collect()
+            })
+            .collect();
+        assert_eq!(rows, ["RRPP", "PRPR", "RPRP", "PPRR"]);
+
+        assert_eq!(result.difficulty, Some(Difficulty::Easy));
+        assert_eq!(result.steps.len(), 14);
+        assert!(result.steps.iter().all(|step| step.actions.len() == 1));
+        let first = Step {
+            technique: Technique::Sign,
+            actions: vec![place(1, 0, P)],
+            reason: Reason::Sign {
+                edge: Edge::new(Cell::new(1, 0), Dir::Right),
+                sign: Sign::Differ,
+                from: Cell::new(1, 1),
+                hand: R,
+            },
+        };
+        assert_eq!(result.steps[0], first);
+        // The cap on the tier changes nothing for an easy puzzle.
+        assert_eq!(easy_solver().solve_with_difficulty(&puzzle), Ok(result));
+        assert_eq!(easy_solver().solvable(&puzzle), Ok(true));
+    }
+
+    #[test]
+    fn the_steps_of_a_solution_are_the_next_steps_of_its_boards() {
+        let puzzle = puzzle(SMALL);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        let mut placed = puzzle.givens().clone();
+        for step in &result.steps {
+            assert_eq!(
+                solver.next_step(&puzzle, &placed).unwrap().as_ref(),
+                Some(step)
+            );
+            apply(&mut placed, step);
+        }
+        assert!(placed.is_full());
+        assert_eq!(solver.next_step(&puzzle, &placed), Ok(None));
+        assert_eq!(
+            Some(placed),
+            result.solution.map(|solution| solution.to_grid())
+        );
+    }
+
+    #[test]
+    fn steps_that_end_on_a_wrong_board_give_no_solution() {
+        // The sign asks for a third paper in the last row.
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R P P |
+            |         |
+            | P P R R |
+            |         |
+            | R P R P |
+            |         |
+            | P R P=. |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        let technique = Technique::Sign;
+        let actions = vec![place(3, 3, P)];
+        assert!(matches!(
+            &result.steps[..],
+            [step] if step.technique == technique && step.actions == actions
+        ));
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn the_solver_stops_at_the_tier_of_its_configuration() {
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | R .=. . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let step = Step {
+            technique: Technique::EqualPairCapped,
+            actions: vec![place(0, 1, P), place(0, 2, P)],
+            reason: Reason::EqualPairCapped {
+                line: Line::Row(0),
+                edge: Edge::new(Cell::new(0, 1), Dir::Right),
+                cap: Cell::new(0, 0),
+                hand: R,
+            },
+        };
+
+        let solver = LogicSolver::default();
+        assert_eq!(solver.config(), LogicConfig::default());
+        assert_eq!(
+            solver.next_step(&puzzle, puzzle.givens()),
+            Ok(Some(step.clone()))
+        );
+        // Both solvers get stuck, the one with every technique a step later.
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(result.steps.first(), Some(&step));
+
+        let easy = easy_solver();
+        assert_eq!(easy.config().max_tier, Difficulty::Easy);
+        assert_eq!(easy.next_step(&puzzle, puzzle.givens()), Ok(None));
+        assert_eq!(easy.solve_with_difficulty(&puzzle).unwrap().steps, []);
+    }
+
+    #[test]
+    fn the_difficulty_is_the_highest_tier_of_the_steps() {
+        // The equal pair of the first row needs its cap; everything else
+        // is easy.
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R .=. . |
+            |         |
+            | . . . . |
+            |         |
+            | P R P R |
+            |         |
+            | R P R P |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert!(result.solution.is_some());
+        assert_eq!(result.difficulty, Some(Difficulty::Medium));
+        let tiers: Vec<Difficulty> = result
+            .steps
+            .iter()
+            .map(|step| step.technique.difficulty())
+            .collect();
+        assert_eq!(tiers.iter().max(), Some(&Difficulty::Medium));
+        assert!(tiers.contains(&Difficulty::Easy));
+        assert_eq!(solver.solvable(&puzzle), Ok(true));
+        assert_eq!(easy_solver().solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn a_cheaper_technique_comes_before_an_earlier_line() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R . R . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . P P . |
+            +---------+",
+        );
+        let step = LogicSolver::default()
+            .next_step(&puzzle, puzzle.givens())
+            .unwrap()
+            .expect("the board has a pair and a sandwich");
+        assert_eq!(step.technique, Technique::Pair);
+        assert_eq!(step.actions, [place(3, 0, R), place(3, 3, R)]);
     }
 }
