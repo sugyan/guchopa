@@ -216,7 +216,12 @@ test.describe("the rules of the game", () => {
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("listitem")).toHaveCount(3);
-    await expect(dialog.getByRole("img", { name: /^Puzzle board, 4 by 4/ })).toHaveCount(3);
+    // Each picture is named by what it shows.
+    await expect(dialog.getByRole("img")).toHaveCount(3);
+    await expect(
+      dialog.getByRole("img", { name: "Row 1 is fine. Row 3 holds paper three times in a row." }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("img", { name: /^Puzzle board/ })).toHaveCount(0);
     // The pictures mark their violations as the board of a game does.
     await expect(dialog.locator(".guchopa-cell[data-conflict]")).toHaveCount(6);
 
