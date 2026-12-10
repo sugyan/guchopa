@@ -1,0 +1,7 @@
+//! Tests of the logic solver on whole puzzles: on the example puzzles of
+//! the documentation and against the exact solver, which knows the
+//! solution of a puzzle without any of the techniques.
+
+mod common;
+mod examples;
+mod oracle;
