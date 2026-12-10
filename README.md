@@ -5,9 +5,10 @@ software around it: a seeded puzzle generator, an exact solver that proves that 
 single solution, a logic solver that rates the difficulty and explains the next step, and a web
 player that runs all of it in the browser through WebAssembly.
 
-The project is at an early stage. The core crate, the exact solver and the web player are in
-place; the logic solver, the generator and the WebAssembly bindings that connect the two sides
-are being built.
+The project is at an early stage. The core crate, the exact solver, a generator of puzzles with
+a single solution, a command-line tool and the web player are in place; the logic solver, the
+generation for a chosen difficulty and the WebAssembly bindings that connect the two sides are
+being built.
 
 ## The two-hand game
 
@@ -49,9 +50,9 @@ equally often, and a sign says either that two neighbours tie or which of them w
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
 | [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, and the exact solver for uniqueness checks. *Planned:* the logic solver behind difficulty ratings and hints. |
-| `crates/guchopa-generator` | *Planned.* Seeded puzzle generator. |
+| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one. *Planned:* puzzles of a chosen difficulty and boards larger than 8x8. |
 | `crates/guchopa-wasm` | *Planned.* WebAssembly bindings. |
-| `crates/guchopa-cli` | *Planned.* Command-line tool. |
+| [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates and solves puzzles. |
 | `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
 | [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
 | `packages/web` | Web app around the player. It serves a fixed set of puzzles until the engine runs in a Web Worker. |
@@ -59,6 +60,20 @@ equally often, and a sign says either that two neighbours tie or which of them w
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
 the WebAssembly bindings, the command-line tool and the analysis tools.
+
+## Command line
+
+The tool `guchopa` generates a puzzle from a seed and solves a puzzle in the text format:
+
+```bash
+cargo run --release -p guchopa-cli -- generate --size 6 --seed 1
+cargo run --release -p guchopa-cli -- generate --size 8 --style sign-heavy --format json
+cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 > puzzle.txt
+cargo run --release -p guchopa-cli -- solve puzzle.txt
+```
+
+The same seed, size and style always give the same puzzle. The
+[README of the tool](crates/guchopa-cli) lists the options.
 
 ## Development
 

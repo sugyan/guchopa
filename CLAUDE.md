@@ -38,9 +38,9 @@ guchopa/
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
 │   ├── guchopa-solver/     line tables, exact solver; (planned) logic solver, difficulty, hints
-│   ├── guchopa-generator/  (planned) seeded generator
+│   ├── guchopa-generator/  seeded generator: random numbers, full boards, removal of clues
 │   ├── guchopa-wasm/       (planned) WebAssembly bindings
-│   ├── guchopa-cli/        (planned) command-line tool
+│   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve
 │   └── guchopa-analysis/   (planned) development-only calibration tools
 ├── packages/
 │   ├── player/             guchopa-player: React player components and the engine contract
@@ -123,6 +123,47 @@ needs no random number generator.
 
 The logic solver, the difficulty rating and the hints are planned for this crate.
 
+### Generator (`guchopa-generator`)
+
+Depends on the core, on the solver and on `rand_core` and `rand_chacha` without their default
+features. It must keep building for `wasm32-unknown-unknown`, so it has no source of entropy:
+never add `rand` or `getrandom` to it.
+
+- `rng.rs`: `GameRng`, ChaCha with 20 rounds behind a `u64` seed (the seed fills the start of the
+  key in little-endian order), and the trait `Draw` with `below(n)` and `shuffle`, implemented
+  for every `rand_core::Rng`. `below` is unbiased (a multiplication with rejection) and both are
+  defined on `next_u32` alone. Every random choice of the generator goes through these two;
+  tests pin the start of the stream of a few seeds.
+- `sample.rs`: `sample_solution` draws a uniformly random full board by rejection: rows from the
+  line table, starting over at the first row that breaks a column. It serves two hands up to 8x8
+  and three hands at 6x6 (`sampled_sizes`) and refuses the other sizes; the sampler for larger
+  boards is planned.
+- `reduce.rs`: `reduce` gives every clue of a full board and tries to remove each one once, in
+  the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). A removal is kept when the exact
+  solver still counts one solution, so the result is minimal. It works for both games.
+- `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
+  `Generated`, `Stats`, `GenerateError` and `GENERATOR_VERSION`. `supported_sizes` lists what
+  `generate` offers: two hands at 4, 6 and 8. It refuses three hands until that game can be rated.
+- `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
+  read from the name only. Like the core crate, this crate lists itself as a dev-dependency with
+  the feature.
+- `tests/golden.rs`: the puzzles of a few seeds as text. A change that gives a seed another
+  puzzle raises `GENERATOR_VERSION` and replaces these texts; any other change must leave them
+  alone.
+- `examples/generate_stats.rs`: the average numbers of givens and signs per size and style and
+  the time per puzzle. Run it in release mode.
+
+Generating a puzzle of a chosen difficulty is planned; it will add a condition to the removal
+and a loop over attempts to `generate`.
+
+### Command-line tool (`guchopa-cli`)
+
+The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
+puzzle of a seed as text or JSON and offers the two-hand game only; `solve` reads a puzzle in the
+text format, prints its solution or, with `--count`, the number of its solutions. A failure is a
+message on standard error that starts with `guchopa:` and the exit status 1; the program does
+not panic on bad input. `tests/cli.rs` runs the built program.
+
 ### Web packages (`packages/`)
 
 An npm workspace with two packages; both have a README.
@@ -202,7 +243,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 - Generation is deterministic: the same seed, parameters and generator version give the same
   puzzle natively and in WebAssembly. Nothing that feeds a result may depend on the iteration
   order of a `HashMap` or `HashSet`, on floating point, on `sort_unstable` with keys that can tie,
-  on time, or on the width of `usize`. Histograms use arrays or `BTreeMap`.
+  on time, or on the width of `usize`. Histograms use arrays or `BTreeMap`. Random choices are
+  made with `Draw::below` and `Draw::shuffle` of the generator crate and with nothing else.
 - Tests are deterministic and live in inline `#[cfg(test)]` modules or in `tests/` directories.
 - Code, comments, documentation and commit messages are written in English.
 - Always spell the project name `guchopa`, `guchopa-` or `Guchopa` (CSS classes start with
