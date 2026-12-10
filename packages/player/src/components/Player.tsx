@@ -339,11 +339,17 @@ function Game({
   const finishHint = () => {
     if (hint === null) return;
     if (hint.ending.kind === "apply") {
-      run({ type: "applyHint", actions: hint.ending.actions });
+      const next = run({ type: "applyHint", actions: hint.ending.actions });
+      // A step that changes nothing has nothing more to offer either.
+      if (next.cells === state.cells) closeHint();
       return;
     }
     const { cell } = hint.ending;
     const next = run({ type: "reveal", cell });
+    if (next.cells === state.cells) {
+      closeHint();
+      return;
+    }
     const hand = handAt(next.cells, cell);
     if (hand !== null) {
       announce(messages.hints.revealed({ cell, hand: symbols.hands[hand].label }));

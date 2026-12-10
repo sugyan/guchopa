@@ -309,6 +309,22 @@ describe("a step", () => {
     expect(content(3, 0)).toBe("paper");
   });
 
+  it("closes a step that changes nothing when it is applied", async () => {
+    // The step fills a given cell, which the game never changes.
+    const step: Step = {
+      ...lastStep,
+      actions: [{ kind: "place", cell: { row: 0, col: 0 }, hand: 1 }],
+    };
+    const { user } = setup(lastCell, { engine: answering({ kind: "step", step }) });
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Next"));
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    expect(content(0, 0)).toBe("rock, given");
+    expect(button("Hint")).not.toHaveAttribute("aria-disabled");
+  });
+
   it("works in strict mode", async () => {
     const user = userEvent.setup();
     render(
