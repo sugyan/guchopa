@@ -85,4 +85,10 @@ the one whose row and column have the fewest patterns left and have run out of p
 often so far, and tries its hands in ascending order. The results are the same on every platform.
 
 A solver reuses the memory of its last search, so build one and keep it when many puzzles are
-checked.
+checked. The example `exact_timing` measures the uniqueness check on the puzzles that a generator
+works with: on the way from a board with every clue to a puzzle from which no clue can be
+removed, and on that puzzle itself.
+
+```bash
+cargo run --release -p guchopa-solver --example exact_timing
+```
