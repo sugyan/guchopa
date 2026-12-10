@@ -1,7 +1,9 @@
 //! Helpers shared by the tests: a small random number generator, a solver
 //! by brute force and random puzzles to compare the solvers on.
 
-use guchopa_core::{Cell, Edge, Grid, Hand, Puzzle, Rules, Sign, Signs, Solution, violations};
+use guchopa_core::{
+    Cell, Edge, Grid, Hand, Hands, Puzzle, Rules, Sign, Signs, Solution, violations,
+};
 
 /// A linear congruential generator. It is good enough to scatter clues and
 /// gives the same numbers on every platform.
@@ -120,7 +122,13 @@ pub struct Recipe {
 /// clue usually leaves it without any.
 pub fn random_puzzle(rng: &mut Lcg, rules: Rules, n: u8, recipe: Recipe) -> Puzzle {
     let solution = random_solution(rng, rules, n);
-    let mut puzzle = Puzzle::from_solution(&solution);
+    cut(rng, &solution, recipe)
+}
+
+/// The puzzle that the recipe cuts out of `solution`.
+pub fn cut(rng: &mut Lcg, solution: &Solution, recipe: Recipe) -> Puzzle {
+    let n = solution.size();
+    let mut puzzle = Puzzle::from_solution(solution);
     for cell in Cell::all(n) {
         if !rng.chance(recipe.givens) {
             puzzle.remove_given(cell);
@@ -199,4 +207,12 @@ pub fn solution(rules: Rules, rows: &[&str]) -> Solution {
         grid.set(cell, Hand::from_letter(letter));
     }
     Solution::new(rules, &grid).unwrap()
+}
+
+/// Every game with every board size that it allows.
+pub fn all_sizes() -> impl Iterator<Item = (Rules, u8)> {
+    Hands::ALL
+        .into_iter()
+        .map(|hands| Rules { hands })
+        .flat_map(|rules| rules.sizes().iter().map(move |&n| (rules, n)))
 }
