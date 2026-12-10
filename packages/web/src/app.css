@@ -1,0 +1,90 @@
+/*
+ * The page around the player. Its colours match the default palette of the
+ * player, which follows the colour scheme of the system in the same way.
+ */
+:root {
+  --app-bg: #f3f4f7;
+  --app-text: #1d2330;
+  --app-muted: #5b6475;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --app-bg: #14161b;
+    --app-text: #e8ebf1;
+    --app-muted: #9aa3b3;
+  }
+}
+
+html {
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    "Noto Sans",
+    Arial,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  box-sizing: border-box;
+  max-width: 42rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1rem 1rem 2rem;
+}
+
+.app-header {
+  margin-bottom: 0.75rem;
+  text-align: center;
+}
+
+.app-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.app-tagline {
+  margin: 0.125rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.875rem;
+}
+
+.app-note {
+  margin: 3rem 0;
+  color: var(--app-muted);
+  text-align: center;
+}
+
+.app-button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/*
+ * The board may use the height that the page leaves, so that the whole
+ * player stays in view on a desktop screen.
+ */
+.app .guchopa-player {
+  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 17rem));
+}
