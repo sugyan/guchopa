@@ -2,10 +2,53 @@
 
 React components for playing [guchopa](../../README.md) puzzles: a board with pointer, touch and
 keyboard input, undo and redo, live rule feedback, a check against the solution, hints that explain
-the next step, and a completion banner. The package also holds the engine contract, the JSON shapes and the `Engine` interface
-that a puzzle generator implements, so a host can connect any engine to the player.
+the next step, a description of the rules, and a completion banner. `PuzzleApp` puts a form for
+new puzzles around the player. The package also holds the engine contract, the JSON shapes and the
+`Engine` interface that a puzzle generator implements, so a host can connect any engine to the
+player.
 
 ## Usage
+
+There are two ways in: `PuzzleApp` is the whole app around an engine, and `Player` plays one puzzle
+that the host provides.
+
+### The whole app
+
+```tsx
+import { PuzzleApp, type Engine } from "guchopa-player";
+import "guchopa-player/styles.css";
+
+function Game({ engine }: { engine: Engine }) {
+  return <PuzzleApp engine={engine} onGenerated={(request) => console.log(request.seed)} />;
+}
+```
+
+`PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
+board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
+for the chosen size and style, and the choice of the game appears when the engine lists more than
+one. "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
+"New puzzle" returns to the form with the settings kept. When the engine turns a request down, the
+form says why. An answer of the engine that arrives after the request was cancelled or replaced
+is dropped.
+
+| Property         | Type                              | Meaning                                                                                                             |
+| ---------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                   |
+| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate at once instead of showing the form, for example from a link. Read once, at mount.  |
+| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request holds the seed that was used, so the same request gives the same puzzle. |
+| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.            |
+| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                             |
+| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                          |
+| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                 |
+| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                          |
+| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                |
+
+The app keeps nothing outside itself: it never reads or writes the address bar or the storage of
+the browser. A host that wants links to puzzles passes the request of a link as `initialRequest`
+and writes the request it gets from `onGenerated` into the address, as the web app of this
+repository does. To show another request later, give the app a new `key`.
+
+### One puzzle
 
 ```tsx
 import { Player, type Engine, type GenerateResult } from "guchopa-player";
@@ -47,6 +90,7 @@ progress.
 | `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                       |
 | `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                    |
 | `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner.                                                           |
+| `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                   |
 | `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                               |
 | `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                               |
 | `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                  |
@@ -71,6 +115,17 @@ The keyboard works while the focus is inside the player, so several players can 
 | Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                         |
 | `H`                                 | Ask for a hint, when the player has an engine.                |
 | Escape                              | Close an open hint; otherwise remove the selection.           |
+
+### How to play
+
+A "?" button above the board opens a description of the game in a dialog: the rules, each with a
+small board as its picture, the two signs, how to enter hands by tap and by keyboard, and what the
+check and the hints do. It mentions the hints only when the player has an engine, and the live
+marks only with `ruleFeedback="live"`. The button comes before the board in the order of the Tab
+key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
+
+The description covers the two-hand game. A three-hand puzzle has no button, because there is no
+text for that game yet.
 
 ### Hints
 
@@ -146,7 +201,11 @@ The player is assembled from parts that a host can also use on its own.
 - `Board` draws a puzzle as an accessible grid and reports taps and focus. It shows what it is
   given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
   lines, cells, signs, target cells and translucent "ghost" hands, for example to illustrate a
-  hint.
+  hint. With `interactive={false}` it is a picture without input, which assistive technology
+  reads as one image with the `label` as its name.
+- `HowToPlay` is the dialog that describes the game, for a host that opens it from a place of its
+  own. `hasHowToPlay` tells whether there is a description for a game; the dialog throws for a
+  game without one.
 - `hintFrames` turns a `Step` of the engine into the frames of a hint: each has a title, pieces
   of text and the `highlight` that the board shows with it. It is a pure function that takes its
   texts from the `messages`, and it throws for a step that it does not cover. `stuckFrame` is the
@@ -163,9 +222,10 @@ The player is assembled from parts that a host can also use on its own.
   the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
   `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings.
 
-Every string of the hints is part of `Messages`, under `hints`: the texts are functions of
-structured parameters such as lines, cells and the names of hands, so a translation can reword
-them freely.
+Every string of the user interface is part of `Messages`: those of the hints under `hints`, those
+of the description of the game under `help`, and those of the form of `PuzzleApp` under `app`.
+The texts with variable parts are functions of structured parameters such as lines, cells and the
+names of hands, so a translation can reword them freely.
 
 `guchopa-player/testing` has support for tests and demos:
 
@@ -193,4 +253,5 @@ npm run dev     # development server of the web app; /gallery.html shows the pla
 ```
 
 The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `hint/` (the
-frames of a hint), `symbols/`, `components/`, `styles/` and `testing/`.
+frames of a hint), `help/` (the rules of the game with their pictures), `app/` (what a form can
+offer), `symbols/`, `components/`, `styles/` and `testing/`.
