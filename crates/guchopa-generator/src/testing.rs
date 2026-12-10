@@ -2,7 +2,7 @@
 
 use std::convert::Infallible;
 
-use rand_core::TryRng;
+use rand_core::{Rng, TryRng};
 
 /// A generator that returns the numbers of a list, one per call, and counts
 /// the calls. It panics when the list is used up.
@@ -47,5 +47,41 @@ impl TryRng for Scripted {
             chunk.copy_from_slice(&word[..chunk.len()]);
         }
         Ok(())
+    }
+}
+
+/// A generator that passes on the numbers of another one and counts the
+/// 32-bit numbers that are taken.
+pub(crate) struct Counting<R> {
+    inner: R,
+    taken: u32,
+}
+
+impl<R: Rng> Counting<R> {
+    /// A generator that returns the numbers of `inner`.
+    pub(crate) fn new(inner: R) -> Counting<R> {
+        Counting { inner, taken: 0 }
+    }
+
+    /// How many 32-bit numbers were taken so far.
+    pub(crate) fn taken(&self) -> u32 {
+        self.taken
+    }
+}
+
+impl<R: Rng> TryRng for Counting<R> {
+    type Error = Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+        self.taken += 1;
+        Ok(self.inner.next_u32())
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+        panic!("the generator draws 32-bit numbers only")
+    }
+
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), Infallible> {
+        panic!("the generator draws 32-bit numbers only")
     }
 }
