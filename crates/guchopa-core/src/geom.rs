@@ -410,6 +410,29 @@ impl fmt::Display for Place {
     }
 }
 
+/// Formats the two cells of an edge for a message to a person: `row 1,
+/// column 2 and row 1, column 3` is the edge from `Cell { row: 0, col: 1 }`
+/// to the right.
+///
+/// Unlike [`Edge::second`], this works for every edge, also for one that
+/// leaves the coordinate range.
+pub(crate) struct Ends(pub(crate) Edge);
+
+impl fmt::Display for Ends {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Edge { cell, dir } = self.0;
+        let (row, col) = (usize::from(cell.row) + 1, usize::from(cell.col) + 1);
+        let (next_row, next_col) = match dir {
+            Dir::Right => (row, col + 1),
+            Dir::Down => (row + 1, col),
+        };
+        write!(
+            f,
+            "row {row}, column {col} and row {next_row}, column {next_col}"
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -704,6 +727,30 @@ mod tests {
     fn places_count_from_one() {
         assert_eq!(Place(cell(0, 1)).to_string(), "row 1, column 2");
         assert_eq!(Place(cell(255, 255)).to_string(), "row 256, column 256");
+    }
+
+    #[test]
+    fn ends_name_both_cells_of_an_edge() {
+        let right = Edge::new(cell(0, 1), Dir::Right);
+        assert_eq!(
+            Ends(right).to_string(),
+            "row 1, column 2 and row 1, column 3"
+        );
+        let down = Edge::new(cell(4, 0), Dir::Down);
+        assert_eq!(
+            Ends(down).to_string(),
+            "row 5, column 1 and row 6, column 1"
+        );
+        for edge in Edge::all(5) {
+            let expected = format!("{} and {}", Place(edge.first()), Place(edge.second()));
+            assert_eq!(Ends(edge).to_string(), expected);
+        }
+        // An edge without a second cell still has a name.
+        let outside = Edge::new(cell(255, 255), Dir::Down);
+        assert_eq!(
+            Ends(outside).to_string(),
+            "row 256, column 256 and row 257, column 256"
+        );
     }
 
     #[test]

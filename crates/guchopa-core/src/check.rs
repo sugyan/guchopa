@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::geom::{Edge, Line, Place};
+use crate::geom::{Edge, Ends, Line};
 use crate::grid::Grid;
 use crate::hand::Hand;
 use crate::puzzle::Puzzle;
@@ -63,12 +63,9 @@ impl fmt::Display for Violation {
                     "{hand} {count} times in {name} {number}, more than the quota allows"
                 )
             }
-            Violation::Sign { edge } => write!(
-                f,
-                "the hands at {} and {} break the sign between them",
-                Place(edge.first()),
-                Place(edge.second())
-            ),
+            Violation::Sign { edge } => {
+                write!(f, "the hands at {} break the sign between them", Ends(edge))
+            }
         }
     }
 }
@@ -643,6 +640,21 @@ mod tests {
         assert_eq!(
             sign.to_string(),
             "the hands at row 2, column 3 and row 3, column 3 break the sign between them"
+        );
+        // A value that was built by hand may name places beyond every board.
+        let sign = Violation::Sign { edge: down(255, 0) };
+        assert_eq!(
+            sign.to_string(),
+            "the hands at row 256, column 1 and row 257, column 1 break the sign between them"
+        );
+        let triple = Violation::Triple {
+            line: Line::Row(255),
+            start: 255,
+            hand: P,
+        };
+        assert_eq!(
+            triple.to_string(),
+            "paper three times in a row in row 256, from column 256 to column 258"
         );
     }
 

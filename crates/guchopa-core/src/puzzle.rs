@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::geom::{Cell, Edge, Place};
+use crate::geom::{Cell, Edge, Ends, Place};
 use crate::grid::{Grid, Signs};
 use crate::hand::Hand;
 use crate::rules::{Rules, RulesError};
@@ -90,6 +90,7 @@ impl Puzzle {
     ///
     /// Panics if the cell is not on the board.
     pub fn set_given(&mut self, cell: Cell, hand: Option<Hand>) -> Result<(), PuzzleError> {
+        assert!(cell.is_inside(self.size()), "the cell is outside the board");
         if let Some(hand) = hand {
             check_hand(self.rules, cell, hand)?;
         }
@@ -108,6 +109,7 @@ impl Puzzle {
     ///
     /// Panics if the edge is not on the board.
     pub fn set_sign(&mut self, edge: Edge, sign: Option<Sign>) -> Result<(), PuzzleError> {
+        assert!(edge.is_inside(self.size()), "the edge is outside the board");
         if let Some(sign) = sign {
             check_sign(self.rules, edge, sign)?;
         }
@@ -175,9 +177,8 @@ impl fmt::Display for PuzzleError {
             }
             PuzzleError::SignNotInPlay { edge, sign } => write!(
                 f,
-                "the {sign} sign between {} and {} does not exist in this game",
-                Place(edge.first()),
-                Place(edge.second())
+                "the {sign} sign between {} does not exist in this game",
+                Ends(edge)
             ),
         }
     }
@@ -397,10 +398,25 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "the cell is outside the board")]
+    fn set_given_checks_the_cell_before_the_hand() {
+        let mut puzzle = empty(TWO, 4).unwrap();
+        let _ = puzzle.set_given(Cell::new(0, 4), Some(Hand::Scissors));
+    }
+
+    #[test]
     #[should_panic(expected = "the edge is outside the board")]
     fn set_sign_rejects_an_edge_that_leaves_the_board() {
         let mut puzzle = empty(TWO, 4).unwrap();
         let _ = puzzle.set_sign(Edge::new(Cell::new(0, 3), Dir::Right), Some(Sign::Same));
+    }
+
+    #[test]
+    #[should_panic(expected = "the edge is outside the board")]
+    fn set_sign_checks_the_edge_before_the_sign() {
+        let mut puzzle = empty(TWO, 4).unwrap();
+        let edge = Edge::new(Cell::new(3, 0), Dir::Down);
+        let _ = puzzle.set_sign(edge, Some(Sign::FirstWins));
     }
 
     #[test]
@@ -441,6 +457,17 @@ mod tests {
         assert_eq!(
             sign.to_string(),
             "the first-wins sign between row 2, column 3 and row 3, column 3 \
+             does not exist in this game"
+        );
+
+        // A value that was built by hand may name an edge beyond every board.
+        let sign = PuzzleError::SignNotInPlay {
+            edge: Edge::new(Cell::new(0, 255), Dir::Right),
+            sign: Sign::SecondWins,
+        };
+        assert_eq!(
+            sign.to_string(),
+            "the second-wins sign between row 1, column 256 and row 1, column 257 \
              does not exist in this game"
         );
     }
