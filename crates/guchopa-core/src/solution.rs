@@ -4,7 +4,7 @@ use std::fmt;
 
 use crate::check::{Violation, line_violations};
 use crate::geom::{Cell, Edge, Line, Place};
-use crate::grid::Grid;
+use crate::grid::{Grid, Signs};
 use crate::hand::Hand;
 use crate::puzzle::Puzzle;
 use crate::rules::{Rules, RulesError};
@@ -97,6 +97,16 @@ impl Solution {
             self.get(edge.second()),
             self.rules.hands,
         )
+    }
+
+    /// The most informative sign on every edge of the board, as
+    /// [`Solution::sign`] gives it.
+    pub fn signs(&self) -> Signs {
+        let mut signs = Signs::new(self.n);
+        for edge in Edge::all(self.n) {
+            signs.set(edge, Some(self.sign(edge)));
+        }
+        signs
     }
 
     /// Iterates over all cells in row-major order, with their hands.
@@ -224,7 +234,6 @@ mod tests {
     use super::*;
     use crate::check::is_solved;
     use crate::geom::Dir;
-    use crate::grid::Signs;
     use crate::hand::Hands;
     use crate::testing::{SMALL_SOLUTION, THREE_HANDS_SOLUTION, grid, stripes};
     use Hand::{Paper as P, Rock as R, Scissors as S};
@@ -424,6 +433,45 @@ mod tests {
                 let (first, second) = (solution.get(edge.first()), solution.get(edge.second()));
                 assert_eq!(sign, Sign::exact(first, second, hands));
                 assert!(sign.allows(first, second, hands));
+            }
+        }
+    }
+
+    #[test]
+    fn lists_the_signs_of_all_edges() {
+        let two = solution(TWO, &SMALL_SOLUTION);
+        let signs = two.signs();
+        let row = |row| signs.line(Line::Row(row)).collect::<Vec<_>>();
+        let col = |col| signs.line(Line::Col(col)).collect::<Vec<_>>();
+        let (same, differ) = (Some(Sign::Same), Some(Sign::Differ));
+        assert_eq!(row(0), [same, differ, same]);
+        assert_eq!(row(1), [differ, differ, differ]);
+        assert_eq!(row(3), [same, differ, same]);
+        assert_eq!(col(0), [differ, differ, differ]);
+        assert_eq!(col(1), [same, differ, same]);
+
+        let three = solution(THREE, &THREE_HANDS_SOLUTION);
+        let mut boards = vec![two, three];
+        for rules in [TWO, THREE] {
+            for &n in rules.sizes() {
+                boards.push(Solution::new(rules, &stripes(rules, n)).unwrap());
+            }
+        }
+        for solution in boards {
+            let n = solution.size();
+            let signs = solution.signs();
+            assert_eq!(signs.size(), n);
+            assert_eq!(signs.count(), Edge::count(n));
+            for edge in Edge::all(n) {
+                assert_eq!(signs.get(edge), Some(solution.sign(edge)), "{edge:?}");
+            }
+            // The win signs are the ones that say the most with three hands.
+            let wins = signs
+                .placed()
+                .filter(|(_, sign)| matches!(sign, Sign::FirstWins | Sign::SecondWins));
+            match solution.rules().hands {
+                Hands::Two => assert_eq!(wins.count(), 0),
+                Hands::Three => assert!(signs.placed().all(|(_, sign)| sign != Sign::Differ)),
             }
         }
     }
