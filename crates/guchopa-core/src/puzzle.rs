@@ -7,6 +7,7 @@ use crate::grid::{Grid, Signs};
 use crate::hand::Hand;
 use crate::rules::{Rules, RulesError};
 use crate::sign::Sign;
+use crate::solution::Solution;
 
 /// A puzzle: the rules, the hands that are given and the signs on the edges.
 ///
@@ -56,6 +57,22 @@ impl Puzzle {
             givens,
             signs,
         })
+    }
+
+    /// The puzzle that gives `solution` away: every cell is a given, and
+    /// every edge carries its most informative sign, the one that
+    /// [`Solution::sign`] names.
+    ///
+    /// A generator starts here and removes clues for as long as the solution
+    /// stays the only one.
+    pub fn from_solution(solution: &Solution) -> Puzzle {
+        // A solution has a size that its rules allow and holds hands in play
+        // only, and the signs it names exist in its game.
+        Puzzle {
+            rules: solution.rules(),
+            givens: solution.to_grid(),
+            signs: solution.signs(),
+        }
     }
 
     /// The rules of the puzzle.
@@ -115,6 +132,32 @@ impl Puzzle {
         }
         self.signs.set(edge, sign);
         Ok(())
+    }
+
+    /// Takes the given out of `cell` and returns it, or `None` when the
+    /// cell holds no given.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the cell is not on the board.
+    pub fn remove_given(&mut self, cell: Cell) -> Option<Hand> {
+        assert!(cell.is_inside(self.size()), "the cell is outside the board");
+        let hand = self.givens.get(cell);
+        self.givens.set(cell, None);
+        hand
+    }
+
+    /// Takes the sign off `edge` and returns it, or `None` when the edge
+    /// carries no sign.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the edge is not on the board.
+    pub fn remove_sign(&mut self, edge: Edge) -> Option<Sign> {
+        assert!(edge.is_inside(self.size()), "the edge is outside the board");
+        let sign = self.signs.get(edge);
+        self.signs.set(edge, None);
+        sign
     }
 }
 
@@ -204,8 +247,10 @@ mod tests {
     use std::error::Error;
 
     use super::*;
+    use crate::check::is_solved;
     use crate::geom::Dir;
     use crate::hand::Hands;
+    use crate::testing::{SMALL_SOLUTION, THREE_HANDS_SOLUTION, TWO_HANDS_SOLUTION, grid, stripes};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
@@ -377,6 +422,150 @@ mod tests {
     }
 
     #[test]
+    fn from_solution_gives_every_hand_and_every_sign() {
+        let solution = Solution::new(TWO, &grid(&SMALL_SOLUTION)).unwrap();
+        let puzzle = Puzzle::from_solution(&solution);
+        let drawing = "\
++---------+
+| R=RxP=P |
+| x = = x |
+| PxRxPxR |
+| x x x x |
+| RxPxRxP |
+| x = = x |
+| P=PxR=R |
++---------+";
+        assert_eq!(puzzle.to_string(), drawing);
+
+        let solution = Solution::new(THREE, &grid(&THREE_HANDS_SOLUTION)).unwrap();
+        let puzzle = Puzzle::from_solution(&solution);
+        let drawing = puzzle.to_string();
+        let rows: Vec<&str> = drawing.lines().collect();
+        assert_eq!(rows[0], "hands=3");
+        // Paper beats rock, scissors beat paper, rock beats scissors.
+        assert_eq!(rows[2], "| R<P<S=S<R<P |");
+        assert_eq!(rows[3], "| ^ ^ ^ v v v |");
+        assert_eq!(rows[4], "| P<S<R<P<S<R |");
+        assert_eq!(rows[5], "| = v v ^ ^ = |");
+        assert_eq!(rows[12], "| R>S>P>R>S>P |");
+    }
+
+    #[test]
+    fn from_solution_is_a_puzzle_that_its_solution_solves() {
+        let mut solutions = vec![
+            Solution::new(TWO, &grid(&SMALL_SOLUTION)).unwrap(),
+            Solution::new(TWO, &grid(&TWO_HANDS_SOLUTION)).unwrap(),
+            Solution::new(THREE, &grid(&THREE_HANDS_SOLUTION)).unwrap(),
+        ];
+        for rules in [TWO, THREE] {
+            for &n in rules.sizes() {
+                solutions.push(Solution::new(rules, &stripes(rules, n)).unwrap());
+            }
+        }
+        for solution in solutions {
+            let n = solution.size();
+            let puzzle = Puzzle::from_solution(&solution);
+            assert_eq!(puzzle.rules(), solution.rules());
+            assert_eq!(puzzle.size(), n);
+            assert_eq!(puzzle.givens(), &solution.to_grid());
+            assert_eq!(puzzle.givens().count(), Cell::count(n));
+            assert_eq!(puzzle.signs().count(), Edge::count(n));
+            assert!(solution.satisfies(&puzzle));
+            assert!(is_solved(&puzzle, puzzle.givens()));
+            // The checked constructor accepts the parts and builds the same.
+            let checked = Puzzle::new(
+                puzzle.rules(),
+                puzzle.givens().clone(),
+                puzzle.signs().clone(),
+            );
+            assert_eq!(checked.as_ref(), Ok(&puzzle));
+            assert_eq!(puzzle.to_string().parse(), Ok(puzzle));
+        }
+    }
+
+    #[test]
+    fn remove_given_returns_the_hand_that_was_given() {
+        let solution = Solution::new(THREE, &grid(&THREE_HANDS_SOLUTION)).unwrap();
+        let mut puzzle = Puzzle::from_solution(&solution);
+        let signs = puzzle.signs().clone();
+        let cell = Cell::new(2, 3);
+        assert_eq!(puzzle.remove_given(cell), Some(Hand::Scissors));
+        assert_eq!(puzzle.givens().get(cell), None);
+        assert_eq!(puzzle.givens().count(), 35);
+        assert_eq!(puzzle.signs(), &signs);
+        assert!(solution.satisfies(&puzzle));
+        // Nothing is left to remove.
+        let before = puzzle.clone();
+        assert_eq!(puzzle.remove_given(cell), None);
+        assert_eq!(puzzle, before);
+
+        for (cell, hand) in solution.iter() {
+            let expected = (cell != Cell::new(2, 3)).then_some(hand);
+            assert_eq!(puzzle.remove_given(cell), expected, "{cell:?}");
+        }
+        assert_eq!(puzzle.givens(), &Grid::new(6));
+        assert_eq!(puzzle.signs(), &signs);
+    }
+
+    #[test]
+    fn remove_sign_returns_the_sign_that_was_placed() {
+        let solution = Solution::new(THREE, &grid(&THREE_HANDS_SOLUTION)).unwrap();
+        let mut puzzle = Puzzle::from_solution(&solution);
+        let givens = puzzle.givens().clone();
+        let edge = Edge::new(Cell::new(5, 0), Dir::Right);
+        assert_eq!(puzzle.remove_sign(edge), Some(Sign::FirstWins));
+        assert_eq!(puzzle.signs().get(edge), None);
+        assert_eq!(puzzle.signs().count(), 59);
+        assert_eq!(puzzle.givens(), &givens);
+        assert!(solution.satisfies(&puzzle));
+        // Nothing is left to remove.
+        let before = puzzle.clone();
+        assert_eq!(puzzle.remove_sign(edge), None);
+        assert_eq!(puzzle, before);
+
+        for other in Edge::all(6) {
+            let expected = (other != edge).then(|| solution.sign(other));
+            assert_eq!(puzzle.remove_sign(other), expected, "{other:?}");
+        }
+        assert_eq!(puzzle.signs(), &Signs::new(6));
+        assert_eq!(puzzle.givens(), &givens);
+    }
+
+    #[test]
+    fn removing_every_clue_leaves_the_empty_puzzle() {
+        for rules in [TWO, THREE] {
+            for &n in rules.sizes() {
+                let solution = Solution::new(rules, &stripes(rules, n)).unwrap();
+                let mut puzzle = Puzzle::from_solution(&solution);
+                // From the far corner, to reach the ends of the storage first.
+                for cell in Cell::all(n).rev() {
+                    assert_eq!(puzzle.remove_given(cell), Some(solution.get(cell)));
+                }
+                for edge in Edge::all(n).rev() {
+                    assert_eq!(puzzle.remove_sign(edge), Some(solution.sign(edge)));
+                }
+                assert_eq!(puzzle, empty(rules, n).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn a_removed_clue_can_be_put_back() {
+        let solution = Solution::new(TWO, &grid(&SMALL_SOLUTION)).unwrap();
+        let full = Puzzle::from_solution(&solution);
+        let mut puzzle = full.clone();
+        let cell = Cell::new(3, 3);
+        let edge = Edge::new(Cell::new(2, 3), Dir::Down);
+        let hand = puzzle.remove_given(cell);
+        let sign = puzzle.remove_sign(edge);
+        assert_eq!((hand, sign), (Some(Hand::Rock), Some(Sign::Differ)));
+        assert_ne!(puzzle, full);
+        puzzle.set_given(cell, hand).unwrap();
+        puzzle.set_sign(edge, sign).unwrap();
+        assert_eq!(puzzle, full);
+    }
+
+    #[test]
     fn size_16_keeps_clues_in_the_last_cell_and_on_the_last_edge() {
         let mut puzzle = empty(TWO, 16).unwrap();
         let cell = Cell::new(15, 15);
@@ -409,6 +598,20 @@ mod tests {
     fn set_sign_rejects_an_edge_that_leaves_the_board() {
         let mut puzzle = empty(TWO, 4).unwrap();
         let _ = puzzle.set_sign(Edge::new(Cell::new(0, 3), Dir::Right), Some(Sign::Same));
+    }
+
+    #[test]
+    #[should_panic(expected = "the cell is outside the board")]
+    fn remove_given_rejects_a_cell_beyond_the_board() {
+        let mut puzzle = empty(TWO, 4).unwrap();
+        puzzle.remove_given(Cell::new(0, 4));
+    }
+
+    #[test]
+    #[should_panic(expected = "the edge is outside the board")]
+    fn remove_sign_rejects_an_edge_that_leaves_the_board() {
+        let mut puzzle = empty(TWO, 4).unwrap();
+        puzzle.remove_sign(Edge::new(Cell::new(3, 3), Dir::Down));
     }
 
     #[test]
