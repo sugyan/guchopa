@@ -185,16 +185,14 @@ describe("HintPanel", () => {
       "assumption",
       "implication",
       "implication",
-      "implication",
       "contradiction",
       "conclusion",
     ]);
     expect(titles).toEqual([
       "What if?",
       "Suppose…",
-      "Then… (1 of 3)",
-      "Then… (2 of 3)",
-      "Then… (3 of 3)",
+      "Then… (1 of 2)",
+      "Then… (2 of 2)",
       "Contradiction",
       "Conclusion",
     ]);

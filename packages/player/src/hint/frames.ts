@@ -11,6 +11,7 @@ import type {
   Rules,
   Step,
 } from "../engine/types.js";
+import { sameValue } from "../engine/equal.js";
 import type { CellPair, HandCount, HintPlacement, Messages } from "../messages.js";
 import { cellKey, edgeEnds, handAt, lineCells, type Grid } from "../state/geometry.js";
 import { quota, violationMarks, type ViolationMarks } from "../state/rules.js";
@@ -18,8 +19,9 @@ import type { SymbolSet } from "../symbols/types.js";
 
 /**
  * What a frame is for. Every hint starts with a `nudge`. A simple step then
- * has one `explanation`; a what-if goes on with its `assumption`, one
- * `implication` per forced move, the `contradiction` and the `conclusion`.
+ * has one `explanation`; a what-if goes on with its `assumption`, an
+ * `implication` for every reason of its chain, the `contradiction` and the
+ * `conclusion`.
  * `stuck` is the single frame of a board without a hint.
  */
 export type HintFrameKind =
@@ -422,19 +424,29 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       },
     ];
 
-    const ghosts: Action[] = [assumption];
-    chain.forEach((implication, index) => {
-      const why = implication.reason;
+    // A reason that forces several cells in one round is explained once, for all of them.
+    const moves: { round: number; reason: SimpleReason; actions: Action[] }[] = [];
+    for (const { round, action, reason: why } of chain) {
       if (why.kind === "what-if") unsupported("a what-if inside a what-if");
-      ghosts.push(implication.action);
+      const last = moves.at(-1);
+      if (last?.round === round && sameValue(last.reason, why)) {
+        last.actions.push(action);
+      } else {
+        moves.push({ round, reason: why, actions: [action] });
+      }
+    }
+
+    const ghosts: Action[] = [assumption];
+    moves.forEach(({ reason: why, actions }, index) => {
+      ghosts.push(...actions);
       frames.push({
         kind: "implication",
-        title: hints.implicationTitle(index + 1, chain.length),
-        pieces: explain(why, [implication.action]),
+        title: hints.implicationTitle(index + 1, moves.length),
+        pieces: explain(why, actions),
         highlight: {
           lines: [lineOf(why)],
           ...premise(why),
-          targets: [implication.action.cell],
+          targets: actions.map((action) => action.cell),
           ghosts: [...ghosts],
         },
       });
@@ -496,9 +508,9 @@ export function hasHints(rules: Rules): boolean {
  *   look, without the answer;
  * - a simple step then has one explanation: the reason, with the premise
  *   highlighted and the placements shown as ghost hands;
- * - a what-if shows its assumption, one frame per implication in the order
- *   of the chain while the ghost hands accumulate, the contradiction and the
- *   conclusion.
+ * - a what-if shows its assumption, the forced moves in the order of the
+ *   chain while the ghost hands accumulate, the contradiction and the
+ *   conclusion. Moves of one round that have the same reason share a frame.
  *
  * The texts name cells in the order of their line, whatever the order of
  * the lists in the step.

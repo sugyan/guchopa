@@ -115,7 +115,7 @@ export interface HintMessages {
 
   /** The captions of the frames of a what-if. */
   assumptionTitle: string;
-  /** `current` counts the implications of the chain from one. */
+  /** `current` counts the frames that tell the chain, from one. */
   implicationTitle(current: number, total: number): string;
   contradictionTitle: string;
   conclusionTitle: string;

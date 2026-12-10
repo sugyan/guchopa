@@ -307,7 +307,7 @@ describe("a step", () => {
     await user.click(button("Hint"));
     await panel();
     expect(marked("data-highlight", "cell")).toEqual(["3,0"]);
-    for (let frame = 0; frame < 5; frame++) await user.click(button("Next"));
+    for (let frame = 0; frame < 4; frame++) await user.click(button("Next"));
     expect(screen.getByText("Contradiction")).toBeInTheDocument();
     expect(marked("data-conflict")).toEqual(["3,2", "3,3", "3,4"]);
     expect(ghosts()).toHaveLength(4);

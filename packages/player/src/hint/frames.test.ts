@@ -280,11 +280,22 @@ describe("what-if steps", () => {
     (sample) => {
       const { reason } = sample.step;
       if (reason.kind !== "what-if") throw new Error("not a what-if");
+      // Implications of one round that share a reason are told in one frame.
+      const moves: Action[][] = [];
+      reason.chain.forEach((implication, index) => {
+        const before = reason.chain[index - 1];
+        const shared =
+          before?.round === implication.round &&
+          JSON.stringify(before.reason) === JSON.stringify(implication.reason);
+        if (shared) moves.at(-1)?.push(implication.action);
+        else moves.push([implication.action]);
+      });
+
       const frames = framesOf(sample);
       expect(frames.map((frame) => frame.kind)).toEqual([
         "nudge",
         "assumption",
-        ...reason.chain.map(() => "implication"),
+        ...moves.map(() => "implication"),
         "contradiction",
         "conclusion",
       ]);
@@ -294,14 +305,11 @@ describe("what-if steps", () => {
       expect(frames[1]?.highlight).toEqual({ targets: [reason.cell], ghosts: [assumption] });
 
       // The ghost hands accumulate along the chain.
-      reason.chain.forEach((implication, index) => {
+      moves.forEach((actions, index) => {
         const frame = frames[index + 2];
-        expect(frame?.title).toBe(`Then… (${index + 1} of ${reason.chain.length})`);
-        expect(frame?.highlight.targets).toEqual([implication.action.cell]);
-        expect(frame?.highlight.ghosts).toEqual([
-          assumption,
-          ...reason.chain.slice(0, index + 1).map((item) => item.action),
-        ]);
+        expect(frame?.title).toBe(`Then… (${index + 1} of ${moves.length})`);
+        expect(frame?.highlight.targets).toEqual(actions.map((action) => action.cell));
+        expect(frame?.highlight.ghosts).toEqual([assumption, ...moves.slice(0, index + 1).flat()]);
         expect(frame?.highlight.lines).toHaveLength(1);
         expect(frame?.pieces.at(-1)?.kind).toBe("conclusion");
       });
@@ -337,6 +345,46 @@ describe("what-if steps", () => {
       ["Contradiction", "Now the cell in row 3, column 2 would have to be paper and rock at once."],
       ["Conclusion", "The cell in row 2, column 2 cannot hold rock, so it must be paper."],
     ]);
+  });
+
+  test("a reason that forces two cells is told once, for both", () => {
+    const { reason } = sampleSteps.whatIfTriple.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    expect(reason.chain).toHaveLength(3);
+    const frames = framesOf(sampleSteps.whatIfTriple);
+    expect(frames.slice(2, -2).map((frame) => [frame.title, ...texts(frame)])).toEqual([
+      [
+        "Then… (1 of 2)",
+        "In row 4, the cells in columns 1 and 2 both hold rock. " +
+          "A third rock next to them would make three in a row.",
+        "So the cell in column 3 must be paper.",
+      ],
+      [
+        "Then… (2 of 2)",
+        "Row 4 already holds rock in 3 cells, as many as a row may hold.",
+        "So the cells in columns 4 and 5 must be paper.",
+      ],
+    ]);
+    expect(frames[3]?.highlight.targets).toEqual([at(3, 3), at(3, 4)]);
+    expect(frames[3]?.highlight.ghosts).toHaveLength(4);
+  });
+
+  test("the same reason in another round, or after another reason, gets a frame of its own", () => {
+    const step = structuredClone(sampleSteps.whatIfTriple.step);
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    const [pair, first, second] = step.reason.chain;
+    if (pair === undefined || first === undefined || second === undefined) {
+      throw new Error("the chain is too short");
+    }
+    step.reason.chain = [first, pair, second];
+    const titles = (changed: Step) =>
+      framesOf(sampleSteps.whatIfTriple, changed)
+        .filter((frame) => frame.kind === "implication")
+        .map((frame) => frame.title);
+    expect(titles(step)).toEqual(["Then… (1 of 3)", "Then… (2 of 3)", "Then… (3 of 3)"]);
+
+    step.reason.chain = [pair, first, { ...second, round: 2 }];
+    expect(titles(step)).toEqual(["Then… (1 of 3)", "Then… (2 of 3)", "Then… (3 of 3)"]);
   });
 
   test("a conflict marks its cell and leaves it empty", () => {
@@ -380,9 +428,9 @@ describe("what-if steps", () => {
   });
 
   test("an implication that places the last hand lists everything that blocks the others", () => {
-    const frame = defined(framesOf(sampleSteps.whatIfLong)[4]);
+    const frame = defined(framesOf(sampleSteps.whatIfLong)[3]);
     expect([frame.title, ...texts(frame)]).toEqual([
-      "Then… (3 of 5)",
+      "Then… (2 of 4)",
       "Row 4 needs exactly one more rock; its other empty cells will be paper.",
       "Not in column 2: that would break the =\u00a0sign between columns 2 and 3.",
       "Not in column 3: that would break the =\u00a0sign between columns 2 and 3.",
