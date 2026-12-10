@@ -1,0 +1,166 @@
+import { createEngineError } from "../engine/errors.js";
+import { isSeed, randomSeed } from "../engine/seed.js";
+import type {
+  Board,
+  Cell,
+  Difficulty,
+  Engine,
+  EngineInfo,
+  GameInfo,
+  GenerateRequest,
+  GenerateResult,
+  Hint,
+  Puzzle,
+  Technique,
+} from "../engine/types.js";
+import { allFixtures, type Fixture } from "./fixtures.js";
+
+const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
+
+const LADDER: readonly [Technique, Difficulty][] = [
+  ["pair", "easy"],
+  ["sandwich", "easy"],
+  ["sign", "easy"],
+  ["quota-full", "easy"],
+  ["equal-pair-capped", "medium"],
+  ["equal-pair-quota", "medium"],
+  ["cross-pair-count", "medium"],
+  ["last-one", "medium"],
+  ["balanced-block", "hard"],
+  ["line-enumeration", "hard"],
+  ["what-if-short", "expert"],
+  ["what-if-long", "master"],
+];
+
+/** How a fixture engine can be adjusted for a test. */
+export interface FixtureEngineOptions {
+  /** The puzzles to serve. Default: every fixture that has a difficulty. */
+  fixtures?: readonly Fixture[];
+  /** Answers `hint` instead of the built-in answer, for tests that need a particular hint. */
+  hint?: (puzzle: Puzzle, board: Board) => Hint | Promise<Hint>;
+  /** Supplies the seeds instead of the random number generator, for reproducible tests. */
+  randomSeed?: () => string;
+  /** How many milliseconds every call takes. Default: 0, the answer arrives in the next task. */
+  delay?: number;
+}
+
+function count(grid: readonly (readonly unknown[])[]): number {
+  return grid.flat().filter((item) => item !== null).length;
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * An engine that serves canned puzzles instead of generating them. It
+ * implements the whole `Engine` interface, validates requests and rejects
+ * what it cannot serve with the error codes of the engine contract, so
+ * components and hosts can be developed and tested without WebAssembly.
+ *
+ * - `generate` picks among the fixtures of the requested rules, size and
+ *   difficulty by seed, so the same request always gives the same puzzle.
+ *   Every fixture counts as style `mixed`.
+ * - `hint` knows the solutions of its fixtures: it reports mistakes and a
+ *   solved board, and answers `stuck` otherwise, because it has no solver
+ *   that could find a step. Pass `hint` in the options to script other
+ *   answers.
+ */
+export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine {
+  const served = (options.fixtures ?? allFixtures).filter(
+    (fixture): fixture is Fixture & { difficulty: Difficulty } => fixture.difficulty !== undefined,
+  );
+  const delay = options.delay ?? 0;
+  const later = <T>(answer: () => T | Promise<T>): Promise<T> =>
+    new Promise<void>((resolve) => setTimeout(resolve, delay)).then(answer);
+
+  const info = (): EngineInfo => {
+    const games: GameInfo[] = [];
+    for (const fixture of served) {
+      const { rules, size } = fixture.puzzle;
+      let game = games.find((item) => item.rules.hands === rules.hands);
+      if (!game) games.push((game = { rules: { ...rules }, sizes: [] }));
+      let sizeInfo = game.sizes.find((item) => item.size === size);
+      if (!sizeInfo) {
+        game.sizes.push((sizeInfo = { size, styles: [{ style: "mixed", difficulties: [] }] }));
+      }
+      const difficulties = sizeInfo.styles[0]?.difficulties ?? [];
+      if (!difficulties.includes(fixture.difficulty)) difficulties.push(fixture.difficulty);
+    }
+    for (const game of games) {
+      game.sizes.sort((a, b) => a.size - b.size);
+      for (const { styles } of game.sizes) {
+        for (const { difficulties } of styles) {
+          difficulties.sort((a, b) => DIFFICULTIES.indexOf(a) - DIFFICULTIES.indexOf(b));
+        }
+      }
+    }
+    games.sort((a, b) => a.rules.hands - b.rules.hands);
+    return {
+      engineVersion: "0.0.0-fixtures",
+      generatorVersion: 0,
+      techniques: LADDER.map(([technique, difficulty]) => ({ technique, difficulty })),
+      games,
+    };
+  };
+
+  const generate = (request: GenerateRequest): GenerateResult => {
+    if (!isSeed(request.seed)) {
+      throw createEngineError("invalid-request", `"${request.seed}" is not a seed`);
+    }
+    const style = request.style ?? "mixed";
+    const candidates = served.filter(
+      ({ puzzle, difficulty }) =>
+        puzzle.rules.hands === request.rules.hands &&
+        puzzle.size === request.size &&
+        style === "mixed" &&
+        (request.difficulty === undefined || difficulty === request.difficulty),
+    );
+    const fixture = candidates[Number(BigInt(request.seed) % BigInt(candidates.length || 1))];
+    if (!fixture) {
+      throw createEngineError(
+        "unsupported",
+        `no fixture for ${request.rules.hands} hands, size ${request.size}, ` +
+          `style ${style}, difficulty ${request.difficulty ?? "any"}`,
+      );
+    }
+    return structuredClone({
+      puzzle: fixture.puzzle,
+      solution: fixture.solution,
+      difficulty: fixture.difficulty,
+      seed: request.seed,
+      style,
+      stats: {
+        givens: count(fixture.puzzle.givens),
+        signs: count(fixture.puzzle.signs.right) + count(fixture.puzzle.signs.down),
+        attempts: 1,
+      },
+      generatorVersion: 0,
+    });
+  };
+
+  const hint = (puzzle: Puzzle, board: Board): Hint | Promise<Hint> => {
+    if (options.hint) return options.hint(puzzle, board);
+    const fixture = (options.fixtures ?? allFixtures).find((item) => sameJson(item.puzzle, puzzle));
+    if (!fixture) throw createEngineError("unsupported", "the puzzle is not one of the fixtures");
+    const entries = fixture.solution.flatMap((row, r) =>
+      row.map((hand, c) => ({
+        cell: { row: r, col: c },
+        hand,
+        entry: board.cells[r]?.[c] ?? null,
+      })),
+    );
+    const mistakes: Cell[] = entries
+      .filter(({ hand, entry }) => entry !== null && entry !== hand)
+      .map(({ cell }) => cell);
+    if (mistakes.length > 0) return { kind: "mistakes", cells: mistakes };
+    return entries.every(({ entry }) => entry !== null) ? { kind: "solved" } : { kind: "stuck" };
+  };
+
+  return {
+    info: () => later(info),
+    generate: (request) => later(() => generate(request)),
+    hint: (puzzle, board) => later(() => hint(puzzle, board)),
+    randomSeed: options.randomSeed ?? randomSeed,
+  };
+}

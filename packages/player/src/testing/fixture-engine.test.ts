@@ -1,0 +1,217 @@
+import { describe, expect, test } from "vitest";
+import { engineErrorCode } from "../engine/errors.js";
+import { isSeed } from "../engine/seed.js";
+import type { Board, GenerateRequest, Hint } from "../engine/types.js";
+import { createFixtureEngine } from "./fixture-engine.js";
+import { fixtures } from "./fixtures.js";
+
+const request = (overrides: Partial<GenerateRequest> = {}): GenerateRequest => ({
+  rules: { hands: 2 },
+  size: 6,
+  seed: "0",
+  ...overrides,
+});
+
+/** The error code a call is rejected with. */
+async function rejection(call: Promise<unknown>): Promise<string> {
+  try {
+    await call;
+  } catch (error) {
+    expect(error).toBeInstanceOf(Error);
+    return engineErrorCode(error);
+  }
+  throw new Error("the call was not rejected");
+}
+
+describe("info", () => {
+  test("lists what the fixtures can serve", async () => {
+    const info = await createFixtureEngine().info();
+    expect(info.generatorVersion).toBe(0);
+    expect(info.games).toEqual([
+      {
+        rules: { hands: 2 },
+        sizes: [
+          { size: 4, styles: [{ style: "mixed", difficulties: ["easy"] }] },
+          { size: 6, styles: [{ style: "mixed", difficulties: ["easy", "medium"] }] },
+          { size: 8, styles: [{ style: "mixed", difficulties: ["easy"] }] },
+          { size: 10, styles: [{ style: "mixed", difficulties: ["easy"] }] },
+        ],
+      },
+    ]);
+  });
+
+  test("lists the ladder of techniques, cheapest first", async () => {
+    const { techniques } = await createFixtureEngine().info();
+    expect(techniques).toHaveLength(12);
+    expect(techniques[0]).toEqual({ technique: "pair", difficulty: "easy" });
+    expect(techniques.at(-1)).toEqual({ technique: "what-if-long", difficulty: "master" });
+    const tiers = ["easy", "medium", "hard", "expert", "master"];
+    const order = techniques.map(({ difficulty }) => tiers.indexOf(difficulty));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+});
+
+describe("generate", () => {
+  test("serves a fixture with the shape of a generated puzzle", async () => {
+    const result = await createFixtureEngine().generate(request({ seed: "0", difficulty: "easy" }));
+    expect(result).toEqual({
+      puzzle: fixtures.easy6.puzzle,
+      solution: fixtures.easy6.solution,
+      difficulty: "easy",
+      seed: "0",
+      style: "mixed",
+      stats: { givens: 6, signs: 8, attempts: 1 },
+      generatorVersion: 0,
+    });
+  });
+
+  test("hands out copies, so callers cannot damage the fixtures", async () => {
+    const result = await createFixtureEngine().generate(request());
+    expect(result.puzzle).not.toBe(fixtures.easy6.puzzle);
+    expect(result.puzzle.givens).not.toBe(fixtures.easy6.puzzle.givens);
+    expect(result.solution[0]).not.toBe(fixtures.easy6.solution[0]);
+  });
+
+  test("picks among the matching fixtures by seed, reproducibly", async () => {
+    const engine = createFixtureEngine();
+    const puzzles = await Promise.all(
+      ["0", "1", "2", "18446744073709551615"].map((seed) => engine.generate(request({ seed }))),
+    );
+    expect(puzzles.map((result) => result.difficulty)).toEqual([
+      "easy",
+      "medium",
+      "easy",
+      "medium",
+    ]);
+    expect(puzzles[1]?.puzzle).toEqual(fixtures.medium6.puzzle);
+    expect(puzzles[3]?.seed).toBe("18446744073709551615");
+  });
+
+  test("honours the requested difficulty", async () => {
+    const engine = createFixtureEngine();
+    for (const seed of ["0", "1", "5"]) {
+      const result = await engine.generate(request({ seed, difficulty: "medium" }));
+      expect(result.puzzle).toEqual(fixtures.medium6.puzzle);
+    }
+  });
+
+  test("rejects a malformed seed as an invalid request", async () => {
+    const engine = createFixtureEngine();
+    for (const seed of ["", "-1", "1.5", "0x1f", "18446744073709551616"]) {
+      expect(await rejection(engine.generate(request({ seed })))).toBe("invalid-request");
+    }
+  });
+
+  test("rejects what no fixture covers as unsupported", async () => {
+    const engine = createFixtureEngine();
+    expect(await rejection(engine.generate(request({ size: 12 })))).toBe("unsupported");
+    expect(await rejection(engine.generate(request({ difficulty: "master" })))).toBe("unsupported");
+    expect(await rejection(engine.generate(request({ style: "classic" })))).toBe("unsupported");
+    expect(await rejection(engine.generate(request({ rules: { hands: 3 } })))).toBe("unsupported");
+  });
+
+  test("serves only the fixtures it is given", async () => {
+    const engine = createFixtureEngine({ fixtures: [fixtures.easy4] });
+    expect((await engine.generate(request({ size: 4, seed: "7" }))).puzzle).toEqual(
+      fixtures.easy4.puzzle,
+    );
+    expect(await rejection(engine.generate(request({ size: 6 })))).toBe("unsupported");
+  });
+});
+
+describe("hint", () => {
+  const { puzzle, solution } = fixtures.easy4;
+  const board = (edit?: (cells: Board["cells"]) => void): Board => {
+    const cells = puzzle.givens.map((row) => [...row]);
+    edit?.(cells);
+    return { cells };
+  };
+
+  test("reports the entries that differ from the solution, in row-major order", async () => {
+    const hint = await createFixtureEngine().hint(
+      puzzle,
+      board((cells) => {
+        if (cells[2]) cells[2][2] = 1;
+        if (cells[0]) cells[0][0] = 1;
+        if (cells[0]) cells[0][1] = 0;
+      }),
+    );
+    expect(hint).toEqual({
+      kind: "mistakes",
+      cells: [
+        { row: 0, col: 0 },
+        { row: 2, col: 2 },
+      ],
+    });
+  });
+
+  test("recognises the solved board", async () => {
+    expect(await createFixtureEngine().hint(puzzle, { cells: solution })).toEqual({
+      kind: "solved",
+    });
+  });
+
+  test("has no solver, so an unfinished board without mistakes is stuck", async () => {
+    expect(await createFixtureEngine().hint(puzzle, board())).toEqual({ kind: "stuck" });
+  });
+
+  test("rejects puzzles it does not know", async () => {
+    const unknown = { ...puzzle, givens: puzzle.givens.map((row) => row.map(() => null)) };
+    expect(await rejection(createFixtureEngine().hint(unknown, board()))).toBe("unsupported");
+  });
+
+  test("can be scripted", async () => {
+    const scripted: Hint = {
+      kind: "step",
+      step: {
+        technique: "sign",
+        actions: [{ kind: "place", cell: { row: 1, col: 0 }, hand: 1 }],
+        reason: {
+          kind: "sign",
+          edge: { row: 1, col: 0, dir: "right" },
+          sign: "differ",
+          from: { row: 1, col: 1 },
+          hand: 0,
+        },
+      },
+    };
+    const calls: Board[] = [];
+    const engine = createFixtureEngine({
+      hint: (_, current) => {
+        calls.push(current);
+        return scripted;
+      },
+    });
+    expect(await engine.hint(puzzle, board())).toBe(scripted);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("randomSeed and timing", () => {
+  test("draws valid random seeds", () => {
+    expect(isSeed(createFixtureEngine().randomSeed())).toBe(true);
+  });
+
+  test("uses the seeds it is given", () => {
+    const seeds = ["3", "4"];
+    const engine = createFixtureEngine({ randomSeed: () => seeds.shift() ?? "0" });
+    expect([engine.randomSeed(), engine.randomSeed(), engine.randomSeed()]).toEqual([
+      "3",
+      "4",
+      "0",
+    ]);
+  });
+
+  test("answers asynchronously, after the delay it is given", async () => {
+    const engine = createFixtureEngine({ delay: 30 });
+    let settled = false;
+    const started = performance.now();
+    const pending = engine.info().then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    await pending;
+    expect(performance.now() - started).toBeGreaterThanOrEqual(25);
+  });
+});
