@@ -208,12 +208,6 @@
     pointer-events: none;
   }
 
-  /* Inside the dashes of a target. */
-  .guchopa-player .guchopa-cell[data-highlight="target"] .guchopa-cell-number {
-    top: 0.3125rem;
-    left: 0.3125rem;
-  }
-
   /*
    * The signs lie over the grid, each centred on the border between the two
    * cells it joins. `--guchopa-x` and `--guchopa-y` count cells from the top
