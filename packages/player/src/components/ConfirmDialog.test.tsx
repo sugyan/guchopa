@@ -52,11 +52,35 @@ describe("ConfirmDialog", () => {
 
   it("cancels on a click outside, but not on a click inside", () => {
     const props = setup();
-    fireEvent.click(screen.getByText("All your entries will be removed."));
+    const inside = screen.getByText("All your entries will be removed.");
+    fireEvent.pointerDown(inside);
+    fireEvent.click(inside);
     expect(props.onCancel).not.toHaveBeenCalled();
-    // A click on the backdrop reaches the dialog element itself.
+    // A press on the backdrop reaches the dialog element itself.
+    fireEvent.pointerDown(screen.getByRole("dialog"));
     fireEvent.click(screen.getByRole("dialog"));
     expect(props.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open on a click whose press began before the dialog opened", () => {
+    // A touch screen adds such a click to the tap on the button that opened the dialog.
+    const props = setup();
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(props.onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLDialogElement>("dialog").open).toBe(true);
+  });
+
+  it("stays open on a click whose press began inside", () => {
+    const props = setup();
+    // The pointer goes down on the text and is released over the backdrop.
+    fireEvent.pointerDown(screen.getByText("All your entries will be removed."));
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(props.onCancel).not.toHaveBeenCalled();
+    // A press on the backdrop that is released inside does not count for a later click.
+    fireEvent.pointerDown(screen.getByRole("dialog"));
+    fireEvent.click(screen.getByText("All your entries will be removed."));
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(props.onCancel).not.toHaveBeenCalled();
   });
 
   it("starts on the safe answer", () => {

@@ -25,7 +25,7 @@ export interface HowToPlayProps {
   messages?: Messages | undefined;
   /** Used when the dialog is not rendered inside another component of the player. */
   theme?: Theme | undefined;
-  /** The dialog was closed: by its button, the Escape key or a click outside. */
+  /** The dialog was closed: by its button, the Escape key or a press outside. */
   onClose: () => void;
 }
 

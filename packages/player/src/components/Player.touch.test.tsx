@@ -89,6 +89,39 @@ describe("touch input", () => {
     expect(screen.getByRole("status")).toHaveTextContent("2 entries are incorrect.");
   });
 
+  it("keeps the reset dialog open when the click of the tap lands beside it", () => {
+    render(<Player puzzle={easy4.puzzle} solution={easy4.solution} />);
+    tap(cellAt(0, 2));
+    const pointer = { pointerId: nextPointer++, pointerType: "touch", clientX: 20, clientY: 20 };
+    const reset = screen.getByRole("button", { name: "Reset" });
+    fireEvent.pointerDown(reset, pointer);
+    fireEvent.pointerUp(reset, pointer);
+    // The dialog is open by now, and the button lies under its backdrop.
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+    fireEvent.mouseDown(dialog);
+    fireEvent.mouseUp(dialog);
+    fireEvent.click(dialog);
+    expect(dialog.open).toBe(true);
+    expect(content(0, 2)).toBe("rock");
+  });
+
+  it("leaves the board alone when the click of an answer falls through the dialog", () => {
+    render(<Player puzzle={easy4.puzzle} solution={easy4.solution} />);
+    tap(cellAt(0, 2));
+    tap(screen.getByRole("button", { name: "Reset" }));
+    const pointer = { pointerId: nextPointer++, pointerType: "touch", clientX: 20, clientY: 20 };
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    fireEvent.pointerDown(cancel, pointer);
+    fireEvent.pointerUp(cancel, pointer);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The dialog is gone, and a cell lies where the button was.
+    expect(fireEvent.mouseDown(cellAt(2, 2))).toBe(false);
+    expect(fireEvent.click(cellAt(2, 2))).toBe(false);
+    expect(content(2, 2)).toBe("empty");
+    expect(cellAt(0, 2)).toHaveAttribute("data-selected");
+    expect(cellAt(2, 2)).not.toHaveAttribute("data-selected");
+  });
+
   it("answers the reset dialog", () => {
     render(<Player puzzle={easy4.puzzle} solution={easy4.solution} />);
     tap(cellAt(0, 2));

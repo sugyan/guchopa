@@ -137,6 +137,40 @@ test.describe("on a touch screen", () => {
   });
 });
 
+test.describe("a dialog on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+  test("survives the tap that opens it, and its answers do not reach the board", async ({
+    page,
+  }) => {
+    const target = cell(page, 0, 2);
+    await target.tap();
+    await expect(target).toHaveAccessibleName("Row 1, column 3, rock");
+
+    // The Reset button lies outside the dialog, under its backdrop.
+    await page.getByRole("button", { name: "Reset" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Reset the puzzle?" });
+    await expect(dialog).toBeVisible();
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    await expect(cancel).toBeFocused();
+
+    // The buttons of the dialog lie over the board; the tap ends with the dialog.
+    await cancel.tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(target).toHaveAccessibleName("Row 1, column 3, rock");
+    await expect(page.locator(".guchopa-cell[data-selected]")).toHaveCount(1);
+    await expect(target).toHaveAttribute("data-selected");
+    await expect(target).toBeFocused();
+
+    await page.getByRole("button", { name: "Reset" }).tap();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Reset" }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(target).toHaveAccessibleName("Row 1, column 3, empty");
+    await expect(page.getByRole("gridcell", { name: /, (rock|paper)$/ })).toHaveCount(0);
+  });
+});
+
 test("the keyboard moves the selection and places hands", async ({ page }) => {
   // Past the two buttons above the board.
   await page.keyboard.press("Tab");

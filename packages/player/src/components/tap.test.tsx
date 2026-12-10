@@ -129,6 +129,51 @@ describe("tapHandlers", () => {
     expect(onTap).toHaveBeenCalledTimes(2);
   });
 
+  it("stops the mouse events of a tap that land on another element", () => {
+    const a = screen.getByText("A");
+    const b = screen.getByText("B");
+    const heard = vi.fn<(type: string) => void>();
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      b.addEventListener(type, () => {
+        heard(type);
+      });
+    }
+    down(a);
+    up(a);
+    // The tap moved B under the finger, as a dialog that opens or closes does.
+    expect(fireEvent.mouseDown(b)).toBe(false);
+    expect(fireEvent.mouseUp(b)).toBe(false);
+    expect(fireEvent.click(b)).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    expect(onTap.mock.calls).toEqual([["a"]]);
+    // On the tapped element itself they pass, so that it takes the focus as usual.
+    expect(fireEvent.mouseDown(a)).toBe(true);
+  });
+
+  it("lets the events of the next gesture through", () => {
+    const a = screen.getByText("A");
+    const b = screen.getByText("B");
+    const clicked = vi.fn<() => void>();
+    b.addEventListener("click", clicked);
+    down(a);
+    up(a);
+    // A mouse is pressed right after the tap: its events are its own.
+    fireEvent.pointerDown(b, { pointerId: 9, pointerType: "mouse" });
+    expect(fireEvent.mouseDown(b)).toBe(true);
+    expect(fireEvent.click(b)).toBe(true);
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops nothing once the suppression has run out", () => {
+    const a = screen.getByText("A");
+    const b = screen.getByText("B");
+    down(a);
+    up(a);
+    vi.advanceTimersByTime(501);
+    expect(fireEvent.click(b)).toBe(true);
+    expect(onTap.mock.calls).toEqual([["a"], ["b"]]);
+  });
+
   it("ignores buttons other than the primary one", () => {
     const a = screen.getByText("A");
     fireEvent.pointerDown(a, { pointerId: 1, pointerType: "pen", button: 2 });

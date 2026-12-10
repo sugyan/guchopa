@@ -241,6 +241,23 @@ test.describe("the rules of the game", () => {
   });
 });
 
+test.describe("the rules of the game on a tablet", () => {
+  test.use({ hasTouch: true, viewport: { width: 768, height: 1024 } });
+
+  test("stay open after the tap on their button", async ({ page }) => {
+    // The board is wide enough for the button to lie beside the dialog.
+    await page.goto("/?size=10&seed=0");
+    await expect(page.getByRole("grid")).toBeVisible();
+    await page.getByRole("button", { name: "How to play" }).tap();
+    const dialog = page.getByRole("dialog", { name: "How to play" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".guchopa-help-body")).toBeFocused();
+    await dialog.getByRole("button", { name: "Got it" }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".guchopa-cell[data-selected]")).toHaveCount(0);
+  });
+});
+
 test.describe("a hint", () => {
   test("is stepped through and applied", async ({ page }) => {
     // On the first board of this puzzle the engine answers with a prepared step.

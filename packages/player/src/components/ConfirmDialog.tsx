@@ -11,7 +11,7 @@ export interface ConfirmDialogProps {
   /** The confirmed action cannot be taken back: the dialog starts on Cancel and warns with colour. */
   destructive?: boolean | undefined;
   onConfirm: () => void;
-  /** The dialog was dismissed: by its Cancel button, the Escape key or a click outside. */
+  /** The dialog was dismissed: by its Cancel button, the Escape key or a press outside. */
   onCancel: () => void;
 }
 

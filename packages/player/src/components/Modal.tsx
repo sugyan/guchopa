@@ -3,6 +3,7 @@ import {
   useImperativeHandle,
   useRef,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -23,7 +24,7 @@ export interface ModalProps {
   describedBy?: string | undefined;
   /** The element that has the focus when the dialog opens. Default: the choice of the browser. */
   initialFocus?: RefObject<HTMLElement | null> | undefined;
-  /** The dialog has closed: through its handle, by the Escape key or by a click outside. */
+  /** The dialog has closed: through its handle, by the Escape key or by a press outside. */
   onClose: () => void;
   /** An additional class for the dialog element. */
   className?: string | undefined;
@@ -82,9 +83,20 @@ export function Modal({
     onClose();
   };
 
+  // Only the backdrop belongs to the dialog element itself. A click closes
+  // the dialog when its press began there too. The click that a browser adds
+  // to the tap that opened the dialog began before the dialog existed, and a
+  // press that began inside the dialog was not aimed at the backdrop.
+  const pressedBackdrop = useRef(false);
+
+  const handlePointerDown = (event: PointerEvent) => {
+    pressedBackdrop.current = event.target === event.currentTarget;
+  };
+
   const handleClick = (event: MouseEvent) => {
-    // Only the backdrop belongs to the dialog element itself.
-    if (event.target === event.currentTarget) dialog.current?.close();
+    const began = pressedBackdrop.current;
+    pressedBackdrop.current = false;
+    if (began && event.target === event.currentTarget) dialog.current?.close();
   };
 
   return (
@@ -94,6 +106,7 @@ export function Modal({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       onClose={handleClose}
+      onPointerDown={handlePointerDown}
       onClick={handleClick}
     >
       {children}

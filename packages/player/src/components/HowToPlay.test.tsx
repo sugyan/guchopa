@@ -93,8 +93,10 @@ describe("HowToPlay", () => {
 
   it("closes on a click outside, but not on a click inside", () => {
     const { onClose } = setup();
+    fireEvent.pointerDown(screen.getByText("Rules"));
     fireEvent.click(screen.getByText("Rules"));
     expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerDown(dialog());
     fireEvent.click(dialog());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
