@@ -273,6 +273,10 @@ export interface Messages {
   resetTitle: string;
   resetMessage: string;
   resetConfirm: string;
+  /** Asks before a game with entries is given up for a new puzzle. */
+  leaveTitle: string;
+  leaveMessage: string;
+  leaveConfirm: string;
   cancel: string;
   /** What a check found: the number of entries that differ from the solution. */
   checkResult(mistakes: number): string;
@@ -645,6 +649,9 @@ export const defaultMessages: Messages = {
   resetTitle: "Reset the puzzle?",
   resetMessage: "All your entries will be removed. This cannot be undone.",
   resetConfirm: "Reset",
+  leaveTitle: "Leave this puzzle?",
+  leaveMessage: "Your entries will be lost.",
+  leaveConfirm: "New puzzle",
   cancel: "Cancel",
   checkResult: (mistakes) =>
     mistakes === 0

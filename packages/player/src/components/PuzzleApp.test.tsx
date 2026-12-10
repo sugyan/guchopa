@@ -561,6 +561,12 @@ describe("a new puzzle", () => {
     expect(screen.getByRole("gridcell", { name: /^Row 1, column 3, rock/ })).toBeInTheDocument();
 
     await user.click(button("New puzzle"));
+    // The game has an entry, so the player asks first.
+    await user.click(
+      within(screen.getByRole("dialog", { name: "Leave this puzzle?" })).getByRole("button", {
+        name: "New puzzle",
+      }),
+    );
     await user.click(button("Generate"));
     expect(
       await screen.findByRole("gridcell", { name: /^Row 1, column 3, empty/ }),

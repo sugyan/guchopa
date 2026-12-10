@@ -188,6 +188,27 @@ test.describe("the history", () => {
   });
 });
 
+test.describe("a game in progress", () => {
+  test("is left for a new puzzle only after a question", async ({ page }) => {
+    await page.goto("/?size=4&seed=3");
+    await cell(page, 0, 2).click();
+    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
+
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    const dialog = page.getByRole("dialog", { name: "Leave this puzzle?" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
+    expect(new URL(page.url()).search).toBe("?size=4&seed=3");
+
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    await dialog.getByRole("button", { name: "New puzzle" }).click();
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    expect(new URL(page.url()).search).toBe("");
+  });
+});
+
 test.describe("the rules of the game", () => {
   test("open from the start screen and close with their button", async ({ page }) => {
     await page.goto("/");

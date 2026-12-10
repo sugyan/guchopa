@@ -69,7 +69,11 @@ export interface PlayerProps {
    * which so far is the three-hand game, has no such button.
    */
   howToPlay?: boolean | undefined;
-  /** Adds a "New puzzle" button above the board and to the completion banner. */
+  /**
+   * Adds a "New puzzle" button above the board and to the completion banner.
+   * While the board holds entries and is not solved, the button above the
+   * board asks before it calls this.
+   */
   onNewPuzzle?: (() => void) | undefined;
   /** Called once each time the board becomes solved. */
   onSolved?: ((result: SolveResult) => void) | undefined;
@@ -169,6 +173,7 @@ function Game({
   const [hint, setHint] = useState<OpenHint | null>(null);
   const [searching, setSearching] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [helping, setHelping] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle>(null);
@@ -434,7 +439,14 @@ function Game({
           )}
           <div className="guchopa-header-actions">
             {onNewPuzzle !== undefined && (
-              <Button variant="quiet" onPress={onNewPuzzle}>
+              <Button
+                variant="quiet"
+                onPress={() => {
+                  // A game in progress is not thrown away without a question.
+                  if (hasEntries(state) && !solved) setLeaving(true);
+                  else onNewPuzzle();
+                }}
+              >
                 {messages.newPuzzle}
               </Button>
             )}
@@ -534,6 +546,22 @@ function Game({
           }}
           onCancel={() => {
             setResetting(false);
+          }}
+        />
+      )}
+      {leaving && onNewPuzzle !== undefined && (
+        <ConfirmDialog
+          title={messages.leaveTitle}
+          message={messages.leaveMessage}
+          confirmLabel={messages.leaveConfirm}
+          cancelLabel={messages.cancel}
+          destructive
+          onConfirm={() => {
+            setLeaving(false);
+            onNewPuzzle();
+          }}
+          onCancel={() => {
+            setLeaving(false);
           }}
         />
       )}

@@ -82,21 +82,21 @@ progress.
 
 ### Properties of `Player`
 
-| Property        | Type                              | Meaning                                                                                                                                      |
-| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `puzzle`        | `Puzzle`                          | The puzzle to play.                                                                                                                          |
-| `solution`      | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                            |
-| `difficulty`    | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                  |
-| `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                       |
-| `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                    |
-| `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner.                                                           |
-| `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                   |
-| `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                               |
-| `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                               |
-| `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                  |
-| `ruleFeedback`  | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged. |
-| `theme`         | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                          |
-| `className`     | `string`                          | Optional. An additional class for the outer element.                                                                                         |
+| Property        | Type                              | Meaning                                                                                                                                                              |
+| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `puzzle`        | `Puzzle`                          | The puzzle to play.                                                                                                                                                  |
+| `solution`      | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
+| `difficulty`    | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
+| `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
+| `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
+| `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
+| `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
+| `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
+| `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
+| `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
+| `ruleFeedback`  | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
+| `theme`         | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                  |
+| `className`     | `string`                          | Optional. An additional class for the outer element.                                                                                                                 |
 
 ### Input
 
