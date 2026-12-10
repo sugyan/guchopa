@@ -3,12 +3,12 @@
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Hand, Hands, Line, Puzzle, Rules, Sign};
+use guchopa_core::{Cell, Hand, HandSet, Hands, Line, Puzzle, Rules, Sign};
 
 use super::{IN_LINE, Instance, bits};
 use crate::logic::state::{LineView, State};
 use crate::logic::step::{Action, Step, Technique};
-use crate::patterns::LineTable;
+use crate::patterns::{LineTable, PatternSet};
 use crate::testing::Lcg;
 
 /// The rules of the two-hand game.
@@ -100,6 +100,18 @@ impl Sketch {
     /// The line as the techniques see it.
     pub(crate) fn view(&self) -> LineView {
         LineView::from_parts(self.line, &self.cells, &self.signs)
+    }
+
+    /// The valid lines that agree with the placed cells and keep the signs.
+    pub(crate) fn completions(&self) -> PatternSet {
+        let n = u8::try_from(self.len()).unwrap();
+        let table = LineTable::get(TWO, n).expect("a size of the two-hand game");
+        let any = HandSet::full(Hands::Two);
+        let cells = self
+            .cells
+            .iter()
+            .map(|hand| hand.map_or(any, HandSet::only));
+        table.matching(cells, self.signs.iter().copied())
     }
 }
 

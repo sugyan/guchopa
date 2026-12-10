@@ -15,6 +15,8 @@ use super::step::{Action, Difficulty, Reason, Step, Technique};
 
 mod pair;
 #[cfg(test)]
+mod soundness;
+#[cfg(test)]
 mod testing;
 
 /// What a scan calls with every instance that it finds. A scan stops as soon
