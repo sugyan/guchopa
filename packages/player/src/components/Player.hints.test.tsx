@@ -151,6 +151,23 @@ describe("the hint button", () => {
     expect(closed()).toBe(true);
   });
 
+  it("puts the panel under the board unless the host asks for it beside the board", () => {
+    const { container, rerender } = setup(easy6, { engine: createFixtureEngine() });
+    const stage = container.querySelector(".guchopa-stage");
+    expect(stage).toHaveAttribute("data-hint", "below");
+    expect(stage?.firstElementChild).toHaveClass("guchopa-board-frame");
+    expect(stage?.lastElementChild).toHaveClass("guchopa-hint");
+    rerender(
+      <Player
+        puzzle={easy6.puzzle}
+        solution={easy6.solution}
+        engine={createFixtureEngine()}
+        hintPlacement="beside"
+      />,
+    );
+    expect(container.querySelector(".guchopa-stage")).toHaveAttribute("data-hint", "beside");
+  });
+
   it("is busy while the engine works and asks only once", async () => {
     const { engine, hint, resolve } = manual();
     const { user } = setup(easy6, { engine });

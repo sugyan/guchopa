@@ -124,6 +124,22 @@ describe("HintPanel", () => {
     expect(container.firstElementChild).not.toHaveAttribute("data-open");
   });
 
+  it("keeps itself in view from frame to frame, with as little scrolling as possible", async () => {
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    const { user, container, rerender } = setup(sampleSteps.pair);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.instances[0]).toBe(container.firstElementChild);
+    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+    await user.click(button("Next"));
+    expect(scroll).toHaveBeenCalledTimes(2);
+    // A closed panel has nothing to show.
+    rerender(<Stepping frames={null} />);
+    expect(scroll).toHaveBeenCalledTimes(2);
+    scroll.mockRestore();
+  });
+
   it("lists what blocks the other cells", () => {
     setup(sampleSteps.lastOne, { index: 1 });
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);

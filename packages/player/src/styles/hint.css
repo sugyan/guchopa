@@ -1,4 +1,12 @@
 @layer guchopa {
+  /* The board and what belongs right under it: the banner or the hint panel. */
+  .guchopa-player .guchopa-stage {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.75rem;
+  }
+
   /*
    * The hint panel lies under the board and is exactly as wide as the
    * column of the player: its text wraps instead of widening the column.
@@ -28,6 +36,20 @@
     overflow: hidden;
     clip-path: inset(50%);
     border: 0;
+  }
+
+  /*
+   * On a wide window, a host can ask for the panel beside the board. There
+   * it lies outside the column of the player and does not move the board.
+   */
+  @media (min-width: 80rem) {
+    .guchopa-player .guchopa-stage[data-hint="beside"] > .guchopa-hint[data-open] {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: calc(100% + 1rem);
+      width: 20rem;
+      min-width: 0;
+    }
   }
 
   .guchopa-player .guchopa-hint-frame {

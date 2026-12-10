@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { HintFrame, HintPiece } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
@@ -82,8 +82,9 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
 /**
  * Shows a hint one frame at a time, with buttons to step back and forth, to
  * apply the hint from its last frame and to close it. The panel is part of
- * the page, not a dialog: it belongs under the board, which stays in view
- * and usable while the hint is read.
+ * the page, not a dialog: it belongs under the board or beside it, so the
+ * board stays usable while the hint is read. When a frame does not fit into
+ * the window, the page scrolls just far enough to show the panel.
  *
  * Assistive technology hears every frame, because the text sits in a live
  * region that exists before the first frame arrives. Render the panel for
@@ -123,6 +124,13 @@ export function HintPanel({
   const position = Math.min(Math.max(index, 0), total - 1);
   const frame = frames?.[position];
   const last = position === total - 1;
+
+  // A frame can be longer than the one before it. The page scrolls as little
+  // as it takes to keep the whole panel, with its buttons, in view.
+  const open = frame !== undefined;
+  useEffect(() => {
+    if (open) root.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [open, position]);
 
   return (
     <Root

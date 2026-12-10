@@ -54,6 +54,14 @@ export interface PlayerProps {
    * engine has to know the puzzle it is asked about.
    */
   engine?: Pick<Engine, "hint"> | undefined;
+  /**
+   * Where the hint panel goes. `below` (default): under the board. `beside`:
+   * next to the board where the viewport is at least 80rem wide, and under
+   * it otherwise. Beside the board the panel lies outside the column of the
+   * player, on the side where a line of text ends, so a host that asks for
+   * it has to keep 21rem free there.
+   */
+  hintPlacement?: "below" | "beside" | undefined;
   /** Adds a "New puzzle" button above the board and to the completion banner. */
   onNewPuzzle?: (() => void) | undefined;
   /** Called once each time the board becomes solved. */
@@ -137,6 +145,7 @@ function Game({
   solution,
   difficulty,
   engine,
+  hintPlacement = "below",
   onNewPuzzle,
   onSolved,
   symbols = handSymbols,
@@ -412,44 +421,46 @@ function Game({
           )}
         </div>
       )}
-      <Board
-        ref={board}
-        puzzle={state.puzzle}
-        cells={state.cells}
-        selected={state.selected}
-        flagged={state.flagged}
-        marks={frame?.marks ?? marks}
-        highlight={frame?.highlight}
-        solved={solved}
-        symbols={symbols}
-        messages={messages}
-        describedBy={helpId}
-        onCellTap={handleTap}
-        onCellFocus={(cell) => {
-          run({ type: "select", cell });
-        }}
-      />
-      <p id={helpId} className="guchopa-visually-hidden">
-        {messages.keyboardHelp(hands)}
-      </p>
-      {solved && (
-        <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
-      )}
-      {engine !== undefined && (
-        <HintPanel
-          ref={panel}
-          frames={hint?.frames ?? null}
-          index={hint?.index ?? 0}
-          applyLabel={hint?.ending.kind === "reveal" ? messages.hints.reveal : undefined}
+      <div className="guchopa-stage" data-hint={hintPlacement}>
+        <Board
+          ref={board}
+          puzzle={state.puzzle}
+          cells={state.cells}
+          selected={state.selected}
+          flagged={state.flagged}
+          marks={frame?.marks ?? marks}
+          highlight={frame?.highlight}
+          solved={solved}
           symbols={symbols}
           messages={messages}
-          onIndexChange={(index) => {
-            setHint((open) => open && { ...open, index });
+          describedBy={helpId}
+          onCellTap={handleTap}
+          onCellFocus={(cell) => {
+            run({ type: "select", cell });
           }}
-          onApply={finishHint}
-          onClose={closeHint}
         />
-      )}
+        <p id={helpId} className="guchopa-visually-hidden">
+          {messages.keyboardHelp(hands)}
+        </p>
+        {solved && (
+          <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
+        )}
+        {engine !== undefined && (
+          <HintPanel
+            ref={panel}
+            frames={hint?.frames ?? null}
+            index={hint?.index ?? 0}
+            applyLabel={hint?.ending.kind === "reveal" ? messages.hints.reveal : undefined}
+            symbols={symbols}
+            messages={messages}
+            onIndexChange={(index) => {
+              setHint((open) => open && { ...open, index });
+            }}
+            onApply={finishHint}
+            onClose={closeHint}
+          />
+        )}
+      </div>
       <Controls
         messages={messages}
         canUndo={state.past.length > 0}
