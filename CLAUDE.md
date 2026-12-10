@@ -5,7 +5,8 @@ Guidance for coding agents and contributors working in this repository.
 ## Project overview
 
 guchopa is a logic puzzle played with janken (rock-paper-scissors) hands. The repository holds the
-puzzle engine in Rust and, later, a web player that runs the engine through WebAssembly.
+puzzle engine in Rust and a web player in TypeScript, which will run the engine through
+WebAssembly.
 
 Goals:
 
@@ -31,8 +32,9 @@ Two games share the engine:
 
 ```
 guchopa/
-├── Cargo.toml              workspace root: shared package fields, lints, release profile
+├── Cargo.toml              Cargo workspace: shared package fields, lints, release profile
 ├── rust-toolchain.toml     stable Rust, rustfmt, clippy, wasm32-unknown-unknown
+├── package.json            npm workspace: scripts and shared development tools
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
 │   ├── guchopa-solver/     (planned) exact solver; logic solver, difficulty, hints
@@ -41,10 +43,10 @@ guchopa/
 │   ├── guchopa-cli/        (planned) command-line tool
 │   └── guchopa-analysis/   (planned) development-only calibration tools
 ├── packages/
-│   ├── player/             (planned) reusable React player components
-│   └── web/                (planned) web app; runs the engine in a Web Worker
+│   ├── player/             guchopa-player: React player components and the engine contract
+│   └── web/                guchopa-web: web app around the player
 └── scripts/
-    └── check-hygiene.sh    checks files and commit messages before publishing
+    └── check-hygiene.sh    checks the files and the history before publishing
 ```
 
 ### Dependency direction
@@ -53,8 +55,10 @@ guchopa/
 guchopa-core  →  guchopa-solver  →  guchopa-generator  →  guchopa-wasm, guchopa-cli, guchopa-analysis
 ```
 
-There are no cycles and no shortcuts around a layer. Every rule of the game is implemented once,
-in `guchopa-core`, and reused by the layers above it.
+The arrows give the order of the layers. A crate may depend on every crate to its left and on no
+crate to its right, so there are no cycles: the generator, for example, depends on both the solver
+and the core. Every rule of the game is implemented once, in `guchopa-core`, and reused by the
+layers above it.
 
 ### Core types (`guchopa-core`)
 
@@ -75,18 +79,39 @@ One module per concept; everything public is re-exported from the crate root.
   of a row or column in the order of its positions.
 - `puzzle.rs`, `solution.rs`, `board.rs`: `Puzzle` (rules, givens and signs that fit together),
   `Solution` (a full board that keeps every rule; `satisfies` compares it with a puzzle) and
-  `Board` (the cells and notes of a game in progress).
+  `Board` (the cells and notes of a game in progress). `Puzzle::from_solution` gives every hand
+  and every sign of a solution, and `remove_given` and `remove_sign` take a clue away and return
+  it; none of the three can fail.
 - `check.rs`: `violations` lists the definite rule breaks among the filled cells in a fixed
   order, and `is_solved` tests a filled board against a puzzle.
 - `text.rs`: `Display` and `FromStr` for `Puzzle` and `Display` for `Solution`. A `ParseError`
   carries the line and the column. The format is described in the README of the crate.
 - `serde_impl.rs` (feature `serde`): the JSON shapes, also listed in the README of the crate.
-  Reading goes through the validating constructors.
+  Reading goes through the validating constructors and is strict: a type with named fields is
+  read with `from_map`, from a map only and with every unknown field rejected, and `Dir` and
+  `Sign` are read from their names only. A new type with named fields is read the same way; a
+  derived `Deserialize` alone would also accept a list of the field values.
 - `testing.rs`: example puzzles and helpers for the unit tests.
 
 The crate lists itself as a dev-dependency with the `serde` feature, so `cargo test` and
 `cargo clippy --all-targets` always cover the JSON shapes. `cargo clippy -p guchopa-core --lib`
 checks the build without the feature.
+
+### Web packages (`packages/`)
+
+An npm workspace with two packages; both have a README.
+
+- `packages/player` (`guchopa-player`): the React components for playing a puzzle, which are the
+  board, the controls and the `Player` that combines them, and the game state as a pure reducer.
+  It also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
+  that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles and an engine
+  that serves them without WebAssembly.
+- `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle of an `Engine` at a
+  time in the player. It serves the fixture puzzles for now and will run the WebAssembly engine
+  in a Web Worker. Its browser tests are in `e2e/`.
+
+The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
+(feature `serde`), so a change to one side has to be made on the other as well.
 
 ## Development
 
@@ -96,6 +121,27 @@ Run all of these before every commit:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+```
+
+A build of the whole workspace compiles every crate with the features that any other crate asks
+for, so it does not show whether a crate builds on its own. After a change to a manifest or to
+code behind a feature, check every crate you touched alone, and with its `serde` feature where it
+has one:
+
+```bash
+cargo check -p <crate>
+cargo check -p <crate> --features serde
+```
+
+The `serde` feature of a crate enables the `serde` feature of every guchopa crate it depends on.
+
+After a change to the npm workspace, run these from the root of the repository (`npm install`
+comes first in a fresh clone):
+
+```bash
+npm run check   # lint, formatting, types and unit tests of every package
+npm run build   # the player library, then the web app
+npm run e2e     # browser tests of the web app, against the production build
 ```
 
 Run `scripts/check-hygiene.sh` before publishing commits.
@@ -119,7 +165,9 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
   that were stabilised later.
 - No `unsafe` code, no `dbg!` or `todo!` (workspace lints), no TODO or FIXME comments, no dead
   code.
-- Public items carry doc comments.
+- Public items carry doc comments; the workspace lints warn about a missing one.
+- No crate is published to a package registry. A new crate takes its package fields and its lints
+  from the workspace, including `publish.workspace = true` and `[lints] workspace = true`.
 - Constructors that take outside data validate it and return a typed error. Error types implement
   `Display` and `std::error::Error` by hand; there are no error-handling dependencies. A panic is
   reserved for a programming error, such as a coordinate outside the board, and is documented
@@ -142,7 +190,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 - Commit small and often: one logical step per commit.
 - Write the message in English: an imperative subject of at most 72 characters, a blank line,
   and a body that explains what changed and why.
-- End every commit message with exactly this trailer and nothing after it:
+- A coding agent ends every commit message with exactly this trailer and nothing after it; a
+  commit that a person writes needs no trailer:
 
   ```
   Co-Authored-By: Claude <noreply@anthropic.com>
@@ -151,5 +200,6 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 - Never put any of the following into a commit message or a file: links to assistant sessions,
   session identifiers, names or versions of AI models, absolute paths of a local machine, e-mail
   addresses other than the one in the trailer, personal information, or remarks about how the
-  code was produced. `scripts/check-hygiene.sh` checks the mechanical part of this rule.
+  code was produced. `scripts/check-hygiene.sh` searches the tracked files, the commit messages
+  and the lines that every commit added for the mechanical part of this rule.
 - Stage explicit paths rather than everything at once, and do not rewrite existing history.
