@@ -8,11 +8,12 @@
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Hand, Line};
+use guchopa_core::{Cell, Edge, Hand, Line};
 
 use super::state::{LineView, State};
 use super::step::{Action, Difficulty, Reason, Step, Technique};
 
+mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
 mod pair;
@@ -34,13 +35,14 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 6] = [
+pub(crate) const IN_LINE: [(Technique, Scan); 7] = [
     (Technique::Pair, pair::scan),
     (Technique::Sandwich, sandwich::scan),
     (Technique::Sign, sign::scan),
     (Technique::QuotaFull, quota_full::scan),
     (Technique::EqualPairCapped, equal_pair_capped::scan),
     (Technique::EqualPairQuota, equal_pair_quota::scan),
+    (Technique::CrossPairCount, cross_pair_count::scan),
 ];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
@@ -98,6 +100,8 @@ enum Kind {
     /// The slot at `pos` carries `=` between two empty cells, and the line
     /// lacks the hand once.
     EqualPairQuota { pos: u8 },
+    /// The pairs of `x` and the cells that hold the hand fill its quota.
+    CrossPairCount,
 }
 
 impl Instance {
@@ -135,6 +139,7 @@ impl Instance {
             Kind::QuotaFull => Technique::QuotaFull,
             Kind::EqualPairCapped { .. } => Technique::EqualPairCapped,
             Kind::EqualPairQuota { .. } => Technique::EqualPairQuota,
+            Kind::CrossPairCount => Technique::CrossPairCount,
         }
     }
 
@@ -164,6 +169,7 @@ impl Instance {
             Kind::QuotaFull => quota_full::reason(view, hand),
             Kind::EqualPairCapped { pos, cap } => equal_pair_capped::reason(view, pos, cap, hand),
             Kind::EqualPairQuota { pos } => equal_pair_quota::reason(view, pos, hand),
+            Kind::CrossPairCount => cross_pair_count::reason(view, hand),
         }
     }
 
@@ -205,4 +211,9 @@ fn bits(set: u16) -> impl Iterator<Item = u8> {
 /// The cells of `line` at the positions of a set, in ascending order.
 fn cells(line: Line, positions: u16) -> Vec<Cell> {
     bits(positions).map(|pos| line.cell(pos)).collect()
+}
+
+/// The edges of `line` at the slots of a set, in ascending order.
+fn edges(line: Line, slots: u16) -> Vec<Edge> {
+    bits(slots).map(|pos| line.edge(pos)).collect()
 }
