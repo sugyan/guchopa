@@ -15,6 +15,7 @@ mod sign;
 mod solution;
 #[cfg(test)]
 mod testing;
+mod text;
 
 pub use board::{Board, BoardError};
 pub use check::{Violation, is_solved, violations};
@@ -25,3 +26,4 @@ pub use puzzle::{Puzzle, PuzzleError};
 pub use rules::{MAX_SIZE, Rules, RulesError};
 pub use sign::Sign;
 pub use solution::{Solution, SolutionError};
+pub use text::{ParseError, ParseErrorKind};
