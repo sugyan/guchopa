@@ -151,6 +151,46 @@ export interface HintMessages {
 }
 
 /**
+ * What the dialog with the rules of the game says. `hands` are the names of
+ * the hands in play, in ascending order.
+ */
+export interface HelpMessages {
+  /** The title of the dialog and the name of the button that opens it. */
+  title: string;
+  /** The button that closes the dialog. */
+  close: string;
+  /** What the player has to do. */
+  goal(hands: readonly string[]): string;
+  rulesTitle: string;
+  /** A rule of the two-hand game: no three equal hands lie next to each other. */
+  noThree: string;
+  /** Describes the picture of that rule: the line `fine` keeps it, `broken` holds `hand` three times in a row. */
+  noThreeExample(parts: { fine: Line; broken: Line; hand: string }): string;
+  /** A rule of the two-hand game: every line holds every hand equally often. */
+  balance(hands: readonly string[]): string;
+  /** Describes the picture of that rule: the line `fine` keeps it, the counted line holds `hand` too often. */
+  balanceExample(parts: HandCount & { fine: Line }): string;
+  /** A rule of the two-hand game: what the two signs mean. */
+  signs: string;
+  /** Describes the picture of that rule, in which every sign is kept. */
+  signsExample: string;
+  playTitle: string;
+  /** What a tap or click on a cell does. */
+  tap(hands: readonly string[]): string;
+  /** The hands a puzzle starts with never change. */
+  givens: string;
+  /** How to play with the keyboard. */
+  keyboard(hands: readonly string[]): string;
+  assistTitle: string;
+  /** The board marks rule violations while it is filled. */
+  liveFeedback: string;
+  /** What the Check button does. */
+  check: string;
+  /** What the Hint button does. */
+  hint: string;
+}
+
+/**
  * Every string the player shows or announces. The module is the single place
  * to translate or reword the user interface: pass a replacement to the
  * `messages` prop of a component.
@@ -187,6 +227,8 @@ export interface Messages {
   solvedAnnouncement: string;
   /** Everything the hints say. */
   hints: HintMessages;
+  /** The dialog with the rules of the game. */
+  help: HelpMessages;
 }
 
 const NEIGHBOURS: Record<SignRelation["neighbour"], string> = {
@@ -211,6 +253,12 @@ function counted(count: number, one: string, many: string): string {
 function listed(items: readonly (string | number)[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${String(items.at(-1))}`;
+}
+
+/** "a", "a or b" or "a, b or c". */
+function alternatives(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} or ${String(items.at(-1))}`;
 }
 
 function capitalised(text: string): string {
@@ -416,6 +464,46 @@ const hints: HintMessages = {
   unsupported: "Hints are not available for this puzzle.",
 };
 
+/** The letters that place the hands, in the order of the hands. */
+const HAND_KEYS = ["R", "P", "S"] as const;
+
+const help: HelpMessages = {
+  title: "How to play",
+  close: "Got it",
+  goal: (hands) =>
+    `Fill every cell with ${alternatives(hands)}. Every puzzle has exactly one solution, ` +
+    `and it can be found by logic alone.`,
+  rulesTitle: "Rules",
+  noThree: "No more than two equal hands lie next to each other in a row or in a column.",
+  noThreeExample: ({ fine, broken, hand }) =>
+    `${capitalised(lineName(fine))} is fine. ` +
+    `${capitalised(lineName(broken))} holds ${hand} three times in a row.`,
+  balance: (hands) => `Every row and every column holds ${listed(hands)} equally often.`,
+  balanceExample: ({ fine, line, hand, count, quota }) =>
+    `${capitalised(lineName(fine))} is fine. ${capitalised(lineName(line))} holds ${hand} ` +
+    `in ${count} cells, but it may hold it in ${quota} only.`,
+  signs: "A =\u00a0sign joins two equal hands, a ×\u00a0sign joins two different hands.",
+  signsExample: "Equal hands around every =\u00a0sign, different hands around every ×\u00a0sign.",
+  playTitle: "Playing",
+  tap: (hands) => `Tap or click a cell to change it: empty, ${hands.join(", ")}, and empty again.`,
+  givens: "The hands that a puzzle starts with are fixed.",
+  keyboard: (hands) => {
+    const keys = hands.map(
+      (hand, index) => `${index + 1} or ${HAND_KEYS[index] ?? ""} for ${hand}`,
+    );
+    return (
+      `With a keyboard, move between the cells with the arrow keys and press ` +
+      `${keys.join(", ")}, and 0 or Backspace to empty the cell. Ctrl+Z takes a move back.`
+    );
+  },
+  assistTitle: "When you are stuck",
+  liveFeedback: "Hands that break a rule are marked while you play.",
+  check: "Check marks every entry that differs from the solution.",
+  hint:
+    "Hint explains the next step: first where to look, then why. " +
+    "You can apply the step, or close the hint and make the move yourself.",
+};
+
 /** The English user interface. */
 export const defaultMessages: Messages = {
   boardLabel: (size) => `Puzzle board, ${size} by ${size} cells`,
@@ -466,4 +554,5 @@ export const defaultMessages: Messages = {
   },
   solvedAnnouncement: "Puzzle solved.",
   hints,
+  help,
 };

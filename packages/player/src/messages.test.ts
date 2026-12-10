@@ -265,3 +265,50 @@ describe("hint texts", () => {
     );
   });
 });
+
+describe("the rules of the game", () => {
+  const { help } = messages;
+
+  it("names the hands of the game in the goal", () => {
+    expect(help.goal(["rock", "paper"])).toBe(
+      "Fill every cell with rock or paper. Every puzzle has exactly one solution, " +
+        "and it can be found by logic alone.",
+    );
+    expect(help.goal(["rock", "paper", "scissors"])).toMatch(
+      /^Fill every cell with rock, paper or scissors\. /,
+    );
+  });
+
+  it("describes the pictures for rows and for columns", () => {
+    expect(help.noThreeExample({ fine: { col: 0 }, broken: { col: 3 }, hand: "rock" })).toBe(
+      "Column 1 is fine. Column 4 holds rock three times in a row.",
+    );
+    expect(
+      help.balanceExample({
+        fine: { row: 0 },
+        line: { col: 1 },
+        hand: "paper",
+        count: 4,
+        quota: 3,
+      }),
+    ).toBe("Row 1 is fine. Column 2 holds paper in 4 cells, but it may hold it in 3 only.");
+  });
+
+  it("explains the input for the hands in play", () => {
+    expect(help.tap(["rock", "paper"])).toBe(
+      "Tap or click a cell to change it: empty, rock, paper, and empty again.",
+    );
+    expect(help.keyboard(["rock", "paper"])).toBe(
+      "With a keyboard, move between the cells with the arrow keys and press " +
+        "1 or R for rock, 2 or P for paper, and 0 or Backspace to empty the cell. " +
+        "Ctrl+Z takes a move back.",
+    );
+    expect(help.keyboard(["rock", "paper", "scissors"])).toContain(
+      "1 or R for rock, 2 or P for paper, 3 or S for scissors, and 0 or Backspace",
+    );
+  });
+
+  it("keeps a sign and the word after it together", () => {
+    expect(help.signs).toBe("A = sign joins two equal hands, a × sign joins two different hands.");
+  });
+});
