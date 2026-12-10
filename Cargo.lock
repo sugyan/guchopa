@@ -16,9 +16,12 @@ name = "guchopa-generator"
 version = "0.1.0"
 dependencies = [
  "guchopa-core",
+ "guchopa-generator",
  "guchopa-solver",
  "rand_chacha",
  "rand_core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

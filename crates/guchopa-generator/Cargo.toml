@@ -7,11 +7,28 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Serialize and Deserialize for the style and Serialize for the statistics
+# of a generated puzzle, in the JSON shapes that the WebAssembly bindings
+# exchange with JavaScript. The puzzle and its parts get theirs from the
+# core crate.
+serde = ["dep:serde", "guchopa-core/serde"]
+
 [dependencies]
 guchopa-core = { workspace = true }
 guchopa-solver = { workspace = true }
 rand_chacha = { workspace = true }
 rand_core = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The tests of this crate always run with the serde feature, so that a plain
+# `cargo test` covers the JSON shapes as well.
+guchopa-generator = { path = ".", features = ["serde"] }
+serde_json = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
