@@ -1,0 +1,771 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { createEngineError } from "../engine/errors.js";
+import type {
+  Engine,
+  EngineErrorCode,
+  EngineInfo,
+  GameInfo,
+  GenerateRequest,
+  GenerateResult,
+} from "../engine/types.js";
+import { defaultMessages } from "../messages.js";
+import { letterSymbols } from "../symbols/letters.js";
+import { createFixtureEngine } from "../testing/fixture-engine.js";
+import { fixtures } from "../testing/fixtures.js";
+import { PuzzleApp, type PuzzleAppProps } from "./PuzzleApp.js";
+
+type Generated = NonNullable<PuzzleAppProps["onGenerated"]>;
+
+/** The fixture engine with seeds that are handed out in order, and with other parts replaced. */
+function engineWith(overrides: Partial<Engine> = {}, ...seeds: string[]): Engine {
+  const upcoming = [...seeds];
+  return { ...createFixtureEngine({ randomSeed: () => upcoming.shift() ?? "0" }), ...overrides };
+}
+
+/**
+ * An engine that claims to offer the given games. It serves the fixture of
+ * the wanted game and size, whatever style and difficulty are asked for.
+ */
+function offering(...games: GameInfo[]): Engine {
+  const engine = createFixtureEngine();
+  return {
+    ...engine,
+    info: async (): Promise<EngineInfo> => ({ ...(await engine.info()), games }),
+    generate: async ({ rules, size, seed, style }) => ({
+      ...(await engine.generate({ rules, size, seed })),
+      style: style ?? "mixed",
+    }),
+  };
+}
+
+const rich: GameInfo = {
+  rules: { hands: 2 },
+  sizes: [
+    { size: 4, styles: [{ style: "mixed", difficulties: ["easy"] }] },
+    {
+      size: 6,
+      styles: [
+        { style: "mixed", difficulties: ["easy", "medium", "hard"] },
+        { style: "sign-heavy", difficulties: ["easy", "medium"] },
+        { style: "classic", difficulties: ["medium", "hard", "expert"] },
+      ],
+    },
+  ],
+};
+
+const threeHands: GameInfo = {
+  rules: { hands: 3 },
+  sizes: [{ size: 9, styles: [{ style: "classic", difficulties: ["master"] }] }],
+};
+
+/** A promise that the test settles by hand. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (reason: unknown) => void = () => undefined;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+function result(request: GenerateRequest, fixture = fixtures.easy6): GenerateResult {
+  return {
+    puzzle: fixture.puzzle,
+    solution: fixture.solution,
+    difficulty: fixture.difficulty ?? "easy",
+    seed: request.seed,
+    style: request.style ?? "mixed",
+    stats: { givens: 0, signs: 0, attempts: 1 },
+    generatorVersion: 0,
+  };
+}
+
+function setup(props: Partial<PuzzleAppProps> = {}, strict = false) {
+  const user = userEvent.setup();
+  const handlers = { onGenerated: vi.fn<Generated>(), onCleared: vi.fn<() => void>() };
+  const app = <PuzzleApp engine={engineWith()} {...handlers} {...props} />;
+  const view = render(strict ? <StrictMode>{app}</StrictMode> : app);
+  return { user, ...handlers, ...view };
+}
+
+function form(): Promise<HTMLElement> {
+  return screen.findByRole("form", { name: "New puzzle" });
+}
+
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function radio(name: string | RegExp): HTMLInputElement {
+  return screen.getByRole("radio", { name });
+}
+
+function size(cells: number): HTMLInputElement {
+  return radio(new RegExp(`^${cells}\\s×\\s${cells}$`));
+}
+
+/** The labels of the radio buttons of one choice, in order. */
+function choices(legend: string): string[] {
+  const group = screen.getByRole("group", { name: legend });
+  return within(group)
+    .getAllByRole("radio")
+    .map((input) => input.closest("label")?.textContent.replaceAll(" ", " ") ?? "");
+}
+
+function seedField(): HTMLInputElement {
+  return screen.getByRole("textbox", { name: "Seed" });
+}
+
+describe("the form", () => {
+  it("is built from what the engine offers", async () => {
+    setup();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    await form();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(choices("Size")).toEqual(["4 × 4", "6 × 6", "8 × 8", "10 × 10"]);
+    expect(choices("Clues")).toEqual(["Mixed"]);
+    expect(choices("Difficulty")).toEqual(["Any", "Easy", "Medium"]);
+    expect(size(6)).toBeChecked();
+    expect(radio("Mixed")).toBeChecked();
+    expect(radio("Any")).toBeChecked();
+    expect(seedField()).toHaveValue("");
+    expect(seedField()).toHaveAccessibleDescription(
+      "Optional. The same seed and settings always give the same puzzle.",
+    );
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+
+  it("asks the engine once what it offers", async () => {
+    const engine = engineWith();
+    const info = vi.spyOn(engine, "info");
+    setup({ engine }, true);
+    await form();
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the choice between games only when there is more than one", async () => {
+    const one = setup({ engine: offering(rich) });
+    await form();
+    expect(screen.queryByRole("group", { name: "Game" })).toBeNull();
+    one.unmount();
+
+    const { user } = setup({ engine: offering(rich, threeHands) });
+    await form();
+    expect(choices("Game")).toEqual(["Rock and paper", "Rock, paper and scissors"]);
+    expect(radio("Rock and paper")).toBeChecked();
+
+    await user.click(radio("Rock, paper and scissors"));
+    expect(choices("Size")).toEqual(["9 × 9"]);
+    expect(choices("Clues")).toEqual(["Hands only"]);
+    expect(choices("Difficulty")).toEqual(["Any", "Master"]);
+  });
+
+  it("offers the styles of the size and the difficulties of the size and style", async () => {
+    const { user } = setup({ engine: offering(rich) });
+    await form();
+    expect(choices("Clues")).toEqual(["Mixed", "Mostly signs", "Hands only"]);
+    expect(choices("Difficulty")).toEqual(["Any", "Easy", "Medium", "Hard"]);
+
+    await user.click(radio("Hands only"));
+    expect(choices("Difficulty")).toEqual(["Any", "Medium", "Hard", "Expert"]);
+
+    await user.click(size(4));
+    expect(choices("Clues")).toEqual(["Mixed"]);
+    expect(choices("Difficulty")).toEqual(["Any", "Easy"]);
+  });
+
+  it("keeps the chosen difficulty while it is still offered", async () => {
+    const { user } = setup({ engine: offering(rich) });
+    await form();
+    await user.click(radio("Medium"));
+    await user.click(radio("Mostly signs"));
+    expect(radio("Medium")).toBeChecked();
+    await user.click(radio("Hands only"));
+    expect(radio("Medium")).toBeChecked();
+
+    // The smallest board has no medium puzzles: the choice falls back for good.
+    await user.click(size(4));
+    expect(radio("Any")).toBeChecked();
+    await user.click(size(6));
+    expect(radio("Any")).toBeChecked();
+    expect(radio("Mixed")).toBeChecked();
+  });
+
+  it("says so when the engine offers nothing", async () => {
+    setup({ engine: offering() });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The puzzle generator offers no puzzles.",
+    );
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("offers to ask again when the engine does not say what it offers", async () => {
+    const engine = engineWith();
+    vi.spyOn(engine, "info").mockRejectedValueOnce(new Error("no worker"));
+    const { user } = setup({ engine });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The puzzle generator could not be started.",
+    );
+    expect(screen.queryByRole("form")).toBeNull();
+
+    await user.click(button("Try again"));
+    await form();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("survives an engine that throws instead of rejecting", async () => {
+    const engine = engineWith({
+      info: () => {
+        throw new Error("broken");
+      },
+    });
+    setup({ engine });
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be started");
+  });
+
+  it("opens the rules of the chosen game", async () => {
+    const { user } = setup();
+    await form();
+    await user.click(button("How to play"));
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog", { name: "How to play" });
+    expect(dialog.open).toBe(true);
+    expect(dialog).toHaveTextContent("Hint explains the next step");
+    await user.click(within(dialog).getByRole("button", { name: "Got it" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("form")).toBeInTheDocument();
+  });
+
+  it("has no rules to open for a game without a description", async () => {
+    const { user } = setup({ engine: offering(rich, threeHands) });
+    await form();
+    await user.click(radio("Rock, paper and scissors"));
+    expect(screen.queryByRole("button", { name: "How to play" })).toBeNull();
+  });
+});
+
+describe("the seed", () => {
+  it("is drawn by the engine when the field is empty", async () => {
+    const engine = engineWith({}, "41", "42");
+    const generate = vi.spyOn(engine, "generate");
+    const { user } = setup({ engine });
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 2 },
+      size: 6,
+      seed: "41",
+      style: "mixed",
+    });
+  });
+
+  it("is taken from the field without spaces and leading zeros", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const { user } = setup({ engine });
+    await form();
+    await user.type(seedField(), " 007 ");
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(generate.mock.calls[0]?.[0].seed).toBe("7");
+  });
+
+  it("is refused when it is not a number that the engine takes", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const { user } = setup({ engine });
+    await form();
+
+    for (const text of ["12x", "-1", "1.5", "18446744073709551616"]) {
+      await user.clear(seedField());
+      await user.type(seedField(), text);
+      expect(seedField()).not.toHaveAttribute("aria-invalid");
+      await user.click(button("Generate"));
+      expect(seedField()).toHaveAttribute("aria-invalid", "true");
+      expect(seedField()).toHaveAccessibleDescription(
+        "A seed is a whole number from 0 to 18446744073709551615.",
+      );
+      expect(seedField()).toHaveFocus();
+    }
+    expect(generate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("grid")).toBeNull();
+
+    // The largest seed is fine.
+    await user.clear(seedField());
+    expect(seedField()).not.toHaveAttribute("aria-invalid");
+    await user.type(seedField(), "18446744073709551615");
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(generate.mock.calls[0]?.[0].seed).toBe("18446744073709551615");
+  });
+
+  it("sends the form with Enter", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const { user } = setup({ engine });
+    await form();
+    await user.type(seedField(), "5{Enter}");
+    await screen.findByRole("grid");
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate.mock.calls[0]?.[0].seed).toBe("5");
+  });
+});
+
+describe("generating", () => {
+  it("asks for the chosen settings and shows the puzzle in the player", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const { user, onGenerated, onCleared } = setup({ engine });
+    await form();
+    await user.click(radio("Medium"));
+    await user.type(seedField(), "3");
+    await user.click(button("Generate"));
+
+    await screen.findByRole("grid", { name: "Puzzle board, 6 by 6 cells" });
+    const request = {
+      rules: { hands: 2 },
+      size: 6,
+      seed: "3",
+      difficulty: "medium",
+      style: "mixed",
+    };
+    expect(generate).toHaveBeenCalledWith(request);
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.getByText("Difficulty: Medium")).toBeInTheDocument();
+    expect(screen.getAllByRole("gridcell", { name: /, given/ })).toHaveLength(
+      fixtures.medium6.puzzle.givens.flat().filter((hand) => hand !== null).length,
+    );
+
+    expect(onGenerated).toHaveBeenCalledTimes(1);
+    const [reported, generated] = onGenerated.mock.calls[0] ?? [];
+    expect(reported).toEqual(request);
+    expect(generated?.puzzle).toEqual(fixtures.medium6.puzzle);
+    expect(generated?.seed).toBe("3");
+    expect(onCleared).not.toHaveBeenCalled();
+  });
+
+  it("tells under the player which puzzle this is", async () => {
+    const { user } = setup({ engine: engineWith({}, "123456789") });
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    const summary = screen.getByRole("list", { name: "This puzzle" });
+    expect(
+      within(summary)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["6 × 6", "Mixed", "Any difficulty", "Seed 123456789"]);
+  });
+
+  it("names the difficulty that was asked for, next to the one the puzzle has", async () => {
+    const engine = offering(rich);
+    const { user } = setup({ engine });
+    await form();
+    await user.click(radio("Hard"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    // This engine serves an easy puzzle whatever is asked.
+    expect(screen.getByText("Difficulty: Easy")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "This puzzle" })).toHaveTextContent("Hard");
+  });
+
+  it("keeps its button busy and offers to cancel while the engine works", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    const { user } = setup({ engine });
+    await form();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    await user.click(button("Generate"));
+
+    const busy = button("Generating…");
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(button("Cancel")).toBeInTheDocument();
+
+    pending.resolve(result({ rules: { hands: 2 }, size: 6, seed: "0" }));
+    await screen.findByRole("grid");
+  });
+
+  it("asks once however often the busy button is pressed", async () => {
+    const pending = deferred<GenerateResult>();
+    const generate = vi.fn(() => pending.promise);
+    const { user } = setup({ engine: engineWith({ generate }) });
+    await form();
+    await user.click(button("Generate"));
+    await user.click(button("Generating…"));
+    await user.type(seedField(), "{Enter}");
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the player the engine for its hints", async () => {
+    const { user } = setup();
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    await user.click(button("Hint"));
+    const panel = await screen.findByRole("region", { name: "Hint" });
+    expect(panel).toHaveTextContent("Pair");
+  });
+
+  it("moves the focus to the app when the form gives way to the player", async () => {
+    const { user, container } = setup();
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(container.firstElementChild).toHaveFocus();
+  });
+});
+
+describe("a new puzzle", () => {
+  it("returns to the form with the last settings", async () => {
+    const { user, onCleared, container } = setup();
+    await form();
+    await user.click(size(4));
+    await user.click(radio("Easy"));
+    await user.type(seedField(), "9");
+    await user.click(button("Generate"));
+    await screen.findByRole("grid", { name: "Puzzle board, 4 by 4 cells" });
+    expect(onCleared).not.toHaveBeenCalled();
+
+    await user.click(button("New puzzle"));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.getByRole("form")).toBeInTheDocument();
+    expect(onCleared).toHaveBeenCalledTimes(1);
+    expect(size(4)).toBeChecked();
+    expect(radio("Easy")).toBeChecked();
+    expect(seedField()).toHaveValue("9");
+    expect(container.firstElementChild).toHaveFocus();
+  });
+
+  it("starts a fresh game, also for the puzzle that was just played", async () => {
+    const { user } = setup();
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    await user.click(screen.getByRole("gridcell", { name: /^Row 1, column 3, empty/ }));
+    expect(screen.getByRole("gridcell", { name: /^Row 1, column 3, rock/ })).toBeInTheDocument();
+
+    await user.click(button("New puzzle"));
+    await user.click(button("Generate"));
+    expect(
+      await screen.findByRole("gridcell", { name: /^Row 1, column 3, empty/ }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("a request that fails", () => {
+  async function failWith(code: EngineErrorCode | null, seed = "") {
+    const engine = engineWith({}, "77");
+    const generate = vi
+      .spyOn(engine, "generate")
+      .mockRejectedValueOnce(
+        code === null ? new Error("something else") : createEngineError(code, "the engine says no"),
+      );
+    const view = setup({ engine });
+    await form();
+    await view.user.click(radio("Medium"));
+    if (seed !== "") await view.user.type(seedField(), seed);
+    await view.user.click(button("Generate"));
+    const alert = await screen.findByRole("alert");
+    return { ...view, generate, alert };
+  }
+
+  it("says that no puzzle of the difficulty came up, with advice for a random seed", async () => {
+    const { alert, onGenerated } = await failWith("target-not-reached");
+    expect(alert).toHaveTextContent(
+      "No medium puzzle came up for this seed. " +
+        "Generate again for another seed, or choose another difficulty.",
+    );
+    expect(screen.getByRole("form")).toBeInTheDocument();
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(button("Generate")).not.toHaveAttribute("aria-busy");
+    expect(onGenerated).not.toHaveBeenCalled();
+  });
+
+  it("gives other advice for a seed that was typed", async () => {
+    const { alert } = await failWith("target-not-reached", "5");
+    expect(alert).toHaveTextContent(
+      "No medium puzzle came up for seed 5. Try another seed or another difficulty.",
+    );
+    expect(seedField()).toHaveValue("5");
+  });
+
+  it.each([
+    ["unsupported", "The generator does not offer puzzles with these settings."],
+    ["invalid-request", "The generator did not accept these settings."],
+    ["internal", "The puzzle could not be generated. Try again."],
+    ["not-unique", "The puzzle could not be generated. Try again."],
+    [null, "The puzzle could not be generated. Try again."],
+  ] as const)("explains the error %s", async (code, text) => {
+    const { alert } = await failWith(code);
+    expect(alert).toHaveTextContent(text);
+    expect(screen.getByRole("form")).toBeInTheDocument();
+  });
+
+  it("forgets the failure when the settings change or the next request works", async () => {
+    const first = await failWith("unsupported");
+    await first.user.click(radio("Easy"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    first.unmount();
+
+    const second = await failWith("unsupported");
+    await second.user.type(seedField(), "1");
+    expect(screen.queryByRole("alert")).toBeNull();
+    second.unmount();
+
+    const third = await failWith("internal");
+    await third.user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(third.generate).toHaveBeenCalledTimes(2);
+    expect(third.onGenerated).toHaveBeenCalledTimes(1);
+  });
+
+  it("survives an engine that throws instead of rejecting", async () => {
+    const engine = engineWith({
+      generate: () => {
+        throw createEngineError("unsupported", "thrown");
+      },
+    });
+    const { user } = setup({ engine });
+    await form();
+    await user.click(button("Generate"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("does not offer puzzles");
+  });
+});
+
+describe("an initial request", () => {
+  const initialRequest: GenerateRequest = {
+    rules: { hands: 2 },
+    size: 6,
+    seed: "1",
+    difficulty: "medium",
+  };
+
+  it("is generated at once, without the form", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const { onGenerated } = setup({ engine, initialRequest });
+    expect(screen.getByRole("status")).toHaveTextContent("Preparing the puzzle…");
+    expect(screen.queryByRole("form")).toBeNull();
+
+    await screen.findByRole("grid");
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith(initialRequest);
+    expect(screen.getByText("Difficulty: Medium")).toBeInTheDocument();
+    expect(onGenerated).toHaveBeenCalledTimes(1);
+    expect(onGenerated.mock.calls[0]?.[0]).toBe(initialRequest);
+  });
+
+  it("is generated exactly once in strict mode", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const info = vi.spyOn(engine, "info");
+    const { onGenerated } = setup({ engine, initialRequest }, true);
+    await screen.findByRole("grid");
+    // Let anything that is still on its way arrive.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(onGenerated).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("grid")).toHaveLength(1);
+  });
+
+  it("does not take the focus when its puzzle appears", async () => {
+    const { container } = setup({ initialRequest });
+    await screen.findByRole("grid");
+    expect(container.firstElementChild).not.toHaveFocus();
+  });
+
+  it("is not generated again when the property changes later", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const { rerender } = setup({ engine, initialRequest });
+    await screen.findByRole("grid");
+    rerender(<PuzzleApp engine={engine} initialRequest={{ ...initialRequest, seed: "2" }} />);
+    rerender(<PuzzleApp engine={engine} initialRequest={null} />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+  });
+
+  it("leaves its settings in the form, and the seed field empty", async () => {
+    const { user } = setup({ initialRequest: { ...initialRequest, size: 4, difficulty: "easy" } });
+    await screen.findByRole("grid", { name: "Puzzle board, 4 by 4 cells" });
+    await user.click(button("New puzzle"));
+    expect(size(4)).toBeChecked();
+    expect(radio("Easy")).toBeChecked();
+    expect(seedField()).toHaveValue("");
+  });
+
+  it("shows the form with the reason when it fails", async () => {
+    const { onGenerated, onCleared } = setup({
+      initialRequest: { rules: { hands: 2 }, size: 4, seed: "8", difficulty: "hard" },
+    });
+    // The fixtures have no hard puzzle of this size.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The generator does not offer puzzles with these settings.",
+    );
+    await form();
+    expect(size(4)).toBeChecked();
+    expect(radio("Any")).toBeChecked();
+    expect(onGenerated).not.toHaveBeenCalled();
+    expect(onCleared).not.toHaveBeenCalled();
+  });
+
+  it("names its seed when no puzzle of the difficulty came up", async () => {
+    const engine = engineWith();
+    vi.spyOn(engine, "generate").mockRejectedValueOnce(
+      createEngineError("target-not-reached", "the budget is used up"),
+    );
+    setup({ engine, initialRequest });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No medium puzzle came up for seed 1. Try another seed or another difficulty.",
+    );
+  });
+
+  it("can be cancelled, which leads to the form", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    const { user, onGenerated, onCleared } = setup({ engine, initialRequest });
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await form();
+    expect(onCleared).toHaveBeenCalledTimes(1);
+    expect(radio("Medium")).toBeChecked();
+
+    // The answer of the engine arrives after all and is dropped.
+    pending.resolve(result(initialRequest));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(onGenerated).not.toHaveBeenCalled();
+  });
+});
+
+describe("requests that are no longer wanted", () => {
+  it("drops the answer to a cancelled request and shows the next one", async () => {
+    const answers = [deferred<GenerateResult>(), deferred<GenerateResult>()];
+    const requests: GenerateRequest[] = [];
+    const engine = engineWith(
+      {
+        generate: (request) => {
+          requests.push(request);
+          return (answers[requests.length - 1] ?? deferred<GenerateResult>()).promise;
+        },
+      },
+      "10",
+      "20",
+    );
+    const { user, onGenerated, onCleared } = setup({ engine });
+    await form();
+    await user.click(button("Generate"));
+    await user.click(button("Cancel"));
+    expect(button("Generate")).not.toHaveAttribute("aria-busy");
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    // Nothing was on show, so nothing was cleared.
+    expect(onCleared).not.toHaveBeenCalled();
+
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    expect(requests.map((request) => [request.size, request.seed])).toEqual([
+      [6, "10"],
+      [4, "20"],
+    ]);
+
+    // The first answer comes late: nobody waits for it.
+    answers[0]?.resolve(result(requests[0] ?? { rules: { hands: 2 }, size: 6, seed: "10" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(onGenerated).not.toHaveBeenCalled();
+    expect(button("Generating…")).toHaveAttribute("aria-busy", "true");
+
+    answers[1]?.resolve(
+      result(requests[1] ?? { rules: { hands: 2 }, size: 4, seed: "20" }, fixtures.easy4),
+    );
+    await screen.findByRole("grid", { name: "Puzzle board, 4 by 4 cells" });
+    expect(onGenerated).toHaveBeenCalledTimes(1);
+    expect(onGenerated.mock.calls[0]?.[0].seed).toBe("20");
+  });
+
+  it("drops a late failure of a cancelled request as well", async () => {
+    const pending = deferred<GenerateResult>();
+    const { user } = setup({ engine: engineWith({ generate: () => pending.promise }) });
+    await form();
+    await user.click(button("Generate"));
+    await user.click(button("Cancel"));
+    pending.reject(createEngineError("internal", "too late"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reports nothing once the app is gone", async () => {
+    const pending = deferred<GenerateResult>();
+    const request: GenerateRequest = { rules: { hands: 2 }, size: 6, seed: "1" };
+    const { onGenerated, unmount } = setup({
+      engine: engineWith({ generate: () => pending.promise }),
+      initialRequest: request,
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toBeInTheDocument();
+    });
+    unmount();
+    pending.resolve(result(request));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onGenerated).not.toHaveBeenCalled();
+  });
+});
+
+describe("presentation", () => {
+  it("is the themed root and passes on class and theme", async () => {
+    const { container } = setup({ className: "mine", theme: "dark", initialRequest: null });
+    await form();
+    const root = container.firstElementChild;
+    expect(root).toHaveClass("guchopa-player", "guchopa-app", "mine");
+    expect(root).toHaveAttribute("data-theme", "dark");
+    expect(container.querySelectorAll(".guchopa-player")).toHaveLength(1);
+  });
+
+  it("keeps the player in its own root", async () => {
+    const { user, container } = setup();
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(container.querySelectorAll(".guchopa-player")).toHaveLength(1);
+    expect(container.querySelector(".guchopa-app > .guchopa-game")).not.toBeNull();
+  });
+
+  it("uses the symbols and the messages it is given", async () => {
+    const messages = {
+      ...defaultMessages,
+      app: { ...defaultMessages.app, formTitle: "Neues Rätsel", generate: "Erzeugen" },
+    };
+    const { user } = setup({
+      engine: offering(rich, threeHands),
+      symbols: letterSymbols,
+      messages,
+    });
+    await screen.findByRole("form", { name: "Neues Rätsel" });
+    const [rock, paper] = letterSymbols.hands;
+    expect(choices("Game")[0]?.toLowerCase()).toBe(
+      `${rock.label} and ${paper.label}`.toLowerCase(),
+    );
+    await user.click(button("Erzeugen"));
+    await screen.findByRole("grid");
+    expect(
+      screen.getAllByRole("gridcell", { name: new RegExp(`, ${rock.label}, given`) }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("puts the hint panel where it is told to", async () => {
+    const { user, container } = setup({ hintPlacement: "beside" });
+    await form();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(container.querySelector(".guchopa-stage")).toHaveAttribute("data-hint", "beside");
+  });
+});

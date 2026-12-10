@@ -1,0 +1,213 @@
+import { useId, type Ref } from "react";
+import type { Options, Settings } from "../app/options.js";
+import type { Difficulty, Hand } from "../engine/types.js";
+import type { Messages } from "../messages.js";
+import { handsInPlay } from "../state/rules.js";
+import type { SymbolSet } from "../symbols/types.js";
+import { Button } from "./Button.js";
+
+/** The properties of `GenerateForm`. */
+export interface GenerateFormProps {
+  /** The current choices, which are among the `options`. */
+  settings: Settings;
+  options: Options;
+  /** A choice was made. The owner answers with new settings and the options that go with them. */
+  onSettingsChange: (change: Partial<Settings>) => void;
+  /** The text of the seed field. */
+  seed: string;
+  /** The text of the seed field was found not to be a seed. */
+  seedInvalid: boolean;
+  onSeedChange: (text: string) => void;
+  /** A puzzle is being generated: the Generate button is busy and Cancel is offered. */
+  busy: boolean;
+  /** What went wrong with the last request. */
+  error: string | null;
+  /** The form was sent, by its button or with Enter in the seed field. */
+  onGenerate: () => void;
+  onCancel: () => void;
+  /** Adds a button that opens the rules of the game. */
+  onHelp?: (() => void) | undefined;
+  symbols: SymbolSet;
+  messages: Messages;
+  /** The seed field, for the owner to move the focus to. */
+  seedRef?: Ref<HTMLInputElement> | undefined;
+}
+
+interface ChoiceProps<T extends string | number> {
+  legend: string;
+  /** The name that groups the radio buttons; unique on the page. */
+  name: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+/** One choice among a few options, as a row of radio buttons that look like chips. */
+function Choice<T extends string | number>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+}: ChoiceProps<T>) {
+  return (
+    <fieldset className="guchopa-choice">
+      <legend className="guchopa-label">{legend}</legend>
+      <div className="guchopa-choice-options">
+        {options.map((option) => (
+          <label key={option.value} className="guchopa-chip">
+            <input
+              type="radio"
+              name={name}
+              checked={option.value === value}
+              onChange={() => {
+                onChange(option.value);
+              }}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Stands for "any difficulty" among the values of the difficulty choice. */
+const ANY = "any";
+
+/**
+ * The form that asks for a puzzle: the game when there is more than one, the
+ * size, the clue style, the difficulty and an optional seed. It shows the
+ * choices it is given and reports every change; `PuzzleApp` owns the state.
+ */
+export function GenerateForm({
+  settings,
+  options,
+  onSettingsChange,
+  seed,
+  seedInvalid,
+  onSeedChange,
+  busy,
+  error,
+  onGenerate,
+  onCancel,
+  onHelp,
+  symbols,
+  messages,
+  seedRef,
+}: GenerateFormProps) {
+  const id = useId();
+  const { app } = messages;
+  const gameName = (hands: Settings["hands"]) =>
+    app.gameName(handsInPlay({ hands }).map((hand: Hand) => symbols.hands[hand].label));
+
+  return (
+    <form
+      className="guchopa-form"
+      aria-labelledby={`${id}-title`}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+      }}
+    >
+      <div className="guchopa-form-head">
+        <h2 id={`${id}-title`} className="guchopa-form-title">
+          {app.formTitle}
+        </h2>
+        {onHelp !== undefined && (
+          <Button variant="quiet" onPress={onHelp}>
+            {messages.help.title}
+          </Button>
+        )}
+      </div>
+      {options.games.length > 1 && (
+        <Choice
+          legend={app.game}
+          name={`${id}-game`}
+          options={options.games.map((hands) => ({ value: hands, label: gameName(hands) }))}
+          value={settings.hands}
+          onChange={(hands) => {
+            onSettingsChange({ hands });
+          }}
+        />
+      )}
+      <Choice
+        legend={app.size}
+        name={`${id}-size`}
+        options={options.sizes.map((size) => ({ value: size, label: app.sizeName(size) }))}
+        value={settings.size}
+        onChange={(size) => {
+          onSettingsChange({ size });
+        }}
+      />
+      <Choice
+        legend={app.style}
+        name={`${id}-style`}
+        options={options.styles.map((style) => ({ value: style, label: app.styleName[style] }))}
+        value={settings.style}
+        onChange={(style) => {
+          onSettingsChange({ style });
+        }}
+      />
+      <Choice<Difficulty | typeof ANY>
+        legend={app.difficulty}
+        name={`${id}-difficulty`}
+        options={[
+          { value: ANY, label: app.anyDifficulty },
+          ...options.difficulties.map((difficulty) => ({
+            value: difficulty,
+            label: messages.difficulty[difficulty],
+          })),
+        ]}
+        value={settings.difficulty ?? ANY}
+        onChange={(difficulty) => {
+          onSettingsChange({ difficulty: difficulty === ANY ? null : difficulty });
+        }}
+      />
+      <div className="guchopa-field">
+        <label className="guchopa-label" htmlFor={`${id}-seed`}>
+          {app.seed}
+        </label>
+        <input
+          ref={seedRef}
+          id={`${id}-seed`}
+          className="guchopa-input"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={app.seedPlaceholder}
+          value={seed}
+          aria-invalid={seedInvalid || undefined}
+          aria-describedby={`${id}-seed-help`}
+          onChange={(event) => {
+            onSeedChange(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!busy) onGenerate();
+          }}
+        />
+        <p
+          id={`${id}-seed-help`}
+          className="guchopa-field-help"
+          data-invalid={seedInvalid || undefined}
+        >
+          {seedInvalid ? app.seedInvalid : app.seedHelp}
+        </p>
+      </div>
+      {error !== null && (
+        <p className="guchopa-form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="guchopa-form-actions">
+        <Button variant="primary" busy={busy} onPress={onGenerate}>
+          {busy ? app.generating : app.generate}
+        </Button>
+        {busy && <Button onPress={onCancel}>{messages.cancel}</Button>}
+      </div>
+    </form>
+  );
+}

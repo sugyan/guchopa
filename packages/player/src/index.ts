@@ -1,4 +1,6 @@
-// The player and its parts.
+// The whole app around an engine, and the player and its parts.
+export { PuzzleApp } from "./components/PuzzleApp.js";
+export type { PuzzleAppProps } from "./components/PuzzleApp.js";
 export { Player } from "./components/Player.js";
 export type { PlayerProps, RuleFeedback, SolveResult } from "./components/Player.js";
 export { Board } from "./components/Board.js";
@@ -14,6 +16,7 @@ export { handSymbols, letterSymbols } from "./symbols/index.js";
 export type { HandSymbol, SymbolSet } from "./symbols/index.js";
 export { defaultMessages } from "./messages.js";
 export type {
+  AppMessages,
   CellDescription,
   CellPair,
   HandCount,
