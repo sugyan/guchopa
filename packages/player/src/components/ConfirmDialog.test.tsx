@@ -1,0 +1,96 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog.js";
+
+function setup(overrides: Partial<ConfirmDialogProps> = {}, strict = false) {
+  const props = {
+    title: "Reset the puzzle?",
+    message: "All your entries will be removed.",
+    confirmLabel: "Reset",
+    cancelLabel: "Cancel",
+    onConfirm: vi.fn<() => void>(),
+    onCancel: vi.fn<() => void>(),
+    ...overrides,
+  };
+  const dialog = <ConfirmDialog {...props} />;
+  render(strict ? <StrictMode>{dialog}</StrictMode> : dialog);
+  return props;
+}
+
+describe("ConfirmDialog", () => {
+  it("opens as a modal dialog that is named and described by its text", () => {
+    setup();
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog", { name: "Reset the puzzle?" });
+    expect(dialog.open).toBe(true);
+    expect(dialog).toHaveAccessibleDescription("All your entries will be removed.");
+  });
+
+  it("confirms", async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("cancels with its button", async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(props.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("cancels when the browser closes it, as the Escape key does", () => {
+    const props = setup();
+    screen.getByRole<HTMLDialogElement>("dialog").close();
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(props.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("cancels on a click outside, but not on a click inside", () => {
+    const props = setup();
+    fireEvent.click(screen.getByText("All your entries will be removed."));
+    expect(props.onCancel).not.toHaveBeenCalled();
+    // A click on the backdrop reaches the dialog element itself.
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts on the safe answer", () => {
+    setup({ destructive: true });
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  });
+
+  it("starts on the confirmation when nothing is at stake", () => {
+    setup({ destructive: false });
+    expect(screen.getByRole("button", { name: "Reset" })).toHaveFocus();
+  });
+
+  it("stays open and answers once in strict mode", async () => {
+    const user = userEvent.setup();
+    const props = setup({}, true);
+    expect(screen.getByRole<HTMLDialogElement>("dialog").open).toBe(true);
+    expect(props.onCancel).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
+
+  it("does not answer when it is removed while open", () => {
+    const props = {
+      title: "Title",
+      message: "Message",
+      confirmLabel: "OK",
+      cancelLabel: "Cancel",
+      onConfirm: vi.fn<() => void>(),
+      onCancel: vi.fn<() => void>(),
+    };
+    const { unmount } = render(<ConfirmDialog {...props} />);
+    unmount();
+    expect(props.onConfirm).not.toHaveBeenCalled();
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
+});
