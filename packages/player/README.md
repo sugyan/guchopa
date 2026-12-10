@@ -98,6 +98,9 @@ The colours have a light and a dark palette. The dark one applies when the syste
 colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run
 only when the system has no preference for reduced motion.
 
+The board counts its columns from the left on every page, also on one that is written from right
+to left. The text around the board follows the direction of the page.
+
 ## Building blocks
 
 The player is assembled from parts that a host can also use on its own.
