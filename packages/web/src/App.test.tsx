@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createEngineError, type Engine, type Puzzle } from "guchopa-player";
+import type { Engine, GenerateResult } from "guchopa-player";
 import { createFixtureEngine, fixtures } from "guchopa-player/testing";
-import { describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 
 /** An engine that hands out the given seeds, one after the other. */
@@ -11,76 +12,268 @@ function engineWithSeeds(...seeds: string[]): Engine {
   return createFixtureEngine({ randomSeed: () => upcoming.shift() ?? "0" });
 }
 
-function givens(puzzle: Puzzle): number {
-  return puzzle.givens.flat().filter((hand) => hand !== null).length;
+/** Opens the app at an address, as a visitor who follows a link does. */
+function visit(address: string, engine: Engine = engineWithSeeds()) {
+  window.history.replaceState(null, "", address);
+  const user = userEvent.setup();
+  const entries = window.history.length;
+  render(
+    <StrictMode>
+      <App engine={engine} />
+    </StrictMode>,
+  );
+  return {
+    user,
+    engine,
+    /** How many entries the history has gained since the visit began. */
+    added: () => window.history.length - entries,
+  };
 }
 
-describe("App", () => {
-  it("shows the first puzzle of the engine", async () => {
-    render(<App engine={engineWithSeeds()} />);
-    expect(screen.getByText("Preparing a puzzle…")).toBeInTheDocument();
+function address(): string {
+  return window.location.pathname + window.location.search;
+}
 
-    expect(await screen.findByRole("grid")).toBeInTheDocument();
-    expect(screen.queryByText("Preparing a puzzle…")).toBeNull();
-    expect(screen.getAllByRole("gridcell")).toHaveLength(36);
-    expect(screen.getAllByRole("gridcell", { name: /, given/ })).toHaveLength(
-      givens(fixtures.easy6.puzzle),
-    );
-    expect(screen.getByText("Difficulty: Easy")).toBeInTheDocument();
+/** Goes back or forward in the history and waits for the address to follow. */
+async function travel(direction: "back" | "forward") {
+  const before = window.location.href;
+  act(() => {
+    window.history[direction]();
+  });
+  await waitFor(() => {
+    expect(window.location.href).not.toBe(before);
+  });
+}
+
+function form(): Promise<HTMLElement> {
+  return screen.findByRole("form", { name: "New puzzle" });
+}
+
+function board(size: number): Promise<HTMLElement> {
+  return screen.findByRole("grid", { name: `Puzzle board, ${size} by ${size} cells` });
+}
+
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function givens(): number {
+  return screen.getAllByRole("gridcell", { name: /, given/ }).length;
+}
+
+function count(grid: readonly (readonly unknown[])[]): number {
+  return grid.flat().filter((item) => item !== null).length;
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+});
+
+describe("the start", () => {
+  it("shows the title and the form at an address without a request", async () => {
+    const { added } = visit("/");
+    expect(screen.getByRole("heading", { level: 1, name: "guchopa" })).toBeInTheDocument();
+    await form();
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(address()).toBe("/");
+    expect(added()).toBe(0);
   });
 
-  it("asks the engine for the same game with the first seed", async () => {
+  it("shows the puzzle of a link at once", async () => {
     const engine = engineWithSeeds();
     const generate = vi.spyOn(engine, "generate");
-    render(<App engine={engine} />);
-    await screen.findByRole("grid");
-    expect(generate).toHaveBeenCalledWith({ rules: { hands: 2 }, size: 6, seed: "0" });
+    const { added } = visit("/?size=6&difficulty=medium&style=mixed&seed=123", engine);
+    await board(6);
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 2 },
+      size: 6,
+      seed: "123",
+      difficulty: "medium",
+      style: "mixed",
+    });
+    expect(givens()).toBe(count(fixtures.medium6.puzzle.givens));
+    // The address already says what is on show.
+    expect(address()).toBe("/?size=6&difficulty=medium&style=mixed&seed=123");
+    expect(added()).toBe(0);
   });
 
-  it("replaces the puzzle when a new one is asked for", async () => {
-    const user = userEvent.setup();
-    const engine = engineWithSeeds("1");
+  it("tidies an address that asks for a puzzle in other words", async () => {
+    const { added } = visit("/?seed=007&utm_source=somewhere&size=4");
+    await board(4);
+    expect(address()).toBe("/?size=4&seed=7");
+    expect(added()).toBe(0);
+  });
+
+  it.each(["/?size=6", "/?size=six&seed=1", "/?size=6&seed=1&difficulty=impossible", "/?x=1"])(
+    "shows the form at %s and leaves the address alone",
+    async (link) => {
+      const engine = engineWithSeeds();
+      const generate = vi.spyOn(engine, "generate");
+      const { added } = visit(link, engine);
+      await form();
+      expect(generate).not.toHaveBeenCalled();
+      expect(address()).toBe(link);
+      expect(added()).toBe(0);
+    },
+  );
+
+  it("shows the form and the reason for a link that the engine cannot serve", async () => {
+    const { added } = visit("/?size=12&seed=5");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The generator does not offer puzzles with these settings.",
+    );
+    await form();
+    expect(address()).toBe("/?size=12&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("refuses the three-hand game of a link instead of showing another puzzle", async () => {
+    const engine = engineWithSeeds();
     const generate = vi.spyOn(engine, "generate");
-    render(<App engine={engine} />);
-    await screen.findByText("Difficulty: Easy");
+    visit("/?hands=3&size=6&seed=5", engine);
+    expect(await screen.findByRole("alert")).toHaveTextContent("does not offer puzzles");
+    expect(generate).toHaveBeenCalledWith({ rules: { hands: 3 }, size: 6, seed: "5" });
+    expect(screen.queryByRole("grid")).toBeNull();
+  });
+});
 
-    await user.click(screen.getByRole("button", { name: "New puzzle" }));
-    expect(await screen.findByText("Difficulty: Medium")).toBeInTheDocument();
-    expect(generate).toHaveBeenLastCalledWith({ rules: { hands: 2 }, size: 6, seed: "1" });
-    expect(screen.getAllByRole("gridcell", { name: /, given/ })).toHaveLength(
-      givens(fixtures.medium6.puzzle),
-    );
+describe("the address", () => {
+  it("carries the request of a generated puzzle with the seed that was drawn", async () => {
+    const { user, added } = visit("/", engineWithSeeds("41"));
+    await form();
+    await user.click(screen.getByRole("radio", { name: "Medium" }));
+    await user.click(button("Generate"));
+    await board(6);
+    expect(address()).toBe("/?size=6&difficulty=medium&style=mixed&seed=41");
+    expect(added()).toBe(1);
   });
 
-  it("starts the new puzzle without the entries of the old one", async () => {
-    const user = userEvent.setup();
-    // Both seeds lead to the same fixture.
-    render(<App engine={engineWithSeeds("2")} />);
-    await screen.findByRole("grid");
-    await user.click(screen.getByRole("gridcell", { name: /^Row 1, column 3, empty/ }));
-    expect(screen.getByRole("gridcell", { name: /^Row 1, column 3, rock/ })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "New puzzle" }));
-    expect(
-      await screen.findByRole("gridcell", { name: /^Row 1, column 3, empty/ }),
-    ).toBeInTheDocument();
+  it("returns to the bare path for a new puzzle", async () => {
+    const { user, added } = visit("/?size=4&seed=9");
+    await board(4);
+    await user.click(button("New puzzle"));
+    await form();
+    expect(address()).toBe("/");
+    expect(added()).toBe(1);
   });
 
-  it("reports a failure of the engine and offers another puzzle", async () => {
-    const user = userEvent.setup();
-    // The engine hands out the seed that just failed: asking again must still work.
-    const engine = engineWithSeeds("0");
-    vi.spyOn(engine, "generate").mockRejectedValueOnce(
-      createEngineError("target-not-reached", "no puzzle of that difficulty was found"),
-    );
-    render(<App engine={engine} />);
+  it("keeps the path that the app is served under", async () => {
+    const { user } = visit("/guchopa/", engineWithSeeds("2"));
+    await form();
+    await user.click(button("Generate"));
+    await board(6);
+    expect(address()).toBe("/guchopa/?size=6&style=mixed&seed=2");
+    await user.click(button("New puzzle"));
+    expect(address()).toBe("/guchopa/");
+  });
+});
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The puzzle could not be prepared (target-not-reached).");
+describe("going back and forward", () => {
+  it("returns to the form, to the puzzles and to the form again", async () => {
+    const { user, engine } = visit("/", engineWithSeeds("0", "1"));
+    const generate = vi.spyOn(engine, "generate");
+    await form();
+    await user.click(button("Generate"));
+    await board(6);
+    expect(givens()).toBe(count(fixtures.easy6.puzzle.givens));
+    await user.click(button("New puzzle"));
+    await user.click(screen.getByRole("radio", { name: /^4\s×\s4$/ }));
+    await user.click(button("Generate"));
+    await board(4);
+    expect(address()).toBe("/?size=4&style=mixed&seed=1");
+    expect(generate).toHaveBeenCalledTimes(2);
+
+    await travel("back");
+    await form();
+    expect(address()).toBe("/");
     expect(screen.queryByRole("grid")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Try another one" }));
-    expect(await screen.findByRole("grid")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
+    await travel("back");
+    await board(6);
+    expect(address()).toBe("/?size=6&style=mixed&seed=0");
+    expect(givens()).toBe(count(fixtures.easy6.puzzle.givens));
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(generate).toHaveBeenLastCalledWith({
+      rules: { hands: 2 },
+      size: 6,
+      seed: "0",
+      style: "mixed",
+    });
+
+    await travel("back");
+    await form();
+    expect(address()).toBe("/");
+
+    await travel("forward");
+    await board(6);
+    await travel("forward");
+    await form();
+    await travel("forward");
+    await board(4);
+    expect(address()).toBe("/?size=4&style=mixed&seed=1");
+  });
+
+  it("adds no entries of its own while it follows the history", async () => {
+    const { user, added } = visit("/", engineWithSeeds("0"));
+    await form();
+    await user.click(button("Generate"));
+    await board(6);
+    expect(added()).toBe(1);
+    await travel("back");
+    await form();
+    await travel("forward");
+    await board(6);
+    // Had the app pushed an entry for the puzzle it was sent to, there would be no way back.
+    expect(added()).toBe(1);
+    await travel("back");
+    await form();
+    expect(address()).toBe("/");
+  });
+
+  it("leaves the game alone when the address still asks for the same puzzle", async () => {
+    const { user } = visit("/?size=6&seed=0");
+    await board(6);
+    await user.click(screen.getByRole("gridcell", { name: /^Row 1, column 3, empty/ }));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("gridcell", { name: /^Row 1, column 3, rock/ })).toBeInTheDocument();
+  });
+
+  it("drops a puzzle that arrives after the visitor has moved on", async () => {
+    let deliver: (result: GenerateResult) => void = () => undefined;
+    const served = engineWithSeeds("7");
+    const engine: Engine = {
+      ...served,
+      generate: () =>
+        new Promise((resolve) => {
+          deliver = resolve;
+        }),
+    };
+    const { user, added } = visit("/", engine);
+    await form();
+    await user.click(button("Generate"));
+    expect(button("Generating…")).toBeInTheDocument();
+
+    // The visitor follows a link to another address of the app and comes back.
+    act(() => {
+      window.history.pushState(null, "", "/?size=4&seed=1");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Preparing the puzzle…");
+    await travel("back");
+    await form();
+
+    const late = await served.generate({ rules: { hands: 2 }, size: 4, seed: "1" });
+    act(() => {
+      deliver(late);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(address()).toBe("/");
+    expect(added()).toBe(1);
   });
 });

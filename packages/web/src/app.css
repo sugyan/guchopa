@@ -63,28 +63,10 @@ body {
   font-size: 0.875rem;
 }
 
-.app-note {
-  margin: 3rem 0;
-  color: var(--app-muted);
-  text-align: center;
-}
-
-.app-button {
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  border: 1px solid currentColor;
-  border-radius: 0.625rem;
-  background: transparent;
-  color: var(--app-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /*
  * The board may use the height that the page leaves, so that the whole
  * player stays in view on a desktop screen.
  */
 .app .guchopa-player {
-  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 17rem));
+  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 19rem));
 }

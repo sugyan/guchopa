@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fixtures } from "../../player/src/testing/fixtures.js";
 
-// The app greets a visitor with this puzzle.
+// The puzzle of the link that every test starts at.
 const { puzzle, solution } = fixtures.easy6;
+const LINK = "/?size=6&seed=0";
 const HAND_NAMES = ["rock", "paper", "scissors"] as const;
 
 function cell(page: Page, row: number, col: number): Locator {
@@ -51,11 +52,11 @@ async function leftEdge(locator: Locator): Promise<number> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto(LINK);
   await expect(page.getByRole("grid")).toBeVisible();
 });
 
-test("shows the board of the first puzzle", async ({ page }) => {
+test("shows the board of the puzzle", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "guchopa" })).toBeVisible();
   await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 6 by 6 cells");
   await expect(page.getByRole("row")).toHaveCount(6);
@@ -137,6 +138,8 @@ test.describe("on a touch screen", () => {
 });
 
 test("the keyboard moves the selection and places hands", async ({ page }) => {
+  // Past the two buttons above the board.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(cell(page, 0, 0)).toBeFocused();

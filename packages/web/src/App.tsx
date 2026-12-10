@@ -1,53 +1,59 @@
-import { Player, engineErrorCode, type Engine, type GenerateResult } from "guchopa-player";
-import { useEffect, useState } from "react";
-
-/** What the app asks the engine for. */
-const GAME = { rules: { hands: 2 }, size: 6 } as const;
-
-/** One request for a puzzle. Every request is a new object, also for a seed that was used before. */
-interface Request {
-  seed: string;
-}
-
-/** The request for the puzzle that greets a visitor. */
-const FIRST_REQUEST: Request = { seed: "0" };
-
-/** The answer of the engine to a request. */
-type Outcome =
-  | { request: Request; kind: "puzzle"; result: GenerateResult }
-  | { request: Request; kind: "failure"; code: string };
+import { PuzzleApp, type Engine, type GenerateRequest } from "guchopa-player";
+import { useEffect, useRef, useState } from "react";
+import { formatRequest, parseRequest, sameRequest } from "./url.js";
 
 /** The properties of `App`. */
 export interface AppProps {
-  /** Where the puzzles come from. Keep it stable. */
+  /** Where the puzzles and the hints come from. Keep it stable. */
   engine: Engine;
 }
 
-/** The web app: one puzzle from the engine at a time. */
+/** What the address bar asks for: a request, or `null` for the form. */
+function requested(): GenerateRequest | null {
+  return parseRequest(window.location.search);
+}
+
+/**
+ * The web app: `PuzzleApp` with the address bar kept in step. A link such
+ * as `?size=6&difficulty=hard&style=mixed&seed=123` opens its puzzle, every
+ * generated puzzle becomes an entry of the history, and so does the return
+ * to the form. Going back and forward shows what the address says.
+ */
 export function App({ engine }: AppProps) {
-  const [request, setRequest] = useState(FIRST_REQUEST);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // Every visit of the history gets a `PuzzleApp` of its own, which starts with the request.
+  const [visit, setVisit] = useState(() => ({ id: 0, request: requested() }));
+  /** What the app shows or is about to show, to tell whether the address asks for something else. */
+  const showing = useRef(visit.request);
 
   useEffect(() => {
-    let stale = false;
-    engine.generate({ ...GAME, seed: request.seed }).then(
-      (result) => {
-        if (!stale) setOutcome({ request, kind: "puzzle", result });
-      },
-      (error: unknown) => {
-        if (!stale) setOutcome({ request, kind: "failure", code: engineErrorCode(error) });
-      },
-    );
-    return () => {
-      stale = true;
+    const follow = () => {
+      const request = requested();
+      if (sameRequest(request, showing.current)) return;
+      showing.current = request;
+      setVisit(({ id }) => ({ id: id + 1, request }));
     };
-  }, [engine, request]);
+    window.addEventListener("popstate", follow);
+    return () => {
+      window.removeEventListener("popstate", follow);
+    };
+  }, []);
 
-  const newPuzzle = () => {
-    setRequest({ seed: engine.randomSeed() });
+  const handleGenerated = (request: GenerateRequest) => {
+    showing.current = request;
+    const { pathname, search } = window.location;
+    const query = formatRequest(request);
+    if (!sameRequest(requested(), request)) {
+      window.history.pushState(null, "", pathname + query);
+    } else if (search !== query) {
+      // The address asked for this puzzle in other words: tidy it without a new entry.
+      window.history.replaceState(null, "", pathname + query);
+    }
   };
-  // An answer to an earlier request says nothing about the current one.
-  const current = outcome?.request === request ? outcome : null;
+
+  const handleCleared = () => {
+    showing.current = null;
+    if (requested() !== null) window.history.pushState(null, "", window.location.pathname);
+  };
 
   return (
     <div className="app">
@@ -56,23 +62,14 @@ export function App({ engine }: AppProps) {
         <p className="app-tagline">A logic puzzle played with rock and paper.</p>
       </header>
       <main className="app-main">
-        {current === null && <p className="app-note">Preparing a puzzle…</p>}
-        {current?.kind === "failure" && (
-          <div className="app-note" role="alert">
-            <p>The puzzle could not be prepared ({current.code}).</p>
-            <button type="button" className="app-button" onClick={newPuzzle}>
-              Try another one
-            </button>
-          </div>
-        )}
-        {current?.kind === "puzzle" && (
-          <Player
-            puzzle={current.result.puzzle}
-            solution={current.result.solution}
-            difficulty={current.result.difficulty}
-            onNewPuzzle={newPuzzle}
-          />
-        )}
+        <PuzzleApp
+          key={visit.id}
+          engine={engine}
+          initialRequest={visit.request}
+          onGenerated={handleGenerated}
+          onCleared={handleCleared}
+          hintPlacement="beside"
+        />
       </main>
     </div>
   );
