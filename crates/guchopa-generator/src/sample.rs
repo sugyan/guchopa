@@ -132,22 +132,12 @@ mod tests {
 
     use super::*;
     use crate::rng::GameRng;
+    use crate::testing::rows;
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
         hands: Hands::Three,
     };
-
-    /// The rows of a board as text, such as `RRPP`.
-    fn rows(solution: &Solution) -> Vec<String> {
-        (0..solution.size())
-            .map(|row| {
-                (0..solution.size())
-                    .map(|col| solution.get(Cell::new(row, col)).letter())
-                    .collect()
-            })
-            .collect()
-    }
 
     /// Draws `draws` boards and counts how often each one comes up.
     fn histogram(seed: u64, rules: Rules, size: u8, draws: u32) -> BTreeMap<Vec<String>, i64> {

@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+mod chain;
 mod reduce;
 mod rng;
 mod sample;
@@ -13,6 +14,7 @@ use std::fmt;
 use guchopa_core::{Hands, Puzzle, Rules, Solution};
 use rand_core::Rng;
 
+pub use chain::{SwitchChain, diagonal_board};
 pub use reduce::reduce;
 pub use rng::{Draw, GameRng};
 pub use sample::{sample_solution, sampled_sizes};
