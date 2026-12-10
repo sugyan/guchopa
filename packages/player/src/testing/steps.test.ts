@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
-import type { Reason, Step } from "../engine/types.js";
+import type { Cell, Hand, Reason, Step } from "../engine/types.js";
 import { handAt } from "../state/geometry.js";
+import { violations } from "../state/rules.js";
 import { bruteForceSolutions } from "./brute-force.js";
 import { reordered } from "./reorder.js";
 import { allSampleSteps, samplePuzzle, sampleSteps, type SampleStep } from "./steps.js";
@@ -123,6 +124,49 @@ describe("sample steps", () => {
       new Set([0, 1, false]),
     );
   });
+
+  test.each(allSampleSteps.filter(({ step }) => step.reason.kind === "what-if"))(
+    "$name: the chain ends in the one contradiction it names, and not before",
+    (sample) => {
+      const { reason } = sample.step;
+      if (reason.kind !== "what-if") throw new Error("not a what-if");
+      const { puzzle } = sample.fixture;
+      const cells = sample.cells.map((row) => [...row]);
+      const fill = ({ row, col }: Cell, hand: Hand) => {
+        const line = cells[row];
+        if (line === undefined) throw new Error("outside the board");
+        line[col] = hand;
+      };
+      fill(reason.cell, reason.assumed);
+      expect(violations(puzzle, cells)).toEqual([]);
+
+      const demands = new Map<string, Set<Hand>>();
+      for (const { action } of reason.chain) {
+        if (action.kind !== "place") throw new Error("not a placement");
+        const key = `${action.cell.row},${action.cell.col}`;
+        demands.set(key, (demands.get(key) ?? new Set<Hand>()).add(action.hand));
+        fill(action.cell, action.hand);
+      }
+      const torn = [...demands].flatMap(([key, hands]) => (hands.size > 1 ? [key] : []));
+      for (const key of torn) {
+        const [row, col] = key.split(",").map(Number);
+        const line = cells[row ?? -1];
+        if (line === undefined || col === undefined) throw new Error("outside the board");
+        line[col] = null;
+      }
+
+      // An engine reports the contradiction with the shortest chain, so a
+      // sample ends where nothing else is broken.
+      const { contradiction } = reason;
+      if (contradiction.kind === "rule") {
+        expect(torn).toEqual([]);
+        expect(violations(puzzle, cells)).toEqual([contradiction.violation]);
+      } else {
+        expect(torn).toEqual([`${contradiction.cell.row},${contradiction.cell.col}`]);
+        expect(violations(puzzle, cells)).toEqual([]);
+      }
+    },
+  );
 
   test("the long chain has several rounds", () => {
     const { reason } = sampleSteps.whatIfLong.step;

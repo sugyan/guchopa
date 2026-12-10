@@ -15,7 +15,9 @@ import { parseGrid } from "./text.js";
  * A hint step on a state of a fixture puzzle, written by hand. The samples
  * cover every kind of reason the engine can give, so that hints can be
  * tested and looked at without a solver. A sample is a valid step for its
- * board; it is not always the step a solver would name first there.
+ * board; it is not always the step a solver would name first there. The
+ * chain of a what-if sample ends in the one contradiction it names: the
+ * assumption alone breaks no rule, and nothing else is broken at the end.
  */
 export interface SampleStep {
   /** A short name for test titles and demo menus. */
@@ -325,69 +327,67 @@ const whatIfTriple: SampleStep = {
   },
 };
 
-/** A short chain that ends with too many rocks in a column. */
+/** A short chain that ends with too many papers in a row; nothing else is broken there. */
 const whatIfQuota: SampleStep = {
   name: "what-if, quota",
   fixture: fixtures.easy6,
-  cells: parseGrid("...... / .R.... / ...PP. / ...... / .R...P / P....."),
+  cells: parseGrid("...R.P / .R.... / ...PP. / ...... / .R...P / P....."),
   step: {
     technique: "what-if-short",
-    actions: [place(1, 4, R)],
+    actions: [place(0, 2, P)],
     reason: {
       kind: "what-if",
-      cell: at(1, 4),
-      assumed: P,
+      cell: at(0, 2),
+      assumed: R,
       chain: [
-        ...[0, 3].map((row) =>
-          implies(1, place(row, 4, R), {
+        ...[1, 4].map((col) =>
+          implies(1, place(0, col, P), {
             kind: "pair",
-            line: { col: 4 },
-            cells: [at(1, 4), at(2, 4)],
-            hand: P,
+            line: { row: 0 },
+            cells: [at(0, 2), at(0, 3)],
+            hand: R,
           }),
         ),
-        ...[4, 5].map((row) =>
-          implies(1, place(row, 4, R), {
-            kind: "equal-pair-quota",
-            line: { col: 4 },
-            edge: down(4, 4),
-            hand: P,
-            cells: [at(1, 4), at(2, 4)],
-          }),
-        ),
+        implies(1, place(0, 0, P), {
+          kind: "equal-pair-capped",
+          line: { row: 0 },
+          edge: right(0, 0),
+          cap: at(0, 2),
+          hand: R,
+        }),
       ],
       contradiction: {
         kind: "rule",
-        violation: { kind: "quota", line: { col: 4 }, hand: R, count: 4 },
+        violation: { kind: "quota", line: { row: 0 }, hand: P, count: 4 },
       },
     },
   },
 };
 
-/** A short chain that ends with a broken x sign. */
+/** A short chain that ends with a broken x sign; nothing else is broken there. */
 const whatIfSign: SampleStep = {
   name: "what-if, sign",
   fixture: fixtures.easy6,
-  cells: parseGrid("...... / .R.... / ...PP. / ...... / .R...P / PP...."),
+  cells: parseGrid("...... / .R.... / ...PP. / ...... / .R...P / P.R..R"),
   step: {
     technique: "what-if-short",
-    actions: [place(5, 2, R)],
+    actions: [place(5, 1, P)],
     reason: {
       kind: "what-if",
-      cell: at(5, 2),
-      assumed: P,
+      cell: at(5, 1),
+      assumed: R,
       chain: [
-        implies(1, place(5, 3, R), {
+        implies(1, place(5, 3, P), {
           kind: "pair",
           line: { row: 5 },
           cells: [at(5, 1), at(5, 2)],
-          hand: P,
+          hand: R,
         }),
-        implies(1, place(5, 4, R), {
+        implies(1, place(5, 4, P), {
           kind: "quota-full",
           line: { row: 5 },
-          hand: P,
-          cells: [at(5, 0), at(5, 1), at(5, 2)],
+          hand: R,
+          cells: [at(5, 1), at(5, 2), at(5, 5)],
         }),
       ],
       contradiction: { kind: "rule", violation: { kind: "sign", edge: right(5, 3) } },

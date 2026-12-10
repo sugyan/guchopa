@@ -407,13 +407,13 @@ describe("what-if steps", () => {
   test("an exceeded quota marks every cell that holds the hand, placed or assumed", () => {
     const contradiction = defined(framesOf(sampleSteps.whatIfQuota).at(-2));
     expect(texts(contradiction)).toEqual([
-      "Now column 5 holds rock in 4 cells, but it may hold it in 3 only.",
+      "Now row 1 holds paper in 4 cells, but it may hold it in 3 only.",
     ]);
     expect(contradiction.marks).toEqual({
-      cells: [at(0, 4), at(3, 4), at(4, 4), at(5, 4)],
+      cells: [at(0, 0), at(0, 1), at(0, 4), at(0, 5)],
       edges: [],
     });
-    expect(contradiction.highlight.lines).toEqual([{ col: 4 }]);
+    expect(contradiction.highlight.lines).toEqual([{ row: 0 }]);
   });
 
   test("a broken sign marks the sign and its two cells", () => {
