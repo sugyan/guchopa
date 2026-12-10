@@ -131,8 +131,11 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
     # Each commit starts with a line that holds the control character 1 and
     # the abbreviated hash. The message follows, then a line that holds the
     # control character 2, then the patch. A merge is compared with each of
-    # its parents, which repeats its message.
-    git log -m -p --no-color --no-ext-diff --no-textconv --no-prefix \
+    # its parents, which repeats its message, and the first commit has a
+    # patch as well; the two settings in front keep it that way whatever
+    # the user has configured.
+    git -c log.showRoot=true -c log.diffMerges=separate log -m -p \
+        --no-color --no-ext-diff --no-textconv --no-prefix \
         --format='%x01%h%n%B%n%x02' "$range" -- |
         awk '
             # The number of lines that a hunk spans on one side, from "-3,7"
