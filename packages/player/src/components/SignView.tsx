@@ -55,8 +55,10 @@ export const SignView = memo(function SignView({
   return (
     <span
       className="guchopa-sign"
-      data-sign={sign}
+      data-row={row}
+      data-col={col}
       data-dir={dir}
+      data-sign={sign}
       data-broken={broken || undefined}
       data-highlight={highlighted || undefined}
       style={customProperties(position)}

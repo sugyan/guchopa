@@ -117,16 +117,19 @@ describe("signs", () => {
 
   it("centres a badge on the border between its two cells", () => {
     const { container } = render(<Board puzzle={easy4.puzzle} />);
+    // The first cell of the edge, then the centre of the badge in cells from the top left corner.
     const positions = [...container.querySelectorAll<HTMLElement>(".guchopa-sign")].map((sign) => [
+      sign.dataset.row,
+      sign.dataset.col,
       sign.dataset.dir,
       sign.dataset.sign,
       sign.style.getPropertyValue("--guchopa-x"),
       sign.style.getPropertyValue("--guchopa-y"),
     ]);
     expect(positions).toEqual([
-      ["right", "same", "1", "0.5"],
-      ["right", "differ", "1", "1.5"],
-      ["down", "differ", "3.5", "3"],
+      ["0", "0", "right", "same", "1", "0.5"],
+      ["1", "0", "right", "differ", "1", "1.5"],
+      ["2", "3", "down", "differ", "3.5", "3"],
     ]);
   });
 

@@ -13,6 +13,36 @@ function count(grid: readonly (readonly unknown[])[]): number {
   return grid.flat().filter((item) => item !== null).length;
 }
 
+/**
+ * How far the centre of every sign is from the middle between the two cells
+ * it joins, in pixels; -1 for a sign whose cells are missing.
+ */
+function signOffsets(page: Page): Promise<number[]> {
+  return page.evaluate(() => {
+    const centre = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    };
+    const cellAt = (row: number, col: number) =>
+      document.querySelector(`.guchopa-cell[data-row="${row}"][data-col="${col}"]`);
+    return [...document.querySelectorAll<HTMLElement>(".guchopa-sign")].map((sign) => {
+      const row = Number(sign.dataset.row);
+      const col = Number(sign.dataset.col);
+      const first = cellAt(row, col);
+      const second = sign.dataset.dir === "right" ? cellAt(row, col + 1) : cellAt(row + 1, col);
+      if (first === null || second === null) return -1;
+      const [a, b, at] = [centre(first), centre(second), centre(sign)];
+      return Math.hypot(at.x - (a.x + b.x) / 2, at.y - (a.y + b.y) / 2);
+    });
+  });
+}
+
+function expectCentred(offsets: number[]) {
+  expect(offsets).toHaveLength(count(puzzle.signs.right) + count(puzzle.signs.down));
+  expect(Math.min(...offsets)).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...offsets)).toBeLessThan(0.5);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("grid")).toBeVisible();
@@ -32,11 +62,12 @@ test("shows the board of the first puzzle", async ({ page }) => {
   );
   await expect(cell(page, 1, 1)).toHaveAccessibleName("Row 2, column 2, rock, given");
 
-  // The board fits the window.
+  // The board fits the window, and every sign sits on the border it belongs to.
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBe(0);
+  expectCentred(await signOffsets(page));
 });
 
 test("a click takes an empty cell to rock, to paper and back", async ({ page }) => {
@@ -81,6 +112,7 @@ test.describe("on a touch screen", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
+    expectCentred(await signOffsets(page));
   });
 });
 
