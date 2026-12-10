@@ -1,0 +1,169 @@
+import type { Difficulty, Hand, Puzzle } from "../engine/types.js";
+import { parsePuzzle, parseSolution } from "./text.js";
+
+/** A canned puzzle with its unique solution. */
+export interface Fixture {
+  /** A short name for test titles and demo menus. */
+  name: string;
+  puzzle: Puzzle;
+  solution: Hand[][];
+  /**
+   * The difficulty the puzzle is presented with. A fixture without one
+   * exists to exercise rendering and is never served by the fixture engine.
+   * The labels are canned data: `easy` means that the four easy techniques
+   * (pair, sandwich, sign, full quota) solve the puzzle, which the tests of
+   * this module verify; anything above that is not measured here.
+   */
+  difficulty?: Difficulty;
+}
+
+/** The smallest board: 4x4 with two givens and three signs. */
+const easy4: Fixture = {
+  name: "4x4 easy",
+  difficulty: "easy",
+  puzzle: parsePuzzle(`
+    +---------+
+    | .=. . . |
+    |         |
+    | .xR . . |
+    |         |
+    | . . . . |
+    |       x |
+    | P . . . |
+    +---------+
+  `),
+  solution: parseSolution("RRPP / PRPR / RPRP / PPRR"),
+};
+
+/** A gentle 6x6 puzzle with signs of both kinds in both directions. */
+const easy6: Fixture = {
+  name: "6x6 easy",
+  difficulty: "easy",
+  puzzle: parsePuzzle(`
+    +-------------+
+    | .=. . . . . |
+    |           = |
+    | . R .x. . . |
+    |       =   x |
+    | . . . P P . |
+    |             |
+    | . .=. . . . |
+    |             |
+    | . R . . . P |
+    |         =   |
+    | P . . .x. . |
+    +-------------+
+  `),
+  solution: parseSolution("RRPRPP / PRRPRP / RPRPPR / RPPRPR / PRPRRP / PPRPRR"),
+};
+
+/** A sparse 6x6 puzzle that needs more than the easy techniques. */
+const medium6: Fixture = {
+  name: "6x6 medium",
+  difficulty: "medium",
+  puzzle: parsePuzzle(`
+    +-------------+
+    | . . R . . . |
+    |             |
+    | . . . . . . |
+    |   =     x   |
+    | . . .x. . . |
+    |         x x |
+    | . .x. . . R |
+    |   x         |
+    | . P . . . . |
+    |         x   |
+    | R . . P . . |
+    +-------------+
+  `),
+  solution: parseSolution("PRRPRP / RPPRPR / RPRPRP / PRPRPR / PPRRPR / RRPPRP"),
+};
+
+/** An 8x8 puzzle. */
+const easy8: Fixture = {
+  name: "8x8 easy",
+  difficulty: "easy",
+  puzzle: parsePuzzle(`
+    +-----------------+
+    | . . . . . R R . |
+    |             =   |
+    | . . .x. . . . . |
+    |                 |
+    | . .x. . . . P . |
+    |   =   x         |
+    | . . P R . R P . |
+    |       x x x     |
+    | P=. . .x. . . . |
+    |                 |
+    | . . . . P=. . . |
+    |                 |
+    | . R=. . . . . . |
+    |                 |
+    | . .=P . P .x. . |
+    +-----------------+
+  `),
+  solution: parseSolution(
+    "PPRRPRRP / PPRPRPRR / RRPPRPPR / RRPRPRPP / PPRPRPRR / RRPRPPRP / PRRPRRPP / RPPRPRPR",
+  ),
+};
+
+/** The largest board the player is laid out for: 10x10. */
+const easy10: Fixture = {
+  name: "10x10 easy",
+  difficulty: "easy",
+  puzzle: parsePuzzle(`
+    +---------------------+
+    | . . . . . . . P P . |
+    |           =         |
+    | . .x. R=. . . . . P |
+    | =                   |
+    | . . R . . . . P R P |
+    |                 x   |
+    | . R . .x. .x. . .x. |
+    | x       =           |
+    | . . . R . . . R . . |
+    |   x                 |
+    | . R .x. . . R . .xP |
+    |                     |
+    | . . . R . .xP .=R . |
+    |         x           |
+    | . . P R . . . .x. . |
+    |                     |
+    | . .x. P P . . . . . |
+    |             x x     |
+    | . .=.xR . . . . . . |
+    +---------------------+
+  `),
+  solution: parseSolution(`
+    PRRPRPRPPR / RRPRRPPRPP / RPRPPRRPRP / PRRPRPRPPR / RPPRRPPRPR /
+    PRRPPRRPRP / RPPRPRPRRP / PRPRRPPRPR / PPRPPRRPRR / RPPRPRPRRP
+  `),
+};
+
+/** A three-hand puzzle with ties and win signs in both directions. */
+const threeHands6: Fixture = {
+  name: "6x6 three hands",
+  puzzle: parsePuzzle(`
+    hands=3
+    +-------------+
+    | . . .=. . . |
+    |     ^       |
+    | . . . . . . |
+    |       ^   = |
+    | . . . S . . |
+    |       v     |
+    | . . . .=. S |
+    | =           |
+    | . R . . . . |
+    |             |
+    | R>. . . S . |
+    +-------------+
+  `),
+  solution: parseSolution("RPSSRP / PSRPSR / PPSSRR / SRRPPS / SRPRPS / RSPRSP"),
+};
+
+/** The canned puzzles by name. Every one of them has exactly one solution. */
+export const fixtures = { easy4, easy6, medium6, easy8, easy10, threeHands6 };
+
+/** The canned puzzles as a list, smallest board first. */
+export const allFixtures: readonly Fixture[] = Object.values(fixtures);
