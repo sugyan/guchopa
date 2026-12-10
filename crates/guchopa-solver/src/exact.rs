@@ -158,6 +158,16 @@ impl ExactSolver {
     /// solution with a limit of 1; the solver itself stays deterministic,
     /// because the same answers give the same result.
     ///
+    /// A board that is drawn this way is random, but the boards are far from
+    /// equally likely. Every solution can come up, yet only the hand of a
+    /// branch is random and not its cell, and the search turns back from a
+    /// dead end. With fair choices on the board without clues, the likeliest
+    /// of the 90 boards of the two-hand game at 4x4 comes up more than
+    /// thirty times as often as the least likely one, and at 6x6 some boards
+    /// are more than twenty times as frequent as the average. A caller that
+    /// needs evenly distributed boards has to mix the result further or to
+    /// draw them in another way.
+    ///
     /// # Panics
     ///
     /// Panics if `first` returns a number that is not below its argument.

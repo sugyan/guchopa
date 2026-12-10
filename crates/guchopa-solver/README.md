@@ -75,7 +75,8 @@ four questions:
 - `uniqueness(puzzle)`: no solution, exactly one (with the solution), or more than one;
 - `solve_with(puzzle, limit, first)`: like `solve`, but the caller chooses which hand each branch
   of the search tries first. A generator passes random choices to draw a random full board
-  without this crate knowing a random number generator.
+  without this crate knowing a random number generator. Every board can come up this way, but
+  the boards are far from equally likely: some are tens of times as frequent as others.
 
 The solver keeps the candidate hands of every cell and, for every row and column, the set of the
 patterns that the line can still become. Revising a line removes the patterns that need a hand
