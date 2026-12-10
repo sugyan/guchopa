@@ -36,7 +36,7 @@
     min-width: 2.75rem;
     min-height: 2.75rem;
     margin: 0;
-    padding: 0 0.95rem;
+    padding: 0 0.8rem;
     border: 1px solid var(--guchopa-color-line);
     border-radius: var(--guchopa-radius);
     background: var(--guchopa-color-surface);
