@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
@@ -104,6 +104,15 @@ function content(row: number, col: number): string {
   const label = cellAt(row, col).getAttribute("aria-label") ?? "";
   const [state = ""] = label.split(";");
   return state.split(", ").slice(2).join(", ");
+}
+
+/** Moves the focus into the grid with the Tab key, past the buttons above the board. */
+async function tabToBoard(user: UserEvent) {
+  for (let presses = 0; presses < 3; presses++) {
+    await user.tab();
+    if (document.activeElement?.getAttribute("role") === "gridcell") return;
+  }
+  throw new Error("the Tab key does not reach the board");
 }
 
 function button(name: string): HTMLElement {
@@ -362,7 +371,7 @@ describe("a step", () => {
 describe("the keyboard and the focus", () => {
   it("asks with H, steps with Enter and gives the focus back to the board", async () => {
     const { user } = setup(easy6, { engine: createFixtureEngine() });
-    await user.tab();
+    await tabToBoard(user);
     expect(cellAt(0, 0)).toHaveFocus();
     await user.keyboard("h");
     await panel();
@@ -377,7 +386,7 @@ describe("the keyboard and the focus", () => {
 
   it("closes with Escape before it gives up the selection", async () => {
     const { user } = setup(easy6, { engine: createFixtureEngine() });
-    await user.tab();
+    await tabToBoard(user);
     await user.keyboard("H");
     await panel();
     await user.keyboard("{Escape}");

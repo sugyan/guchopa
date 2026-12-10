@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Hand } from "../engine/types.js";
+import { letterSymbols } from "../symbols/letters.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
 import { Player, type PlayerProps, type SolveResult } from "./Player.js";
 
@@ -24,6 +25,15 @@ function content(row: number, col: number): string {
   const label = cellAt(row, col).getAttribute("aria-label") ?? "";
   const [state = ""] = label.split(";");
   return state.split(", ").slice(2).join(", ");
+}
+
+/** Moves the focus into the grid with the Tab key, past the buttons above the board. */
+async function tabToBoard(user: UserEvent) {
+  for (let presses = 0; presses < 3; presses++) {
+    await user.tab();
+    if (document.activeElement?.getAttribute("role") === "gridcell") return;
+  }
+  throw new Error("the Tab key does not reach the board");
 }
 
 function button(name: string): HTMLElement {
@@ -105,7 +115,7 @@ describe("pointer input", () => {
 describe("keyboard input", () => {
   it("enters the grid at its first cell and moves with the arrow keys", async () => {
     const { user } = setup();
-    await user.tab();
+    await tabToBoard(user);
     expect(cellAt(0, 0)).toHaveFocus();
     expect(cellAt(0, 0)).toHaveAttribute("data-selected");
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
@@ -122,7 +132,7 @@ describe("keyboard input", () => {
 
   it("places hands with digits and letters and empties with 0, Backspace and Delete", async () => {
     const { user } = setup();
-    await user.tab();
+    await tabToBoard(user);
     await user.keyboard("1");
     expect(content(0, 0)).toBe("rock");
     await user.keyboard("2");
@@ -141,7 +151,7 @@ describe("keyboard input", () => {
 
   it("cycles with Space and Enter", async () => {
     const { user } = setup();
-    await user.tab();
+    await tabToBoard(user);
     await user.keyboard(" ");
     expect(content(0, 0)).toBe("rock");
     await user.keyboard("{Enter}");
@@ -152,13 +162,13 @@ describe("keyboard input", () => {
 
   it("knows scissors only in the three-hand game", async () => {
     const two = setup();
-    await two.user.tab();
+    await tabToBoard(two.user);
     await two.user.keyboard("3s");
     expect(content(0, 0)).toBe("empty");
     two.unmount();
 
     const three = setup(threeHands6);
-    await three.user.tab();
+    await tabToBoard(three.user);
     await three.user.keyboard("3");
     expect(content(0, 0)).toBe("scissors");
     await three.user.keyboard("{ArrowRight}s");
@@ -177,7 +187,7 @@ describe("keyboard input", () => {
   it("undoes and redoes with the usual shortcuts", async () => {
     const { user } = setup();
     const entries = () => [content(0, 2), content(0, 3)];
-    await user.tab();
+    await tabToBoard(user);
     await user.keyboard("{ArrowRight}{ArrowRight}1{ArrowRight}2");
     expect(entries()).toEqual(["rock", "paper"]);
     await user.keyboard("{Control>}z{/Control}");
@@ -195,7 +205,7 @@ describe("keyboard input", () => {
 
   it("removes the selection with Escape and continues from the focused cell", async () => {
     const { user } = setup();
-    await user.tab();
+    await tabToBoard(user);
     await user.keyboard("{ArrowDown}{ArrowDown}");
     await user.keyboard("{Escape}");
     expect(cellAt(2, 0)).not.toHaveAttribute("data-selected");
@@ -217,7 +227,7 @@ describe("keyboard input", () => {
         <Player puzzle={easy4.puzzle} solution={easy4.solution} />
       </div>,
     );
-    await user.tab();
+    await tabToBoard(user);
     await user.keyboard("{Escape}");
     expect(onKeyDown.mock.lastCall?.[0].defaultPrevented).toBe(true);
     await user.keyboard("{Escape}");
@@ -286,7 +296,7 @@ describe("solving", () => {
     const onSolved = vi.fn<(result: SolveResult) => void>();
     const { user, container } = setup(easy4, { onSolved });
     const board = container.querySelector(".guchopa-board");
-    await user.tab();
+    await tabToBoard(user);
     // Everything but the last cell first: the puzzle is not solved yet.
     await solveByKeyboard(user, easy4, (row, col) => row === 3 && col === 1);
     expect(screen.queryByText("Solved!")).toBeNull();
@@ -316,7 +326,7 @@ describe("solving", () => {
         <Player puzzle={easy6.puzzle} solution={easy6.solution} onSolved={onSolved} />
       </StrictMode>,
     );
-    await user.tab();
+    await tabToBoard(user);
     await solveByKeyboard(user, easy6);
     expect(screen.getByText("Solved!")).toBeInTheDocument();
     expect(onSolved).toHaveBeenCalledTimes(1);
@@ -324,7 +334,7 @@ describe("solving", () => {
 
   it("solves the three-hand puzzle from the keyboard", async () => {
     const { user } = setup(threeHands6);
-    await user.tab();
+    await tabToBoard(user);
     await solveByKeyboard(user, threeHands6);
     expect(screen.getByText("Solved!")).toBeInTheDocument();
   });
@@ -332,7 +342,7 @@ describe("solving", () => {
   it("ignores edits on a solved board until a move is undone", async () => {
     const onSolved = vi.fn<(result: SolveResult) => void>();
     const { user } = setup(easy4, { onSolved });
-    await user.tab();
+    await tabToBoard(user);
     await solveByKeyboard(user, easy4);
     expect(onSolved).toHaveBeenCalledTimes(1);
 
@@ -597,6 +607,70 @@ describe("feedback", () => {
   });
 });
 
+describe("the rules of the game", () => {
+  it("open from the button with the question mark and close again", async () => {
+    const { user } = setup();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(button("How to play"));
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog", { name: "How to play" });
+    expect(dialog.open).toBe(true);
+    expect(dialog).toHaveTextContent("Fill every cell with rock or paper.");
+
+    await user.click(within(dialog).getByRole("button", { name: "Got it" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The game is as it was.
+    expect(screen.getAllByRole("gridcell")).toHaveLength(16);
+  });
+
+  it("leave the board alone while they are open", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 2));
+    expect(content(0, 2)).toBe("rock");
+    await user.click(button("How to play"));
+    // Keys inside the dialog are not moves.
+    await user.keyboard("2");
+    await user.keyboard("{Backspace}");
+    screen.getByRole<HTMLDialogElement>("dialog").close();
+    expect(content(0, 2)).toBe("rock");
+  });
+
+  it("mention hints and live marks only when the player has them", async () => {
+    const { user, unmount } = setup(easy4, { ruleFeedback: "check" });
+    await user.click(button("How to play"));
+    let text = screen.getByRole("dialog").textContent;
+    expect(text).toContain("Check marks every entry");
+    expect(text).not.toContain("Hint explains");
+    expect(text).not.toContain("are marked while you play");
+    unmount();
+
+    const engine = { hint: () => Promise.resolve({ kind: "stuck" } as const) };
+    const second = setup(easy4, { engine });
+    await second.user.click(button("How to play"));
+    text = screen.getByRole("dialog").textContent;
+    expect(text).toContain("Hint explains");
+    expect(text).toContain("are marked while you play");
+  });
+
+  it("can be left out", () => {
+    setup(easy4, { howToPlay: false, difficulty: "easy" });
+    expect(screen.queryByRole("button", { name: "How to play" })).toBeNull();
+  });
+
+  it("are not offered for a game that has no description yet", () => {
+    setup(threeHands6);
+    expect(screen.queryByRole("button", { name: "How to play" })).toBeNull();
+  });
+
+  it("use the symbols and the messages of the player", async () => {
+    const { user } = setup(easy4, { symbols: letterSymbols });
+    await user.click(button("How to play"));
+    const [rock, paper] = letterSymbols.hands;
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      `Fill every cell with ${rock.label} or ${paper.label}.`,
+    );
+  });
+});
+
 describe("presentation", () => {
   it("shows the difficulty when it is given one", () => {
     const { container, unmount } = setup(easy4, { difficulty: "hard" });
@@ -606,7 +680,11 @@ describe("presentation", () => {
     unmount();
     const plain = setup();
     expect(plain.container.querySelector(".guchopa-badge")).toBeNull();
-    expect(plain.container.querySelector(".guchopa-header")).toBeNull();
+  });
+
+  it("has no header when there is nothing to put into it", () => {
+    const { container } = setup(easy4, { howToPlay: false });
+    expect(container.querySelector(".guchopa-header")).toBeNull();
   });
 
   it("explains the keyboard to assistive technology", () => {

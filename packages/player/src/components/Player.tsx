@@ -23,6 +23,7 @@ import { CompletionBanner } from "./CompletionBanner.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Controls } from "./Controls.js";
 import { HintPanel, type HintPanelHandle } from "./HintPanel.js";
+import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { classNames, Root, type Theme } from "./root.js";
 
@@ -62,6 +63,12 @@ export interface PlayerProps {
    * it has to keep 21rem free there.
    */
   hintPlacement?: "below" | "beside" | undefined;
+  /**
+   * Whether the player has a button above the board that opens the rules of
+   * the game. Default: `true`. A game without a description of its rules,
+   * which so far is the three-hand game, has no such button.
+   */
+  howToPlay?: boolean | undefined;
   /** Adds a "New puzzle" button above the board and to the completion banner. */
   onNewPuzzle?: (() => void) | undefined;
   /** Called once each time the board becomes solved. */
@@ -116,6 +123,8 @@ function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): 
  * it; Ctrl+Z or Cmd+Z undoes and, with Shift or as Ctrl+Y, redoes; `H` asks
  * for a hint; Escape closes an open hint and otherwise removes the selection.
  *
+ * The button with the question mark opens the rules of the game.
+ *
  * A hint opens in a panel under the board and explains the next step in
  * stages: first where to look, then why, and at the end it offers to apply
  * the step. Every hint that is shown counts in the `assists`, once per board.
@@ -146,6 +155,7 @@ function Game({
   difficulty,
   engine,
   hintPlacement = "below",
+  howToPlay = true,
   onNewPuzzle,
   onSolved,
   symbols = handSymbols,
@@ -159,6 +169,7 @@ function Game({
   const [hint, setHint] = useState<OpenHint | null>(null);
   const [searching, setSearching] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [helping, setHelping] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle>(null);
   const panel = useRef<HintPanelHandle>(null);
@@ -400,6 +411,7 @@ function Game({
 
   const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
   const frame = hint?.frames[hint.index];
+  const offersHelp = howToPlay && hasHowToPlay(state.puzzle.rules);
 
   return (
     <Root
@@ -408,7 +420,7 @@ function Game({
       className={classNames("guchopa-game", className)}
       onKeyDown={handleKeyDown}
     >
-      {(difficulty !== undefined || onNewPuzzle !== undefined) && (
+      {(difficulty !== undefined || onNewPuzzle !== undefined || offersHelp) && (
         <div className="guchopa-header">
           {difficulty === undefined ? (
             <span />
@@ -420,11 +432,25 @@ function Game({
               </span>
             </span>
           )}
-          {onNewPuzzle !== undefined && (
-            <Button variant="quiet" onPress={onNewPuzzle}>
-              {messages.newPuzzle}
-            </Button>
-          )}
+          <div className="guchopa-header-actions">
+            {onNewPuzzle !== undefined && (
+              <Button variant="quiet" onPress={onNewPuzzle}>
+                {messages.newPuzzle}
+              </Button>
+            )}
+            {offersHelp && (
+              <Button
+                label={messages.help.title}
+                onPress={() => {
+                  setHelping(true);
+                }}
+              >
+                <span className="guchopa-help-mark" aria-hidden="true">
+                  ?
+                </span>
+              </Button>
+            )}
+          </div>
         </div>
       )}
       <div className="guchopa-stage" data-hint={hintPlacement}>
@@ -507,6 +533,18 @@ function Game({
           }}
           onCancel={() => {
             setResetting(false);
+          }}
+        />
+      )}
+      {helping && (
+        <HowToPlay
+          rules={state.puzzle.rules}
+          hints={engine !== undefined}
+          liveFeedback={ruleFeedback === "live"}
+          symbols={symbols}
+          messages={messages}
+          onClose={() => {
+            setHelping(false);
           }}
         />
       )}

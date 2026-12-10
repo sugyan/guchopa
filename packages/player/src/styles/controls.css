@@ -19,6 +19,18 @@
     min-height: 2.75rem;
   }
 
+  .guchopa-player .guchopa-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  /* The question mark of the button that opens the rules. */
+  .guchopa-player .guchopa-help-mark {
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+
   .guchopa-player .guchopa-badge {
     padding: 0.25rem 0.75rem;
     border-radius: 999px;
