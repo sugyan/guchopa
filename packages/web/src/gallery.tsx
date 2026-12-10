@@ -1,13 +1,20 @@
 /*
  * A development page that shows the player in states that are tedious to
- * reach by hand: every fixture, both themes and symbol sets, a board that
- * illustrates a hint, and a board that is too large for a phone. The
- * development server serves it as /gallery.html; it is not part of the
- * production build.
+ * reach by hand: every fixture, both themes and symbol sets, a hint of every
+ * kind, a board without a hint, a board that illustrates a highlight, and a
+ * board that is too large for a phone. The development server serves it as
+ * /gallery.html; it is not part of the production build.
  *
- * Query parameters: `view` (player, highlight, large), `fixture` (a name
- * from the fixtures), `theme` (light, dark), `symbols` (hands, letters) and
- * `feedback` (live, check).
+ * Query parameters: `view` (player, hint, stuck, highlight, large),
+ * `fixture` (a name from the fixtures), `sample` (a name from the sample
+ * steps, for the hint view), `theme` (light, dark), `symbols` (hands,
+ * letters), `feedback` (live, check) and `placement` (below, beside: where
+ * the hint panel goes).
+ *
+ * The hint view shows a player on the board of a sample step; its Hint
+ * button, or the H key, opens that step. The stuck view shows a player whose
+ * engine never finds a step. In the player view the engine answers with a
+ * sample step where one is known for the board.
  */
 import {
   Board,
@@ -19,7 +26,7 @@ import {
   type RuleFeedback,
   type Theme,
 } from "guchopa-player";
-import { fixtures } from "guchopa-player/testing";
+import { createFixtureEngine, fixtures, samplePuzzle, sampleSteps } from "guchopa-player/testing";
 import { StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "guchopa-player/styles.css";
@@ -31,13 +38,54 @@ function choice<T extends string>(name: string, options: readonly T[], fallback:
   return options.find((option) => option === value) ?? fallback;
 }
 
-const view = choice("view", ["player", "highlight", "large"], "player");
+const view = choice("view", ["player", "hint", "stuck", "highlight", "large"], "player");
 const fixtureName = choice("fixture", Object.keys(fixtures) as (keyof typeof fixtures)[], "easy6");
+const sampleNames = Object.keys(sampleSteps) as (keyof typeof sampleSteps)[];
+const sampleName = choice("sample", sampleNames, "pair");
+const sample = sampleSteps[sampleName];
 const theme = choice<Theme>("theme", ["auto", "light", "dark"], "auto");
 const symbols =
   choice("symbols", ["hands", "letters"], "hands") === "hands" ? handSymbols : letterSymbols;
 const feedback = choice<RuleFeedback>("feedback", ["live", "check"], "live");
-const fixture = fixtures[fixtureName];
+const placement = choice("placement", ["below", "beside"], "below");
+const fixture = view === "hint" ? sample.fixture : fixtures[fixtureName];
+
+const menu: CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "center",
+  gap: "0.25rem 0.75rem",
+  maxWidth: "40rem",
+  margin: "1.5rem auto 0",
+  padding: 0,
+  listStyle: "none",
+  color: theme === "dark" ? "#e8ebf1" : theme === "light" ? "#1d2330" : "CanvasText",
+  font: "0.8125rem system-ui, sans-serif",
+};
+
+/** Links to the hint view of every sample step, in the settings of this page. */
+function SampleMenu() {
+  return (
+    <ul style={menu}>
+      {sampleNames.map((name) => {
+        const target = new URLSearchParams(query);
+        target.set("view", "hint");
+        target.set("sample", name);
+        return (
+          <li key={name}>
+            <a
+              href={`?${target.toString()}`}
+              aria-current={name === sampleName ? "page" : undefined}
+              style={{ color: "inherit", fontWeight: name === sampleName ? 700 : 400 }}
+            >
+              {sampleSteps[name].name}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 const page: CSSProperties = {
   boxSizing: "border-box",
@@ -46,6 +94,12 @@ const page: CSSProperties = {
   padding: "1rem",
   background: theme === "dark" ? "#14161b" : theme === "light" ? "#f3f4f7" : "Canvas",
 };
+
+// Made once: a new puzzle object would start a new game on every render.
+const engine = createFixtureEngine();
+const stuckEngine = createFixtureEngine({ hint: () => ({ kind: "stuck" }) });
+const sampleEngine = createFixtureEngine({ steps: [sample] });
+const sampleBoard = samplePuzzle(sample);
 
 /** A board of the given size that is filled with a regular pattern: no puzzle, only something to look at. */
 function pattern(size: number): { puzzle: Puzzle; cells: Hand[][] } {
@@ -114,11 +168,29 @@ function Gallery() {
       />
     );
   }
+  if (view === "hint") {
+    return (
+      <>
+        <Player
+          puzzle={sampleBoard}
+          solution={fixture.solution}
+          engine={sampleEngine}
+          hintPlacement={placement}
+          theme={theme}
+          symbols={symbols}
+          ruleFeedback={feedback}
+        />
+        <SampleMenu />
+      </>
+    );
+  }
   return (
     <Player
       puzzle={fixture.puzzle}
       solution={fixture.solution}
       difficulty={fixture.difficulty}
+      engine={view === "stuck" ? stuckEngine : engine}
+      hintPlacement={placement}
       onNewPuzzle={() => undefined}
       theme={theme}
       symbols={symbols}
