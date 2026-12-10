@@ -1,0 +1,68 @@
+# guchopa-web
+
+The web app of [guchopa](../../README.md): a page around `PuzzleApp` of
+[guchopa-player](../player/README.md) that keeps the address bar in step with the puzzle on show.
+The package is private; it is built as a static site.
+
+## Links
+
+The start page shows the form for a new puzzle. A generated puzzle has an address of its own:
+
+```
+/?size=6&difficulty=hard&style=mixed&seed=123
+```
+
+| Parameter    | Values                                        | Meaning                                                          |
+| ------------ | --------------------------------------------- | ---------------------------------------------------------------- |
+| `size`       | a whole number                                | The side of the board. Required.                                 |
+| `seed`       | a whole number from 0 to 18446744073709551615 | The seed of the puzzle. Required.                                |
+| `difficulty` | `easy`, `medium`, `hard`, `expert`, `master`  | Optional. Without it the puzzle has whatever difficulty came up. |
+| `style`      | `mixed`, `sign-heavy`, `classic`              | Optional. The clue style; `mixed` unless stated.                 |
+| `hands`      | `2`, `3`                                      | Optional. The game; `2` unless stated.                           |
+
+The same link always leads to the same puzzle, because the address holds the seed that was
+actually used, also when it was drawn at random. The game in progress is not part of a link: a
+reload shows the puzzle as it was posed.
+
+A link is read strictly. When a parameter of the table is missing where it is required, repeated,
+or has a value that cannot be right, the page shows the form instead of a puzzle that was not
+meant. Other parameters are ignored. A link that reads well but asks for something the engine
+does not offer leads to the form with the reason.
+
+Every generated puzzle and every return to the form is an entry of the history of the browser, so
+the back and forward buttons move between them. A step through the history generates the puzzle
+of the address again; it starts fresh.
+
+## Structure
+
+- `src/main.tsx` creates the engine and mounts the app.
+- `src/engine/index.ts` is the one place where the engine is made. It serves the fixture puzzles
+  of `guchopa-player/testing` for now; the WebAssembly engine will take their place here, and
+  nothing else in the app changes with it.
+- `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
+  pushes history entries and follows the back and forward buttons.
+- `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.
+- `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server
+  only. It shows the player and the app in states that are tedious to reach by hand: every
+  fixture, both themes, a hint of every kind, and the form on engines that offer more than the
+  fixtures or that fail. Its query parameters are described at the top of the file.
+- `e2e/` holds the browser tests.
+
+## Development
+
+Run these from the root of the repository:
+
+```bash
+npm install
+npm run dev     # development server; reads the player from its sources
+npm run check   # lint, formatting, types and unit tests of every package
+npm run build   # the player library, then the app in packages/web/dist
+npm run e2e     # browser tests, against the production build
+```
+
+The production build uses the built player package, as another app would. Set `BASE_PATH` for a
+host that does not serve the app from the root of its domain:
+
+```bash
+BASE_PATH=/guchopa/ npm run build
+```
