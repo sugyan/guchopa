@@ -392,6 +392,32 @@ describe("generating", () => {
     await screen.findByRole("grid");
   });
 
+  it("fixes the settings while the engine works, and frees them afterwards", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    const { user } = setup({ engine });
+    await form();
+    await user.type(seedField(), "5{Enter}");
+    expect(button("Generating…")).toBeInTheDocument();
+
+    for (const legend of ["Size", "Clues", "Difficulty"]) {
+      expect(screen.getByRole("group", { name: legend })).toBeDisabled();
+    }
+    // The seed field keeps the focus that Enter left in it, and its text.
+    expect(seedField()).toHaveAttribute("readonly");
+    expect(seedField()).toHaveFocus();
+    await user.keyboard("1");
+    expect(seedField()).toHaveValue("5");
+    await user.click(size(10));
+    expect(size(6)).toBeChecked();
+
+    await user.click(button("Cancel"));
+    expect(screen.getByRole("group", { name: "Size" })).toBeEnabled();
+    expect(seedField()).not.toHaveAttribute("readonly");
+    await user.click(size(10));
+    expect(size(10)).toBeChecked();
+  });
+
   it("reports to the host as it is when the engine answers", async () => {
     const pending = deferred<GenerateResult>();
     const engine = engineWith({ generate: () => pending.promise });
