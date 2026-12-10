@@ -608,6 +608,22 @@ describe("a board without a hint", () => {
     expect(cellAt(2, 1)).toHaveFocus();
   });
 
+  it("reveals the cell that is selected when the answer arrives", async () => {
+    const { engine, resolve } = manual();
+    const { user } = setup(easy4, { engine });
+    await user.click(button("Hint"));
+    // A selection is no change of the board, so the request stays good.
+    act(() => {
+      cellAt(2, 2).focus();
+    });
+    expect(cellAt(2, 2)).toHaveAttribute("data-selected");
+    await resolve(0, { kind: "stuck" });
+    await panel();
+    expect(marked("data-highlight", "target")).toEqual(["2,2"]);
+    await user.click(button("Reveal the cell"));
+    expect(content(2, 2)).toBe("rock");
+  });
+
   it("passes over a selected cell that is filled", async () => {
     const { user } = setup(easy4, { engine: answering({ kind: "stuck" }) });
     await user.click(cellAt(1, 1));

@@ -307,7 +307,8 @@ function Game({
         return;
       }
       case "stuck": {
-        const cell = revealTarget(asked);
+        // The board is the one that was asked about; the selection may have moved since.
+        const cell = revealTarget({ cells: asked.cells, selected: selected.current });
         if (cell === null) return;
         setNotice(null);
         setHint({
