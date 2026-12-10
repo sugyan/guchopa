@@ -4,8 +4,10 @@
 
 #![warn(missing_docs)]
 
+mod geom;
 mod hand;
 mod rules;
 
+pub use geom::{Cell, Dir, Edge, Line};
 pub use hand::{Hand, HandSet, HandSetIter, Hands};
 pub use rules::{MAX_SIZE, Rules, RulesError};
