@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { HintFrame, HintPiece } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
@@ -84,7 +84,9 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
  * apply the hint from its last frame and to close it. The panel is part of
  * the page, not a dialog: it belongs under the board or beside it, so the
  * board stays usable while the hint is read. When a frame does not fit into
- * the window, the page scrolls just far enough to show the panel.
+ * the window, the page scrolls just far enough to show the panel. When the
+ * panel is given less height than a frame needs, the text of the frame
+ * scrolls inside it and the buttons stay in view.
  *
  * Assistive technology hears every frame, because the text sits in a live
  * region that exists before the first frame arrives. Render the panel for
@@ -105,7 +107,9 @@ export function HintPanel({
 }: HintPanelProps) {
   const { hints } = messages;
   const root = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLDivElement>(null);
   const leading = useRef<HTMLButtonElement>(null);
+  const [scrolls, setScrolls] = useState(false);
 
   useImperativeHandle(
     ref,
@@ -128,6 +132,25 @@ export function HintPanel({
   // A frame can be longer than the one before it. The page scrolls as little
   // as it takes to keep the whole panel, with its buttons, in view.
   const open = frame !== undefined;
+
+  // A text that scrolls starts at its top, and the keyboard can reach it.
+  useLayoutEffect(() => {
+    const region = text.current;
+    if (region === null || !open) return;
+    region.scrollTop = 0;
+    const measure = () => {
+      setScrolls(region.scrollHeight > region.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    // The room of the text changes with the window and with the host.
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    return () => {
+      observer.disconnect();
+    };
+  }, [open, position]);
+
   useEffect(() => {
     if (open) root.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [open, position]);
@@ -141,7 +164,13 @@ export function HintPanel({
       aria-label={frame === undefined ? undefined : hints.panel}
       data-open={frame !== undefined || undefined}
     >
-      <div className="guchopa-hint-text" aria-live="polite" aria-atomic="true">
+      <div
+        ref={text}
+        className="guchopa-hint-text"
+        aria-live="polite"
+        aria-atomic="true"
+        tabIndex={open && scrolls ? 0 : undefined}
+      >
         {frame !== undefined && (
           <div key={position} className="guchopa-hint-frame" data-kind={frame.kind}>
             <p className="guchopa-hint-head">

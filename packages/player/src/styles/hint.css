@@ -5,6 +5,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.75rem;
+    /* The room that stays free around the board and an open hint when the page scrolls to them. */
+    scroll-margin-block: 0.5rem;
   }
 
   /*
@@ -13,15 +15,52 @@
    */
   .guchopa-player.guchopa-hint,
   .guchopa-player .guchopa-hint {
+    --guchopa-hint-surface: color-mix(
+      in srgb,
+      var(--guchopa-color-hint) 7%,
+      var(--guchopa-color-surface)
+    );
     display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
     gap: 0.625rem;
     width: 0;
     min-width: 100%;
     padding: 0.75rem 0.875rem;
     border: 1px solid color-mix(in srgb, var(--guchopa-color-hint) 45%, transparent);
     border-radius: var(--guchopa-radius);
-    background: color-mix(in srgb, var(--guchopa-color-hint) 7%, var(--guchopa-color-surface));
+    background: var(--guchopa-hint-surface);
     color: var(--guchopa-color-text);
+  }
+
+  /*
+   * In the player the panel is at most as high as the window leaves beside
+   * the board, which the player measures, so that the board stays in view
+   * with it. A text that needs more scrolls inside the panel, above the
+   * buttons. Where the window leaves next to nothing, the panel is as high
+   * as its text and the page scrolls.
+   */
+  .guchopa-player .guchopa-stage > .guchopa-hint[data-open] {
+    max-height: var(--guchopa-hint-room, none);
+  }
+
+  /* Where the text goes on beyond an edge, a shadow lies on that edge. */
+  .guchopa-player .guchopa-hint[data-open] > .guchopa-hint-text {
+    --guchopa-hint-shade: color-mix(in srgb, var(--guchopa-color-text) 22%, transparent);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background:
+      linear-gradient(var(--guchopa-hint-surface) 40%, transparent) top / 100% 1.25rem no-repeat
+        local,
+      linear-gradient(transparent, var(--guchopa-hint-surface) 60%) bottom / 100% 1.25rem no-repeat
+        local,
+      linear-gradient(var(--guchopa-hint-shade), transparent) top / 100% 0.5rem no-repeat scroll,
+      linear-gradient(transparent, var(--guchopa-hint-shade)) bottom / 100% 0.5rem no-repeat scroll;
+  }
+
+  .guchopa-player .guchopa-hint-text:focus-visible {
+    outline: 2px solid var(--guchopa-color-select);
+    outline-offset: 2px;
   }
 
   /* A closed panel keeps its live region for assistive technology and shows nothing. */

@@ -220,9 +220,14 @@ describe("the style sheet", () => {
   it("only reads custom properties that it defines", () => {
     const defined = new Set(sheet.styles.flatMap(customProperties));
     // Set by the components as inline styles.
-    for (const name of ["--guchopa-n", "--guchopa-x", "--guchopa-y", "--guchopa-wave"]) {
-      defined.add(name);
-    }
+    const inline = [
+      "--guchopa-n",
+      "--guchopa-x",
+      "--guchopa-y",
+      "--guchopa-wave",
+      "--guchopa-hint-room",
+    ];
+    for (const name of inline) defined.add(name);
     const unknown = new Set(
       sheet.styles.flatMap((entry) =>
         entry.declarations.flatMap(variablesIn).filter((name) => !defined.has(name)),

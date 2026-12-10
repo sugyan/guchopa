@@ -323,6 +323,53 @@ test.describe("a hint", () => {
     await expect(cell(page, 2, 5)).toHaveAccessibleName(/^Row 3, column 6, empty/);
   });
 
+  test.describe("that is longer than a short phone leaves room for", () => {
+    test.use({ viewport: { width: 360, height: 640 }, hasTouch: true });
+
+    test("stays in view together with the cells it explains", async ({ page }) => {
+      // One entry leads to a board for which the engine has a step with a long explanation.
+      await page.goto("/?size=6&seed=1");
+      await cell(page, 2, 1).tap();
+      await cell(page, 2, 1).tap();
+      await expect(cell(page, 2, 1)).toHaveAccessibleName(/^Row 3, column 2, paper/);
+      await page.getByRole("button", { name: "Hint" }).tap();
+      const panel = page.getByRole("region", { name: "Hint" });
+      await panel.getByRole("button", { name: "Next" }).tap();
+      await expect(panel).toContainText("Step 2 of 2");
+      await expect(page.locator('.guchopa-cell[data-highlight="target"]')).toHaveCount(4);
+
+      // What is cut off by the window, once the page has settled.
+      const cutOff = () =>
+        page.evaluate(() => {
+          const marked =
+            '.guchopa-cell[data-highlight="target"], .guchopa-cell[data-highlight="cell"]';
+          const parts = `${marked}, [role="grid"], .guchopa-hint, .guchopa-hint-actions button`;
+          return [...document.querySelectorAll(parts)]
+            .filter((element) => {
+              const box = element.getBoundingClientRect();
+              return box.top < 0 || box.bottom > window.innerHeight;
+            })
+            .map((element) => element.getAttribute("aria-label") ?? element.className);
+        });
+      await expect.poll(cutOff).toEqual([]);
+
+      // The text is longer than its room: it scrolls inside the panel, also by keyboard.
+      const text = panel.locator(".guchopa-hint-text");
+      await expect(text).toHaveAttribute("tabindex", "0");
+      await expect(
+        panel.getByText(/^So the cells in rows 1, 4 and 6 must be rock/),
+      ).not.toBeInViewport();
+      await text.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect(
+        panel.getByText(/^So the cells in rows 1, 4 and 6 must be rock/),
+      ).toBeInViewport();
+      expect(await cutOff()).toEqual([]);
+      expect(await overflow(page)).toBe(0);
+    });
+  });
+
   test("lies beside the board on a wide window and under it on a phone", async ({ page }) => {
     await page.goto("/?size=6&seed=0");
     await page.getByRole("button", { name: "Hint" }).click();

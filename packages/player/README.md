@@ -146,7 +146,11 @@ Any change of the board closes an open hint, and an answer that arrives for a bo
 changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
 board however often the hint is opened, and the cells that were revealed.
 
-The panel lies under the board, and the page scrolls just far enough to keep it in view. With
+The panel lies under the board, and the page scrolls just far enough to keep both in view. The
+panel is at most as high as the window leaves under the board, so the cells that a hint marks stay
+visible on a short phone as well; a text that needs more scrolls inside the panel, above its
+buttons. Only a window that is too low for the board and a few lines of text lets the panel grow
+and the page scroll. With
 `hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
 wide, so a large board and its explanation are visible together. Beside the board the panel is
 outside the column of the player, on the side where a line of text ends: a host that asks for it

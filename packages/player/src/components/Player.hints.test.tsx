@@ -150,6 +150,7 @@ function status(): HTMLElement {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("the hint button", () => {
@@ -175,6 +176,51 @@ describe("the hint button", () => {
       />,
     );
     expect(container.querySelector(".guchopa-stage")).toHaveAttribute("data-hint", "beside");
+  });
+
+  it("gives an open panel the height that the window leaves under the board", async () => {
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    const { user, container } = setup(easy6, { engine: createFixtureEngine() });
+    const stage = container.querySelector<HTMLElement>(".guchopa-stage");
+    if (stage === null) throw new Error("no stage");
+    // Nothing is laid out here: the place of the panel in the stage is given by hand.
+    const below = stage.querySelector<HTMLElement>(".guchopa-hint");
+    if (below === null) throw new Error("no panel");
+    Object.defineProperty(below, "offsetParent", { value: stage });
+    Object.defineProperty(below, "offsetTop", { value: 340 });
+    expect(stage.style.getPropertyValue("--guchopa-hint-room")).toBe("");
+
+    await user.click(button("Hint"));
+    await panel();
+    const room = () => stage.style.getPropertyValue("--guchopa-hint-room");
+    expect(room()).toBe(`${window.innerHeight - 340 - 16}px`);
+    // The page shows the panel and then, as both fit, the board together with it.
+    const scrolled = scroll.mock.instances.map((element) =>
+      element instanceof Element ? element.className : "",
+    );
+    expect(scrolled).toEqual([expect.stringContaining("guchopa-hint"), "guchopa-stage"]);
+
+    // The room follows the window.
+    const height = window.innerHeight;
+    window.innerHeight = 600;
+    fireEvent(window, new Event("resize"));
+    expect(room()).toBe("244px");
+    // The panel keeps a least height while that fits under the board ...
+    window.innerHeight = 500;
+    fireEvent(window, new Event("resize"));
+    expect(room()).toBe("160px");
+    // ... and a window that cannot show even that holds it to nothing.
+    window.innerHeight = 499;
+    fireEvent(window, new Event("resize"));
+    expect(room()).toBe("");
+    window.innerHeight = height;
+    fireEvent(window, new Event("resize"));
+    expect(room()).not.toBe("");
+
+    await user.click(button("Close"));
+    expect(room()).toBe("");
   });
 
   it("is busy while the engine works and asks only once", async () => {
@@ -395,6 +441,25 @@ describe("the keyboard and the focus", () => {
     expect(cellAt(0, 0)).toHaveAttribute("data-selected");
     await user.keyboard("{Escape}");
     expect(cellAt(0, 0)).not.toHaveAttribute("data-selected");
+  });
+
+  it("leaves the keys of the board to a long hint whose text has the focus", async () => {
+    // Nothing is laid out here: the text is made longer than its room by hand.
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);
+    const { user, container } = setup(easy6, { engine: createFixtureEngine() });
+    await tabToBoard(user);
+    await user.keyboard("h");
+    await panel();
+    const text = container.querySelector<HTMLElement>(".guchopa-hint-text");
+    expect(text).toHaveAttribute("tabindex", "0");
+    text?.focus();
+    await user.keyboard("{ArrowDown}{ArrowRight}1");
+    expect(text).toHaveFocus();
+    expect(marked("data-selected")).toEqual(["0,0"]);
+    expect(content(0, 0)).toBe("empty");
+    // The keys of the game still work from there.
+    await user.keyboard("{Escape}");
+    expect(closed()).toBe(true);
   });
 
   it("returns the focus to the hint button that opened the hint", async () => {
