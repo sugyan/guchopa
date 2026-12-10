@@ -1,26 +1,41 @@
-//! The vocabulary of a logic solver: the steps of a solution that a person
-//! can follow, and how hard they are.
+//! The logic solver: it solves a puzzle the way a person does, one explained
+//! step after the other, and tells how hard that was.
 //!
-//! A logic solver fills a board the way a person does, one explained step
-//! after the other. It knows a ladder of *techniques*, each a piece of
-//! reasoning that a person can follow, from the cheapest to the most
-//! demanding; see [`Technique`]. Every [`Step`] names the technique that
-//! found it and carries a [`Reason`] that is enough to check it. The
+//! The solver knows a ladder of *techniques*, each a piece of reasoning that
+//! a person can follow, from the cheapest to the most demanding; see
+//! [`Technique`]. It looks for the first place where the cheapest technique
+//! applies, fills the cells that follow there, and starts over. Every such
+//! [`Step`] carries a [`Reason`] that is enough to check it. The
 //! [`Difficulty`] of a puzzle is the highest tier among the techniques that
-//! its solution needs.
+//! its solution used.
 //!
-//! The module has these types and the configuration of a solver. The solver
-//! itself is not part of the crate yet.
+//! A step never relies on the solution of the puzzle or on a search: what
+//! the solver concludes follows from the premise that its reason names.
+//!
+//! The solver reasons about the two-hand game only and refuses a puzzle of
+//! the three-hand game with [`Unsupported`].
+//!
+//! The solver does not climb the whole ladder yet. A technique that it
+//! does not apply has its name, its tier and its reason all the same, but a
+//! puzzle that needs it is left unfinished and unrated for now.
 
-#[cfg(test)]
+use std::fmt;
+use std::ops::ControlFlow;
+
+use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
+
 mod state;
 mod step;
+mod techniques;
 
 pub use step::{
     Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
 };
 
-/// What a logic solver is allowed to do.
+use state::State;
+use techniques::Instance;
+
+/// What a [`LogicSolver`] is allowed to do.
 ///
 /// The default configuration uses every technique:
 ///
@@ -57,5 +72,363 @@ impl Default for LogicConfig {
             long_chain: step::LONG_CHAIN,
             max_completions: step::MAX_COMPLETIONS,
         }
+    }
+}
+
+/// A solver that fills a board step by step with the techniques of the
+/// ladder; the [module](self) describes how.
+#[derive(Debug, Clone, Default)]
+pub struct LogicSolver {
+    config: LogicConfig,
+}
+
+impl LogicSolver {
+    /// A solver that works within `config`.
+    pub fn new(config: LogicConfig) -> LogicSolver {
+        LogicSolver { config }
+    }
+
+    /// The configuration of the solver.
+    pub fn config(&self) -> LogicConfig {
+        self.config
+    }
+
+    /// Solves `puzzle` as far as the techniques reach, starting from its
+    /// givens, and rates it.
+    ///
+    /// The result lists every step in the order in which it was taken. It
+    /// has a solution and a difficulty when the steps fill the whole board
+    /// and the board solves the puzzle. A puzzle with several solutions
+    /// never gets that far, and one without a solution ends on a board
+    /// that breaks a rule or where no technique applies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    pub fn solve_with_difficulty(&self, puzzle: &Puzzle) -> Result<SolveResult, Unsupported> {
+        let mut steps = Vec::new();
+        let solution = self.run(puzzle, |instance| steps.push(instance.step()))?;
+        let difficulty = solution.as_ref().map(|_| {
+            let tiers = steps.iter().map(|step| step.technique.difficulty());
+            tiers.max().unwrap_or(Difficulty::Easy)
+        });
+        Ok(SolveResult {
+            solution,
+            difficulty,
+            steps,
+        })
+    }
+
+    /// Whether the techniques solve `puzzle`: whether
+    /// [`LogicSolver::solve_with_difficulty`] would return a solution.
+    ///
+    /// This is the cheap form of the question. It stops at the first board
+    /// where no technique of the allowed tiers applies, and it does not
+    /// build the steps and their reasons.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    pub fn solvable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
+        Ok(self.run(puzzle, |_| ())?.is_some())
+    }
+
+    /// The step that the solver takes first on the board of `puzzle` when
+    /// the cells of `placed` are known, or `None` when no technique applies,
+    /// which is also the case on a full board.
+    ///
+    /// `placed` holds everything that is known: the givens of the puzzle
+    /// count only if they are part of it. The step is sound when the placed
+    /// cells agree with a solution of the puzzle; on a board with a mistake
+    /// it may conclude anything.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` and the puzzle differ in size, or if `placed`
+    /// holds a hand that is not in play.
+    pub fn next_step(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Option<Step>, Unsupported> {
+        check_rules(puzzle)?;
+        let state = State::new(puzzle, placed);
+        Ok(self.first(&state).map(|instance| instance.step()))
+    }
+
+    /// Applies one instance after the other to the givens of `puzzle`,
+    /// each time the first one that the solver finds, and calls `record`
+    /// with each. Returns the solution when the board is full and solves
+    /// the puzzle.
+    fn run(
+        &self,
+        puzzle: &Puzzle,
+        mut record: impl FnMut(&Instance),
+    ) -> Result<Option<Solution>, Unsupported> {
+        check_rules(puzzle)?;
+        let mut state = State::new(puzzle, puzzle.givens());
+        while !state.is_full() {
+            let Some(instance) = self.first(&state) else {
+                return Ok(None);
+            };
+            record(&instance);
+            // An instance fills at least one empty cell, so this ends.
+            for (cell, hand) in instance.placements() {
+                state.place(cell, hand);
+            }
+        }
+        let solution = Solution::new(puzzle.rules(), &state.to_grid()).ok();
+        Ok(solution.filter(|solution| solution.satisfies(puzzle)))
+    }
+
+    /// The first instance on the board in the order of the solver, among
+    /// the techniques that the configuration allows.
+    fn first(&self, state: &State) -> Option<Instance> {
+        let mut first = None;
+        let _ = techniques::scan(state, self.config.max_tier, &mut |instance| {
+            first = Some(*instance);
+            ControlFlow::Break(())
+        });
+        first
+    }
+}
+
+/// What a [`LogicSolver`] made of a puzzle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolveResult {
+    /// The solution, if the steps fill the board and the full board solves
+    /// the puzzle.
+    pub solution: Option<Solution>,
+    /// The highest tier among the techniques of the steps, or
+    /// [`Difficulty::Easy`] when the givens leave nothing to do. `None`
+    /// means that the puzzle is unrated: the solver did not solve it.
+    pub difficulty: Option<Difficulty>,
+    /// The steps in the order in which the solver took them, also when
+    /// they do not lead to a solution.
+    pub steps: Vec<Step>,
+}
+
+/// The error of a [`LogicSolver`] that is asked about a game whose
+/// techniques it does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Unsupported {
+    /// The rules of the puzzle that the solver refused.
+    pub rules: Rules,
+}
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the logic solver does not support the game with {} hands",
+            self.rules.hands
+        )
+    }
+}
+
+impl std::error::Error for Unsupported {}
+
+/// Checks that the solver knows the game of `puzzle`.
+fn check_rules(puzzle: &Puzzle) -> Result<(), Unsupported> {
+    let rules = puzzle.rules();
+    match rules.hands {
+        Hands::Two => Ok(()),
+        Hands::Three => Err(Unsupported { rules }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use guchopa_core::Hand::{Paper as P, Rock as R};
+    use guchopa_core::{Cell, Hand, Signs};
+
+    use super::*;
+
+    /// The rules of the two-hand game.
+    const TWO: Rules = Rules { hands: Hands::Two };
+
+    fn puzzle(text: &str) -> Puzzle {
+        text.parse().expect("the text draws a puzzle")
+    }
+
+    /// The puzzle of size `n` without any clue.
+    fn blank(rules: Rules, n: u8) -> Puzzle {
+        Puzzle::new(rules, Grid::new(n), Signs::new(n)).expect("a size of the game")
+    }
+
+    fn place(row: u8, col: u8, hand: Hand) -> Action {
+        let cell = Cell::new(row, col);
+        Action::Place { cell, hand }
+    }
+
+    /// Puts the hands of the actions of `step` into `placed`.
+    fn apply(placed: &mut Grid, step: &Step) {
+        for action in &step.actions {
+            assert_eq!(placed.get(action.cell()), None, "{step:?}");
+            placed.set(action.cell(), Some(action.hand()));
+        }
+    }
+
+    #[test]
+    fn three_hands_are_refused() {
+        let rules = Rules {
+            hands: Hands::Three,
+        };
+        let puzzle = blank(rules, 6);
+        let solver = LogicSolver::default();
+        let refused = Unsupported { rules };
+
+        assert_eq!(solver.solve_with_difficulty(&puzzle), Err(refused));
+        assert_eq!(solver.solvable(&puzzle), Err(refused));
+        assert_eq!(solver.next_step(&puzzle, &Grid::new(6)), Err(refused));
+        assert_eq!(
+            refused.to_string(),
+            "the logic solver does not support the game with 3 hands"
+        );
+    }
+
+    #[test]
+    fn a_full_board_is_easy_and_takes_no_step() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R P P |
+            |         |
+            | P R P R |
+            |         |
+            | R P R P |
+            |         |
+            | P P R R |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!(
+            result.solution.map(|solution| solution.to_grid()).as_ref(),
+            Some(puzzle.givens())
+        );
+        assert_eq!(result.difficulty, Some(Difficulty::Easy));
+        assert_eq!(result.steps, []);
+        assert_eq!(solver.solvable(&puzzle), Ok(true));
+        assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
+    }
+
+    #[test]
+    fn a_full_board_that_breaks_a_rule_is_no_solution() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R P P |
+            |         |
+            | P R P R |
+            |         |
+            | R P R P |
+            |         |
+            | P P R P |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(result.steps, []);
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn a_board_without_a_clue_is_unrated() {
+        let puzzle = blank(TWO, 6);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(result.steps, []);
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+        assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
+    }
+
+    #[test]
+    fn the_solver_starts_over_at_the_first_line_after_every_step() {
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | R R . . . . |
+            |             |
+            | . . P . . . |
+            |             |
+            | . . . R . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . P |
+            |             |
+            | . . . . . P |
+            +-------------+",
+        );
+        // The pair of the first row comes before the pair of the last
+        // column. It makes a pair in the third column, which makes one in
+        // the third row, and only then is it the turn of the last column.
+        let expected = [
+            vec![place(0, 2, P)],
+            vec![place(2, 2, R)],
+            vec![place(2, 1, P), place(2, 4, P)],
+            vec![place(3, 5, R)],
+        ];
+
+        let solver = LogicSolver::default();
+        let mut placed = puzzle.givens().clone();
+        for actions in &expected {
+            let step = solver.next_step(&puzzle, &placed).unwrap();
+            let step = step.expect("the board has a pair");
+            assert_eq!(step.technique, Technique::Pair);
+            assert_eq!(&step.actions, actions);
+            apply(&mut placed, &step);
+        }
+
+        // A solution starts with the same steps. The puzzle has many
+        // solutions, so the solver cannot arrive at one.
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        let first: Vec<Vec<Action>> = result
+            .steps
+            .iter()
+            .take(expected.len())
+            .map(|step| step.actions.clone())
+            .collect();
+        assert_eq!(first, expected);
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn the_next_step_reads_the_placed_cells_and_not_the_givens() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        assert_eq!(solver.next_step(&puzzle, &Grid::new(4)), Ok(None));
+
+        // Without the givens, what a player entered is all there is.
+        let mut placed = Grid::new(4);
+        placed.set(Cell::new(3, 2), Some(P));
+        placed.set(Cell::new(3, 3), Some(P));
+        let step = solver.next_step(&puzzle, &placed).unwrap().unwrap();
+        assert_eq!(step.technique, Technique::Pair);
+        assert_eq!(step.actions, [place(3, 1, R)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "the grid and the puzzle differ in size")]
+    fn the_next_step_of_a_board_of_another_size_panics() {
+        let _ = LogicSolver::default().next_step(&blank(TWO, 4), &Grid::new(6));
     }
 }

@@ -1,0 +1,166 @@
+//! The techniques that look at a single line, and what they find there.
+//!
+//! Every technique is a function that *scans* one line: it reports each
+//! *instance* of the technique in that line, which is one premise together
+//! with every cell that follows from it, in a fixed order. The solver takes
+//! the first instance of the cheapest technique that has one; a caller that
+//! lets the scans run on gets all of them.
+
+use std::ops::ControlFlow;
+
+use guchopa_core::{Cell, Hand};
+
+use super::state::{LineView, State};
+use super::step::{Action, Difficulty, Reason, Step, Technique};
+
+mod pair;
+#[cfg(test)]
+mod testing;
+
+/// What a scan calls with every instance that it finds. A scan stops as soon
+/// as the call returns [`ControlFlow::Break`].
+pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
+
+/// A technique as a function: it visits the instances of the technique in
+/// one line, in the order that the technique defines, and returns
+/// [`ControlFlow::Break`] when the visitor ended the scan.
+pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
+
+/// The techniques that look at one line, in the order of the ladder.
+pub(crate) const IN_LINE: [(Technique, Scan); 1] = [(Technique::Pair, pair::scan)];
+
+/// Visits the instances of the techniques up to the tier `max_tier` on the
+/// whole board, in the order of the solver: by technique in the order of the
+/// ladder, then by line, the rows before the columns, then in the order of
+/// the scan of the technique.
+pub(crate) fn scan(state: &State, max_tier: Difficulty, visit: Visit<'_>) -> ControlFlow<()> {
+    for (technique, scan) in IN_LINE {
+        if technique.difficulty() <= max_tier {
+            for view in state.lines() {
+                scan(&view, visit)?;
+            }
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// One instance of a technique: a premise in a line and the cells that
+/// follow from it.
+///
+/// An instance is a small value without a pointer. It keeps the view of
+/// the line as the scan saw it, so the step with its reason can be built
+/// from it later, also after the board has moved on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Instance {
+    /// The line at the time of the scan.
+    view: LineView,
+    /// The hand A of the premise.
+    hand: Hand,
+    /// The technique, with what tells its instances in one line apart.
+    kind: Kind,
+    /// The positions that take rock and the positions that take paper. All
+    /// of them are empty, and there is at least one.
+    place: [u16; 2],
+    /// The positions of the placed cells that the conclusion relies on: it
+    /// holds on every board that has these cells and the signs of the line.
+    premises: u16,
+}
+
+/// The technique of an instance and the place of the instance in its line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The cells at `pos` and `pos + 1` hold the hand.
+    Pair { pos: u8 },
+}
+
+impl Instance {
+    /// The instance of `kind` for the hand `hand` in the line of `view`,
+    /// which puts the hands of `place` into the line and relies on the
+    /// cells at `premises`.
+    fn new(view: &LineView, hand: Hand, kind: Kind, place: [u16; 2], premises: u16) -> Instance {
+        let instance = Instance {
+            view: *view,
+            hand,
+            kind,
+            place,
+            premises,
+        };
+        debug_assert!(instance.is_well_formed(), "{instance:?}");
+        instance
+    }
+
+    /// Whether the instance fills empty cells only, and at least one, each
+    /// with one hand, and relies on placed cells only.
+    fn is_well_formed(&self) -> bool {
+        let [rock, paper] = self.place;
+        rock | paper != 0
+            && rock & paper == 0
+            && (rock | paper) & !self.view.empty() == 0
+            && self.premises & !self.view.placed() == 0
+    }
+
+    /// The technique that the instance belongs to.
+    pub(crate) fn technique(&self) -> Technique {
+        match self.kind {
+            Kind::Pair { .. } => Technique::Pair,
+        }
+    }
+
+    /// Iterates over the cells that the instance fills, with their hands,
+    /// in the order of their positions in the line.
+    pub(crate) fn placements(&self) -> impl Iterator<Item = (Cell, Hand)> + use<> {
+        let line = self.view.line();
+        let [rock, paper] = self.place;
+        bits(rock | paper).map(move |pos| {
+            let hand = if rock >> pos & 1 != 0 {
+                Hand::Rock
+            } else {
+                Hand::Paper
+            };
+            (line.cell(pos), hand)
+        })
+    }
+
+    /// Why the cells of the instance hold their hands, in the terms of the
+    /// line at the time of the scan.
+    pub(crate) fn reason(&self) -> Reason {
+        let (view, hand) = (&self.view, self.hand);
+        match self.kind {
+            Kind::Pair { pos } => pair::reason(view, pos, hand),
+        }
+    }
+
+    /// The instance as a step of a solution.
+    pub(crate) fn step(&self) -> Step {
+        Step {
+            technique: self.technique(),
+            actions: self
+                .placements()
+                .map(|(cell, hand)| Action::Place { cell, hand })
+                .collect(),
+            reason: self.reason(),
+        }
+    }
+}
+
+/// The set of positions that puts `hand` into the cells at `positions` and
+/// nothing anywhere else, as the field `place` of an instance.
+fn placing(hand: Hand, positions: u16) -> [u16; 2] {
+    if hand == Hand::Rock {
+        [positions, 0]
+    } else {
+        [0, positions]
+    }
+}
+
+/// Iterates over the positions of a set in ascending order.
+fn bits(set: u16) -> impl Iterator<Item = u8> {
+    let mut rest = set;
+    std::iter::from_fn(move || {
+        (rest != 0).then(|| {
+            let pos = rest.trailing_zeros() as u8;
+            rest &= rest - 1;
+            pos
+        })
+    })
+}
