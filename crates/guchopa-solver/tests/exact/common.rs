@@ -190,3 +190,13 @@ pub fn sorted_solutions(solutions: &[Solution]) -> Vec<String> {
     all.sort();
     all
 }
+
+/// The full board with the given rows, one letter per cell.
+pub fn solution(rules: Rules, rows: &[&str]) -> Solution {
+    let n = u8::try_from(rows.len()).unwrap();
+    let mut grid = Grid::new(n);
+    for (cell, letter) in Cell::all(n).zip(rows.concat().chars()) {
+        grid.set(cell, Hand::from_letter(letter));
+    }
+    Solution::new(rules, &grid).unwrap()
+}
