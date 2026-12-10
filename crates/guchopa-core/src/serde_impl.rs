@@ -28,7 +28,8 @@
 //! constructor. A type with named fields is read from a map of exactly
 //! these fields and from nothing else, see [`from_map`], and a [`Dir`] or
 //! a [`Sign`] is read from its name and from nothing else, see
-//! [`from_name`].
+//! [`from_name`]. An optional field is left out or holds its value: `null`
+//! is not read in its place.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -402,13 +403,27 @@ impl Serialize for Solution {
 }
 
 /// The JSON shape of a board. `notes` holds one list of hands per cell, in
-/// rows like `cells`.
+/// rows like `cells`. The field may be left out, which gives `None`; when it
+/// is there it holds the rows.
 #[derive(serde::Deserialize)]
 #[serde(rename = "Board", deny_unknown_fields)]
 struct BoardRepr {
     cells: Grid,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     notes: Option<Vec<Vec<HandSet>>>,
+}
+
+/// Reads the value of an optional field that is there.
+///
+/// An optional field is left out when it has nothing to say. On its own, an
+/// `Option` would also read `null` as `None`; this reads a `T` and nothing
+/// else.
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// Writes the cells and, when a note is not empty, the notes.
@@ -937,8 +952,23 @@ mod tests {
         // Notes that are all empty read as no notes.
         let json = json!({ "cells": [[0, null], [null, 1]], "notes": [[[], []], [[], []]] });
         assert_eq!(from_value::<Board>(json).unwrap(), board);
-        let json = json!({ "cells": [[0, null], [null, 1]], "notes": null });
-        assert_eq!(from_value::<Board>(json).unwrap(), board);
+    }
+
+    #[test]
+    fn notes_that_are_absent_are_left_out_and_never_null() {
+        let cells = json!([[0, null], [null, 1]]);
+        let board: Board = from_value(json!({ "cells": cells })).unwrap();
+        assert!(board.notes().iter().all(|note| note.is_empty()));
+        let written = to_value(&board).unwrap();
+        assert!(written.get("notes").is_none(), "{written}");
+
+        assert_eq!(
+            refused::<Board>(json!({ "cells": cells, "notes": null })),
+            "invalid type: null, expected a sequence"
+        );
+        // A row of notes or the notes of a cell cannot be `null` either.
+        refused::<Board>(json!({ "cells": cells, "notes": [null, [[], []]] }));
+        refused::<Board>(json!({ "cells": cells, "notes": [[null, []], [[], []]] }));
     }
 
     #[test]
