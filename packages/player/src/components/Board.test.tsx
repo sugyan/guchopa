@@ -105,6 +105,54 @@ describe("structure", () => {
   });
 });
 
+describe("a board that is only a picture", () => {
+  it("is one image with a name and without cells for assistive technology", () => {
+    const { container } = render(
+      <Board puzzle={easy4.puzzle} interactive={false} label="An example" describedBy="caption" />,
+    );
+    const image = screen.getByRole("img", { name: "An example" });
+    expect(image).toHaveAttribute("aria-describedby", "caption");
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.queryByRole("row")).toBeNull();
+    expect(screen.queryByRole("gridcell")).toBeNull();
+    expect(container.querySelector(".guchopa-grid")).toHaveAttribute("aria-hidden", "true");
+    // It still draws the cells, the hands and the signs.
+    expect(container.querySelectorAll(".guchopa-cell")).toHaveLength(16);
+    expect(container.querySelectorAll(".guchopa-hand")).toHaveLength(2);
+    expect(container.querySelectorAll(".guchopa-sign")).toHaveLength(3);
+  });
+
+  it("is named like a board by default", () => {
+    render(<Board puzzle={easy4.puzzle} interactive={false} />);
+    expect(screen.getByRole("img", { name: "Puzzle board, 4 by 4 cells" })).toBeInTheDocument();
+  });
+
+  it("takes no focus and reports nothing", () => {
+    const onCellTap = vi.fn<(cell: Cell) => void>();
+    const onCellFocus = vi.fn<(cell: Cell) => void>();
+    const { container } = render(
+      <Board
+        puzzle={easy4.puzzle}
+        interactive={false}
+        onCellTap={onCellTap}
+        onCellFocus={onCellFocus}
+      />,
+    );
+    expect(container.querySelectorAll("[tabindex]")).toHaveLength(0);
+    const cell = container.querySelector(".guchopa-cell");
+    if (cell === null) throw new Error("the board has no cells");
+    fireEvent.click(cell);
+    fireEvent.focus(cell);
+    expect(onCellTap).not.toHaveBeenCalled();
+    expect(onCellFocus).not.toHaveBeenCalled();
+  });
+
+  it("names a board that is played with the label it is given", () => {
+    render(<Board puzzle={easy4.puzzle} label="Today's puzzle" />);
+    expect(screen.getByRole("grid", { name: "Today's puzzle" })).toBeInTheDocument();
+  });
+});
+
 describe("signs", () => {
   it("draws one badge per sign, hidden from assistive technology", () => {
     const { container } = render(<Board puzzle={easy6.puzzle} />);

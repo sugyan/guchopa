@@ -56,6 +56,14 @@ export interface BoardProps {
   highlight?: BoardHighlight | undefined;
   /** Shows the board in its completed state. */
   solved?: boolean | undefined;
+  /**
+   * `false` makes the board a picture, for example to illustrate a rule: it
+   * takes no focus and no input, and assistive technology sees one image
+   * that is named by `label`. Default: `true`.
+   */
+  interactive?: boolean | undefined;
+  /** The accessible name of the board. Default: `messages.boardLabel`. */
+  label?: string | undefined;
   symbols?: SymbolSet | undefined;
   messages?: Messages | undefined;
   /** Used when the board is not rendered inside another component of the player. */
@@ -96,7 +104,8 @@ function keysOf(cells: readonly Cell[] | undefined): ReadonlySet<string> {
 /**
  * The board of a puzzle: an accessible grid of cells with the signs drawn on
  * the borders between them. The board only displays what it is given and
- * reports taps and focus; `Player` adds the game around it.
+ * reports taps and focus; `Player` adds the game around it. With
+ * `interactive={false}` it is a picture of a board and reports nothing.
  *
  * The cells grow with the width the board is given, up to
  * `--guchopa-cell-max`.
@@ -109,6 +118,8 @@ export function Board({
   marks,
   highlight,
   solved = false,
+  interactive = true,
+  label,
   symbols = handSymbols,
   messages = defaultMessages,
   theme,
@@ -179,25 +190,32 @@ export function Board({
 
   const tabStop = selected ?? { row: 0, col: 0 };
   const indices = Array.from({ length: size }, (_, index) => index);
+  const name = label ?? messages.boardLabel(size);
 
   return (
     <Root theme={theme} className={classNames("guchopa-board-frame", className)}>
       <div
         className="guchopa-board"
+        // A picture is one image; a board that is played is a grid of cells.
+        role={interactive ? undefined : "img"}
+        aria-label={interactive ? undefined : name}
+        aria-describedby={interactive ? undefined : describedBy}
         data-solved={solved || undefined}
+        data-static={!interactive || undefined}
         style={customProperties({ "--guchopa-n": size })}
       >
         <div
           ref={grid}
           className="guchopa-grid"
-          role="grid"
-          aria-label={messages.boardLabel(size)}
-          aria-describedby={describedBy}
-          onFocus={handleFocus}
-          {...taps}
+          role={interactive ? "grid" : undefined}
+          aria-label={interactive ? name : undefined}
+          aria-describedby={interactive ? describedBy : undefined}
+          aria-hidden={!interactive || undefined}
+          onFocus={interactive ? handleFocus : undefined}
+          {...(interactive ? taps : {})}
         >
           {indices.map((row) => (
-            <div key={row} className="guchopa-row" role="row">
+            <div key={row} className="guchopa-row" role={interactive ? "row" : undefined}>
               {indices.map((col) => {
                 const cell = { row, col };
                 const key = cellKey(cell);
@@ -226,6 +244,7 @@ export function Board({
                     conflict={description.conflict}
                     highlight={highlightOf(key)}
                     label={messages.cellLabel(description)}
+                    inert={!interactive}
                     symbols={symbols}
                   />
                 );

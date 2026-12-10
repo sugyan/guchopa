@@ -25,6 +25,11 @@ export interface CellViewProps {
   highlight: CellHighlight | null;
   /** The accessible name of the cell. */
   label: string;
+  /**
+   * A cell of a board that is only a picture: it takes no focus and has no
+   * role or name of its own.
+   */
+  inert?: boolean | undefined;
   symbols: SymbolSet;
 }
 
@@ -41,17 +46,18 @@ export const CellView = memo(function CellView({
   conflict,
   highlight,
   label,
+  inert = false,
   symbols,
 }: CellViewProps) {
   const shown = hand ?? ghost;
   return (
     <div
-      role="gridcell"
+      role={inert ? undefined : "gridcell"}
       className="guchopa-cell"
-      tabIndex={tabbable ? 0 : -1}
-      aria-label={label}
-      aria-readonly={given || undefined}
-      aria-invalid={flagged || (conflict && !given) || undefined}
+      tabIndex={inert ? undefined : tabbable ? 0 : -1}
+      aria-label={inert ? undefined : label}
+      aria-readonly={(!inert && given) || undefined}
+      aria-invalid={(!inert && (flagged || (conflict && !given))) || undefined}
       data-row={row}
       data-col={col}
       data-given={given || undefined}

@@ -61,6 +61,11 @@
     cursor: default;
   }
 
+  /* A board that is only a picture offers nothing to click. */
+  .guchopa-player .guchopa-board[data-static] .guchopa-cell {
+    cursor: default;
+  }
+
   /*
    * The selected cell wears a heavy ring; a cell that only has the keyboard
    * focus wears a lighter one. Both lie inside the cell, so the frame never
