@@ -98,3 +98,10 @@ removed, and on that puzzle itself.
 ```bash
 cargo run --release -p guchopa-solver --example exact_timing
 ```
+
+A search has no limit on its effort: it runs until it has its answer. Up to 12x12 with two hands
+and 9x9 with three, a check takes microseconds and the slowest ones stay near a millisecond. On
+the largest boards, which are 14x14 and 16x16 with two hands and 12x12 with three, the checks of
+one pass over all clues of a board add up to tens or hundreds of milliseconds, and now and then
+a single check of a puzzle with few clues takes many times as long as the others. A program
+that has to answer quickly should measure these sizes before it offers them.

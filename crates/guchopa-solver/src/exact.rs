@@ -65,6 +65,11 @@ const FEW_PATTERNS: usize = 8;
 /// the same size has been solved; build one solver and keep it when many
 /// puzzles are checked. The search keeps its own stack and does not recurse.
 ///
+/// A search has no limit on its effort and cannot be stopped from outside,
+/// other than by the number of solutions that it is asked for. A check of a
+/// puzzle with few clues on one of the largest boards can take many times
+/// as long as the usual one.
+///
 /// ```
 /// use guchopa_core::Puzzle;
 /// use guchopa_solver::{ExactSolver, Solver, Uniqueness};
