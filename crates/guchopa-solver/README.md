@@ -1,31 +1,42 @@
 # guchopa-solver
 
-Line tables for the guchopa logic puzzles, the ground that the solvers of this crate stand on.
-The crate builds on `guchopa-core` and has no other dependency.
+Line tables and solvers for the guchopa logic puzzles. The crate builds on `guchopa-core` and has
+no other dependency.
 
 ## Example
 
 ```rust
-use guchopa_core::{Hand, HandSet, Hands, Rules, Sign};
-use guchopa_solver::LineTable;
+use guchopa_core::Puzzle;
+use guchopa_solver::{ExactSolver, Solver, Uniqueness};
 
-let rules = Rules { hands: Hands::Two };
-let table = LineTable::get(rules, 4).expect("the rules allow the size");
-assert_eq!(table.len(), 6);
+let puzzle: Puzzle = "
+    +---------+
+    | .=. . . |
+    |         |
+    | .xR . . |
+    |         |
+    | . . . . |
+    |       x |
+    | P . . . |
+    +---------+"
+    .parse()
+    .expect("the text is a puzzle");
 
-// The lines that start with a rock and have `x` between their last two cells.
-let any = HandSet::full(rules.hands);
-let cells = [HandSet::only(Hand::Rock), any, any, any];
-let signs = [None, None, Some(Sign::Differ)];
-let fitting = table.matching(cells, signs);
-let lines: Vec<String> = fitting
-    .iter()
-    .map(|index| table.hands(index).map(Hand::letter).collect())
-    .collect();
-assert_eq!(lines, ["RPRP", "RPPR"]);
+let solver = ExactSolver::new();
+match solver.uniqueness(&puzzle) {
+    Uniqueness::Unique(solution) => {
+        assert_eq!(solution.to_string().lines().nth(1), Some("| R R P P |"));
+    }
+    Uniqueness::NoSolution | Uniqueness::Multiple => panic!("the puzzle has one solution"),
+}
 
-// Both have a paper in the second cell.
-assert_eq!(fitting.candidates(1), HandSet::only(Hand::Paper));
+// Without its givens the puzzle has eight solutions.
+let mut open = puzzle.clone();
+for (cell, _) in puzzle.givens().filled() {
+    open.remove_given(cell);
+}
+assert_eq!(solver.solve(&open, 2).len(), 2);
+assert_eq!(solver.count(&open, usize::MAX), 8);
 ```
 
 ## Types
@@ -33,6 +44,8 @@ assert_eq!(fitting.candidates(1), HandSet::only(Hand::Paper));
 | Type | Description |
 |---|---|
 | `LineTable`, `PatternSet` | Every valid way to fill one row or column of a board, and the subsets of them that fit what is known about a line. |
+| `Solver` | The interface of a solver: up to a given number of solutions of a puzzle. |
+| `ExactSolver`, `Uniqueness` | The solver that finds every solution, and its answer to the question whether a puzzle has none, one or several. |
 
 ## Line tables
 
@@ -51,3 +64,25 @@ index below `len()` names a pattern for good. `LineTable::get` builds a table wh
 asked for and shares it for the rest of the process. `matching` returns the patterns that fit the
 candidates of the cells and the signs of a line as a `PatternSet`, which counts and lists them,
 picks the one at a given rank and tells which hands they leave for each cell.
+
+## Exact solver
+
+`ExactSolver` finds every solution of a puzzle of either game on every board size. It answers
+four questions:
+
+- `solve(puzzle, limit)`, the method of the `Solver` trait: up to `limit` solutions;
+- `count(puzzle, limit)`: the number of solutions, counted up to `limit`;
+- `uniqueness(puzzle)`: no solution, exactly one (with the solution), or more than one;
+- `solve_with(puzzle, limit, first)`: like `solve`, but the caller chooses which hand each branch
+  of the search tries first. A generator passes random choices to draw a random full board
+  without this crate knowing a random number generator.
+
+The solver keeps the candidate hands of every cell and, for every row and column, the set of the
+patterns that the line can still become. Revising a line removes the patterns that need a hand
+one of its cells has lost, and then removes from its cells the hands that no remaining pattern
+uses. This is repeated until nothing changes. If undecided cells remain, the search branches on
+the one whose row and column have the fewest patterns left and have run out of patterns most
+often so far, and tries its hands in ascending order. The results are the same on every platform.
+
+A solver reuses the memory of its last search, so build one and keep it when many puzzles are
+checked.

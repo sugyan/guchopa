@@ -32,7 +32,8 @@ static TABLES: [[OnceLock<LineTable>; SLOTS]; 2] =
 /// Every rule of the game lives inside single lines: the quota and the ban
 /// on three equal hands by definition, and a sign because both of its cells
 /// lie in one line. A board is therefore a solution exactly when every row
-/// and every column is a pattern that fits its signs.
+/// and every column is a pattern that fits its signs, which is what the
+/// solvers of this crate build on.
 ///
 /// | Hands | Size | Patterns |
 /// |---|---|---|
@@ -247,8 +248,13 @@ impl LineTable {
         set
     }
 
+    /// The number of words of a bit set over the patterns of this table.
+    pub(crate) fn words(&self) -> usize {
+        self.words
+    }
+
     /// Makes `set` the set of all patterns.
-    fn fill(&self, set: &mut [u64]) {
+    pub(crate) fn fill(&self, set: &mut [u64]) {
         set.fill(u64::MAX);
         let rest = self.masks.len() % WORD_BITS;
         if rest != 0 {
@@ -257,19 +263,19 @@ impl LineTable {
     }
 
     /// The patterns that have `hand` at position `pos`.
-    fn cell_set(&self, pos: usize, hand: Hand) -> &[u64] {
+    pub(crate) fn cell_set(&self, pos: usize, hand: Hand) -> &[u64] {
         &self.cell_sets[(pos * 3 + hand.index()) * self.words..][..self.words]
     }
 
     /// The patterns that satisfy `sign` between the positions `pos` and
     /// `pos + 1`.
-    fn sign_set(&self, pos: usize, sign: Sign) -> &[u64] {
+    pub(crate) fn sign_set(&self, pos: usize, sign: Sign) -> &[u64] {
         &self.sign_sets[(pos * 4 + sign_index(sign)) * self.words..][..self.words]
     }
 
     /// Removes from `set` every pattern whose hand at position `pos` is not
     /// one of `candidates`.
-    fn restrict(&self, set: &mut [u64], pos: usize, candidates: HandSet) {
+    pub(crate) fn restrict(&self, set: &mut [u64], pos: usize, candidates: HandSet) {
         let mut hands = candidates.iter();
         match (hands.next(), hands.next(), hands.next()) {
             (None, ..) => set.fill(0),
@@ -285,6 +291,18 @@ impl LineTable {
             // Every pattern holds one of the three hands at every position.
             (Some(_), Some(_), Some(_)) => {}
         }
+    }
+
+    /// The positions at which each hand occurs in at least one pattern of
+    /// `set`, in the layout of [`LineTable::masks`].
+    pub(crate) fn occurring(&self, set: &[u64]) -> [u16; 3] {
+        let mut seen = [0; 3];
+        for index in ones(set) {
+            for (seen, mask) in seen.iter_mut().zip(self.masks[index]) {
+                *seen |= mask;
+            }
+        }
+        seen
     }
 }
 
@@ -439,19 +457,19 @@ fn sign_index(sign: Sign) -> usize {
 }
 
 /// Keeps in `set` only what is in `other` as well.
-fn and_assign(set: &mut [u64], other: &[u64]) {
+pub(crate) fn and_assign(set: &mut [u64], other: &[u64]) {
     for (word, other) in set.iter_mut().zip(other) {
         *word &= other;
     }
 }
 
 /// Whether the two sets share an element.
-fn intersects(a: &[u64], b: &[u64]) -> bool {
+pub(crate) fn intersects(a: &[u64], b: &[u64]) -> bool {
     a.iter().zip(b).any(|(a, b)| a & b != 0)
 }
 
 /// The number of elements of a set.
-fn count(set: &[u64]) -> usize {
+pub(crate) fn count(set: &[u64]) -> usize {
     set.iter().map(|word| word.count_ones() as usize).sum()
 }
 
