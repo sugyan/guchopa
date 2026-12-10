@@ -1,0 +1,645 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { Hand } from "../engine/types.js";
+import { fixtures, type Fixture } from "../testing/fixtures.js";
+import { Player, type PlayerProps, type SolveResult } from "./Player.js";
+
+const { easy4, easy6, threeHands6 } = fixtures;
+
+function setup(fixture: Fixture = easy4, props: Partial<PlayerProps> = {}) {
+  const user = userEvent.setup();
+  const view = render(<Player puzzle={fixture.puzzle} solution={fixture.solution} {...props} />);
+  return { user, ...view };
+}
+
+function cellAt(row: number, col: number, container: HTMLElement = document.body): HTMLElement {
+  const name = new RegExp(`^Row ${row + 1}, column ${col + 1},`);
+  return within(container).getByRole("gridcell", { name });
+}
+
+/** What the label of a cell says after its position: its content and state. */
+function content(row: number, col: number): string {
+  const label = cellAt(row, col).getAttribute("aria-label") ?? "";
+  const [state = ""] = label.split(";");
+  return state.split(", ").slice(2).join(", ");
+}
+
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+const KEYS: Record<Hand, string[]> = { 0: ["1", "r", "R"], 1: ["2", "p", "P"], 2: ["3", "s", "S"] };
+
+/**
+ * Solves a puzzle with the keyboard alone: walks the board in a snake, row by
+ * row, and types the hand of every cell that is not given. Leaves out the
+ * cells for which `skip` is true.
+ */
+async function solveByKeyboard(
+  user: UserEvent,
+  { puzzle, solution }: Fixture,
+  skip: (row: number, col: number) => boolean = () => false,
+) {
+  const last = puzzle.size - 1;
+  let typed = 0;
+  for (let row = 0; row <= last; row++) {
+    for (let step = 0; step <= last; step++) {
+      const col = row % 2 === 0 ? step : last - step;
+      const hand = solution[row]?.[col];
+      if (hand !== undefined && puzzle.givens[row]?.[col] === null && !skip(row, col)) {
+        // Alternate between the digit and the letters of the hand.
+        await user.keyboard(KEYS[hand][typed++ % 3] ?? "");
+      }
+      if (step < last) await user.keyboard(row % 2 === 0 ? "{ArrowRight}" : "{ArrowLeft}");
+    }
+    if (row < last) await user.keyboard("{ArrowDown}");
+  }
+}
+
+describe("pointer input", () => {
+  it("cycles an empty cell through the hands and back to empty", async () => {
+    const { user } = setup();
+    expect(content(0, 2)).toBe("empty");
+    await user.click(cellAt(0, 2));
+    expect(content(0, 2)).toBe("rock");
+    await user.click(cellAt(0, 2));
+    expect(content(0, 2)).toBe("paper");
+    await user.click(cellAt(0, 2));
+    expect(content(0, 2)).toBe("empty");
+  });
+
+  it("includes scissors in the cycle when three hands are in play", async () => {
+    const { user } = setup(threeHands6);
+    const cell = cellAt(0, 0);
+    await user.click(cell);
+    await user.click(cell);
+    await user.click(cell);
+    expect(content(0, 0)).toBe("scissors");
+    await user.click(cell);
+    expect(content(0, 0)).toBe("empty");
+  });
+
+  it("selects the tapped cell and gives it the focus", async () => {
+    const { user } = setup();
+    await user.click(cellAt(2, 1));
+    expect(cellAt(2, 1)).toHaveAttribute("data-selected");
+    expect(cellAt(2, 1)).toHaveAttribute("tabindex", "0");
+    expect(cellAt(2, 1)).toHaveFocus();
+    await user.click(cellAt(0, 3));
+    expect(cellAt(2, 1)).not.toHaveAttribute("data-selected");
+    expect(cellAt(0, 3)).toHaveAttribute("data-selected");
+  });
+
+  it("selects a given without changing it", async () => {
+    const { user } = setup();
+    await user.click(cellAt(1, 1));
+    await user.click(cellAt(1, 1));
+    expect(content(1, 1)).toBe("rock, given");
+    expect(cellAt(1, 1)).toHaveAttribute("data-selected");
+    expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("keyboard input", () => {
+  it("enters the grid at its first cell and moves with the arrow keys", async () => {
+    const { user } = setup();
+    await user.tab();
+    expect(cellAt(0, 0)).toHaveFocus();
+    expect(cellAt(0, 0)).toHaveAttribute("data-selected");
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowDown}");
+    expect(cellAt(1, 2)).toHaveFocus();
+    expect(cellAt(1, 2)).toHaveAttribute("data-selected");
+    await user.keyboard("{ArrowLeft}{ArrowUp}{ArrowUp}{ArrowUp}");
+    expect(cellAt(0, 1)).toHaveFocus();
+    // The grid stays a single stop in the tab order.
+    const stops = screen
+      .getAllByRole("gridcell")
+      .filter((cell) => cell.getAttribute("tabindex") === "0");
+    expect(stops).toEqual([cellAt(0, 1)]);
+  });
+
+  it("places hands with digits and letters and empties with 0, Backspace and Delete", async () => {
+    const { user } = setup();
+    await user.tab();
+    await user.keyboard("1");
+    expect(content(0, 0)).toBe("rock");
+    await user.keyboard("2");
+    expect(content(0, 0)).toBe("paper");
+    await user.keyboard("0");
+    expect(content(0, 0)).toBe("empty");
+    await user.keyboard("r");
+    expect(content(0, 0)).toBe("rock");
+    await user.keyboard("{Backspace}");
+    expect(content(0, 0)).toBe("empty");
+    await user.keyboard("P");
+    expect(content(0, 0)).toBe("paper");
+    await user.keyboard("{Delete}");
+    expect(content(0, 0)).toBe("empty");
+  });
+
+  it("cycles with Space and Enter", async () => {
+    const { user } = setup();
+    await user.tab();
+    await user.keyboard(" ");
+    expect(content(0, 0)).toBe("rock");
+    await user.keyboard("{Enter}");
+    expect(content(0, 0)).toBe("paper");
+    await user.keyboard(" ");
+    expect(content(0, 0)).toBe("empty");
+  });
+
+  it("knows scissors only in the three-hand game", async () => {
+    const two = setup();
+    await two.user.tab();
+    await two.user.keyboard("3s");
+    expect(content(0, 0)).toBe("empty");
+    two.unmount();
+
+    const three = setup(threeHands6);
+    await three.user.tab();
+    await three.user.keyboard("3");
+    expect(content(0, 0)).toBe("scissors");
+    await three.user.keyboard("{ArrowRight}s");
+    expect(content(0, 1)).toBe("scissors");
+  });
+
+  it("never changes a given", async () => {
+    const { user } = setup();
+    await user.click(cellAt(1, 1));
+    await user.keyboard("2");
+    await user.keyboard("0");
+    await user.keyboard(" ");
+    expect(content(1, 1)).toBe("rock, given");
+  });
+
+  it("undoes and redoes with the usual shortcuts", async () => {
+    const { user } = setup();
+    const entries = () => [content(0, 2), content(0, 3)];
+    await user.tab();
+    await user.keyboard("{ArrowRight}{ArrowRight}1{ArrowRight}2");
+    expect(entries()).toEqual(["rock", "paper"]);
+    await user.keyboard("{Control>}z{/Control}");
+    expect(entries()).toEqual(["rock", "empty"]);
+    await user.keyboard("{Meta>}z{/Meta}");
+    expect(entries()).toEqual(["empty", "empty"]);
+    await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    expect(entries()).toEqual(["rock", "empty"]);
+    await user.keyboard("{Control>}y{/Control}");
+    expect(entries()).toEqual(["rock", "paper"]);
+    await user.keyboard("{Control>}z{/Control}");
+    await user.keyboard("{Meta>}{Shift>}Z{/Shift}{/Meta}");
+    expect(entries()).toEqual(["rock", "paper"]);
+  });
+
+  it("removes the selection with Escape and continues from the focused cell", async () => {
+    const { user } = setup();
+    await user.tab();
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    await user.keyboard("{Escape}");
+    expect(cellAt(2, 0)).not.toHaveAttribute("data-selected");
+    expect(cellAt(2, 0)).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(cellAt(2, 1)).toHaveAttribute("data-selected");
+    expect(cellAt(2, 1)).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await user.keyboard("1");
+    expect(content(2, 1)).toBe("rock");
+    expect(cellAt(2, 1)).toHaveAttribute("data-selected");
+  });
+
+  it("leaves Escape alone when nothing is selected", async () => {
+    const onKeyDown = vi.fn<(event: React.KeyboardEvent) => void>();
+    const user = userEvent.setup();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <Player puzzle={easy4.puzzle} solution={easy4.solution} />
+      </div>,
+    );
+    await user.tab();
+    await user.keyboard("{Escape}");
+    expect(onKeyDown.mock.lastCall?.[0].defaultPrevented).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(onKeyDown.mock.lastCall?.[0].defaultPrevented).toBe(false);
+  });
+
+  it("works on the selected cell while a button has the focus", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 2));
+    expect(content(0, 2)).toBe("rock");
+    button("Check").focus();
+    await user.keyboard("2");
+    expect(content(0, 2)).toBe("paper");
+    expect(cellAt(0, 2)).toHaveFocus();
+  });
+
+  it("leaves Space and Enter to a focused button", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 2));
+    button("Check").focus();
+    await user.keyboard(" ");
+    await user.keyboard("{Enter}");
+    expect(content(0, 2)).toBe("rock, incorrect");
+    expect(button("Check")).toHaveFocus();
+  });
+
+  it("only listens inside the player that has the focus", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <div data-testid="first">
+          <Player puzzle={easy4.puzzle} solution={easy4.solution} />
+        </div>
+        <div data-testid="second">
+          <Player puzzle={easy4.puzzle} solution={easy4.solution} />
+        </div>
+      </>,
+    );
+    const first = screen.getByTestId("first");
+    const second = screen.getByTestId("second");
+    await user.click(cellAt(2, 2, second));
+    await user.keyboard("{ArrowRight}2");
+    expect(cellAt(2, 3, second)).toHaveAccessibleName(/, paper;/);
+    expect(cellAt(2, 2, second)).toHaveAccessibleName(/, rock$/);
+    expect(within(first).queryAllByRole("gridcell", { name: /, (rock|paper)($|;)/ })).toEqual([]);
+    expect(within(first).queryAllByRole("gridcell", { name: /, given/ })).toHaveLength(2);
+  });
+
+  it("ignores keys outside the player", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Player puzzle={easy4.puzzle} solution={easy4.solution} />
+        <button>outside</button>
+      </>,
+    );
+    await user.click(cellAt(0, 0));
+    button("outside").focus();
+    await user.keyboard("2");
+    expect(content(0, 0)).toBe("rock");
+  });
+});
+
+describe("solving", () => {
+  it("plays a whole puzzle with the keyboard", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const { user, container } = setup(easy4, { onSolved });
+    const board = container.querySelector(".guchopa-board");
+    await user.tab();
+    // Everything but the last cell first: the puzzle is not solved yet.
+    await solveByKeyboard(user, easy4, (row, col) => row === 3 && col === 1);
+    expect(screen.queryByText("Solved!")).toBeNull();
+    expect(board).not.toHaveAttribute("data-solved");
+    expect(onSolved).not.toHaveBeenCalled();
+
+    await user.click(cellAt(3, 1));
+    await user.keyboard("p");
+    expect(screen.getByText("Solved!")).toBeInTheDocument();
+    expect(screen.getByText("Without any checks or hints.")).toBeInTheDocument();
+    expect(board).toHaveAttribute("data-solved");
+    expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+    expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const hand = easy4.solution[row]?.[col] === 0 ? "rock" : "paper";
+        expect(content(row, col).split(", ")[0]).toBe(hand);
+      }
+    }
+  });
+
+  it("solves a 6x6 puzzle from the keyboard in strict mode", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <Player puzzle={easy6.puzzle} solution={easy6.solution} onSolved={onSolved} />
+      </StrictMode>,
+    );
+    await user.tab();
+    await solveByKeyboard(user, easy6);
+    expect(screen.getByText("Solved!")).toBeInTheDocument();
+    expect(onSolved).toHaveBeenCalledTimes(1);
+  });
+
+  it("solves the three-hand puzzle from the keyboard", async () => {
+    const { user } = setup(threeHands6);
+    await user.tab();
+    await solveByKeyboard(user, threeHands6);
+    expect(screen.getByText("Solved!")).toBeInTheDocument();
+  });
+
+  it("ignores edits on a solved board until a move is undone", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const { user } = setup(easy4, { onSolved });
+    await user.tab();
+    await solveByKeyboard(user, easy4);
+    expect(onSolved).toHaveBeenCalledTimes(1);
+
+    await user.click(cellAt(0, 0));
+    await user.keyboard("2");
+    await user.keyboard("0");
+    expect(content(0, 0)).toBe("rock");
+    expect(button("Check")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Redo")).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(button("Undo"));
+    expect(screen.queryByText("Solved!")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await user.click(button("Redo"));
+    expect(screen.getByText("Solved!")).toBeInTheDocument();
+    expect(onSolved).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts the checks that were used", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const { user } = setup(easy4, { onSolved });
+    await user.click(button("Check"));
+    await user.click(button("Check"));
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, easy4);
+    expect(screen.getByText("With 2 checks.")).toBeInTheDocument();
+    expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 2, hints: 0 } }]]);
+  });
+
+  it("offers a new puzzle above the board and in the banner", async () => {
+    const onNewPuzzle = vi.fn<() => void>();
+    const { user } = setup(easy4, { onNewPuzzle });
+    await user.click(button("New puzzle"));
+    expect(onNewPuzzle).toHaveBeenCalledTimes(1);
+
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, easy4);
+    const offers = screen.getAllByRole("button", { name: "New puzzle" });
+    expect(offers).toHaveLength(2);
+    expect(offers[1]?.closest(".guchopa-banner")).not.toBeNull();
+    await user.click(offers[1] ?? document.body);
+    expect(onNewPuzzle).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a new game when it is given another puzzle", async () => {
+    const { user, rerender } = setup(easy4);
+    await user.click(cellAt(0, 0));
+    expect(content(0, 0)).toBe("rock");
+
+    rerender(<Player puzzle={easy6.puzzle} solution={easy6.solution} />);
+    expect(screen.getAllByRole("gridcell")).toHaveLength(36);
+    expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(cellAt(0, 0));
+    rerender(<Player puzzle={easy6.puzzle} solution={easy6.solution} className="again" />);
+    expect(content(0, 0)).toBe("rock");
+  });
+
+  it("refuses a solution that does not belong to the puzzle", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => render(<Player puzzle={easy4.puzzle} solution={easy6.solution} />)).toThrow(
+      /guchopa: /,
+    );
+    logged.mockRestore();
+  });
+});
+
+describe("undo, redo and reset", () => {
+  it("enables its buttons only when there is something to do", async () => {
+    const { user } = setup();
+    for (const name of ["Undo", "Redo", "Reset"]) {
+      expect(button(name)).toHaveAttribute("aria-disabled", "true");
+    }
+    await user.click(cellAt(0, 0));
+    expect(button("Undo")).not.toHaveAttribute("aria-disabled");
+    expect(button("Reset")).not.toHaveAttribute("aria-disabled");
+    expect(button("Redo")).toHaveAttribute("aria-disabled", "true");
+    await user.click(button("Undo"));
+    expect(content(0, 0)).toBe("empty");
+    expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Redo")).not.toHaveAttribute("aria-disabled");
+    // The button that ran out keeps the focus.
+    expect(button("Undo")).toHaveFocus();
+    await user.click(button("Redo"));
+    expect(content(0, 0)).toBe("rock");
+  });
+
+  it("takes back quick taps on one cell in a single step", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await user.click(cellAt(0, 0));
+    expect(content(0, 0)).toBe("paper");
+    await user.click(cellAt(0, 3));
+    await user.click(button("Undo"));
+    expect([content(0, 0), content(0, 3)]).toEqual(["paper", "empty"]);
+    await user.click(button("Undo"));
+    expect(content(0, 0)).toBe("empty");
+    expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("asks before it resets, and keeps the board when the answer is no", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await user.click(button("Reset"));
+    const dialog = screen.getByRole("dialog", { name: "Reset the puzzle?" });
+    expect(dialog).toHaveAccessibleDescription(
+      "All your entries will be removed. This cannot be undone.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(content(0, 0)).toBe("rock");
+  });
+
+  it("removes every entry and the history when the reset is confirmed", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await user.click(cellAt(2, 2));
+    await user.click(button("Undo"));
+    await user.click(button("Reset"));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Reset" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect([content(0, 0), content(2, 2)]).toEqual(["empty", "empty"]);
+    expect(content(1, 1)).toBe("rock, given");
+    for (const name of ["Undo", "Redo", "Reset"]) {
+      expect(button(name)).toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("keeps keys typed in the dialog away from the board", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await user.click(button("Reset"));
+    await user.keyboard("2");
+    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{Control>}z{/Control}");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(content(0, 0)).toBe("rock");
+    expect(cellAt(0, 0)).toHaveAttribute("data-selected");
+  });
+});
+
+describe("feedback", () => {
+  it("marks rule violations while the board is filled", async () => {
+    const { user, container } = setup();
+    // Three rocks in the second column, around the given.
+    await user.click(cellAt(0, 1));
+    expect(container.querySelectorAll("[data-conflict]")).toHaveLength(0);
+    await user.click(cellAt(2, 1));
+    const marked = screen
+      .getAllByRole("gridcell")
+      .filter((cell) => cell.hasAttribute("data-conflict"));
+    expect(marked).toEqual([cellAt(0, 1), cellAt(1, 1), cellAt(2, 1)]);
+    expect(content(0, 1)).toBe("rock, breaks a rule");
+    expect(content(1, 1)).toBe("rock, given, breaks a rule");
+    expect(cellAt(0, 1)).toHaveAttribute("aria-invalid", "true");
+
+    // Paper instead of the third rock: the triple is gone.
+    await user.click(cellAt(2, 1));
+    expect(container.querySelectorAll("[data-conflict]")).toHaveLength(0);
+    expect(cellAt(0, 1)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("marks a broken sign together with its two cells", async () => {
+    const { user, container } = setup();
+    // The first two cells are joined by "=".
+    await user.click(cellAt(0, 0));
+    await user.click(cellAt(0, 1));
+    expect(container.querySelectorAll(".guchopa-sign[data-broken]")).toHaveLength(0);
+    await user.click(cellAt(0, 1));
+    const broken = container.querySelectorAll(".guchopa-sign[data-broken]");
+    expect(broken).toHaveLength(1);
+    expect(broken[0]).toHaveAttribute("data-sign", "same");
+    expect(cellAt(0, 0)).toHaveAttribute("data-conflict");
+    expect(cellAt(0, 1)).toHaveAttribute("data-conflict");
+  });
+
+  it("marks every cell of a hand that exceeds its quota", async () => {
+    const { user } = setup();
+    // Rock, rock, paper, rock, rock is impossible in four cells: use the first row R R . R.
+    await user.click(cellAt(0, 0));
+    await user.click(cellAt(0, 1));
+    await user.click(cellAt(0, 3));
+    const marked = [0, 1, 2, 3].filter((col) => cellAt(0, col).hasAttribute("data-conflict"));
+    expect(marked).toEqual([0, 1, 3]);
+  });
+
+  it("flags wrong entries on a check until they are edited", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0)); // rock: right
+    await user.click(cellAt(0, 2)); // rock: wrong
+    await user.click(cellAt(3, 3)); // rock: right
+    await user.click(cellAt(2, 0)); // rock ...
+    await user.click(cellAt(2, 0)); // ... then paper: wrong
+    await user.click(button("Check"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("2 entries are incorrect.");
+    expect(content(0, 2)).toBe("rock, incorrect");
+    expect(content(2, 0)).toBe("paper, incorrect");
+    expect(cellAt(0, 2)).toHaveAttribute("aria-invalid", "true");
+    expect(cellAt(0, 2).querySelector(".guchopa-cell-flag")).not.toBeNull();
+    expect(content(0, 0)).toBe("rock");
+    expect(cellAt(0, 0)).not.toHaveAttribute("aria-invalid");
+
+    // Editing one of them removes its flag and the stale result.
+    await user.click(cellAt(0, 2));
+    expect(content(0, 2)).toBe("paper");
+    expect(cellAt(0, 2)).not.toHaveAttribute("aria-invalid");
+    expect(content(2, 0)).toBe("paper, incorrect");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    await user.click(button("Check"));
+    expect(screen.getByRole("status")).toHaveTextContent("1 entry is incorrect.");
+  });
+
+  it("says so when a check finds nothing, each time", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await user.click(button("Check"));
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("No mistakes so far.");
+    const first = status.firstElementChild;
+    await user.click(button("Check"));
+    expect(status).toHaveTextContent("No mistakes so far.");
+    // A new element, so that assistive technology announces the result again.
+    expect(status.firstElementChild).not.toBe(first);
+  });
+
+  it("drops the result of a check when the board changes", async () => {
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await user.click(button("Check"));
+    expect(screen.getByRole("status")).toHaveTextContent("No mistakes so far.");
+    await user.click(cellAt(2, 2));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await user.click(button("Check"));
+    await user.click(button("Undo"));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("holds violations back until a check when asked to", async () => {
+    const { user, container } = setup(easy4, { ruleFeedback: "check" });
+    await user.click(cellAt(0, 1));
+    await user.click(cellAt(2, 1));
+    expect(container.querySelectorAll("[data-conflict]")).toHaveLength(0);
+    expect(content(0, 1)).toBe("rock");
+
+    await user.click(button("Check"));
+    // The rock in row 3 is the wrong entry; the triple it completes is shown.
+    expect(content(2, 1)).toBe("rock, incorrect, breaks a rule");
+    expect(content(0, 1)).toBe("rock, breaks a rule");
+    expect(container.querySelectorAll("[data-conflict]")).toHaveLength(3);
+
+    // A violation without a flagged entry stays hidden: break the "=" sign of row 1.
+    await user.click(cellAt(2, 1));
+    expect(container.querySelectorAll("[data-conflict]")).toHaveLength(0);
+    await user.click(cellAt(0, 0));
+    await user.click(cellAt(0, 0));
+    expect(content(0, 0)).toBe("paper");
+    expect(container.querySelectorAll("[data-conflict]")).toHaveLength(0);
+    expect(container.querySelectorAll(".guchopa-sign[data-broken]")).toHaveLength(0);
+  });
+});
+
+describe("presentation", () => {
+  it("shows the difficulty when it is given one", () => {
+    const { container, unmount } = setup(easy4, { difficulty: "hard" });
+    const badge = container.querySelector(".guchopa-badge");
+    expect(badge).toHaveTextContent("Hard");
+    expect(badge).toHaveTextContent("Difficulty: Hard");
+    unmount();
+    const plain = setup();
+    expect(plain.container.querySelector(".guchopa-badge")).toBeNull();
+    expect(plain.container.querySelector(".guchopa-header")).toBeNull();
+  });
+
+  it("explains the keyboard to assistive technology", () => {
+    setup();
+    expect(screen.getByRole("grid")).toHaveAccessibleDescription(
+      "Use the arrow keys to move between cells. Press 1 for rock, 2 for paper, or 0 to empty the cell.",
+    );
+  });
+
+  it("shows no hint button without an engine to ask", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Hint" })).toBeNull();
+  });
+
+  it("is the themed root and passes on class and theme", () => {
+    const { container } = setup(easy4, { className: "mine", theme: "dark" });
+    const root = container.firstElementChild;
+    expect(root).toHaveClass("guchopa-player", "guchopa-game", "mine");
+    expect(root).toHaveAttribute("data-theme", "dark");
+    expect(container.querySelectorAll(".guchopa-player")).toHaveLength(1);
+  });
+
+  it("uses the symbols and messages it is given", () => {
+    const symbols = {
+      hands: [
+        { label: "stone", render: () => "S" },
+        { label: "sheet", render: () => "H" },
+        { label: "blade", render: () => "B" },
+      ],
+    } as const;
+    setup(easy4, { symbols });
+    expect(content(1, 1)).toBe("stone, given");
+    expect(cellAt(3, 0)).toHaveTextContent("H");
+    expect(screen.getByRole("grid")).toHaveAccessibleDescription(/1 for stone, 2 for sheet,/);
+  });
+});

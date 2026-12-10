@@ -1,3 +1,40 @@
+// The player and its parts.
+export { Player } from "./components/Player.js";
+export type { PlayerProps, RuleFeedback, SolveResult } from "./components/Player.js";
+export { Board } from "./components/Board.js";
+export type { BoardHandle, BoardHighlight, BoardProps } from "./components/Board.js";
+export type { Theme } from "./components/root.js";
+
+// How the hands look and what the user interface says.
+export { handSymbols, letterSymbols } from "./symbols/index.js";
+export type { HandSymbol, SymbolSet } from "./symbols/index.js";
+export { defaultMessages } from "./messages.js";
+export type { CellDescription, Messages, SignRelation } from "./messages.js";
+
+// The game state, for hosts that build their own player around the board.
+export {
+  createGame,
+  CYCLE_MERGE_MS,
+  findMistakes,
+  gameReducer,
+  hasEntries,
+  isGiven,
+  MAX_HISTORY,
+  toBoard,
+} from "./state/reducer.js";
+export type {
+  Assists,
+  CycleRun,
+  Direction,
+  GameAction,
+  GameState,
+  Snapshot,
+} from "./state/types.js";
+export { handsInPlay, quota, violationMarks, violations } from "./state/rules.js";
+export type { ViolationMarks } from "./state/rules.js";
+export type { Grid } from "./state/geometry.js";
+
+// The engine contract.
 export type {
   Action,
   Blocked,
