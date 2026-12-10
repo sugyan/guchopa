@@ -2,9 +2,14 @@
 //!
 //! A seed, its parameters and the version of the generator name a puzzle
 //! for good, on every platform. These tests notice a change to the stream
-//! of random numbers, to the sampler, to the removal or to the search order
-//! of the solver that it relies on. A change that is meant to give other
-//! puzzles raises `GENERATOR_VERSION` and replaces the texts below.
+//! of random numbers, to the order of the line table, to the sampler, to
+//! the removal, or to an answer of the solver to the question whether a
+//! puzzle has one solution. A change that is meant to give other puzzles
+//! raises `GENERATOR_VERSION` and replaces the texts below.
+//!
+//! The order in which the solver searches is not among these: the
+//! generator only asks it for that answer, which does not depend on the
+//! order. The tests of the solver pin its search order.
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::{GENERATOR_VERSION, GeneratorParams, Style, generate_seeded};
