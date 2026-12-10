@@ -37,7 +37,7 @@ guchopa/
 ├── package.json            npm workspace: scripts and shared development tools
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
-│   ├── guchopa-solver/     (planned) exact solver; logic solver, difficulty, hints
+│   ├── guchopa-solver/     line tables, exact solver; (planned) logic solver, difficulty, hints
 │   ├── guchopa-generator/  (planned) seeded generator
 │   ├── guchopa-wasm/       (planned) WebAssembly bindings
 │   ├── guchopa-cli/        (planned) command-line tool
@@ -96,6 +96,32 @@ One module per concept; everything public is re-exported from the crate root.
 The crate lists itself as a dev-dependency with the `serde` feature, so `cargo test` and
 `cargo clippy --all-targets` always cover the JSON shapes. `cargo clippy -p guchopa-core --lib`
 checks the build without the feature.
+
+### Solver (`guchopa-solver`)
+
+Depends on `guchopa-core` only; the search order of a caller comes in as a callback, so the crate
+needs no random number generator.
+
+- `patterns.rs`: `LineTable`, every valid line (a *pattern*) of one game and board size in
+  lexicographic order, with a bit set of the patterns for every hand in every cell and for every
+  sign between two cells. `LineTable::get` builds a table on first use and shares it for the rest
+  of the process. `matching` returns the patterns that fit the candidates and the signs of a line
+  as a `PatternSet`. Every rule of the game lives inside one line, so the solvers reason about
+  lines through these tables and never re-implement a rule.
+- `exact.rs`: `ExactSolver`, which implements the `Solver` trait (`solve(puzzle, limit)`) and adds
+  `count`, the three-way answer `uniqueness` and `solve_with`, a search in an order that the
+  caller chooses. It keeps the candidates of every cell and the live patterns of every line,
+  revises lines until every candidate occurs in a live pattern of both of its lines, and branches
+  on the cell whose lines have the fewest live patterns, weighted by how often those lines failed
+  earlier in the search. The search keeps its own stack in a workspace that the solver reuses.
+- `testing.rs`: helpers for the unit tests.
+- `tests/exact/`: one test binary. `common.rs` has a solver by brute force on top of
+  `guchopa_core::violations` and random puzzles; the other modules compare the two solvers and
+  pin the known numbers of full boards.
+- `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
+  with. Run it in release mode before and after a change to the search.
+
+The logic solver, the difficulty rating and the hints are planned for this crate.
 
 ### Web packages (`packages/`)
 

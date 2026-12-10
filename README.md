@@ -5,8 +5,9 @@ software around it: a seeded puzzle generator, an exact solver that proves that 
 single solution, a logic solver that rates the difficulty and explains the next step, and a web
 player that runs all of it in the browser through WebAssembly.
 
-The project is at an early stage. The core crate and the web player are in place; the solvers,
-the generator and the WebAssembly bindings that connect the two are being built.
+The project is at an early stage. The core crate, the exact solver and the web player are in
+place; the logic solver, the generator and the WebAssembly bindings that connect the two sides
+are being built.
 
 ## The two-hand game
 
@@ -47,7 +48,7 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | Path | Contents |
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
-| `crates/guchopa-solver` | *Planned.* Exact solver for uniqueness checks, and the logic solver behind difficulty ratings and hints. |
+| [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, and the exact solver for uniqueness checks. *Planned:* the logic solver behind difficulty ratings and hints. |
 | `crates/guchopa-generator` | *Planned.* Seeded puzzle generator. |
 | `crates/guchopa-wasm` | *Planned.* WebAssembly bindings. |
 | `crates/guchopa-cli` | *Planned.* Command-line tool. |
