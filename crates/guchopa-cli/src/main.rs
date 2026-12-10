@@ -1,0 +1,309 @@
+#![doc = include_str!("../README.md")]
+
+use std::fmt;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use guchopa_core::{Hands, ParseError, Puzzle, Rules, Solution};
+use guchopa_generator::{
+    GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, generate_seeded,
+    supported_sizes,
+};
+use guchopa_solver::{ExactSolver, Uniqueness};
+use serde::Serialize;
+
+/// Generates and solves guchopa logic puzzles.
+#[derive(Debug, Parser)]
+#[command(name = "guchopa", version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Generate a puzzle with exactly one solution
+    Generate(GenerateArgs),
+    /// Solve a puzzle in the text format
+    Solve(SolveArgs),
+}
+
+#[derive(Debug, Args)]
+struct GenerateArgs {
+    /// Number of rows and columns of the board: 4, 6 or 8
+    #[arg(long, value_name = "N")]
+    size: u8,
+
+    /// Seed of the puzzle; the same seed gives the same puzzle
+    /// [default: taken from the clock and printed to standard error]
+    #[arg(long, value_name = "U64")]
+    seed: Option<u64>,
+
+    /// Which clues the puzzle keeps
+    #[arg(long, value_enum, default_value_t = StyleArg::Mixed)]
+    style: StyleArg,
+
+    /// How the puzzle is printed
+    #[arg(long, value_enum, default_value_t = Format::Text)]
+    format: Format,
+}
+
+/// The styles of the generator as values of `--style`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum StyleArg {
+    /// Given hands and signs
+    Mixed,
+    /// A single given hand and many signs
+    SignHeavy,
+    /// Given hands and no signs
+    Classic,
+}
+
+impl From<StyleArg> for Style {
+    fn from(style: StyleArg) -> Style {
+        match style {
+            StyleArg::Mixed => Style::Mixed,
+            StyleArg::SignHeavy => Style::SignHeavy,
+            StyleArg::Classic => Style::Classic,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Format {
+    /// The puzzle in the text format
+    Text,
+    /// The puzzle, its solution, the seed, the style and statistics as JSON
+    Json,
+}
+
+#[derive(Debug, Args)]
+struct SolveArgs {
+    /// File with the puzzle; standard input when omitted or `-`
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+
+    /// Print the number of solutions, counted up to LIMIT, instead of the
+    /// solution
+    #[arg(long, value_name = "LIMIT", value_parser = clap::value_parser!(u64).range(1..))]
+    count: Option<u64>,
+}
+
+/// What `generate --format json` prints.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GenerateOutput<'a> {
+    puzzle: &'a Puzzle,
+    solution: &'a Solution,
+    /// The seed in decimal digits: JSON numbers cannot hold every `u64`.
+    seed: String,
+    style: Style,
+    stats: Stats,
+    generator_version: u32,
+}
+
+/// The reason why a command failed, as it is shown to the user.
+#[derive(Debug)]
+enum CliError {
+    /// The generator refused the request.
+    Generate(GenerateError),
+    /// A file or a stream could not be read or written. The text names it.
+    Io(String, io::Error),
+    /// The input is not a puzzle. The text names the input.
+    Parse(String, ParseError),
+    /// The puzzle contradicts itself.
+    NoSolution,
+    /// The puzzle has at least two solutions.
+    ManySolutions,
+}
+
+impl fmt::Display for CliError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CliError::Generate(error @ GenerateError::Unsupported { rules, .. }) => {
+                write!(f, "{error} (offered sizes:")?;
+                for (i, size) in supported_sizes(*rules).iter().enumerate() {
+                    let separator = if i == 0 { " " } else { ", " };
+                    write!(f, "{separator}{size}")?;
+                }
+                f.write_str(")")
+            }
+            CliError::Io(name, error) => write!(f, "{name}: {error}"),
+            CliError::Parse(name, error) => write!(f, "{name}: {error}"),
+            CliError::NoSolution => f.write_str("the puzzle has no solution"),
+            CliError::ManySolutions => f.write_str("the puzzle has more than one solution"),
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Generate(args) => generate(&args),
+        Command::Solve(args) => solve(&args),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("guchopa: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs `guchopa generate`.
+fn generate(args: &GenerateArgs) -> Result<(), CliError> {
+    let style = Style::from(args.style);
+    let params = GeneratorParams {
+        style,
+        ..GeneratorParams::new(Rules { hands: Hands::Two }, args.size)
+    };
+    // The size is checked before a seed is chosen and announced.
+    if !supported_sizes(params.rules).contains(&params.size) {
+        return Err(CliError::Generate(GenerateError::Unsupported {
+            rules: params.rules,
+            size: params.size,
+        }));
+    }
+    let seed = args.seed.unwrap_or_else(|| {
+        let seed = seed_from_clock();
+        eprintln!("seed: {seed}");
+        seed
+    });
+    let generated = generate_seeded(seed, &params).map_err(CliError::Generate)?;
+    match args.format {
+        Format::Text => print(&generated.puzzle),
+        Format::Json => {
+            let output = GenerateOutput {
+                puzzle: &generated.puzzle,
+                solution: &generated.solution,
+                seed: seed.to_string(),
+                style,
+                stats: generated.stats,
+                generator_version: GENERATOR_VERSION,
+            };
+            let json = serde_json::to_string(&output)
+                .expect("the output has text keys and no value that cannot be written");
+            print(&json)
+        }
+    }
+}
+
+/// A seed for a puzzle that nobody asked a seed for: the nanoseconds of
+/// the clock since 1970, of which the lowest 64 bits are kept.
+fn seed_from_clock() -> u64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    // The cast keeps the low bits, which change the fastest.
+    nanos as u64
+}
+
+/// Runs `guchopa solve`.
+fn solve(args: &SolveArgs) -> Result<(), CliError> {
+    let (name, text) = read_input(args.file.as_deref())?;
+    let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
+    let solver = ExactSolver::new();
+    if let Some(limit) = args.count {
+        // A limit beyond the address space is as good as none.
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        return print(&solver.count(&puzzle, limit));
+    }
+    match solver.uniqueness(&puzzle) {
+        Uniqueness::Unique(solution) => print(&solution),
+        Uniqueness::NoSolution => Err(CliError::NoSolution),
+        Uniqueness::Multiple => Err(CliError::ManySolutions),
+    }
+}
+
+/// Reads the whole input: the file, or standard input when there is no
+/// file or the file is `-`. Returns the name of the input for messages
+/// next to its text.
+fn read_input(file: Option<&Path>) -> Result<(String, String), CliError> {
+    match file.filter(|path| *path != Path::new("-")) {
+        Some(path) => {
+            let name = path.display().to_string();
+            match fs::read_to_string(path) {
+                Ok(text) => Ok((name, text)),
+                Err(error) => Err(CliError::Io(name, error)),
+            }
+        }
+        None => {
+            let name = String::from("standard input");
+            let mut text = String::new();
+            match io::stdin().read_to_string(&mut text) {
+                Ok(_) => Ok((name, text)),
+                Err(error) => Err(CliError::Io(name, error)),
+            }
+        }
+    }
+}
+
+/// Writes `value` and a line break to standard output.
+///
+/// A reader that closes the pipe early, such as `head`, has seen what it
+/// wanted; that is not reported as an error.
+fn print(value: &dyn fmt::Display) -> Result<(), CliError> {
+    let mut stdout = io::stdout().lock();
+    match writeln!(stdout, "{value}").and_then(|()| stdout.flush()) {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            Err(CliError::Io(String::from("standard output"), error))
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    #[test]
+    fn the_command_line_is_well_formed() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn the_values_of_the_style_option_are_the_names_of_the_styles() {
+        let variants = StyleArg::value_variants();
+        assert_eq!(variants.len(), Style::ALL.len());
+        for (&variant, style) in variants.iter().zip(Style::ALL) {
+            assert_eq!(Style::from(variant), style);
+            let value = variant.to_possible_value().unwrap();
+            assert_eq!(value.get_name(), style.name());
+        }
+    }
+
+    #[test]
+    fn error_messages() {
+        let two = Rules { hands: Hands::Two };
+        let unsupported = CliError::Generate(GenerateError::Unsupported {
+            rules: two,
+            size: 10,
+        });
+        assert_eq!(
+            unsupported.to_string(),
+            "puzzles of size 10 with 2 hands are not offered (offered sizes: 4, 6, 8)"
+        );
+        let parse = "+---+".parse::<Puzzle>().unwrap_err();
+        let parse = CliError::Parse(String::from("puzzle.txt"), parse);
+        assert!(
+            parse
+                .to_string()
+                .starts_with("puzzle.txt: line 1, column 1: ")
+        );
+        assert_eq!(
+            CliError::NoSolution.to_string(),
+            "the puzzle has no solution"
+        );
+        assert_eq!(
+            CliError::ManySolutions.to_string(),
+            "the puzzle has more than one solution"
+        );
+    }
+}

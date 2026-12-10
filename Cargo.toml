@@ -12,7 +12,9 @@ publish = false
 
 [workspace.dependencies]
 guchopa-core = { path = "crates/guchopa-core" }
+guchopa-generator = { path = "crates/guchopa-generator" }
 guchopa-solver = { path = "crates/guchopa-solver" }
+clap = { version = "4", features = ["derive"] }
 # Without the default features, the two crates need neither the standard
 # library nor a source of entropy, so they also build for WebAssembly.
 rand_chacha = { version = "0.10", default-features = false }
