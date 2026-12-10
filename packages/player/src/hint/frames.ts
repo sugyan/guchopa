@@ -8,6 +8,7 @@ import type {
   Line,
   Puzzle,
   Reason,
+  Rules,
   Step,
 } from "../engine/types.js";
 import type { CellPair, HandCount, HintPlacement, Messages } from "../messages.js";
@@ -454,6 +455,11 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
   return { simple, whatIf };
 }
 
+/** Whether `hintFrames` can explain the steps of a game. So far it covers the two-hand game. */
+export function hasHints(rules: Rules): boolean {
+  return rules.hands === 2;
+}
+
 /**
  * Turns a hint step into the frames that the hint panel walks through, so
  * that the answer is disclosed in stages:
@@ -470,10 +476,11 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
  * pure.
  *
  * Hints exist for the two-hand game only: a puzzle with three hands, an
- * elimination or a win sign makes the function throw.
+ * elimination or a win sign makes the function throw. `hasHints` tells
+ * beforehand whether a game is covered.
  */
 export function hintFrames(step: Step, context: HintContext): HintFrame[] {
-  if (context.puzzle.rules.hands !== 2) unsupported("the three-hand game");
+  if (!hasHints(context.puzzle.rules)) unsupported("the three-hand game");
   const { simple, whatIf } = frameBuilders(context);
   return step.reason.kind === "what-if" ? whatIf(step, step.reason) : simple(step, step.reason);
 }

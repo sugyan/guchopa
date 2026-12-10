@@ -153,7 +153,7 @@ outside the column of the player, on the side where a line of text ends: a host 
 keeps 21rem free there.
 
 The hints cover the two-hand game. For a three-hand puzzle the player says that hints are not
-available; it never explains a step that it does not fully understand.
+available, without asking the engine; it never explains a step that it does not fully understand.
 
 ### Theming
 
@@ -208,8 +208,8 @@ The player is assembled from parts that a host can also use on its own.
   game without one.
 - `hintFrames` turns a `Step` of the engine into the frames of a hint: each has a title, pieces
   of text and the `highlight` that the board shows with it. It is a pure function that takes its
-  texts from the `messages`, and it throws for a step that it does not cover. `stuckFrame` is the
-  frame for a board without a step.
+  texts from the `messages`, and it throws for a step that it does not cover; `hasHints` tells
+  whether it covers a game. `stuckFrame` is the frame for a board without a step.
 - `HintPanel` shows such frames one at a time, with buttons to step, to apply and to close, and
   announces every frame to assistive technology.
 - `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, selection,
@@ -232,7 +232,7 @@ names of hands, so a translation can reword them freely.
 - `fixtures`, a handful of puzzles with their solutions;
 - `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `hint` reports
   wrong entries, answers with a sample step on a board it has one for, and otherwise finds no
-  step; the options `steps` and `hint` script it;
+  step; it rejects a three-hand puzzle as unsupported. The options `steps` and `hint` script it;
 - `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
   first step a solver would find on their board;

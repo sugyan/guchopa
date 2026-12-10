@@ -6,7 +6,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { fixtures } from "../testing/fixtures.js";
 import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.js";
-import { hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
+import { hasHints, hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
 
 function framesOf(sample: SampleStep, step: Step = sample.step): HintFrame[] {
   return hintFrames(step, {
@@ -415,6 +415,11 @@ describe("names and limits", () => {
         "A third sheet next to them would make three in a row.",
       "So the cells in columns 3 and 6 must be stone.",
     ]);
+  });
+
+  test("hasHints tells which games are covered", () => {
+    expect(hasHints({ hands: 2 })).toBe(true);
+    expect(hasHints({ hands: 3 })).toBe(false);
   });
 
   test("the three-hand game has no hints", () => {

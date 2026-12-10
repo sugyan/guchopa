@@ -687,21 +687,53 @@ describe("a failing engine", () => {
 
   it("tells a puzzle without hints from a failure", async () => {
     const { engine, reject } = manual();
-    const { user } = setup(threeHands6, { engine });
+    const { user } = setup(easy6, { engine });
     await user.click(button("Hint"));
-    await reject(0, createEngineError("unsupported", "three hands"));
+    await reject(0, createEngineError("unsupported", "not a puzzle of this engine"));
     expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
   });
 
   it("never explains a step it does not understand", async () => {
-    const engine = answering({ kind: "step", step: sampleSteps.pair.step });
+    const { pair } = sampleSteps;
+    const [first] = pair.step.actions;
+    if (first === undefined) throw new Error("the sample has no action");
+    // Eliminations belong to the three-hand game.
+    const step: Step = { ...pair.step, actions: [{ ...first, kind: "eliminate" }] };
     const onSolved = vi.fn<(result: SolveResult) => void>();
-    const { user } = setup(threeHands6, { engine, onSolved });
+    const { user } = setupSample(pair, { engine: answering({ kind: "step", step }), onSolved });
     await user.click(button("Hint"));
     await waitFor(() => {
       expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
     });
     expect(closed()).toBe(true);
     expect(marked("data-highlight", "line")).toEqual([]);
+  });
+});
+
+describe("a three-hand puzzle", () => {
+  it("has no hints, whatever the engine would answer", async () => {
+    for (const answer of [
+      { kind: "stuck" },
+      { kind: "solved" },
+      { kind: "mistakes", cells: [{ row: 0, col: 0 }] },
+      { kind: "step", step: sampleSteps.pair.step },
+    ] satisfies Hint[]) {
+      const hint = vi.fn<Engine["hint"]>(() => Promise.resolve(answer));
+      const { user, unmount } = setup(threeHands6, { engine: { hint } });
+      await user.click(button("Hint"));
+      expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
+      // The player does not ask for what it could not show.
+      expect(hint).not.toHaveBeenCalled();
+      expect(closed()).toBe(true);
+      expect(button("Hint")).not.toHaveAttribute("aria-busy");
+      unmount();
+    }
+  });
+
+  it("gets the same answer from the fixture engine", async () => {
+    const engine = createFixtureEngine();
+    await expect(
+      engine.hint(threeHands6.puzzle, { cells: threeHands6.puzzle.givens }),
+    ).rejects.toMatchObject({ code: "unsupported" });
   });
 });

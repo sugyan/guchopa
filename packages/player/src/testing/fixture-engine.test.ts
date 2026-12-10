@@ -237,6 +237,14 @@ describe("hint", () => {
     expect(await rejection(only.hint(puzzle, board()))).toBe("unsupported");
   });
 
+  test("rejects the three-hand game, which it has no hints for", async () => {
+    const { puzzle: three, solution } = fixtures.threeHands6;
+    const engine = createFixtureEngine();
+    // Not stuck, not solved, no mistakes: any of these would be an answer.
+    expect(await rejection(engine.hint(three, { cells: three.givens }))).toBe("unsupported");
+    expect(await rejection(engine.hint(three, { cells: solution }))).toBe("unsupported");
+  });
+
   test("can be scripted", async () => {
     const scripted: Hint = {
       kind: "step",

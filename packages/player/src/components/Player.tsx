@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import { engineErrorCode } from "../engine/errors.js";
 import type { Action, Cell, Difficulty, Engine, Hand, Hint, Puzzle } from "../engine/types.js";
-import { hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
+import { hasHints, hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { cellKey, handAt, type Grid } from "../state/geometry.js";
 import {
@@ -326,6 +326,11 @@ function Game({
 
   const requestHint = () => {
     if (engine === undefined || !canHint) return;
+    // A game that the hints do not cover gets no answer rather than half of one.
+    if (!hasHints(state.puzzle.rules)) {
+      announce(messages.hints.unsupported);
+      return;
+    }
     const asked = state;
     const id = (request.current += 1);
     setSearching(true);

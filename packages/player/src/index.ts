@@ -28,7 +28,7 @@ export type {
 } from "./messages.js";
 
 // Hints: a step of the engine as frames for staged disclosure.
-export { hintFrames, stuckFrame } from "./hint/frames.js";
+export { hasHints, hintFrames, stuckFrame } from "./hint/frames.js";
 export type {
   HintCompletion,
   HintContext,
