@@ -23,6 +23,12 @@ export interface CellViewProps {
   /** The cell takes part in a rule violation. */
   conflict: boolean;
   highlight: CellHighlight | null;
+  /**
+   * The number of an empty cell along a line that a hint marks, counted from
+   * one, drawn small in its corner. The name of the cell says where it is,
+   * so the number is for the eye only.
+   */
+  ordinal?: number | null | undefined;
   /** The accessible name of the cell. */
   label: string;
   /**
@@ -45,6 +51,7 @@ export const CellView = memo(function CellView({
   flagged,
   conflict,
   highlight,
+  ordinal = null,
   label,
   inert = false,
   symbols,
@@ -75,6 +82,11 @@ export const CellView = memo(function CellView({
           data-ghost={hand === null || undefined}
         >
           {symbols.hands[shown].render()}
+        </span>
+      )}
+      {ordinal !== null && (
+        <span className="guchopa-cell-number" aria-hidden="true">
+          {ordinal}
         </span>
       )}
       {flagged && (

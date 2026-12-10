@@ -195,6 +195,25 @@
     outline-offset: -2px;
   }
 
+  /* The number of a cell along a marked line, in its corner. */
+  .guchopa-player .guchopa-cell-number {
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    color: var(--guchopa-color-muted);
+    font-size: 0.5625rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  /* Inside the dashes of a target. */
+  .guchopa-player .guchopa-cell[data-highlight="target"] .guchopa-cell-number {
+    top: 0.3125rem;
+    left: 0.3125rem;
+  }
+
   /*
    * The signs lie over the grid, each centred on the border between the two
    * cells it joins. `--guchopa-x` and `--guchopa-y` count cells from the top

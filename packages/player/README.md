@@ -134,8 +134,11 @@ acts on the answer:
 
 - A step opens the hint panel under the board. The hint is disclosed in stages: the first frame
   names the technique and points at the row, column or cell to look at; the next one explains the
-  step, with its starting point highlighted and the hands it places drawn small on the board; the last frame offers to apply it. A what-if goes through its assumption, every move the
+  step, with its starting point highlighted and the hands it places drawn small on the board;
+  the last frame offers to apply it. A what-if goes through its assumption, every move the
   assumption forces, the contradiction and the conclusion. Applying a hint is one move for undo.
+  The texts name cells by row and column, so the empty cells of the row or column that a frame
+  marks carry their number in a corner.
 - Wrong entries are flagged as by a check, and no hint is given until they are corrected.
 - When the engine finds no step, the player offers to reveal one cell from the solution: the
   selected cell if it is empty, otherwise the first empty one.
@@ -204,8 +207,9 @@ The player is assembled from parts that a host can also use on its own.
 - `Board` draws a puzzle as an accessible grid and reports taps and focus. It shows what it is
   given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
   lines, cells, signs, target cells and small "ghost" hands, for example to illustrate a
-  hint. With `interactive={false}` it is a picture without input, which assistive technology
-  reads as one image with the `label` as its name.
+  hint. The empty cells of a highlighted line carry their number along it. With
+  `interactive={false}` it is a picture without input, which assistive technology reads as one
+  image with the `label` as its name.
 - `HowToPlay` is the dialog that describes the game, for a host that opens it from a place of its
   own. `hasHowToPlay` tells whether there is a description for a game; the dialog throws for a
   game without one.

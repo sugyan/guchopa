@@ -20,7 +20,10 @@ import { tapHandlers } from "./tap.js";
  * illustrate a hint. Everything is optional.
  */
 export interface BoardHighlight {
-  /** Rows and columns to tint. */
+  /**
+   * Rows and columns to tint. Their empty cells carry their number along the
+   * line in a corner, except where two of the lines cross.
+   */
   lines?: readonly Line[] | undefined;
   /** Cells to emphasise, such as the cells a deduction starts from. */
   cells?: readonly Cell[] | undefined;
@@ -161,6 +164,17 @@ export function Board({
   const conflictCells = keysOf(marks?.cells);
   const brokenEdges = new Set(marks?.edges.map(edgeKey));
   const lineCellKeys = keysOf(highlight?.lines?.flatMap((line) => lineCells(line, size)));
+  // The empty cells of a marked line carry their number along it, which is
+  // how a hint names them. A hand leaves no room for a number on a large board.
+  const ordinals = new Map<string, number | null>();
+  for (const line of highlight?.lines ?? []) {
+    lineCells(line, size).forEach((cell, position) => {
+      const key = cellKey(cell);
+      // Where two marked lines cross, a number would count along one of them only.
+      const counted = handAt(cells, cell) === null && !ordinals.has(key);
+      ordinals.set(key, counted ? position + 1 : null);
+    });
+  }
   const emphasised = keysOf(highlight?.cells);
   const targets = keysOf(highlight?.targets);
   const highlightedEdges = new Set(highlight?.edges?.map(edgeKey));
@@ -242,6 +256,7 @@ export function Board({
                     flagged={description.flagged}
                     conflict={description.conflict}
                     highlight={highlightOf(key)}
+                    ordinal={ordinals.get(key) ?? null}
                     label={messages.cellLabel(description)}
                     inert={!interactive}
                     symbols={symbols}

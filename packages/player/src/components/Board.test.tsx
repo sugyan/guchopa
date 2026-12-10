@@ -352,6 +352,30 @@ describe("highlight", () => {
     expect(highlight(2, 2)).toBeNull();
   });
 
+  it("numbers the empty cells of a marked line, for the eye only", () => {
+    render(<Board puzzle={easy4.puzzle} highlight={{ lines: [{ row: 1 }] }} />);
+    const number = (row: number, col: number) =>
+      cellAt(row, col).querySelector(".guchopa-cell-number");
+    // The second cell of the row holds a given.
+    expect([0, 1, 2, 3].map((col) => number(1, col)?.textContent ?? null)).toEqual([
+      "1",
+      null,
+      "3",
+      "4",
+    ]);
+    expect(number(1, 0)).toHaveAttribute("aria-hidden", "true");
+    expect(cellAt(1, 0)).toHaveAccessibleName(/^Row 2, column 1, empty/);
+    expect(number(0, 0)).toBeNull();
+  });
+
+  it("counts along a column from the top, and not where two marked lines cross", () => {
+    render(<Board puzzle={easy4.puzzle} highlight={{ lines: [{ col: 2 }, { row: 0 }] }} />);
+    const number = (row: number, col: number) =>
+      cellAt(row, col).querySelector(".guchopa-cell-number")?.textContent ?? null;
+    expect([0, 1, 2, 3].map((row) => number(row, 2))).toEqual([null, "2", "3", "4"]);
+    expect([0, 1, 2, 3].map((col) => number(0, col))).toEqual(["1", "2", null, "4"]);
+  });
+
   it("emphasises signs", () => {
     const { container } = render(
       <Board
