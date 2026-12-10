@@ -95,6 +95,15 @@ function positionIn(line: Line, cell: Cell): number {
   return "row" in line ? cell.col : cell.row;
 }
 
+/**
+ * Cells or edges of a line in the order of the line. The engine contract
+ * leaves the order of most lists open, and the texts name cells from the
+ * left or from the top.
+ */
+function inOrder<T extends Cell>(line: Line, items: readonly T[]): T[] {
+  return [...items].sort((a, b) => positionIn(line, a) - positionIn(line, b));
+}
+
 /** The line a reason is about. A sign lies in the row or column of its edge. */
 function lineOf(reason: SimpleReason): Line {
   return reason.kind === "sign" ? lineOfEdge(reason.edge) : reason.line;
@@ -153,14 +162,21 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     };
   }
 
-  /** The placements among the actions, grouped by hand in the order the hands come up. */
-  function placements(actions: readonly Action[]): HintPlacement[] {
+  /**
+   * The placements among the actions, grouped by hand. The cells of a group
+   * and the groups themselves come in the order of the line.
+   */
+  function placements(line: Line, actions: readonly Action[]): HintPlacement[] {
     const groups = new Map<Hand, Cell[]>();
     for (const action of actions) {
       if (action.kind !== "place") unsupported("eliminations");
       groups.set(action.hand, [...(groups.get(action.hand) ?? []), action.cell]);
     }
-    return [...groups].map(([hand, cells]) => ({ hand: name(hand), cells }));
+    const first = ({ cells }: HintPlacement) =>
+      Math.min(...cells.map((cell) => positionIn(line, cell)));
+    return [...groups]
+      .map(([hand, cells]) => ({ hand: name(hand), cells: inOrder(line, cells) }))
+      .sort((a, b) => first(a) - first(b));
   }
 
   /** The text of a reason, as far as it explains the given actions. */
@@ -168,7 +184,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const line = lineOf(reason);
     const conclusion: HintPiece = {
       kind: "conclusion",
-      text: hints.conclusion({ line, placements: placements(actions) }),
+      text: hints.conclusion({ line, placements: placements(line, actions) }),
     };
     const text = (...texts: string[]): HintPiece[] => [
       ...texts.map((item): HintPiece => ({ kind: "text", text: item })),
@@ -176,12 +192,15 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     ];
 
     switch (reason.kind) {
-      case "pair":
-        return text(hints.pair({ line, cells: reason.cells, hand: name(reason.hand) }));
+      case "pair": {
+        const [first, second] = inOrder(line, reason.cells);
+        if (first === undefined || second === undefined) return unsupported("a pair of one cell");
+        return text(hints.pair({ line, cells: [first, second], hand: name(reason.hand) }));
+      }
       case "sandwich": {
-        const [first] = reason.cells;
-        const middle =
-          "row" in line ? { ...first, col: first.col + 1 } : { ...first, row: first.row + 1 };
+        // The cell between the two, whichever of them comes first.
+        const [first, second] = reason.cells;
+        const middle = { row: (first.row + second.row) / 2, col: (first.col + second.col) / 2 };
         return text(hints.sandwich({ line, middle, hand: name(reason.hand) }));
       }
       case "sign":
@@ -215,19 +234,23 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         );
       case "cross-pair-count":
         return text(
-          hints.crossPairs({ line, pairs: reason.pairs.map(pairOf), hand: name(reason.hand) }),
+          hints.crossPairs({
+            line,
+            pairs: inOrder(line, reason.pairs).map(pairOf),
+            hand: name(reason.hand),
+          }),
           hints.usedUp(handCount(line, reason.hand, reason.cells.length)),
         );
       case "balanced-block": {
         const hand = name(reason.hand);
-        const blocks = reason.blocks.map((edge) => {
+        const blocks = inOrder(line, reason.blocks).map((edge) => {
           const start = positionIn(line, edge) - 1;
           return lineCells(line, puzzle.size).slice(start, start + 4);
         });
         return text(
           hints.blocks({ line, blocks, hand }),
           ...(reason.pairs.length > 0
-            ? [hints.crossPairs({ line, pairs: reason.pairs.map(pairOf), hand })]
+            ? [hints.crossPairs({ line, pairs: inOrder(line, reason.pairs).map(pairOf), hand })]
             : []),
           hints.usedUp(handCount(line, reason.hand, reason.cells.length)),
         );
@@ -243,10 +266,12 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           { kind: "text", text: hints.lineEnumeration({ line, total: reason.total }) },
           {
             kind: "completions",
-            rows: reason.completions.map((hands) => ({
-              hands,
-              label: hints.completion(hands.map((hand) => name(hand))),
-            })),
+            rows: [...reason.completions]
+              .sort((a, b) => a.join("").localeCompare(b.join("")))
+              .map((hands) => ({
+                hands,
+                label: hints.completion(hands.map((hand) => name(hand))),
+              })),
             placed: positions((cell) => handAt(boardCells, cell) !== null),
             agreeing: positions((cell) => targets.has(cellKey(cell))),
           },
@@ -269,14 +294,17 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const { line } = reason;
     const targets = new Set(actions.map((action) => cellKey(action.cell)));
     const placesTheHand = reason.free.some((cell) => targets.has(cellKey(cell)));
-    const items = reason.blocked
+    const blocked = [...reason.blocked].sort(
+      (a, b) => positionIn(line, a.cell) - positionIn(line, b.cell),
+    );
+    const items = blocked
       .filter(({ cell }) => placesTheHand || targets.has(cellKey(cell)))
       .map(({ cell, witness }) =>
         witness.kind === "triple"
           ? hints.blockedByTriple({
               line,
               cell,
-              cells: witness.cells,
+              cells: inOrder(line, witness.cells),
               triple: name(witness.hand),
             })
           : hints.blockedBySign({
@@ -471,6 +499,9 @@ export function hasHints(rules: Rules): boolean {
  * - a what-if shows its assumption, one frame per implication in the order
  *   of the chain while the ghost hands accumulate, the contradiction and the
  *   conclusion.
+ *
+ * The texts name cells in the order of their line, whatever the order of
+ * the lists in the step.
  *
  * The last frame is the one to offer the step for applying. The function is
  * pure.

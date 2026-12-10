@@ -5,6 +5,7 @@ import { cellKey, handAt } from "../state/geometry.js";
 import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { fixtures } from "../testing/fixtures.js";
+import { reordered } from "../testing/reorder.js";
 import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.js";
 import { hasHints, hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
 
@@ -396,6 +397,25 @@ describe("what-if steps", () => {
   test("the long chain is named as such", () => {
     expect(framesOf(sampleSteps.whatIfLong)[0]?.title).toBe("What if? Long chain");
     expect(framesOf(sampleSteps.whatIfTriple)[0]?.title).toBe("What if?");
+  });
+});
+
+describe("the order of the lists of a step", () => {
+  test("a sandwich names the cell between its two cells, whichever is listed first", () => {
+    const { sandwich } = sampleSteps;
+    const { reason } = reordered(sandwich.step);
+    expect(reason.kind === "sandwich" && reason.cells).toEqual([at(5, 2), at(3, 2)]);
+    expect(texts(defined(framesOf(sandwich, reordered(sandwich.step))[1]))).toEqual([
+      "In column 3, the empty cell in row 5 lies between two cells that hold paper. " +
+        "A third paper there would make three in a row.",
+      "So the cell in row 5 must be rock.",
+    ]);
+  });
+
+  test.each(allSampleSteps)("$name says the same in every order", (sample) => {
+    const said = (frames: HintFrame[]) =>
+      frames.map((frame) => [frame.kind, frame.title, ...texts(frame)]);
+    expect(said(framesOf(sample, reordered(sample.step)))).toEqual(said(framesOf(sample)));
   });
 });
 

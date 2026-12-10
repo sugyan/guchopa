@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Reason, Step } from "../engine/types.js";
 import { handAt } from "../state/geometry.js";
 import { bruteForceSolutions } from "./brute-force.js";
+import { reordered } from "./reorder.js";
 import { allSampleSteps, samplePuzzle, sampleSteps, type SampleStep } from "./steps.js";
 import { verifyStep } from "./verify-step.js";
 
@@ -147,7 +148,7 @@ describe("verifyStep", () => {
   const { lastOne, balancedBlock, lineEnumeration, whatIfConflict, whatIfTriple, whatIfLong } =
     sampleSteps;
 
-  test("rejects actions that are missing, extra, wrong or out of order", () => {
+  test("rejects actions that are missing, extra, wrong or repeated", () => {
     const missing = copyOf(pair);
     missing.actions.pop();
     expect(check(pair, missing)).toThrow("the actions are not what follows");
@@ -156,14 +157,26 @@ describe("verifyStep", () => {
     wrong.actions = wrong.actions.map((action) => ({ ...action, hand: 1 }));
     expect(check(pair, wrong)).toThrow("the actions are not what follows");
 
-    const reversed = copyOf(pair);
-    reversed.actions.reverse();
-    expect(check(pair, reversed)).toThrow("the actions are not what follows");
+    const repeated = copyOf(pair);
+    const [first] = repeated.actions;
+    if (first === undefined) throw new Error("the step has no action");
+    repeated.actions = repeated.actions.map(() => structuredClone(first));
+    expect(check(pair, repeated)).toThrow("the actions are not what follows");
 
     const extra = copyOf(sandwich);
     extra.actions.push({ kind: "place", cell: { row: 0, col: 4 }, hand: 0 });
     expect(check(sandwich, extra)).toThrow("the actions are not what follows");
   });
+
+  test.each(allSampleSteps)(
+    "$name: accepts every order that the contract leaves open",
+    (sample) => {
+      const step = reordered(sample.step);
+      expect(step.actions).toEqual([...sample.step.actions].reverse());
+      expect(JSON.stringify(step)).not.toBe(JSON.stringify(sample.step));
+      expect(check(sample, step)).not.toThrow();
+    },
+  );
 
   test("rejects a technique that does not fit the reason", () => {
     expect(check(pair, { ...copyOf(pair), technique: "sandwich" })).toThrow(

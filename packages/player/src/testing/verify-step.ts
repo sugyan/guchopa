@@ -10,6 +10,7 @@ import type {
   Step,
   Technique,
 } from "../engine/types.js";
+import { sameValue } from "../engine/equal.js";
 import { cellKey, edgeEnds, handAt, lineCells, sameCell, type Grid } from "../state/geometry.js";
 import { quota, signAt, violations } from "../state/rules.js";
 
@@ -38,10 +39,6 @@ function demand(condition: boolean, message: string): asserts condition {
 
 function other(hand: Hand): Hand {
   return hand === 0 ? 1 : 0;
-}
-
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** A row or column as a reason sees it: its cells, their hands and the signs between them. */
@@ -100,10 +97,24 @@ function fill(view: LineView, positions: readonly number[], hand: Hand): Action[
     });
 }
 
-/** Checks that `cells` are exactly the cells of the line that hold `hand`, and counts them. */
+/** The positions of two cells of the line, the earlier one first. */
+function positionsOf(view: LineView, cells: readonly [Cell, Cell]): [number, number] {
+  const first = positionOf(view, cells[0]);
+  const second = positionOf(view, cells[1]);
+  return first < second ? [first, second] : [second, first];
+}
+
+/**
+ * Checks that `cells` are exactly the cells of the line that hold `hand`, in
+ * any order, and counts them.
+ */
 function counted(view: LineView, hand: Hand, cells: readonly Cell[]): number {
   const holding = view.cells.filter((_, position) => view.hands[position] === hand);
-  demand(sameJson(cells, holding), "the counted cells are not the cells that hold the hand");
+  demand(
+    cells.length === holding.length &&
+      holding.every((cell) => cells.some((item) => sameCell(item, cell))),
+    "the counted cells are not the cells that hold the hand",
+  );
   return holding.length;
 }
 
@@ -164,8 +175,7 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
   switch (reason.kind) {
     case "pair": {
       const view = viewOf(puzzle, grid, reason.line);
-      const first = positionOf(view, reason.cells[0]);
-      const second = positionOf(view, reason.cells[1]);
+      const [first, second] = positionsOf(view, reason.cells);
       demand(second === first + 1, "the cells of a pair are not adjacent");
       demand(
         view.hands[first] === reason.hand && view.hands[second] === reason.hand,
@@ -175,8 +185,7 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
     }
     case "sandwich": {
       const view = viewOf(puzzle, grid, reason.line);
-      const first = positionOf(view, reason.cells[0]);
-      const second = positionOf(view, reason.cells[1]);
+      const [first, second] = positionsOf(view, reason.cells);
       demand(second === first + 2, "the cells of a sandwich are not one cell apart");
       demand(
         view.hands[first] === reason.hand && view.hands[second] === reason.hand,
@@ -265,11 +274,8 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
       demand(empty.length >= 2, "the line has fewer than two empty cells");
       const blocked = reason.blocked.map((item) => positionOf(view, item.cell));
       const free = reason.free.map((cell) => positionOf(view, cell));
-      const ascending = (list: number[]) =>
-        list.every((item, at) => at === 0 || (list[at - 1] ?? item) < item);
-      demand(ascending(blocked) && ascending(free), "the cells are not in line order");
       demand(
-        sameJson(
+        sameValue(
           [...blocked, ...free].sort((a, b) => a - b),
           empty,
         ),
@@ -284,7 +290,9 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
         if (witness === undefined) {
           demand(triples.length + signs.length === 0, "a free cell is blocked");
         } else if (witness.kind === "triple") {
-          const [start, middle, end] = witness.cells.map((cell) => positionOf(view, cell));
+          const [start, middle, end] = witness.cells
+            .map((cell) => positionOf(view, cell))
+            .sort((a, b) => a - b);
           demand(
             start !== undefined &&
               middle === start + 1 &&
@@ -309,7 +317,7 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
       demand(all.length > 0 && all.length <= MAX_COMPLETIONS, "wrong number of completions");
       demand(reason.total === all.length, "the total is not the number of completions");
       const sorted = (list: Hand[][]) => list.map((hands) => hands.join("")).sort();
-      demand(sameJson(sorted(reason.completions), sorted(all)), "the completions are not all");
+      demand(sameValue(sorted(reason.completions), sorted(all)), "the completions are not all");
       return emptyPositions(view).flatMap((position) => {
         const hand = all[0]?.[position];
         return hand !== undefined && all.every((hands) => hands[position] === hand)
@@ -341,7 +349,7 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
           demand(action.kind === "place", "an implication does not place a hand");
           demand(handAt(state, action.cell) === null, "an implication fills a cell that is filled");
           demand(
-            follows(puzzle, state, why, true).some((item) => sameJson(item, action)),
+            follows(puzzle, state, why, true).some((item) => sameValue(item, action)),
             `the ${why.kind} of round ${round} does not give its action`,
           );
           const entry = hands.get(cellKey(action.cell)) ?? { cell: action.cell, hands: [] };
@@ -378,7 +386,7 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
       } else {
         const { violation } = reason.contradiction;
         demand(
-          violations(puzzle, state).some((item) => sameJson(item, violation)),
+          violations(puzzle, state).some((item) => sameValue(item, violation)),
           "the chain does not break the stated rule",
         );
       }
@@ -395,6 +403,11 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
  * the implications of earlier rounds, and the contradiction has to be real
  * at the end.
  *
+ * The engine contract leaves the order of most lists open: the cells of a
+ * pair, the cells that hold a hand, blocked and free cells, the completions
+ * and the actions of a step are accepted in any order. A chain has to be
+ * sorted by round.
+ *
  * The check shares no code with a solver. It covers the two-hand game.
  *
  * Throws an error that names the first flaw it finds.
@@ -408,7 +421,8 @@ export function verifyStep(puzzle: Puzzle, cells: Grid, step: Step): void {
   const expected = follows(puzzle, cells, step.reason, false);
   demand(expected.length > 0, "nothing follows from the reason");
   demand(
-    sameJson(step.actions, expected),
+    step.actions.length === expected.length &&
+      expected.every((action) => step.actions.some((item) => sameValue(item, action))),
     `the actions are not what follows: expected ${JSON.stringify(expected)}`,
   );
 }

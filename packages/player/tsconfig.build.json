@@ -13,6 +13,7 @@
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/test-setup.ts",
-    "src/testing/brute-force.ts"
+    "src/testing/brute-force.ts",
+    "src/testing/reorder.ts"
   ]
 }
