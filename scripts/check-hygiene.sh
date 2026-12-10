@@ -7,6 +7,11 @@
 # e-mail addresses and the attribution lines of coding tools. The added lines
 # count because a line that a later commit removes stays in the history.
 #
+# Every tracked file is searched as text, whatever its attributes say, and
+# so is every patch. Control characters are dropped first: a text in UTF-16
+# is found like one in UTF-8, and the settings of git that leave out the
+# patch of the first commit or of a merge are overridden.
+#
 # Usage: scripts/check-hygiene.sh [<revision range>]
 #
 # The optional argument limits the commits whose messages and added lines are
@@ -26,8 +31,8 @@
 
 set -eu
 
-# Bytes rather than characters, so that a file in an unexpected encoding is
-# searched like any other.
+# Bytes rather than characters, so that the search does not depend on the
+# encoding of a file or on the language of the user.
 LC_ALL=C
 export LC_ALL
 
@@ -78,12 +83,11 @@ searched() {
     return 2
 }
 
-# Prints the lines that match the pattern $2: those of the tracked text
-# files as "file:line:text", and then those of the history. $1 holds the
-# options that select the kind of match: -E, or -Ei to ignore the case.
+# Prints the lines that match the pattern $2: those of the tracked files as
+# "file:line:text", and then those of the history. $1 holds the options
+# that select the kind of match: -E, or -Ei to ignore the case.
 search() {
-    git grep -n -I "$1" -e "$2" -- . || searched $? || return
-    grep "$1" -e "$2" "$history" || searched $?
+    grep "$1" -e "$2" "$work/lines" || searched $?
 }
 
 # Runs the check named $1 with the options $2 and the pattern $3.
@@ -117,16 +121,26 @@ with_foreign_address() {
         }'
 }
 
-# The history: every line of the commit messages in the range as
-# "commit <hash>: <text>", and every line that a commit added to a text file
+# The lines to search are collected once, in a file: every line of the
+# tracked files as "file:line:text", every line of the commit messages in
+# the range as "commit <hash>: <text>", and every line that a commit added
 # as "commit <hash>: <file>: <text>".
-history=$(mktemp)
-trap 'rm -f "$history"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 trap 'exit 2' HUP INT TERM
 
-# Awk programs do not all read a NUL character, so the one that git log
-# writes in front of every commit travels as the control character 1, and
-# what was that character before becomes the control character 2.
+# The empty pattern matches every line. The option -a reads a file as text
+# even when an attribute or its content makes it binary for git, and the
+# other settings keep the lines in the form "file:line:text".
+git -c grep.column=false grep -n -a --no-color -e '' -- . >"$work/found" ||
+    searched $?
+
+# In the output of git log, every commit starts with a line that holds a NUL
+# character and the abbreviated hash. No commit message and no line of a
+# patch starts like that, so nothing in the history can pass for the start
+# of a commit. Awk programs do not all read a NUL character, so it travels
+# as the control character 1, and what was that character before becomes
+# the control character 2.
 marked() {
     tr '\000\001' '\001\002'
 }
@@ -135,20 +149,16 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
     # Fails here, with the message of git, when the range does not exist.
     git rev-list --quiet "$range" --
 
-    # The messages. Each commit starts with a line that holds a NUL
-    # character and the abbreviated hash, and no line of a message starts
-    # like that, so no message can pass for the start of a commit or hide
-    # what follows it.
     git log --format='%x00%h%n%B' "$range" -- | marked |
         awk '
             substr($0, 1, 1) == "\001" { hash = substr($0, 2); next }
             NF { print "commit " hash ": " $0 }
-        ' >"$history"
+        ' >>"$work/found"
 
-    # The patches, with the settings of the user out of the way: the first
-    # commit has a patch as well, and a merge is compared with each of its
-    # parents.
-    git -c log.showRoot=true -c log.diffMerges=separate log -m -p \
+    # The patches, with the settings of the user out of the way: that of
+    # the first commit is shown as well, a merge is compared with each of
+    # its parents, and every file is compared as text.
+    git -c log.showRoot=true -c log.diffMerges=separate log -m -p --text \
         --no-color --no-ext-diff --no-textconv --no-prefix \
         --format='%x00%h' "$range" -- | marked |
         awk '
@@ -182,8 +192,13 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
                 next
             }
             substr($0, 1, 3) == "@@ " { old = span($2); new = span($3) }
-        ' >>"$history"
+        ' >>"$work/found"
 fi
+
+# Without the control characters other than the tab, a text in UTF-16 reads
+# like one in ASCII as far as the patterns go, and a finding in a binary
+# file does no harm when it is printed.
+tr -d '\000-\010\013-\037\177' <"$work/found" >"$work/lines"
 
 check 'session link' -Ei "$session_link"
 check 'session id' -E "$session_id"
