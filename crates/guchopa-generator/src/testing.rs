@@ -1,0 +1,51 @@
+//! Helpers shared by the unit tests of this crate.
+
+use std::convert::Infallible;
+
+use rand_core::TryRng;
+
+/// A generator that returns the numbers of a list, one per call, and counts
+/// the calls. It panics when the list is used up.
+pub(crate) struct Scripted {
+    words: Vec<u32>,
+    taken: usize,
+}
+
+impl Scripted {
+    /// A generator that returns `words` in their order.
+    pub(crate) fn new<const N: usize>(words: [u32; N]) -> Scripted {
+        Scripted {
+            words: words.to_vec(),
+            taken: 0,
+        }
+    }
+
+    /// How many numbers were taken so far.
+    pub(crate) fn taken(&self) -> u32 {
+        u32::try_from(self.taken).expect("a short script")
+    }
+}
+
+impl TryRng for Scripted {
+    type Error = Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+        let word = self.words[self.taken];
+        self.taken += 1;
+        Ok(word)
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+        let low = self.try_next_u32()?;
+        let high = self.try_next_u32()?;
+        Ok(u64::from(high) << 32 | u64::from(low))
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
+        for chunk in dst.chunks_mut(4) {
+            let word = self.try_next_u32()?.to_le_bytes();
+            chunk.copy_from_slice(&word[..chunk.len()]);
+        }
+        Ok(())
+    }
+}
