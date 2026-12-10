@@ -27,9 +27,9 @@ function Game({ engine }: { engine: Engine }) {
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
 for the chosen size and style, and the choice of the game appears when the engine lists more than
 one. "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
-"New puzzle" returns to the form with the settings kept. When the engine turns a request down, the
-form says why. An answer of the engine that arrives after the request was cancelled or replaced
-is dropped.
+"New puzzle" returns to the form with the settings kept and the seed field empty, so the next
+puzzle is another one. When the engine turns a request down, the form says why. An answer of the
+engine that arrives after the request was cancelled or replaced is dropped.
 
 | Property         | Type                              | Meaning                                                                                                             |
 | ---------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |

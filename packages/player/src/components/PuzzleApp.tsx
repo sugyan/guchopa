@@ -187,6 +187,9 @@ export function PuzzleApp({
         setFailure(null);
         setShown({ request: started.request, result });
         setWanted(settingsOf(started.request));
+        // The form keeps the settings but not the seed: its next puzzle is another one.
+        setSeedText("");
+        setSeedInvalid(false);
         generatedHandler.current?.(started.request, result);
       },
       (error: unknown) => {

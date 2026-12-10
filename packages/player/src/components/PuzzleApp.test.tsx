@@ -471,8 +471,37 @@ describe("a new puzzle", () => {
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(size(4)).toBeChecked();
     expect(radio("Easy")).toBeChecked();
-    expect(seedField()).toHaveValue("9");
     expect(container.firstElementChild).toHaveFocus();
+  });
+
+  it("returns to an empty seed field, so that the next puzzle is another one", async () => {
+    const engine = engineWith({}, "77");
+    const generate = vi.spyOn(engine, "generate");
+    const { user } = setup({ engine });
+    await form();
+    await user.type(seedField(), "9");
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    // The seed stays on show under the board.
+    expect(screen.getByRole("list", { name: "This puzzle" })).toHaveTextContent("Seed 9");
+
+    await user.click(button("New puzzle"));
+    expect(seedField()).toHaveValue("");
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(generate.mock.calls.map(([request]) => request.seed)).toEqual(["9", "77"]);
+  });
+
+  it("keeps the seed of a request that failed", async () => {
+    const engine = engineWith({
+      generate: () => Promise.reject(createEngineError("target-not-reached", "no luck")),
+    });
+    const { user } = setup({ engine });
+    await form();
+    await user.type(seedField(), "9");
+    await user.click(button("Generate"));
+    await screen.findByRole("alert");
+    expect(seedField()).toHaveValue("9");
   });
 
   it("starts a fresh game, also for the puzzle that was just played", async () => {
