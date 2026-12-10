@@ -100,6 +100,19 @@ cargo test --workspace
 
 Run `scripts/check-hygiene.sh` before publishing commits.
 
+Slow tests are marked `#[ignore]` with the reason. Run them in release mode after a change to the
+code they cover:
+
+```bash
+cargo test --release --workspace -- --include-ignored
+```
+
+The documentation has to build without warnings:
+
+```bash
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+```
+
 ## Conventions
 
 - Rust edition 2024, minimum supported Rust version 1.85. Do not use language or library features
