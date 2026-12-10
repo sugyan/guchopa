@@ -1,0 +1,492 @@
+import type { BoardHighlight } from "../components/Board.js";
+import type {
+  Action,
+  Cell,
+  Contradiction,
+  Edge,
+  Hand,
+  Line,
+  Puzzle,
+  Reason,
+  Step,
+} from "../engine/types.js";
+import type { CellPair, HandCount, HintPlacement, Messages } from "../messages.js";
+import { cellKey, edgeEnds, handAt, lineCells, type Grid } from "../state/geometry.js";
+import { quota, violationMarks, type ViolationMarks } from "../state/rules.js";
+import type { SymbolSet } from "../symbols/types.js";
+
+/**
+ * What a frame is for. Every hint starts with a `nudge`. A simple step then
+ * has one `explanation`; a what-if goes on with its `assumption`, one
+ * `implication` per forced move, the `contradiction` and the `conclusion`.
+ * `stuck` is the single frame of a board without a hint.
+ */
+export type HintFrameKind =
+  "nudge" | "explanation" | "assumption" | "implication" | "contradiction" | "conclusion" | "stuck";
+
+/** One way to fill a line, for a frame that lists them. */
+export interface HintCompletion {
+  /** The hands of the line, from the left or from the top. */
+  hands: Hand[];
+  /** The accessible name of the row of hands. */
+  label: string;
+}
+
+/** A piece of the text of a frame, in reading order. */
+export type HintPiece =
+  /** A paragraph. */
+  | { kind: "text"; text: string }
+  /** What the frame arrives at; shown with emphasis. */
+  | { kind: "conclusion"; text: string }
+  /** Short items that belong together, such as the cells that are ruled out. */
+  | { kind: "list"; items: string[] }
+  /**
+   * Every way to fill a line, as rows of hands. `placed` are the positions
+   * that the board fills already and `agreeing` the empty positions that
+   * hold the same hand in every row.
+   */
+  | { kind: "completions"; rows: HintCompletion[]; placed: number[]; agreeing: number[] };
+
+/** One stage of a hint: what the panel says and what the board shows with it. */
+export interface HintFrame {
+  kind: HintFrameKind;
+  /** The caption of the frame. */
+  title: string;
+  pieces: HintPiece[];
+  highlight: BoardHighlight;
+  /** Cells and signs to show as breaking a rule: the contradiction of a what-if. */
+  marks?: ViolationMarks;
+}
+
+/** What `hintFrames` needs besides the step. */
+export interface HintContext {
+  puzzle: Puzzle;
+  /** The board the hint was computed on. */
+  cells: Grid;
+  /** Names the hands. */
+  symbols: SymbolSet;
+  messages: Messages;
+}
+
+type ReasonOf<Kind extends Reason["kind"]> = Extract<Reason, { kind: Kind }>;
+
+/** A reason of a what-if chain or of a simple step: every kind but the what-if itself. */
+type SimpleReason = Exclude<Reason, { kind: "what-if" }>;
+
+function unsupported(what: string): never {
+  throw new Error(`guchopa: hints do not cover ${what}`);
+}
+
+function other(hand: Hand): Hand {
+  return hand === 0 ? 1 : 0;
+}
+
+function lineOfEdge(edge: Edge): Line {
+  return edge.dir === "right" ? { row: edge.row } : { col: edge.col };
+}
+
+function pairOf(edge: Edge): CellPair {
+  return edgeEnds(edge);
+}
+
+/** The position of a cell in its line. */
+function positionIn(line: Line, cell: Cell): number {
+  return "row" in line ? cell.col : cell.row;
+}
+
+/** The line a reason is about. A sign lies in the row or column of its edge. */
+function lineOf(reason: SimpleReason): Line {
+  return reason.kind === "sign" ? lineOfEdge(reason.edge) : reason.line;
+}
+
+/** The filled cells and the signs a reason starts from. */
+function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> {
+  switch (reason.kind) {
+    case "pair":
+    case "sandwich":
+    case "quota-full":
+      return { cells: reason.cells };
+    case "sign":
+      return { cells: [reason.from], edges: [reason.edge] };
+    case "equal-pair-capped":
+      return { cells: [reason.cap], edges: [reason.edge] };
+    case "equal-pair-quota":
+      return { cells: reason.cells, edges: [reason.edge] };
+    case "cross-pair-count":
+      return { cells: reason.cells, edges: reason.pairs };
+    case "last-one":
+      return {
+        cells: reason.cells,
+        edges: reason.blocked.flatMap(({ witness }) =>
+          witness.kind === "sign" ? [witness.edge] : [],
+        ),
+      };
+    case "balanced-block":
+      return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
+    case "line-enumeration":
+      return {};
+  }
+}
+
+/** The builders of the frames of one hint. */
+function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintContext) {
+  const { hints } = messages;
+
+  function name(hand: Hand): string {
+    return symbols.hands[hand].label;
+  }
+
+  /** The sign on an edge, which a two-hand hint can only meet as `same` or `differ`. */
+  function signOn(edge: Edge): "same" | "differ" {
+    const signs = edge.dir === "right" ? puzzle.signs.right : puzzle.signs.down;
+    const sign = signs[edge.row]?.[edge.col];
+    return sign === "same" || sign === "differ" ? sign : unsupported("an edge without = or x");
+  }
+
+  function handCount(line: Line, hand: Hand, count: number): HandCount {
+    return {
+      line,
+      hand: name(hand),
+      count,
+      quota: quota(puzzle.rules, puzzle.size),
+    };
+  }
+
+  /** The placements among the actions, grouped by hand in the order the hands come up. */
+  function placements(actions: readonly Action[]): HintPlacement[] {
+    const groups = new Map<Hand, Cell[]>();
+    for (const action of actions) {
+      if (action.kind !== "place") unsupported("eliminations");
+      groups.set(action.hand, [...(groups.get(action.hand) ?? []), action.cell]);
+    }
+    return [...groups].map(([hand, cells]) => ({ hand: name(hand), cells }));
+  }
+
+  /** The text of a reason, as far as it explains the given actions. */
+  function explain(reason: SimpleReason, actions: readonly Action[]): HintPiece[] {
+    const line = lineOf(reason);
+    const conclusion: HintPiece = {
+      kind: "conclusion",
+      text: hints.conclusion({ line, placements: placements(actions) }),
+    };
+    const text = (...texts: string[]): HintPiece[] => [
+      ...texts.map((item): HintPiece => ({ kind: "text", text: item })),
+      conclusion,
+    ];
+
+    switch (reason.kind) {
+      case "pair":
+        return text(hints.pair({ line, cells: reason.cells, hand: name(reason.hand) }));
+      case "sandwich": {
+        const [first] = reason.cells;
+        const middle =
+          "row" in line ? { ...first, col: first.col + 1 } : { ...first, row: first.row + 1 };
+        return text(hints.sandwich({ line, middle, hand: name(reason.hand) }));
+      }
+      case "sign":
+        if (reason.sign !== "same" && reason.sign !== "differ") unsupported("win signs");
+        return text(
+          hints.sign({
+            line,
+            sign: reason.sign,
+            cells: pairOf(reason.edge),
+            from: reason.from,
+            hand: name(reason.hand),
+          }),
+        );
+      case "quota-full":
+        return text(hints.quotaFull(handCount(line, reason.hand, reason.cells.length)));
+      case "equal-pair-capped":
+        return text(
+          hints.equalPairCapped({
+            line,
+            pair: pairOf(reason.edge),
+            cap: reason.cap,
+            hand: name(reason.hand),
+          }),
+        );
+      case "equal-pair-quota":
+        return text(
+          hints.equalPairQuota({
+            ...handCount(line, reason.hand, reason.cells.length),
+            pair: pairOf(reason.edge),
+          }),
+        );
+      case "cross-pair-count":
+        return text(
+          hints.crossPairs({ line, pairs: reason.pairs.map(pairOf), hand: name(reason.hand) }),
+          hints.usedUp(handCount(line, reason.hand, reason.cells.length)),
+        );
+      case "balanced-block": {
+        const hand = name(reason.hand);
+        const blocks = reason.blocks.map((edge) => {
+          const start = positionIn(line, edge) - 1;
+          return lineCells(line, puzzle.size).slice(start, start + 4);
+        });
+        return text(
+          hints.blocks({ line, blocks, hand }),
+          ...(reason.pairs.length > 0
+            ? [hints.crossPairs({ line, pairs: reason.pairs.map(pairOf), hand })]
+            : []),
+          hints.usedUp(handCount(line, reason.hand, reason.cells.length)),
+        );
+      }
+      case "last-one":
+        return explainLastOne(reason, actions, conclusion);
+      case "line-enumeration": {
+        const targets = new Set(actions.map((action) => cellKey(action.cell)));
+        const at = lineCells(line, puzzle.size);
+        const positions = (wanted: (cell: Cell) => boolean) =>
+          at.flatMap((cell, position) => (wanted(cell) ? [position] : []));
+        return [
+          { kind: "text", text: hints.lineEnumeration({ line, total: reason.total }) },
+          {
+            kind: "completions",
+            rows: reason.completions.map((hands) => ({
+              hands,
+              label: hints.completion(hands.map((hand) => name(hand))),
+            })),
+            placed: positions((cell) => handAt(boardCells, cell) !== null),
+            agreeing: positions((cell) => targets.has(cellKey(cell))),
+          },
+          conclusion,
+        ];
+      }
+    }
+  }
+
+  /**
+   * The last missing hand of a line: every blocked cell with what would
+   * break there. Actions that only fill blocked cells need only the
+   * witnesses of those cells; placing the hand itself needs all of them.
+   */
+  function explainLastOne(
+    reason: ReasonOf<"last-one">,
+    actions: readonly Action[],
+    conclusion: HintPiece,
+  ): HintPiece[] {
+    const { line } = reason;
+    const targets = new Set(actions.map((action) => cellKey(action.cell)));
+    const placesTheHand = reason.free.some((cell) => targets.has(cellKey(cell)));
+    const items = reason.blocked
+      .filter(({ cell }) => placesTheHand || targets.has(cellKey(cell)))
+      .map(({ cell, witness }) =>
+        witness.kind === "triple"
+          ? hints.blockedByTriple({
+              line,
+              cell,
+              cells: witness.cells,
+              triple: name(witness.hand),
+            })
+          : hints.blockedBySign({
+              line,
+              cell,
+              sign: signOn(witness.edge),
+              pair: pairOf(witness.edge),
+            }),
+      );
+    const intro = hints.lastOne({
+      line,
+      hand: name(reason.hand),
+      other: name(other(reason.hand)),
+    });
+    return [{ kind: "text", text: intro }, { kind: "list", items }, conclusion];
+  }
+
+  /** The nudge and the explanation of a step that is not a what-if. */
+  function simple(step: Step, reason: SimpleReason): HintFrame[] {
+    const technique = hints.technique[step.technique];
+    const line = lineOf(reason);
+    return [
+      {
+        kind: "nudge",
+        title: technique.name,
+        pieces: [
+          { kind: "text", text: technique.description },
+          { kind: "text", text: hints.lookAtLine(line) },
+        ],
+        highlight: { lines: [line] },
+      },
+      {
+        kind: "explanation",
+        title: technique.name,
+        pieces: explain(reason, step.actions),
+        highlight: {
+          lines: [line],
+          ...premise(reason),
+          targets: step.actions.map((action) => action.cell),
+          ghosts: step.actions,
+        },
+      },
+    ];
+  }
+
+  /** What breaks at the end of a what-if chain, and the cells and signs that show it. */
+  function describeContradiction(
+    contradiction: Contradiction,
+    chain: readonly Action[],
+    board: Grid,
+  ): { text: string; marks: ViolationMarks; lines?: Line[] } {
+    if (contradiction.kind === "conflict") {
+      const { cell } = contradiction;
+      const [first, second] = chain
+        .filter((action) => cellKey(action.cell) === cellKey(cell))
+        .map((action) => name(action.hand));
+      if (first === undefined || second === undefined) {
+        return unsupported("a conflict without two implications");
+      }
+      return {
+        text: hints.conflict({ cell, hands: [first, second] }),
+        marks: { cells: [cell], edges: [] },
+      };
+    }
+    const { violation } = contradiction;
+    const marks = violationMarks([violation], board);
+    switch (violation.kind) {
+      case "triple":
+        return {
+          text: hints.brokenTriple({
+            line: violation.line,
+            cells: marks.cells,
+            hand: name(violation.hand),
+          }),
+          marks,
+        };
+      case "quota":
+        return {
+          text: hints.brokenQuota(handCount(violation.line, violation.hand, violation.count)),
+          marks,
+          lines: [violation.line],
+        };
+      case "sign":
+        return {
+          text: hints.brokenSign({
+            line: lineOfEdge(violation.edge),
+            sign: signOn(violation.edge),
+            pair: pairOf(violation.edge),
+          }),
+          marks,
+        };
+    }
+  }
+
+  /** The frames of a what-if: the assumption, its chain, the contradiction and the conclusion. */
+  function whatIf(step: Step, reason: ReasonOf<"what-if">): HintFrame[] {
+    const technique = hints.technique[step.technique];
+    const { cell, assumed, chain } = reason;
+    const assumption: Action = { kind: "place", cell, hand: assumed };
+    const frames: HintFrame[] = [
+      {
+        kind: "nudge",
+        title: technique.name,
+        pieces: [
+          { kind: "text", text: technique.description },
+          { kind: "text", text: hints.lookAtCell(cell) },
+        ],
+        highlight: { cells: [cell] },
+      },
+      {
+        kind: "assumption",
+        title: hints.assumptionTitle,
+        pieces: [{ kind: "text", text: hints.assume({ cell, hand: name(assumed) }) }],
+        highlight: { targets: [cell], ghosts: [assumption] },
+      },
+    ];
+
+    const ghosts: Action[] = [assumption];
+    chain.forEach((implication, index) => {
+      const why = implication.reason;
+      if (why.kind === "what-if") unsupported("a what-if inside a what-if");
+      ghosts.push(implication.action);
+      frames.push({
+        kind: "implication",
+        title: hints.implicationTitle(index + 1, chain.length),
+        pieces: explain(why, [implication.action]),
+        highlight: {
+          lines: [lineOf(why)],
+          ...premise(why),
+          targets: [implication.action.cell],
+          ghosts: [...ghosts],
+        },
+      });
+    });
+
+    // The board at the end of the chain. A cell with two demands stays empty.
+    const conflict = reason.contradiction.kind === "conflict" ? reason.contradiction.cell : null;
+    const settled = ghosts.filter(
+      (ghost) => conflict === null || cellKey(ghost.cell) !== cellKey(conflict),
+    );
+    const board = boardCells.map((row) => [...row]);
+    for (const { cell: at, hand } of settled) {
+      const row = board[at.row];
+      if (row !== undefined && at.col in row) row[at.col] = hand;
+    }
+    const broken = describeContradiction(
+      reason.contradiction,
+      chain.map((implication) => implication.action),
+      board,
+    );
+    frames.push({
+      kind: "contradiction",
+      title: hints.contradictionTitle,
+      pieces: [{ kind: "text", text: broken.text }],
+      highlight: { ...(broken.lines ? { lines: broken.lines } : {}), ghosts: settled },
+      marks: broken.marks,
+    });
+
+    frames.push({
+      kind: "conclusion",
+      title: hints.conclusionTitle,
+      pieces: [
+        {
+          kind: "conclusion",
+          text: hints.refuted({
+            cell,
+            assumed: name(assumed),
+            hand: name(other(assumed)),
+          }),
+        },
+      ],
+      highlight: { targets: [cell], ghosts: step.actions },
+    });
+    return frames;
+  }
+  return { simple, whatIf };
+}
+
+/**
+ * Turns a hint step into the frames that the hint panel walks through, so
+ * that the answer is disclosed in stages:
+ *
+ * - every hint starts with a nudge, the name of the technique and where to
+ *   look, without the answer;
+ * - a simple step then has one explanation: the reason, with the premise
+ *   highlighted and the placements shown as ghost hands;
+ * - a what-if shows its assumption, one frame per implication in the order
+ *   of the chain while the ghost hands accumulate, the contradiction and the
+ *   conclusion.
+ *
+ * The last frame is the one to offer the step for applying. The function is
+ * pure.
+ *
+ * Hints exist for the two-hand game only: a puzzle with three hands, an
+ * elimination or a win sign makes the function throw.
+ */
+export function hintFrames(step: Step, context: HintContext): HintFrame[] {
+  if (context.puzzle.rules.hands !== 2) unsupported("the three-hand game");
+  const { simple, whatIf } = frameBuilders(context);
+  return step.reason.kind === "what-if" ? whatIf(step, step.reason) : simple(step, step.reason);
+}
+
+/**
+ * The single frame for a board on which no technique finds a step: it
+ * offers to reveal `target`, the cell that `revealTarget` chooses.
+ */
+export function stuckFrame(target: Cell, messages: Messages): HintFrame {
+  return {
+    kind: "stuck",
+    title: messages.hints.stuckTitle,
+    pieces: [{ kind: "text", text: messages.hints.stuck }],
+    highlight: { targets: [target] },
+  };
+}

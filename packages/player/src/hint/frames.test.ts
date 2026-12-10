@@ -1,0 +1,463 @@
+import { describe, expect, test } from "vitest";
+import type { Action, Cell, Step } from "../engine/types.js";
+import { defaultMessages } from "../messages.js";
+import { cellKey, handAt } from "../state/geometry.js";
+import { handSymbols } from "../symbols/hands.js";
+import type { SymbolSet } from "../symbols/types.js";
+import { fixtures } from "../testing/fixtures.js";
+import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.js";
+import { hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
+
+function framesOf(sample: SampleStep, step: Step = sample.step): HintFrame[] {
+  return hintFrames(step, {
+    puzzle: sample.fixture.puzzle,
+    cells: sample.cells,
+    symbols: handSymbols,
+    messages: defaultMessages,
+  });
+}
+
+/** Everything a frame says, one string per paragraph, list item or row of hands. */
+function texts(frame: HintFrame): string[] {
+  return frame.pieces.flatMap((piece: HintPiece) => {
+    switch (piece.kind) {
+      case "text":
+      case "conclusion":
+        return [piece.text];
+      case "list":
+        return piece.items;
+      case "completions":
+        return piece.rows.map((row) => row.label);
+    }
+  });
+}
+
+function defined<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("nothing there");
+  return value;
+}
+
+function at(row: number, col: number): Cell {
+  return { row, col };
+}
+
+const simple = allSampleSteps.filter((sample) => sample.step.reason.kind !== "what-if");
+const whatIfs = allSampleSteps.filter((sample) => sample.step.reason.kind === "what-if");
+
+describe("every hint", () => {
+  test.each(allSampleSteps)("$name starts with a nudge that keeps the answer back", (sample) => {
+    const [nudge] = framesOf(sample);
+    const { name, description } = defaultMessages.hints.technique[sample.step.technique];
+    expect(nudge?.kind).toBe("nudge");
+    expect(nudge?.title).toBe(name);
+    expect(texts(defined(nudge))[0]).toBe(description);
+    expect(texts(defined(nudge))).toHaveLength(2);
+    expect(texts(defined(nudge)).join(" ")).not.toMatch(/rock|paper/);
+    expect(nudge?.highlight.targets).toBeUndefined();
+    expect(nudge?.highlight.ghosts).toBeUndefined();
+    expect(nudge?.highlight.edges).toBeUndefined();
+  });
+
+  test.each(allSampleSteps)("$name ends with the actions of the step as ghosts", (sample) => {
+    const last = framesOf(sample).at(-1);
+    expect(last?.highlight.ghosts).toEqual(sample.step.actions);
+    expect(last?.highlight.targets).toEqual(sample.step.actions.map((action) => action.cell));
+    expect(last?.pieces.at(-1)?.kind).toBe("conclusion");
+  });
+
+  test.each(allSampleSteps)("$name has a title and text in every frame", (sample) => {
+    for (const frame of framesOf(sample)) {
+      expect(frame.title).not.toBe("");
+      expect(texts(frame).length).toBeGreaterThan(0);
+      for (const text of texts(frame)) expect(text).toMatch(/\S/);
+    }
+  });
+
+  test.each(allSampleSteps)("$name is built without touching the step", (sample) => {
+    const before = structuredClone(sample.step);
+    const first = framesOf(sample);
+    expect(framesOf(sample)).toEqual(first);
+    expect(sample.step).toEqual(before);
+  });
+});
+
+describe("simple steps", () => {
+  test.each(simple)("$name has a nudge and one explanation", (sample) => {
+    const frames = framesOf(sample);
+    expect(frames.map((frame) => frame.kind)).toEqual(["nudge", "explanation"]);
+    const [nudge, explanation] = frames;
+    expect(explanation?.title).toBe(nudge?.title);
+    expect(explanation?.highlight.lines).toEqual(nudge?.highlight.lines);
+    expect(nudge?.highlight.lines).toHaveLength(1);
+  });
+
+  test.each(simple)(
+    "$name highlights a premise of filled cells and targets of empty ones",
+    (sample) => {
+      const { highlight } = defined(framesOf(sample)[1]);
+      for (const cell of highlight.cells ?? []) expect(handAt(sample.cells, cell)).not.toBeNull();
+      for (const cell of highlight.targets ?? []) expect(handAt(sample.cells, cell)).toBeNull();
+    },
+  );
+
+  test("a pair names its cells by column in a row", () => {
+    const [nudge, explanation] = framesOf(sampleSteps.pair);
+    expect(texts(defined(nudge))).toEqual([
+      "Two equal hands side by side cannot get a third one next to them.",
+      "Look at row 3.",
+    ]);
+    expect(explanation?.pieces).toEqual([
+      {
+        kind: "text",
+        text:
+          "In row 3, the cells in columns 4 and 5 both hold paper. " +
+          "A third paper next to them would make three in a row.",
+      },
+      { kind: "conclusion", text: "So the cells in columns 3 and 6 must be rock." },
+    ]);
+    expect(explanation?.highlight).toEqual({
+      lines: [{ row: 2 }],
+      cells: [at(2, 3), at(2, 4)],
+      targets: [at(2, 2), at(2, 5)],
+      ghosts: sampleSteps.pair.step.actions,
+    });
+  });
+
+  test("a sandwich names its cells by row in a column", () => {
+    expect(texts(defined(framesOf(sampleSteps.sandwich)[1]))).toEqual([
+      "In column 3, the empty cell in row 5 lies between two cells that hold paper. " +
+        "A third paper there would make three in a row.",
+      "So the cell in row 5 must be rock.",
+    ]);
+  });
+
+  test("a sign lies in the row or the column of its edge", () => {
+    const [nudge, explanation] = framesOf(sampleSteps.sign);
+    expect(nudge?.highlight).toEqual({ lines: [{ col: 1 }] });
+    expect(texts(defined(explanation))).toEqual([
+      "In column 2, a × sign joins the cells in rows 4 and 5: they hold different hands. " +
+        "The cell in row 5 holds paper.",
+      "So the cell in row 4 must be rock.",
+    ]);
+    expect(explanation?.highlight).toMatchObject({
+      cells: [at(4, 1)],
+      edges: [{ row: 3, col: 1, dir: "down" }],
+    });
+
+    const same = framesOf(sampleSteps.signSame);
+    expect(same[0]?.highlight).toEqual({ lines: [{ row: 3 }] });
+    expect(texts(defined(same[1]))).toEqual([
+      "In row 4, a = sign joins the cells in columns 2 and 3: they hold the same hand. " +
+        "The cell in column 3 holds paper.",
+      "So the cell in column 2 must be paper.",
+    ]);
+  });
+
+  test("a full count gives the quota of the board", () => {
+    expect(texts(defined(framesOf(sampleSteps.quotaFull)[1]))).toEqual([
+      "Row 1 already holds rock in 2 cells, as many as a row may hold.",
+      "So the cell in column 4 must be paper.",
+    ]);
+  });
+
+  test("the = pairs point at their sign", () => {
+    const capped = defined(framesOf(sampleSteps.equalPairCapped)[1]);
+    expect(texts(capped)).toEqual([
+      "In column 2, a = sign joins the empty cells in rows 2 and 3: they hold the same hand. " +
+        "Next to them, the cell in row 4 holds rock, so rock in both would make three in a row.",
+      "So the cells in rows 2 and 3 must be paper.",
+    ]);
+    expect(capped.highlight).toMatchObject({
+      cells: [at(3, 1)],
+      edges: [{ row: 1, col: 1, dir: "down" }],
+    });
+
+    const quota = defined(framesOf(sampleSteps.equalPairQuota)[1]);
+    expect(texts(quota)).toEqual([
+      "In column 2, a = sign joins the empty cells in rows 3 and 4: they hold the same hand. " +
+        "The column may hold paper in 4 cells and already does in 3, " +
+        "so there is no room for two more.",
+      "So the cells in rows 3 and 4 must be rock.",
+    ]);
+    expect(quota.highlight.cells).toEqual([at(1, 1), at(4, 1), at(7, 1)]);
+  });
+
+  test("counting pairs adds up to the quota", () => {
+    const frame = defined(framesOf(sampleSteps.crossPairCount)[1]);
+    expect(texts(frame)).toEqual([
+      "In row 3, a × sign joins the empty cells in columns 3 and 4: exactly one of them is paper.",
+      "With the 2 cells that already hold paper, that makes 3, as many as the row may hold.",
+      "So the cells in columns 1 and 5 must be rock.",
+    ]);
+    expect(frame.highlight.edges).toEqual([{ row: 2, col: 2, dir: "right" }]);
+  });
+
+  test("a balanced block names its four cells and the pairs beside it", () => {
+    const frame = defined(framesOf(sampleSteps.balancedBlock)[1]);
+    expect(texts(frame)).toEqual([
+      "In column 5, a = sign joins the empty cells in rows 4 and 5, and the cells on both " +
+        "sides of them are empty too. Whatever the pair holds, its two neighbours hold the " +
+        "other hand, so rows 3 to 6 hold paper exactly twice.",
+      "In column 5, a × sign joins the empty cells in rows 7 and 8: exactly one of them is paper.",
+      "With the 2 cells that already hold paper, that makes 5, as many as the column may hold.",
+      "So the cells in rows 1 and 2 must be rock.",
+    ]);
+    expect(frame.highlight.edges).toEqual([
+      { row: 3, col: 4, dir: "down" },
+      { row: 6, col: 4, dir: "down" },
+    ]);
+  });
+
+  test("the last one lists every blocked cell with what would break, then the conclusion", () => {
+    const frame = defined(framesOf(sampleSteps.lastOne)[1]);
+    expect(frame.pieces).toEqual([
+      {
+        kind: "text",
+        text: "Column 2 needs exactly one more paper; its other empty cells will be rock.",
+      },
+      {
+        kind: "list",
+        items: [
+          "Not in row 1: that would break the = sign between rows 2 and 3.",
+          "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
+          "Not in row 6: that would break the = sign between rows 2 and 3.",
+        ],
+      },
+      {
+        kind: "conclusion",
+        text: "So the cells in rows 1, 4 and 6 must be rock, and the cell in row 2 must be paper.",
+      },
+    ]);
+    expect(frame.highlight.edges).toEqual([
+      { row: 1, col: 1, dir: "down" },
+      { row: 1, col: 1, dir: "down" },
+    ]);
+
+    expect(texts(defined(framesOf(sampleSteps.lastOneOpen)[1]))).toEqual([
+      "Row 4 needs exactly one more rock; its other empty cells will be paper.",
+      "Not in column 1: columns 3 to 5 would then be paper three times in a row.",
+      "Not in column 3: that would break the × sign between columns 2 and 3.",
+      "So the cells in columns 1 and 3 must be paper.",
+    ]);
+  });
+
+  test("the last one explains a single blocked cell with its own witness only", () => {
+    const { step } = sampleSteps.lastOne;
+    const one = { ...step, actions: step.actions.filter((action) => action.cell.row === 3) };
+    expect(texts(defined(framesOf(sampleSteps.lastOne, one)[1]))).toEqual([
+      "Column 2 needs exactly one more paper; its other empty cells will be rock.",
+      "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
+      "So the cell in row 4 must be rock.",
+    ]);
+  });
+
+  test("an enumeration shows every completion and marks where they agree", () => {
+    const frame = defined(framesOf(sampleSteps.lineEnumeration)[1]);
+    const [intro, completions, conclusion] = frame.pieces;
+    expect(intro).toEqual({
+      kind: "text",
+      text: "Row 7 can be completed in 5 ways only. They agree in the marked cells.",
+    });
+    if (completions?.kind !== "completions") throw new Error("no completions");
+    const { reason } = sampleSteps.lineEnumeration.step;
+    if (reason.kind !== "line-enumeration") throw new Error("not an enumeration");
+    expect(completions.rows.map((row) => row.hands)).toEqual(reason.completions);
+    expect(completions.rows[0]?.label).toBe("paper, rock, rock, paper, rock, rock, paper, paper");
+    expect(completions.placed).toEqual([1]);
+    expect(completions.agreeing).toEqual([0, 2, 3]);
+    expect(conclusion).toEqual({
+      kind: "conclusion",
+      text: "So the cells in columns 1 and 4 must be paper, and the cell in column 3 must be rock.",
+    });
+    expect(frame.highlight.cells).toBeUndefined();
+  });
+});
+
+describe("what-if steps", () => {
+  test.each(whatIfs)(
+    "$name walks from the assumption through the chain to the conclusion",
+    (sample) => {
+      const { reason } = sample.step;
+      if (reason.kind !== "what-if") throw new Error("not a what-if");
+      const frames = framesOf(sample);
+      expect(frames.map((frame) => frame.kind)).toEqual([
+        "nudge",
+        "assumption",
+        ...reason.chain.map(() => "implication"),
+        "contradiction",
+        "conclusion",
+      ]);
+      expect(frames[0]?.highlight).toEqual({ cells: [reason.cell] });
+
+      const assumption: Action = { kind: "place", cell: reason.cell, hand: reason.assumed };
+      expect(frames[1]?.highlight).toEqual({ targets: [reason.cell], ghosts: [assumption] });
+
+      // The ghost hands accumulate along the chain.
+      reason.chain.forEach((implication, index) => {
+        const frame = frames[index + 2];
+        expect(frame?.title).toBe(`Then… (${index + 1} of ${reason.chain.length})`);
+        expect(frame?.highlight.targets).toEqual([implication.action.cell]);
+        expect(frame?.highlight.ghosts).toEqual([
+          assumption,
+          ...reason.chain.slice(0, index + 1).map((item) => item.action),
+        ]);
+        expect(frame?.highlight.lines).toHaveLength(1);
+        expect(frame?.pieces.at(-1)?.kind).toBe("conclusion");
+      });
+
+      const contradiction = frames.at(-2);
+      expect(contradiction?.title).toBe("Contradiction");
+      expect(contradiction?.marks?.cells.length).toBeGreaterThan(0);
+      const conclusion = frames.at(-1);
+      expect(conclusion?.title).toBe("Conclusion");
+      expect(conclusion?.highlight).toEqual({
+        targets: [reason.cell],
+        ghosts: sample.step.actions,
+      });
+    },
+  );
+
+  test("a conflict is told frame by frame", () => {
+    const frames = framesOf(sampleSteps.whatIfConflict);
+    expect(frames.slice(1).map((frame) => [frame.title, ...texts(frame)])).toEqual([
+      ["Suppose…", "Suppose the cell in row 2, column 2 holds rock, and follow what that forces."],
+      [
+        "Then… (1 of 2)",
+        "In column 2, the empty cell in row 3 lies between two cells that hold rock. " +
+          "A third rock there would make three in a row.",
+        "So the cell in row 3 must be paper.",
+      ],
+      [
+        "Then… (2 of 2)",
+        "In column 2, a = sign joins the cells in rows 2 and 3: they hold the same hand. " +
+          "The cell in row 2 holds rock.",
+        "So the cell in row 3 must be rock.",
+      ],
+      ["Contradiction", "Now the cell in row 3, column 2 would have to be paper and rock at once."],
+      ["Conclusion", "The cell in row 2, column 2 cannot hold rock, so it must be paper."],
+    ]);
+  });
+
+  test("a conflict marks its cell and leaves it empty", () => {
+    const contradiction = framesOf(sampleSteps.whatIfConflict).at(-2);
+    expect(contradiction?.marks).toEqual({ cells: [at(2, 1)], edges: [] });
+    expect(contradiction?.highlight).toEqual({
+      ghosts: [{ kind: "place", cell: at(1, 1), hand: 0 }],
+    });
+  });
+
+  test("three in a row marks its three cells", () => {
+    const contradiction = defined(framesOf(sampleSteps.whatIfTriple).at(-2));
+    expect(texts(contradiction)).toEqual([
+      "Now row 4 holds paper three times in a row, in columns 3 to 5.",
+    ]);
+    expect(contradiction.marks).toEqual({ cells: [at(3, 2), at(3, 3), at(3, 4)], edges: [] });
+    expect(contradiction.highlight.ghosts).toHaveLength(4);
+  });
+
+  test("an exceeded quota marks every cell that holds the hand, placed or assumed", () => {
+    const contradiction = defined(framesOf(sampleSteps.whatIfQuota).at(-2));
+    expect(texts(contradiction)).toEqual([
+      "Now column 5 holds rock in 4 cells, but it may hold it in 3 only.",
+    ]);
+    expect(contradiction.marks).toEqual({
+      cells: [at(0, 4), at(3, 4), at(4, 4), at(5, 4)],
+      edges: [],
+    });
+    expect(contradiction.highlight.lines).toEqual([{ col: 4 }]);
+  });
+
+  test("a broken sign marks the sign and its two cells", () => {
+    const contradiction = defined(framesOf(sampleSteps.whatIfSign).at(-2));
+    expect(texts(contradiction)).toEqual([
+      "Now the × sign in row 6 joins two equal hands, in columns 4 and 5.",
+    ]);
+    expect(contradiction.marks).toEqual({
+      cells: [at(5, 3), at(5, 4)],
+      edges: [{ row: 5, col: 3, dir: "right" }],
+    });
+  });
+
+  test("an implication that places the last hand lists everything that blocks the others", () => {
+    const frame = defined(framesOf(sampleSteps.whatIfLong)[4]);
+    expect([frame.title, ...texts(frame)]).toEqual([
+      "Then… (3 of 5)",
+      "Row 4 needs exactly one more rock; its other empty cells will be paper.",
+      "Not in column 2: that would break the = sign between columns 2 and 3.",
+      "Not in column 3: that would break the = sign between columns 2 and 3.",
+      "Not in column 6: columns 2 to 4 would then be paper three times in a row.",
+      "So the cell in column 4 must be rock.",
+    ]);
+    // Its premise includes the assumed cell, which the board shows as a ghost.
+    expect(frame.highlight.cells).toEqual([at(3, 0), at(3, 4)]);
+    expect(frame.highlight.ghosts?.map((ghost) => cellKey(ghost.cell))).toContain("3,4");
+  });
+
+  test("the long chain is named as such", () => {
+    expect(framesOf(sampleSteps.whatIfLong)[0]?.title).toBe("What if? Long chain");
+    expect(framesOf(sampleSteps.whatIfTriple)[0]?.title).toBe("What if?");
+  });
+});
+
+describe("names and limits", () => {
+  test("the hands are named by the symbol set and the texts come from the messages", () => {
+    const labelled = (label: string) => ({ label, render: () => null });
+    const symbols: SymbolSet = { hands: [labelled("stone"), labelled("sheet"), labelled("blade")] };
+    const messages = {
+      ...defaultMessages,
+      hints: { ...defaultMessages.hints, lookAtLine: () => "Over here." },
+    };
+    const { fixture, cells, step } = sampleSteps.pair;
+    const frames = hintFrames(step, { puzzle: fixture.puzzle, cells, symbols, messages });
+    expect(texts(defined(frames[0]))[1]).toBe("Over here.");
+    expect(texts(defined(frames[1]))).toEqual([
+      "In row 3, the cells in columns 4 and 5 both hold sheet. " +
+        "A third sheet next to them would make three in a row.",
+      "So the cells in columns 3 and 6 must be stone.",
+    ]);
+  });
+
+  test("the three-hand game has no hints", () => {
+    const { puzzle } = fixtures.threeHands6;
+    const { step } = sampleSteps.pair;
+    expect(() =>
+      hintFrames(step, {
+        puzzle,
+        cells: puzzle.givens,
+        symbols: handSymbols,
+        messages: defaultMessages,
+      }),
+    ).toThrow("guchopa: hints do not cover the three-hand game");
+  });
+
+  test("eliminations and win signs are rejected, not explained wrongly", () => {
+    const { pair, sign } = sampleSteps;
+    const eliminating: Step = {
+      ...pair.step,
+      actions: [{ kind: "eliminate", cell: at(2, 2), hand: 1 }],
+    };
+    expect(() => framesOf(pair, eliminating)).toThrow("guchopa: hints do not cover eliminations");
+
+    if (sign.step.reason.kind !== "sign") throw new Error("not a sign");
+    const winning: Step = { ...sign.step, reason: { ...sign.step.reason, sign: "first-wins" } };
+    expect(() => framesOf(sign, winning)).toThrow("guchopa: hints do not cover win signs");
+  });
+});
+
+describe("stuckFrame", () => {
+  test("offers to reveal the cell it is given", () => {
+    expect(stuckFrame(at(1, 2), defaultMessages)).toEqual({
+      kind: "stuck",
+      title: "No hint available",
+      pieces: [
+        {
+          kind: "text",
+          text:
+            "No technique finds the next step on this board. " +
+            "You can reveal the marked cell instead.",
+        },
+      ],
+      highlight: { targets: [at(1, 2)] },
+    });
+  });
+});
