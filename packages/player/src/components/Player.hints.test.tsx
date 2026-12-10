@@ -1,0 +1,665 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEngineError } from "../engine/errors.js";
+import type { Board, Engine, Hint, Puzzle, Step } from "../engine/types.js";
+import { defaultMessages } from "../messages.js";
+import { createFixtureEngine } from "../testing/fixture-engine.js";
+import { fixtures, type Fixture } from "../testing/fixtures.js";
+import { samplePuzzle, sampleSteps, type SampleStep } from "../testing/steps.js";
+import { Player, type PlayerProps, type SolveResult } from "./Player.js";
+
+const { easy4, easy6, threeHands6 } = fixtures;
+
+type HintEngine = Pick<Engine, "hint">;
+
+/** An engine that gives the same answer to every request. */
+function answering(answer: Hint): HintEngine {
+  return { hint: () => Promise.resolve(structuredClone(answer)) };
+}
+
+/** An engine whose answers the test gives by hand, in the order of the requests. */
+function manual() {
+  const requests: {
+    board: Board;
+    resolve: (hint: Hint) => void;
+    reject: (error: unknown) => void;
+  }[] = [];
+  const hint = vi.fn<Engine["hint"]>(
+    (_puzzle: Puzzle, board: Board) =>
+      new Promise<Hint>((resolve, reject) => {
+        requests.push({ board, resolve, reject });
+      }),
+  );
+  const request = (index: number) => {
+    const found = requests[index];
+    if (found === undefined) throw new Error(`no request ${index}`);
+    return found;
+  };
+  return {
+    engine: { hint } satisfies HintEngine,
+    hint,
+    resolve: async (index: number, answer: Hint) => {
+      await act(async () => {
+        request(index).resolve(answer);
+        await Promise.resolve();
+      });
+    },
+    reject: async (index: number, error: unknown) => {
+      await act(async () => {
+        request(index).reject(error);
+        await Promise.resolve();
+      });
+    },
+  };
+}
+
+/** The puzzle of a fixture with every cell given except the listed ones. */
+function almostSolved(fixture: Fixture, open: readonly (readonly [number, number])[]): Fixture {
+  const givens = fixture.solution.map((row, r) =>
+    row.map((hand, c) => (open.some(([row, col]) => row === r && col === c) ? null : hand)),
+  );
+  return { ...fixture, puzzle: { ...fixture.puzzle, givens } };
+}
+
+/** The 4x4 puzzle with only the last cell of the first row open, and the step that fills it. */
+const lastCell = almostSolved(easy4, [[0, 3]]);
+const lastStep: Step = {
+  technique: "quota-full",
+  actions: [{ kind: "place", cell: { row: 0, col: 3 }, hand: 1 }],
+  reason: {
+    kind: "quota-full",
+    line: { row: 0 },
+    hand: 0,
+    cells: [
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+    ],
+  },
+};
+
+function setup(fixture: Fixture, props: Partial<PlayerProps> = {}) {
+  const user = userEvent.setup();
+  const view = render(<Player puzzle={fixture.puzzle} solution={fixture.solution} {...props} />);
+  return { user, ...view };
+}
+
+/** A player on the board of a sample step, with the engine that knows the samples. */
+function setupSample(sample: SampleStep, props: Partial<PlayerProps> = {}) {
+  const puzzle = samplePuzzle(sample);
+  return setup(
+    { ...sample.fixture, puzzle },
+    { engine: createFixtureEngine({ steps: [sample] }), ...props },
+  );
+}
+
+function cellAt(row: number, col: number): HTMLElement {
+  const name = new RegExp(`^Row ${row + 1}, column ${col + 1},`);
+  return screen.getByRole("gridcell", { name });
+}
+
+/** What the label of a cell says after its position: its content and state. */
+function content(row: number, col: number): string {
+  const label = cellAt(row, col).getAttribute("aria-label") ?? "";
+  const [state = ""] = label.split(";");
+  return state.split(", ").slice(2).join(", ");
+}
+
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function panel(): Promise<HTMLElement> {
+  return screen.findByRole("region", { name: "Hint" });
+}
+
+function closed(): boolean {
+  return screen.queryByRole("region", { name: "Hint" }) === null;
+}
+
+/** The cells the board marks in one way, as "row,column" from zero. */
+function marked(attribute: string, value?: string): string[] {
+  return screen
+    .getAllByRole("gridcell")
+    .filter((cell) =>
+      value === undefined ? cell.hasAttribute(attribute) : cell.getAttribute(attribute) === value,
+    )
+    .map((cell) => `${cell.dataset.row ?? ""},${cell.dataset.col ?? ""}`);
+}
+
+function ghosts(): string[] {
+  return screen
+    .getAllByRole("gridcell")
+    .filter((cell) => cell.querySelector("[data-ghost]") !== null)
+    .map((cell) => `${cell.dataset.row ?? ""},${cell.dataset.col ?? ""}`);
+}
+
+function status(): HTMLElement {
+  return screen.getByRole("status");
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("the hint button", () => {
+  it("exists with an engine and is named by the messages", () => {
+    setup(easy6, { engine: createFixtureEngine() });
+    expect(button("Hint")).toBeInTheDocument();
+    expect(button("Hint")).not.toHaveAttribute("aria-disabled");
+    expect(closed()).toBe(true);
+  });
+
+  it("is busy while the engine works and asks only once", async () => {
+    const { engine, hint, resolve } = manual();
+    const { user } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    expect(button("Hint")).toHaveAttribute("aria-busy", "true");
+    expect(button("Hint")).toHaveAttribute("aria-disabled", "true");
+    await user.click(button("Hint"));
+    await user.keyboard("h");
+    expect(hint).toHaveBeenCalledTimes(1);
+    expect(hint).toHaveBeenCalledWith(easy6.puzzle, { cells: easy6.puzzle.givens });
+
+    await resolve(0, { kind: "step", step: sampleSteps.pair.step });
+    expect(button("Hint")).not.toHaveAttribute("aria-busy");
+    // An open hint is the answer; there is nothing more to ask.
+    expect(button("Hint")).toHaveAttribute("aria-disabled", "true");
+    await user.click(button("Close"));
+    expect(button("Hint")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("says that it is still looking when the answer takes long", async () => {
+    const { engine, resolve } = manual();
+    const { user } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    expect(status()).toBeEmptyDOMElement();
+    expect(await screen.findByText("Looking for a hint…", {}, { timeout: 3000 })).toBe(
+      status().firstElementChild,
+    );
+    await resolve(0, { kind: "step", step: sampleSteps.pair.step });
+    expect(status()).toBeEmptyDOMElement();
+    expect(closed()).toBe(false);
+  });
+
+  it("says nothing about looking when the answer is quick", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { engine, resolve } = manual();
+    render(<Player puzzle={easy6.puzzle} solution={easy6.solution} engine={engine} />);
+    fireEvent.click(button("Hint"));
+    await resolve(0, { kind: "stuck" });
+    fireEvent.click(button("Close"));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it("is switched off on a solved board", async () => {
+    const { engine, hint } = manual();
+    const { user } = setup(lastCell, { engine });
+    await user.click(cellAt(0, 3));
+    await user.keyboard("p");
+    expect(screen.getByText("Solved!")).toBeInTheDocument();
+    expect(button("Hint")).toHaveAttribute("aria-disabled", "true");
+    await user.click(button("Hint"));
+    await user.keyboard("h");
+    expect(hint).not.toHaveBeenCalled();
+  });
+});
+
+describe("a step", () => {
+  it("opens the panel on a nudge that points at the line", async () => {
+    const { user } = setup(easy6, { engine: createFixtureEngine() });
+    await user.click(button("Hint"));
+    const region = await panel();
+    expect(within(region).getByText("Pair")).toBeInTheDocument();
+    expect(within(region).getByText("Look at row 3.")).toBeInTheDocument();
+    expect(marked("data-highlight", "line")).toEqual(["2,0", "2,1", "2,2", "2,3", "2,4", "2,5"]);
+    expect(marked("data-highlight", "target")).toEqual([]);
+    expect(ghosts()).toEqual([]);
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it("explains with the premise, the targets and ghost hands on the board", async () => {
+    const { user } = setup(easy6, { engine: createFixtureEngine() });
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Next"));
+    expect(marked("data-highlight", "cell")).toEqual(["2,3", "2,4"]);
+    expect(marked("data-highlight", "target")).toEqual(["2,2", "2,5"]);
+    expect(ghosts()).toEqual(["2,2", "2,5"]);
+    // A ghost is a preview: the cells are still empty.
+    expect(content(2, 2)).toBe("empty");
+  });
+
+  it("applies the step as one move and closes", async () => {
+    const { user } = setup(easy6, { engine: createFixtureEngine() });
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Next"));
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    expect([content(2, 2), content(2, 5)]).toEqual(["rock", "rock"]);
+    expect(marked("data-highlight", "line")).toEqual([]);
+    expect(ghosts()).toEqual([]);
+
+    await user.click(button("Undo"));
+    expect([content(2, 2), content(2, 5)]).toEqual(["empty", "empty"]);
+  });
+
+  it("counts a hint that was shown, once however often it is opened", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const engine = answering({ kind: "step", step: lastStep });
+    const { user } = setup(lastCell, { engine, onSolved });
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Close"));
+    expect(closed()).toBe(true);
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Next"));
+    await user.click(button("Apply"));
+    expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 1 } });
+    expect(screen.getByText("With 1 hint.")).toBeInTheDocument();
+  });
+
+  it("counts a hint that was only read", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const engine = answering({ kind: "step", step: lastStep });
+    const { user } = setup(lastCell, { engine, onSolved });
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(cellAt(0, 3));
+    await user.keyboard("p");
+    expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 1 } });
+  });
+
+  it("shows the contradiction of a what-if on the board", async () => {
+    const { user } = setupSample(sampleSteps.whatIfTriple);
+    await user.click(button("Hint"));
+    await panel();
+    expect(marked("data-highlight", "cell")).toEqual(["3,0"]);
+    for (let frame = 0; frame < 5; frame++) await user.click(button("Next"));
+    expect(screen.getByText("Contradiction")).toBeInTheDocument();
+    expect(marked("data-conflict")).toEqual(["3,2", "3,3", "3,4"]);
+    expect(ghosts()).toHaveLength(4);
+    await user.click(button("Next"));
+    expect(marked("data-conflict")).toEqual([]);
+    expect(ghosts()).toEqual(["3,0"]);
+    await user.click(button("Apply"));
+    expect(content(3, 0)).toBe("paper");
+  });
+
+  it("works in strict mode", async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <Player puzzle={easy6.puzzle} solution={easy6.solution} engine={createFixtureEngine()} />
+      </StrictMode>,
+    );
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Next"));
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    expect(content(2, 2)).toBe("rock");
+  });
+
+  it("uses the symbols and the messages of the player", async () => {
+    const labelled = (label: string) => ({ label, render: () => label });
+    const messages = {
+      ...defaultMessages,
+      hint: "Tipp",
+      hints: { ...defaultMessages.hints, panel: "Tipp", next: "Weiter" },
+    };
+    const { user } = setup(easy6, {
+      engine: createFixtureEngine(),
+      symbols: { hands: [labelled("stone"), labelled("sheet"), labelled("blade")] },
+      messages,
+    });
+    await user.click(button("Tipp"));
+    await screen.findByRole("region", { name: "Tipp" });
+    await user.click(button("Weiter"));
+    expect(screen.getByText("So the cells in columns 3 and 6 must be stone.")).toBeInTheDocument();
+  });
+});
+
+describe("the keyboard and the focus", () => {
+  it("asks with H, steps with Enter and gives the focus back to the board", async () => {
+    const { user } = setup(easy6, { engine: createFixtureEngine() });
+    await user.tab();
+    expect(cellAt(0, 0)).toHaveFocus();
+    await user.keyboard("h");
+    await panel();
+    expect(button("Next")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(button("Apply")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(closed()).toBe(true);
+    expect(content(2, 2)).toBe("rock");
+    expect(cellAt(0, 0)).toHaveFocus();
+  });
+
+  it("closes with Escape before it gives up the selection", async () => {
+    const { user } = setup(easy6, { engine: createFixtureEngine() });
+    await user.tab();
+    await user.keyboard("H");
+    await panel();
+    await user.keyboard("{Escape}");
+    expect(closed()).toBe(true);
+    expect(cellAt(0, 0)).toHaveFocus();
+    expect(cellAt(0, 0)).toHaveAttribute("data-selected");
+    await user.keyboard("{Escape}");
+    expect(cellAt(0, 0)).not.toHaveAttribute("data-selected");
+  });
+
+  it("returns the focus to the hint button that opened the hint", async () => {
+    const { user } = setup(easy6, { engine: createFixtureEngine() });
+    button("Hint").focus();
+    await user.keyboard("{Enter}");
+    await panel();
+    expect(button("Next")).toHaveFocus();
+    await user.click(button("Close"));
+    expect(button("Hint")).toHaveFocus();
+  });
+
+  it("leaves the focus alone when it is outside the player", async () => {
+    const { engine, resolve } = manual();
+    const user = userEvent.setup();
+    render(
+      <>
+        <input aria-label="elsewhere" />
+        <Player puzzle={easy6.puzzle} solution={easy6.solution} engine={engine} />
+      </>,
+    );
+    await user.click(button("Hint"));
+    const input = screen.getByRole("textbox", { name: "elsewhere" });
+    await user.click(input);
+    await resolve(0, { kind: "step", step: sampleSteps.pair.step });
+    expect(closed()).toBe(false);
+    expect(input).toHaveFocus();
+  });
+
+  it("does not know H without an engine", async () => {
+    const { user } = setup(easy6);
+    await user.click(cellAt(0, 0));
+    await user.keyboard("h");
+    expect(closed()).toBe(true);
+    expect(screen.queryByRole("button", { name: "Hint" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a change of the board", () => {
+  async function openOn(
+    engine: HintEngine = answering({ kind: "step", step: sampleSteps.pair.step }),
+  ) {
+    const view = setup(easy6, { engine });
+    await view.user.click(cellAt(0, 0));
+    await view.user.keyboard("r");
+    await view.user.click(button("Hint"));
+    await panel();
+    return view;
+  }
+
+  it("closes the hint on an edit", async () => {
+    const { user } = await openOn();
+    await user.click(cellAt(0, 1));
+    expect(closed()).toBe(true);
+    expect(marked("data-highlight", "line")).toEqual([]);
+    expect(button("Hint")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("closes the hint on a key that fills the selected cell", async () => {
+    const { user } = await openOn();
+    await user.keyboard("{Backspace}");
+    expect(closed()).toBe(true);
+    expect(content(0, 0)).toBe("empty");
+  });
+
+  it("closes the hint on undo and on redo", async () => {
+    const { user } = await openOn();
+    await user.click(button("Undo"));
+    expect(closed()).toBe(true);
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Redo"));
+    expect(closed()).toBe(true);
+    expect(content(0, 0)).toBe("rock");
+  });
+
+  it("closes the hint on a reset, and not when the reset is called off", async () => {
+    const { user } = await openOn();
+    await user.click(button("Reset"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(closed()).toBe(false);
+    await user.click(button("Reset"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset" }));
+    expect(closed()).toBe(true);
+  });
+
+  it("keeps the hint open while the selection moves", async () => {
+    const { user } = await openOn();
+    cellAt(0, 0).focus();
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(closed()).toBe(false);
+  });
+
+  it("drops an answer that arrives for an earlier board", async () => {
+    const { engine, hint, resolve } = manual();
+    const { user } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    expect(button("Hint")).toHaveAttribute("aria-busy", "true");
+    await user.click(cellAt(0, 0));
+    // The request is forgotten at once, and the button is free again.
+    expect(button("Hint")).not.toHaveAttribute("aria-busy");
+    await resolve(0, { kind: "step", step: sampleSteps.pair.step });
+    expect(closed()).toBe(true);
+    expect(marked("data-highlight", "line")).toEqual([]);
+
+    // A later request is answered, also when the earlier answer comes after it.
+    await user.click(button("Hint"));
+    expect(hint).toHaveBeenCalledTimes(2);
+    await resolve(1, { kind: "stuck" });
+    expect(screen.getByText("No hint available")).toBeInTheDocument();
+  });
+
+  it("drops an earlier answer that arrives during a later request", async () => {
+    const { engine, resolve, reject } = manual();
+    const { user } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    await user.click(cellAt(0, 0));
+    await user.click(button("Hint"));
+    await resolve(0, { kind: "stuck" });
+    expect(closed()).toBe(true);
+    expect(button("Hint")).toHaveAttribute("aria-busy", "true");
+    await reject(0, new Error("late"));
+    expect(status()).toBeEmptyDOMElement();
+    await resolve(1, { kind: "step", step: sampleSteps.pair.step });
+    expect(screen.getByText("Look at row 3.")).toBeInTheDocument();
+  });
+
+  it("drops the answer for a puzzle that has been replaced", async () => {
+    const { engine, resolve } = manual();
+    const { user, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    rerender(<Player puzzle={easy4.puzzle} solution={easy4.solution} engine={engine} />);
+    expect(button("Hint")).not.toHaveAttribute("aria-busy");
+    await resolve(0, { kind: "step", step: sampleSteps.pair.step });
+    expect(closed()).toBe(true);
+  });
+});
+
+describe("mistakes", () => {
+  it("flags the wrong entries as a check does and says so, without a hint", async () => {
+    const { user } = setup(easy4, { engine: createFixtureEngine() });
+    await user.click(cellAt(0, 0));
+    await user.keyboard("p{ArrowRight}p");
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("2 entries are incorrect. Correct them to get a hint.");
+    });
+    expect(closed()).toBe(true);
+    expect(marked("data-flagged")).toEqual(["0,0", "0,1"]);
+    expect(content(0, 0)).toBe("paper, incorrect");
+    expect(button("Hint")).not.toHaveAttribute("aria-disabled");
+
+    // Correcting an entry takes the notice away, as after a check.
+    await user.keyboard("r");
+    expect(status()).toBeEmptyDOMElement();
+    expect(marked("data-flagged")).toEqual(["0,0"]);
+  });
+
+  it("says it for a single entry", async () => {
+    const { user } = setup(easy4, { engine: createFixtureEngine() });
+    await user.click(cellAt(0, 0));
+    await user.keyboard("p");
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("1 entry is incorrect. Correct it to get a hint.");
+    });
+  });
+
+  it("does not take the word of an engine that sees mistakes where there are none", async () => {
+    const engine = answering({ kind: "mistakes", cells: [{ row: 0, col: 0 }] });
+    const { user } = setup(easy4, { engine });
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("The hint could not be worked out.");
+    });
+    expect(marked("data-flagged")).toEqual([]);
+  });
+});
+
+describe("a board without a hint", () => {
+  it("offers to reveal the first empty cell", async () => {
+    const { user } = setup(easy4, { engine: answering({ kind: "stuck" }) });
+    await user.click(button("Hint"));
+    const region = await panel();
+    expect(within(region).getByText("No hint available")).toBeInTheDocument();
+    expect(
+      within(region).getByText(
+        "No technique finds the next step on this board. You can reveal the marked cell instead.",
+      ),
+    ).toBeInTheDocument();
+    expect(marked("data-highlight", "target")).toEqual(["0,0"]);
+    expect(button("Reveal the cell")).toHaveFocus();
+
+    await user.click(button("Reveal the cell"));
+    expect(closed()).toBe(true);
+    expect(content(0, 0)).toBe("rock");
+    expect(status()).toHaveTextContent("Revealed: the cell in row 1, column 1 is rock.");
+    await user.click(button("Undo"));
+    expect(content(0, 0)).toBe("empty");
+  });
+
+  it("reveals the selected cell when it is empty", async () => {
+    const { user } = setup(easy4, { engine: answering({ kind: "stuck" }) });
+    await user.click(cellAt(2, 1));
+    await user.keyboard("{Backspace}h");
+    await panel();
+    expect(marked("data-highlight", "target")).toEqual(["2,1"]);
+    await user.keyboard("{Enter}");
+    expect(content(2, 1)).toBe("paper");
+    expect(status()).toHaveTextContent("Revealed: the cell in row 3, column 2 is paper.");
+    expect(cellAt(2, 1)).toHaveFocus();
+  });
+
+  it("passes over a selected cell that is filled", async () => {
+    const { user } = setup(easy4, { engine: answering({ kind: "stuck" }) });
+    await user.click(cellAt(1, 1));
+    await user.click(button("Hint"));
+    await panel();
+    expect(marked("data-highlight", "target")).toEqual(["0,0"]);
+  });
+
+  it("counts a revealed cell as a hint, and a declined offer as nothing", async () => {
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const { user } = setup(
+      almostSolved(easy4, [
+        [0, 3],
+        [1, 3],
+      ]),
+      {
+        engine: answering({ kind: "stuck" }),
+        onSolved,
+      },
+    );
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Close"));
+    await user.click(cellAt(0, 3));
+    await user.keyboard("p");
+    await user.click(button("Hint"));
+    await panel();
+    expect(marked("data-highlight", "target")).toEqual(["1,3"]);
+    await user.click(button("Reveal the cell"));
+    expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 1 } });
+  });
+
+  it("does nothing when the engine calls the board solved", async () => {
+    const { engine, resolve } = manual();
+    const { user } = setup(easy4, { engine });
+    await user.click(button("Hint"));
+    await resolve(0, { kind: "solved" });
+    expect(closed()).toBe(true);
+    expect(status()).toBeEmptyDOMElement();
+    expect(button("Hint")).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("a failing engine", () => {
+  it("says so in plain words and lets the game go on", async () => {
+    const { engine, hint, reject, resolve } = manual();
+    const { user } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    await reject(0, new Error("worker crashed"));
+    expect(status()).toHaveTextContent(
+      "The hint could not be worked out. You can keep playing and try again.",
+    );
+    expect(closed()).toBe(true);
+    expect(button("Hint")).not.toHaveAttribute("aria-busy");
+
+    await user.click(cellAt(0, 0));
+    expect(content(0, 0)).toBe("rock");
+    expect(status()).toBeEmptyDOMElement();
+    await user.click(button("Hint"));
+    expect(hint).toHaveBeenCalledTimes(2);
+    await resolve(1, { kind: "stuck" });
+    expect(closed()).toBe(false);
+  });
+
+  it("survives an engine that throws instead of rejecting", async () => {
+    const engine: HintEngine = {
+      hint: () => {
+        throw new Error("no engine");
+      },
+    };
+    const { user } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("The hint could not be worked out.");
+    });
+  });
+
+  it("tells a puzzle without hints from a failure", async () => {
+    const { engine, reject } = manual();
+    const { user } = setup(threeHands6, { engine });
+    await user.click(button("Hint"));
+    await reject(0, createEngineError("unsupported", "three hands"));
+    expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
+  });
+
+  it("never explains a step it does not understand", async () => {
+    const engine = answering({ kind: "step", step: sampleSteps.pair.step });
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const { user } = setup(threeHands6, { engine, onSolved });
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
+    });
+    expect(closed()).toBe(true);
+    expect(marked("data-highlight", "line")).toEqual([]);
+  });
+});
