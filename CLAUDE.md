@@ -56,6 +56,38 @@ guchopa-core  →  guchopa-solver  →  guchopa-generator  →  guchopa-wasm, gu
 There are no cycles and no shortcuts around a layer. Every rule of the game is implemented once,
 in `guchopa-core`, and reused by the layers above it.
 
+### Core types (`guchopa-core`)
+
+One module per concept; everything public is re-exported from the crate root.
+
+- `hand.rs`: `Hand` (`Rock = 0`, `Paper = 1`, `Scissors = 2`; the hand `s + 1` beats the hand
+  `s`), `HandSet` (a bit mask for candidates and notes) and `Hands` (`Two`, `Three`).
+- `rules.rs`: `Rules { hands }` with `check_size`, `sizes` and `quota`. Two hands allow the even
+  sizes from 4 to 16, three hands allow 6, 9 and 12.
+- `geom.rs`: `Cell`, `Line` (`Row`, `Col`), `Dir` and `Edge { cell, dir }`. Each has a fixed
+  enumeration order with `all`, `index` and `from_index`: cells in row-major order, lines as rows
+  and then columns, edges as those that point right and then those that point down. The first
+  cell of an edge is the left or the upper one.
+- `sign.rs`: `Sign` (`Same`, `Differ`, `FirstWins`, `SecondWins`). With
+  `d = (second - first) mod k` these mean `d = 0`, `d != 0`, `d = 2` and `d = 1`. The win signs
+  exist only with three hands.
+- `grid.rs`: `Grid` and `Signs`, dense storage without rules. `line(Line)` yields the contents
+  of a row or column in the order of its positions.
+- `puzzle.rs`, `solution.rs`, `board.rs`: `Puzzle` (rules, givens and signs that fit together),
+  `Solution` (a full board that keeps every rule; `satisfies` compares it with a puzzle) and
+  `Board` (the cells and notes of a game in progress).
+- `check.rs`: `violations` lists the definite rule breaks among the filled cells in a fixed
+  order, and `is_solved` tests a filled board against a puzzle.
+- `text.rs`: `Display` and `FromStr` for `Puzzle` and `Display` for `Solution`. A `ParseError`
+  carries the line and the column. The format is described in the README of the crate.
+- `serde_impl.rs` (feature `serde`): the JSON shapes, also listed in the README of the crate.
+  Reading goes through the validating constructors.
+- `testing.rs`: example puzzles and helpers for the unit tests.
+
+The crate lists itself as a dev-dependency with the `serde` feature, so `cargo test` and
+`cargo clippy --all-targets` always cover the JSON shapes. `cargo clippy -p guchopa-core --lib`
+checks the build without the feature.
+
 ## Development
 
 Run all of these before every commit:
