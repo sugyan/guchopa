@@ -20,6 +20,7 @@ export {
   hasEntries,
   isGiven,
   MAX_HISTORY,
+  revealTarget,
   toBoard,
 } from "./state/reducer.js";
 export type {

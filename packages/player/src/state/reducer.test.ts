@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Cell, Hand, Step } from "../engine/types.js";
+import type { Action, Cell, Hand } from "../engine/types.js";
 import { fixtures } from "../testing/fixtures.js";
 import { parseGrid } from "../testing/text.js";
 import {
@@ -10,6 +10,7 @@ import {
   hasEntries,
   isGiven,
   MAX_HISTORY,
+  revealTarget,
   toBoard,
 } from "./reducer.js";
 import type { GameAction, GameState } from "./types.js";
@@ -387,22 +388,12 @@ describe("place and clear", () => {
 
 describe("givens", () => {
   test("no action changes a given", () => {
-    const hint: Step = {
-      technique: "sign",
-      actions: [{ kind: "place", cell: GIVEN, hand: P }],
-      reason: {
-        kind: "sign",
-        edge: { row: 1, col: 0, dir: "right" },
-        sign: "differ",
-        from: { row: 1, col: 0 },
-        hand: R,
-      },
-    };
     const actions: GameAction[] = [
       { type: "cycle", cell: GIVEN, at: 0 },
       { type: "place", cell: GIVEN, hand: P },
       { type: "clear", cell: GIVEN },
-      { type: "applyHint", step: hint },
+      { type: "applyHint", actions: [{ kind: "place", cell: GIVEN, hand: P }] },
+      { type: "reveal", cell: GIVEN },
       { type: "select", cell: GIVEN },
       { type: "cycle", at: 5000 },
       { type: "place", hand: P },
@@ -571,19 +562,16 @@ describe("solving", () => {
     expect(play(full, { type: "place", cell: { row: 3, col: 3 }, hand: R }).status).toBe("solved");
   });
 
-  test("a solved board ignores edits, checks and hints", () => {
+  test("a solved board ignores edits, checks, hints and reveals", () => {
     const solved = play(start(), ...solvingActions(start()));
-    const step: Step = {
-      technique: "pair",
-      actions: [{ kind: "place", cell: A, hand: P }],
-      reason: { kind: "pair", line: { row: 0 }, cells: [A, B], hand: R },
-    };
     for (const action of [
       { type: "cycle", cell: A, at: 99_999 },
       { type: "place", cell: A, hand: P },
       { type: "clear", cell: A },
       { type: "check" },
-      { type: "applyHint", step },
+      { type: "countHint" },
+      { type: "applyHint", actions: [{ kind: "place", cell: A, hand: P }] },
+      { type: "reveal", cell: A },
     ] satisfies GameAction[]) {
       const next = play(solved, action);
       expect(next.cells, action.type).toBe(solved.cells);
@@ -650,66 +638,101 @@ describe("reset", () => {
   });
 });
 
-describe("applyHint", () => {
-  const step: Step = {
-    technique: "quota-full",
-    actions: [
-      { kind: "place", cell: { row: 0, col: 0 }, hand: R },
-      { kind: "place", cell: { row: 2, col: 0 }, hand: R },
-      { kind: "eliminate", cell: { row: 2, col: 2 }, hand: P },
-    ],
-    reason: {
-      kind: "quota-full",
-      line: { col: 0 },
-      hand: P,
-      cells: [
-        { row: 1, col: 0 },
-        { row: 3, col: 0 },
-      ],
-    },
-  };
+describe("hints", () => {
+  const actions: Action[] = [
+    { kind: "place", cell: { row: 0, col: 0 }, hand: R },
+    { kind: "place", cell: { row: 2, col: 0 }, hand: R },
+    { kind: "eliminate", cell: { row: 2, col: 2 }, hand: P },
+  ];
 
-  test("applies every placement as one undo step and counts the hint", () => {
-    const state = play(start(), { type: "applyHint", step });
+  test("countHint counts a hint and touches nothing else", () => {
+    const before = start();
+    const state = play(before, { type: "countHint" }, { type: "countHint" });
+    expect(state.assists).toEqual({ checks: 0, hints: 2 });
+    expect(state.cells).toBe(before.cells);
+    expect(state.past).toEqual([]);
+  });
+
+  test("applyHint applies every placement as one undo step, without counting", () => {
+    const state = play(start(), { type: "applyHint", actions });
     expect(rows(state)).toEqual(["R...", ".R..", "R...", "P..."]);
     expect(state.past).toHaveLength(1);
-    expect(state.assists).toEqual({ checks: 0, hints: 1 });
+    expect(state.assists).toEqual({ checks: 0, hints: 0 });
     expect(rows(play(state, { type: "undo" }))).toEqual(["....", ".R..", "....", "P..."]);
   });
 
-  test("leaves eliminations to the three-hand game", () => {
-    const state = play(start(), { type: "applyHint", step });
+  test("applyHint leaves eliminations to the three-hand game", () => {
+    const state = play(start(), { type: "applyHint", actions });
     expect(state.cells[2]?.[2]).toBeNull();
     expect(state.notes[2]?.[2]).toBe(0);
   });
 
-  test("removes the flags of the cells it fills", () => {
+  test("applyHint removes the flags of the cells it fills", () => {
     const state = play(
       start(),
       { type: "place", cell: { row: 0, col: 0 }, hand: P },
       { type: "check" },
-      { type: "applyHint", step },
+      { type: "applyHint", actions },
     );
     expect(state.flagged).toEqual([]);
     expect(state.cells[0]?.[0]).toBe(R);
   });
 
-  test("a hint that changes nothing is not counted", () => {
-    const state = play(start(), { type: "applyHint", step });
-    expect(gameReducer(state, { type: "applyHint", step })).toBe(state);
+  test("applyHint with nothing left to place changes nothing", () => {
+    const state = play(start(), { type: "applyHint", actions });
+    expect(gameReducer(state, { type: "applyHint", actions })).toBe(state);
   });
 
-  test("can solve the board", () => {
+  test("applyHint can solve the board", () => {
     const state = start();
-    const whole: Step = {
-      ...step,
-      actions: solvingActions(state).flatMap((action) =>
-        action.type === "place" && action.cell
-          ? [{ kind: "place" as const, cell: action.cell, hand: action.hand }]
-          : [],
-      ),
-    };
-    expect(play(state, { type: "applyHint", step: whole }).status).toBe("solved");
+    const whole = solvingActions(state).flatMap((action): Action[] =>
+      action.type === "place" && action.cell
+        ? [{ kind: "place", cell: action.cell, hand: action.hand }]
+        : [],
+    );
+    expect(play(state, { type: "applyHint", actions: whole }).status).toBe("solved");
+  });
+});
+
+describe("reveal", () => {
+  test("fills the cell from the solution as one undo step, selects it and counts a hint", () => {
+    const state = play(start(), { type: "reveal", cell: B });
+    expect(rows(state)).toEqual(["....", ".R..", "...P", "P..."]);
+    expect(state.selected).toEqual(B);
+    expect(state.assists).toEqual({ checks: 0, hints: 1 });
+    expect(rows(play(state, { type: "undo" }))).toEqual(["....", ".R..", "....", "P..."]);
+  });
+
+  test("replaces a wrong entry", () => {
+    const state = play(start(), { type: "place", cell: A, hand: P }, { type: "reveal", cell: A });
+    expect(state.cells[0]?.[0]).toBe(R);
+  });
+
+  test("changes nothing for a given, a cell that is right already or a cell off the board", () => {
+    const state = play(start(), { type: "place", cell: A, hand: R });
+    for (const cell of [GIVEN, A, { row: 9, col: 0 }]) {
+      expect(gameReducer(state, { type: "reveal", cell })).toBe(state);
+    }
+  });
+});
+
+describe("revealTarget", () => {
+  test("is the selected cell when it is empty", () => {
+    expect(revealTarget(play(start(), { type: "select", cell: B }))).toEqual(B);
+  });
+
+  test("is the first empty cell when nothing is selected or the selection is filled", () => {
+    expect(revealTarget(start())).toEqual({ row: 0, col: 0 });
+    expect(revealTarget(play(start(), { type: "select", cell: GIVEN }))).toEqual({
+      row: 0,
+      col: 0,
+    });
+    const state = play(start(), { type: "place", cell: A, hand: R });
+    expect(revealTarget(state)).toEqual({ row: 0, col: 1 });
+  });
+
+  test("is nothing on a full board", () => {
+    expect(revealTarget(play(start(), ...solvingActions(start())))).toBeNull();
   });
 });
 

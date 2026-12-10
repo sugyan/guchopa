@@ -1,4 +1,4 @@
-import type { Cell, Hand, Puzzle, Step } from "../engine/types.js";
+import type { Action, Cell, Hand, Puzzle } from "../engine/types.js";
 
 /** What undo and redo restore: the hands and the notes of every cell. */
 export interface Snapshot {
@@ -10,7 +10,7 @@ export interface Snapshot {
 export interface Assists {
   /** How often the board was checked against the solution. */
   readonly checks: number;
-  /** How many hints were applied to the board. */
+  /** How many hints the player was shown; revealing a cell counts as one. */
   readonly hints: number;
 }
 
@@ -81,5 +81,12 @@ export type GameAction =
   | { type: "reset" }
   /** Flags the entries that differ from the solution. */
   | { type: "check" }
-  /** Applies the placements of a hint step to the board. */
-  | { type: "applyHint"; step: Step };
+  /** Counts a hint that the player was shown. */
+  | { type: "countHint" }
+  /**
+   * Applies the actions of a hint step to the board as one edit. Eliminations
+   * concern the notes of the three-hand game and are left alone.
+   */
+  | { type: "applyHint"; actions: readonly Action[] }
+  /** Fills a cell with its hand from the solution and selects it. Counts as a hint. */
+  | { type: "reveal"; cell: Cell };

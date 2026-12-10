@@ -47,6 +47,22 @@ export function hasEntries(state: Pick<GameState, "puzzle" | "cells">): boolean 
 }
 
 /**
+ * The cell that a reveal fills when no technique finds a step: the selected
+ * cell when it is empty, otherwise the first empty cell in row-major order.
+ * `null` on a full board.
+ */
+export function revealTarget(state: Pick<GameState, "cells" | "selected">): Cell | null {
+  if (state.selected !== null && handAt(state.cells, state.selected) === null) {
+    return state.selected;
+  }
+  for (const [row, hands] of state.cells.entries()) {
+    const col = hands.indexOf(null);
+    if (col !== -1) return { row, col };
+  }
+  return null;
+}
+
+/**
  * The board in the form the engine expects, for `Engine.hint`. Notes are
  * part of the three-hand game only.
  */
@@ -202,6 +218,10 @@ function edited(state: GameState, changes: readonly Change[], record: boolean): 
   return { ...next, past: [...state.past, snapshot].slice(-MAX_HISTORY), future: [] };
 }
 
+function withHint(state: GameState): GameState {
+  return { ...state, assists: { ...state.assists, hints: state.assists.hints + 1 } };
+}
+
 /** The content a cell cycles to: empty, then every hand in play in ascending order, then empty again. */
 function nextContent(state: GameState, cell: Cell): Hand | null {
   const order: (Hand | null)[] = [null, ...handsInPlay(state.puzzle.rules)];
@@ -242,8 +262,8 @@ function restored(state: GameState, from: "past" | "future"): GameState {
  * returns the state it was given, so callers can compare by identity.
  *
  * - Givens never change, whatever the action.
- * - A solved board ignores edits, checks and hints until it is undone or
- *   reset.
+ * - A solved board ignores edits, checks, hints and reveals until it is
+ *   undone or reset.
  * - Every edit is one undo step, except that quick consecutive cycles of the
  *   same cell share a step (see `CYCLE_MERGE_MS`).
  * - Editing a cell removes the flag a check gave it.
@@ -278,13 +298,20 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const assists = { ...state.assists, checks: state.assists.checks + 1 };
       return { ...state, flagged: findMistakes(state), assists };
     }
+    case "countHint":
+      return state.status === "solved" ? state : withHint(state);
     case "applyHint": {
-      const changes = action.step.actions.flatMap((item) =>
+      const changes = action.actions.flatMap((item) =>
         item.kind === "place" ? [{ cell: item.cell, hand: item.hand }] : [],
       );
-      const next = edited(state, changes, true);
-      if (next === state) return state;
-      return { ...next, assists: { ...next.assists, hints: next.assists.hints + 1 } };
+      return edited(state, changes, true);
+    }
+    case "reveal": {
+      const hand = handAt(state.solution, action.cell);
+      const selected = withSelection(state, action.cell);
+      const next = edited(selected, [{ cell: action.cell, hand }], true);
+      // Nothing to reveal: a given, a cell that is right already, a solved board.
+      return next === selected ? state : withHint(next);
     }
   }
 }
