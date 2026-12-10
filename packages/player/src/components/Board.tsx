@@ -29,8 +29,7 @@ export interface BoardHighlight {
   /** Cells to mark as the ones that are about to change. */
   targets?: readonly Cell[] | undefined;
   /**
-   * Placements to preview: the hand is drawn translucently while its cell is
-   * empty. Eliminations concern the notes of the three-hand game, which the
+   * Placements to preview: the hand is drawn small while its cell is empty. Eliminations concern the notes of the three-hand game, which the
    * board does not draw; they are accepted and show nothing.
    */
   ghosts?: readonly Action[] | undefined;

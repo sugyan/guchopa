@@ -12,7 +12,7 @@ export interface CellViewProps {
   col: number;
   /** The hand in the cell, or `null` when it is empty. */
   hand: Hand | null;
-  /** A hand to draw translucently while the cell is empty. */
+  /** A hand to draw small, as a preview, while the cell is empty. */
   ghost: Hand | null;
   given: boolean;
   selected: boolean;

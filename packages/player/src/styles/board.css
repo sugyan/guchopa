@@ -114,8 +114,13 @@
     color: var(--guchopa-color-scissors);
   }
 
-  .guchopa-player .guchopa-hand[data-ghost] {
-    opacity: 0.45;
+  /*
+   * A ghost is a hand that the board does not hold: it is drawn small, in
+   * its full colour, so that it can be told from an entry and still be read.
+   */
+  .guchopa-player .guchopa-hand[data-ghost] .guchopa-glyph {
+    width: 46%;
+    height: 46%;
   }
 
   .guchopa-player .guchopa-glyph {

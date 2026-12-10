@@ -12,6 +12,7 @@ import {
   type Selector,
   type StyleSheet,
 } from "lightningcss";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -281,5 +282,68 @@ describe("the style sheet", () => {
     const colours = customProperties(light).filter((name) => name.startsWith("--guchopa-color-"));
     expect(colours.length).toBeGreaterThan(10);
     expect(customProperties(system)).toEqual(colours);
+  });
+});
+
+/** The colours that a block of the token file sets, by the name after `--guchopa-color-`. */
+function palette(block: string): Map<string, string> {
+  return new Map(
+    [...block.matchAll(/--guchopa-color-([a-z]+): (#[0-9a-f]{6});/g)].map(
+      ([, name = "", value = ""]) => [name, value] as const,
+    ),
+  );
+}
+
+/** The relative luminance of a colour as WCAG defines it. */
+function luminance(colour: string): number {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((at) => {
+    const channel = parseInt(colour.slice(at, at + 2), 16) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+describe("the palettes", () => {
+  const tokens = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
+  const [light = "", dark = ""] = tokens.split("@media (prefers-color-scheme: dark)");
+  const palettes = [
+    { name: "light", colours: palette(light) },
+    { name: "dark", colours: palette(dark.slice(0, dark.indexOf("}"))) },
+  ];
+
+  /** The contrast ratio of two colours of a palette. */
+  const contrast = (colours: Map<string, string>, one: string, other: string): number => {
+    const [high = 0, low = 0] = [one, other]
+      .map((name) => {
+        const colour = colours.get(name);
+        if (colour === undefined) throw new Error(`no colour ${name}`);
+        return luminance(colour);
+      })
+      .sort((a, b) => b - a);
+    return (high + 0.05) / (low + 0.05);
+  };
+
+  it.each(palettes)("$name: a shape that carries meaning stands out by 3 to 1", ({ colours }) => {
+    expect(colours.size).toBeGreaterThan(10);
+    // A hand on an empty cell and on a given one.
+    for (const hand of ["rock", "paper", "scissors"]) {
+      for (const fill of ["cell", "given"]) {
+        expect(contrast(colours, hand, fill), `${hand} on ${fill}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    // The outline of an empty cell and of a field on the page, and a sign on the board.
+    expect(contrast(colours, "line", "bg")).toBeGreaterThanOrEqual(3);
+    expect(contrast(colours, "sign", "bg")).toBeGreaterThanOrEqual(3);
+    for (const mark of ["hint", "error", "select"]) {
+      expect(contrast(colours, mark, "cell"), mark).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.each(palettes)("$name: text can be read at 4.5 to 1", ({ colours }) => {
+    for (const text of ["text", "muted"]) {
+      for (const ground of ["bg", "surface"]) {
+        expect(contrast(colours, text, ground), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

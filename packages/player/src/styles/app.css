@@ -190,7 +190,7 @@
 
   .guchopa-player .guchopa-input::placeholder {
     color: var(--guchopa-color-muted);
-    opacity: 0.8;
+    opacity: 1;
   }
 
   .guchopa-player .guchopa-input:focus-visible {
