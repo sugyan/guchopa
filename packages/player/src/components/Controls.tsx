@@ -15,6 +15,8 @@ export interface ControlsProps {
   /** The Hint button exists only when a handler is given. */
   onHint?: (() => void) | undefined;
   canHint?: boolean | undefined;
+  /** A hint is being worked out: the Hint button is busy. */
+  hintBusy?: boolean | undefined;
 }
 
 function Arrow({ mirrored = false }: { mirrored?: boolean }) {
@@ -46,6 +48,7 @@ export function Controls({
   onCheck,
   onHint,
   canHint = true,
+  hintBusy = false,
 }: ControlsProps) {
   return (
     <div className="guchopa-controls" role="group" aria-label={messages.controls}>
@@ -62,7 +65,7 @@ export function Controls({
         {messages.check}
       </Button>
       {onHint !== undefined && (
-        <Button disabled={!canHint} onPress={onHint}>
+        <Button disabled={!canHint} busy={hintBusy} onPress={onHint}>
           {messages.hint}
         </Button>
       )}

@@ -12,6 +12,8 @@ export interface ButtonProps {
    * after the last undo.
    */
   disabled?: boolean | undefined;
+  /** The button waits for the result of its last press; it ignores presses, as when disabled. */
+  busy?: boolean | undefined;
   variant?: "primary" | "danger" | "quiet" | undefined;
   /** The accessible name of a button that shows only an icon; also its tooltip. */
   label?: string | undefined;
@@ -19,11 +21,20 @@ export interface ButtonProps {
 }
 
 /** A button of the player. */
-export function Button({ children, onPress, disabled = false, variant, label, ref }: ButtonProps) {
+export function Button({
+  children,
+  onPress,
+  disabled = false,
+  busy = false,
+  variant,
+  label,
+  ref,
+}: ButtonProps) {
+  const inert = disabled || busy;
   const taps = tapHandlers(
     (event) => event.currentTarget,
     () => {
-      if (!disabled) onPress();
+      if (!inert) onPress();
     },
   );
   return (
@@ -33,7 +44,8 @@ export function Button({ children, onPress, disabled = false, variant, label, re
       className="guchopa-button"
       data-variant={variant}
       data-icon={label === undefined ? undefined : true}
-      aria-disabled={disabled || undefined}
+      aria-disabled={inert || undefined}
+      aria-busy={busy || undefined}
       aria-label={label}
       title={label}
       {...taps}

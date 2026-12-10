@@ -90,6 +90,20 @@ describe("Controls", () => {
     expect(onHint).not.toHaveBeenCalled();
   });
 
+  it("shows a hint in the making as a busy button that ignores presses", async () => {
+    const user = userEvent.setup();
+    const onHint = vi.fn<() => void>();
+    setup({ onHint, hintBusy: true });
+    const hint = screen.getByRole("button", { name: "Hint" });
+    expect(hint).toHaveAttribute("aria-busy", "true");
+    expect(hint).toHaveAttribute("aria-disabled", "true");
+    await user.click(hint);
+    hint.focus();
+    await user.keyboard("{Enter}");
+    expect(onHint).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Check" })).not.toHaveAttribute("aria-busy");
+  });
+
   it("uses the messages it is given", () => {
     setup({ messages: { ...defaultMessages, undo: "Zurück", check: "Prüfen" } });
     expect(screen.getByRole("button", { name: "Zurück" })).toBeInTheDocument();

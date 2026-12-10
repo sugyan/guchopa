@@ -55,6 +55,15 @@ describe("keyCommand", () => {
     expect(action("Escape")).toEqual({ type: "select", cell: null });
   });
 
+  it("asks for a hint with H, in either case and with either rule set", () => {
+    expect(action("h")).toEqual({ type: "hint" });
+    expect(action("H", { shiftKey: true })).toEqual({ type: "hint" });
+    expect(action("h", {}, THREE)).toEqual({ type: "hint" });
+    // Ctrl+H and Cmd+H belong to the browser and the system.
+    expect(action("h", { ctrlKey: true })).toBeNull();
+    expect(action("h", { metaKey: true })).toBeNull();
+  });
+
   it("says which keys belong to the board", () => {
     const onBoard = (key: string, modifiers: Partial<KeyStroke> = {}) =>
       keyCommand(stroke(key, modifiers), TWO, 0)?.onBoard;
@@ -62,6 +71,7 @@ describe("keyCommand", () => {
       expect(onBoard(key)).toBe(true);
     }
     expect(onBoard("Escape")).toBe(false);
+    expect(onBoard("h")).toBe(false);
     expect(onBoard("z", { ctrlKey: true })).toBe(false);
   });
 

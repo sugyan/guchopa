@@ -79,6 +79,11 @@
     cursor: default;
   }
 
+  /* A busy button waits for an answer; it is disabled as well. */
+  .guchopa-player .guchopa-button[aria-busy="true"] {
+    cursor: progress;
+  }
+
   /* Hover styles would stick after a tap on a touch screen. */
   @media (hover: hover) {
     .guchopa-player .guchopa-button:not([aria-disabled="true"]):hover {
