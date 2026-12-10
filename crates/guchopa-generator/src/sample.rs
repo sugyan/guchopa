@@ -127,7 +127,8 @@ pub fn sample_solution<R: Rng + ?Sized>(
 mod tests {
     use std::collections::BTreeMap;
 
-    use guchopa_core::Hand;
+    use guchopa_core::{Hand, Puzzle, Signs};
+    use guchopa_solver::ExactSolver;
 
     use super::*;
     use crate::rng::GameRng;
@@ -277,29 +278,114 @@ mod tests {
         );
     }
 
+    /// Of the 395,550 boards of the three-hand game at 6x6 that share a
+    /// first row, how many hold the same hand as that row in 0, 1, ... 6
+    /// columns of the second row.
+    ///
+    /// A line of this size holds every hand twice, so three equal hands
+    /// never meet, and exchanging two rows or two columns of a board gives
+    /// a board. The numbers are therefore the same for every first row, and
+    /// they describe any two rows of a board that is drawn uniformly.
+    const BOARDS_BY_EQUAL_HANDS: [i64; 7] = [111_720, 148_608, 92_952, 29_568, 12_384, 0, 318];
+
+    /// In how many columns two rows of a board hold the same hand.
+    fn equal_hands(solution: &Solution, upper: u8, lower: u8) -> usize {
+        (0..solution.size())
+            .filter(|&col| {
+                solution.get(Cell::new(upper, col)) == solution.get(Cell::new(lower, col))
+            })
+            .count()
+    }
+
     #[test]
-    fn three_hands_come_up_equally_often_in_every_cell() {
-        // The boards of the three-hand game are too many to count each,
-        // but every cell of a uniform board holds every hand with the same
-        // probability, because renaming the hands in a circle maps valid
-        // boards to valid boards.
+    fn boards_of_three_hands_have_the_statistics_of_uniform_ones() {
+        // The boards of the three-hand game are too many to count each, so
+        // two properties of uniformly drawn boards stand in.
         let mut rng = GameRng::new(3);
-        let mut counts = [[0_i64; 3]; 36];
         let draws = 300;
+        let mut hands = [[0_i64; 3]; 36];
+        // For the first two rows and for the last two: how many boards
+        // have 0, 1, 2, 3, or more columns with the same hand in both.
+        let row_pairs = [(0, 1), (4, 5)];
+        let mut equal = [[0_i64; 5]; 2];
         for _ in 0..draws {
             let solution = sample_solution(&mut rng, THREE, 6).unwrap();
             for (cell, hand) in solution.iter() {
-                counts[cell.index(6)][hand.index()] += 1;
+                hands[cell.index(6)][hand.index()] += 1;
+            }
+            for (counts, (upper, lower)) in equal.iter_mut().zip(row_pairs) {
+                counts[equal_hands(&solution, upper, lower).min(4)] += 1;
             }
         }
+
+        // Every cell holds every hand with the same probability, because
+        // renaming the hands in a circle maps valid boards to valid boards.
         // Per cell: 2 degrees of freedom, where a chi-square above 21 has
         // a probability below 0.00003, or 0.1 % for one of the 36 cells.
         let expected = draws / 3;
-        for (index, cell) in counts.iter().enumerate() {
+        for (index, cell) in hands.iter().enumerate() {
             let squares: i64 = cell.iter().map(|count| (count - expected).pow(2)).sum();
             assert!(squares <= 21 * expected, "cell {index}: {cell:?}");
         }
-        assert!(counts.iter().all(|cell| cell[Hand::Scissors.index()] > 0));
+        assert!(hands.iter().all(|cell| cell[Hand::Scissors.index()] > 0));
+
+        // The hands of a cell alone come out right for every sampler that
+        // treats the hands alike, also for one that prefers some boards.
+        // How well two rows agree tells these apart: a sampler that draws
+        // a row again when it does not fit, instead of starting over,
+        // makes the second row independent of the first, and then only a
+        // ninth of the boards has no column with the same hand in both,
+        // not the 28 % of the uniform boards.
+        //
+        // The expected count of a class is `draws * boards / total`, so
+        // chi-square is the sum of `(count * total - draws * boards)^2 /
+        // (draws * boards * total)`. Five classes leave 4 degrees of
+        // freedom, where a value above 18.47 has a probability of 0.1 %.
+        let total: i64 = BOARDS_BY_EQUAL_HANDS.iter().sum();
+        let mut boards = [0_i64; 5];
+        for (hands, count) in BOARDS_BY_EQUAL_HANDS.iter().enumerate() {
+            boards[hands.min(4)] += count;
+        }
+        for (counts, rows) in equal.iter().zip(row_pairs) {
+            assert_eq!(counts.iter().sum::<i64>(), draws);
+            let hundredths: i128 = counts
+                .iter()
+                .zip(boards)
+                .map(|(&count, boards)| {
+                    let difference = i128::from(count * total - draws * boards);
+                    difference * difference * 100 / i128::from(draws * boards * total)
+                })
+                .sum();
+            assert!(hundredths <= 1_847, "rows {rows:?}: {counts:?}");
+        }
+    }
+
+    #[test]
+    #[ignore = "counts 800,000 boards, which takes several seconds without optimisation"]
+    fn the_numbers_of_boards_by_equal_hands_are_exact() {
+        let table = LineTable::get(THREE, 6).unwrap();
+        let solver = ExactSolver::new();
+        for first in [0, table.len() - 1] {
+            let mut boards = [0_i64; 7];
+            for second in 0..table.len() {
+                let mut grid = Grid::new(6);
+                for (row, index) in [(0, first), (1, second)] {
+                    for (col, hand) in (0..6).zip(table.hands(index)) {
+                        grid.set(Cell::new(row, col), Some(hand));
+                    }
+                }
+                let puzzle = Puzzle::new(THREE, grid, Signs::new(6)).unwrap();
+                let equal = table
+                    .hands(first)
+                    .zip(table.hands(second))
+                    .filter(|(above, below)| above == below)
+                    .count();
+                boards[equal] += i64::try_from(solver.count(&puzzle, usize::MAX)).unwrap();
+            }
+            assert_eq!(boards, BOARDS_BY_EQUAL_HANDS, "first row {first}");
+        }
+        // The boards of the game, shared evenly among the 90 first rows.
+        assert_eq!(BOARDS_BY_EQUAL_HANDS.iter().sum::<i64>() * 90, 35_599_500);
     }
 
     #[test]
