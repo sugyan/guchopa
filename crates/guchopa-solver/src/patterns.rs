@@ -492,6 +492,7 @@ mod tests {
     use guchopa_core::{Grid, Line, Puzzle, Signs, violations};
 
     use super::*;
+    use crate::testing::Lcg;
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
@@ -524,19 +525,6 @@ mod tests {
 
     fn table(rules: Rules, n: u8) -> &'static LineTable {
         LineTable::get(rules, n).unwrap()
-    }
-
-    /// A linear congruential generator for candidates and signs.
-    struct Lcg(u64);
-
-    impl Lcg {
-        fn below(&mut self, bound: usize) -> usize {
-            self.0 = self
-                .0
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            ((self.0 >> 33) % bound as u64) as usize
-        }
     }
 
     /// Whether `guchopa_core` finds no broken rule in a board that holds

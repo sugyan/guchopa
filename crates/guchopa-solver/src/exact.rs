@@ -557,7 +557,85 @@ fn solution(puzzle: &Puzzle, cells: &[HandSet]) -> Solution {
 
 #[cfg(test)]
 mod tests {
+    use guchopa_core::{Edge, Hands, Rules, Signs};
+
     use super::*;
+    use crate::testing::Lcg;
+
+    /// A puzzle with at least one solution: a random full board of which
+    /// about a quarter of the hands and of the signs are kept.
+    fn sparse_puzzle(rng: &mut Lcg, rules: Rules, n: u8) -> Puzzle {
+        let blank = Puzzle::new(rules, Grid::new(n), Signs::new(n)).unwrap();
+        let board = ExactSolver::new()
+            .solve_with(&blank, 1, |hands| rng.below(hands))
+            .pop()
+            .unwrap();
+        let mut puzzle = Puzzle::from_solution(&board);
+        for cell in Cell::all(n) {
+            if rng.below(4) != 0 {
+                puzzle.remove_given(cell);
+            }
+        }
+        for edge in Edge::all(n) {
+            if rng.below(4) != 0 {
+                puzzle.remove_sign(edge);
+            }
+        }
+        puzzle
+    }
+
+    #[test]
+    fn propagation_leaves_the_hands_that_both_lines_of_a_cell_allow() {
+        let mut rng = Lcg(9);
+        let sizes = [
+            (Hands::Two, 6),
+            (Hands::Two, 10),
+            (Hands::Three, 6),
+            (Hands::Three, 9),
+        ];
+        let mut few = 0;
+        let mut several = 0;
+        for (hands, n) in sizes {
+            let mut decided_by_propagation = 0;
+            for _ in 0..20 {
+                let puzzle = sparse_puzzle(&mut rng, Rules { hands }, n);
+                let mut frames = Vec::new();
+                let mut search = Search::new(&puzzle, &mut frames);
+                search.start(&puzzle);
+                assert!(search.propagate(0), "{puzzle}");
+                assert_eq!(search.queue, 0);
+                assert_eq!(search.dirty, [0; MAX_LINES]);
+
+                // Every line agrees with the table: its live patterns are
+                // those that fit the candidates and the signs, and every
+                // candidate occurs in one of them.
+                let table = search.table;
+                let frame = &search.frames[0];
+                for line in Line::all(n) {
+                    let index = line.index(n);
+                    let cells = line.cells(n).map(|cell| frame.cells[cell.index(n)]);
+                    let fitting = table.matching(cells.clone(), puzzle.signs().line(line));
+                    assert_eq!(frame.live[index], fitting.len(), "{line:?} of\n{puzzle}");
+                    let alive = &frame.alive[index * search.words..][..search.words];
+                    assert_eq!(count(alive), fitting.len());
+                    for (pos, candidates) in (0..n).zip(cells) {
+                        assert_eq!(candidates, fitting.candidates(pos), "{line:?} of\n{puzzle}");
+                    }
+                    if fitting.len() <= FEW_PATTERNS {
+                        few += 1;
+                    } else {
+                        several += 1;
+                    }
+                }
+                let decided = frame.cells.iter().filter(|set| set.len() == 1).count();
+                decided_by_propagation += decided - puzzle.givens().count();
+            }
+            // The puzzles leave work for the propagation.
+            assert!(decided_by_propagation > 0);
+        }
+        // Both ways to collect the hands of a line were needed.
+        assert!(few > 0 && several > 0);
+    }
 
     #[test]
     fn the_cells_of_a_line_and_its_crossings_follow_the_core_geometry() {

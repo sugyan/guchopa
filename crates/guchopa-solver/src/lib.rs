@@ -2,6 +2,8 @@
 
 mod exact;
 mod patterns;
+#[cfg(test)]
+mod testing;
 
 use guchopa_core::{Puzzle, Solution};
 
