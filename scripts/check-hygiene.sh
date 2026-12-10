@@ -102,7 +102,7 @@ with_foreign_address() {
             host = substr(address, index(address, "@") + 1)
             return address == allowed \
                 || host ~ /^[0-9]+x[.][A-Za-z0-9]+$/ \
-                || (address ~ /^git@/ && next_char ~ /[:\/]/)
+                || (address ~ /^git@/ && (next_char == ":" || next_char == "/"))
         }
         {
             rest = $0
@@ -159,7 +159,9 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
                     print "commit " hash ": " file ": " substr($0, 2)
                 } else if (mark == "-") {
                     old--
-                } else if (mark == " ") {
+                } else if (mark == " " || mark == "") {
+                    # Git can be set up to leave out the mark of a line that
+                    # is empty and unchanged.
                     old--
                     new--
                 }
