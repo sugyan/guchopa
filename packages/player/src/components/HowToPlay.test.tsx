@@ -1,0 +1,152 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { defaultMessages } from "../messages.js";
+import { letterSymbols } from "../symbols/letters.js";
+import { hasHowToPlay, HowToPlay, type HowToPlayProps } from "./HowToPlay.js";
+
+function setup(overrides: Partial<HowToPlayProps> = {}, strict = false) {
+  const props = { rules: { hands: 2 } as const, onClose: vi.fn<() => void>(), ...overrides };
+  const dialog = <HowToPlay {...props} />;
+  const view = render(strict ? <StrictMode>{dialog}</StrictMode> : dialog);
+  return { ...props, ...view };
+}
+
+function dialog(): HTMLDialogElement {
+  return screen.getByRole<HTMLDialogElement>("dialog", { name: "How to play" });
+}
+
+describe("HowToPlay", () => {
+  it("opens as a modal dialog with the goal of the game", () => {
+    setup();
+    expect(dialog().open).toBe(true);
+    expect(
+      within(dialog()).getByText(/^Fill every cell with rock or paper\. /),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the three rules, each with a picture of a board and a caption", () => {
+    setup();
+    const rules = within(dialog()).getAllByRole("listitem");
+    expect(rules).toHaveLength(3);
+    expect(rules[0]).toHaveTextContent("No more than two equal hands lie next to each other");
+    expect(rules[1]).toHaveTextContent("holds rock and paper equally often");
+    expect(rules[2]?.textContent).toContain("A =\u00a0sign joins two equal hands");
+    for (const rule of rules) {
+      const picture = within(rule).getByRole("figure");
+      expect(within(picture).getByRole("img", { name: /^Puzzle board, 4 by 4/ })).toBeVisible();
+    }
+    expect(rules[0]).toHaveTextContent("Row 1 is fine. Row 3 holds paper three times in a row.");
+  });
+
+  it("draws the pictures as boards that take no input", () => {
+    const { container } = setup();
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(screen.queryByRole("gridcell")).toBeNull();
+    expect(container.querySelectorAll(".guchopa-board[data-static]")).toHaveLength(3);
+    // The violations are marked as on the board of the player.
+    expect(container.querySelectorAll(".guchopa-cell[data-conflict]")).toHaveLength(6);
+    expect(container.querySelectorAll(".guchopa-sign")).toHaveLength(4);
+    expect(container.querySelectorAll(".guchopa-sign[data-broken]")).toHaveLength(0);
+  });
+
+  it("explains the input and the buttons for help", () => {
+    setup();
+    const text = dialog().textContent;
+    expect(text).toContain(
+      "Tap or click a cell to change it: empty, rock, paper, and empty again.",
+    );
+    expect(text).toContain("1 or R for rock, 2 or P for paper");
+    expect(text).toContain("Hands that break a rule are marked while you play.");
+    expect(text).toContain("Check marks every entry that differs from the solution.");
+    expect(text).toContain("Hint explains the next step");
+  });
+
+  it("leaves out what the player does not offer", () => {
+    setup({ hints: false, liveFeedback: false });
+    const text = dialog().textContent;
+    expect(text).not.toContain("Hint explains");
+    expect(text).not.toContain("are marked while you play");
+    expect(text).toContain("Check marks every entry");
+  });
+
+  it("starts with the focus on its text, which the keyboard can scroll", () => {
+    const { container } = setup();
+    const body = container.querySelector(".guchopa-help-body");
+    expect(body).toHaveFocus();
+    expect(body).toHaveAttribute("tabindex", "0");
+  });
+
+  it("closes with its button", async () => {
+    const user = userEvent.setup();
+    const { onClose } = setup();
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes when the browser closes it, as the Escape key does", () => {
+    const { onClose } = setup();
+    dialog().close();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on a click outside, but not on a click inside", () => {
+    const { onClose } = setup();
+    fireEvent.click(screen.getByText("Rules"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(dialog());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open in strict mode and closes once", async () => {
+    const user = userEvent.setup();
+    const { onClose } = setup({}, true);
+    expect(dialog().open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Got it" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report a close when it is removed while open", () => {
+    const { onClose, unmount } = setup();
+    unmount();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("uses the symbols and the messages it is given", () => {
+    const messages = {
+      ...defaultMessages,
+      help: { ...defaultMessages.help, title: "Spielregeln", close: "Alles klar" },
+    };
+    const { container } = setup({ symbols: letterSymbols, messages });
+    expect(screen.getByRole("dialog", { name: "Spielregeln" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alles klar" })).toBeInTheDocument();
+    const [rock, paper] = letterSymbols.hands;
+    expect(container.querySelector(".guchopa-help-body")).toHaveTextContent(
+      `Fill every cell with ${rock.label} or ${paper.label}.`,
+    );
+  });
+
+  it("is a themed root of its own that takes no room", () => {
+    const { container } = setup({ theme: "dark" });
+    const root = container.firstElementChild;
+    expect(root).toHaveClass("guchopa-player", "guchopa-help-root");
+    expect(root).toHaveAttribute("data-theme", "dark");
+  });
+});
+
+describe("a game without a description", () => {
+  it("is known beforehand", () => {
+    expect(hasHowToPlay({ hands: 2 })).toBe(true);
+    expect(hasHowToPlay({ hands: 3 })).toBe(false);
+  });
+
+  it("is refused with an error instead of a wrong explanation", () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => render(<HowToPlay rules={{ hands: 3 }} onClose={() => undefined} />)).toThrow(
+      "There is no description of the game with 3 hands.",
+    );
+    quiet.mockRestore();
+  });
+});

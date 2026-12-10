@@ -1,0 +1,84 @@
+@layer guchopa {
+  /* The element around the dialog takes no room where the dialog is rendered. */
+  .guchopa-player.guchopa-help-root,
+  .guchopa-player .guchopa-help-root {
+    display: contents;
+  }
+
+  /* The dialog with the rules: a title, a text that scrolls and a button that stays in view. */
+  .guchopa-player .guchopa-dialog.guchopa-help {
+    width: min(30rem, calc(100vw - 1.5rem));
+    max-width: none;
+    max-height: calc(100dvh - 1.5rem);
+    overflow: hidden;
+  }
+
+  .guchopa-player .guchopa-help[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .guchopa-player .guchopa-help-title {
+    padding: 1.125rem 1.25rem 0.75rem;
+  }
+
+  .guchopa-player .guchopa-help-body {
+    flex: 1;
+    min-height: 0;
+    padding: 0 1.25rem 0.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  .guchopa-player .guchopa-help-body:focus-visible {
+    outline: 2px solid var(--guchopa-color-select);
+    outline-offset: -2px;
+  }
+
+  .guchopa-player .guchopa-help-body p {
+    margin: 0 0 0.5rem;
+  }
+
+  .guchopa-player .guchopa-help-heading {
+    margin: 1rem 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .guchopa-player .guchopa-help-rules {
+    display: grid;
+    gap: 0.875rem;
+    margin: 0;
+    padding-inline-start: 1.25rem;
+  }
+
+  .guchopa-player .guchopa-help-rule::marker {
+    font-weight: 700;
+  }
+
+  /* The picture of a rule, with what it shows in words beside it. */
+  .guchopa-player .guchopa-help-picture {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+    color: var(--guchopa-color-muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+
+  .guchopa-player .guchopa-help-board {
+    --guchopa-cell-max: 2rem;
+    --guchopa-gap: 0.1875rem;
+    flex: none;
+  }
+
+  .guchopa-player .guchopa-help-actions {
+    margin: 0;
+    padding: 0.75rem 1.25rem 1.125rem;
+    border-top: 1px solid var(--guchopa-color-line);
+  }
+}
