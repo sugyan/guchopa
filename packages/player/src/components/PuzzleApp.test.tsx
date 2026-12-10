@@ -305,6 +305,28 @@ describe("the seed", () => {
     expect(generate.mock.calls[0]?.[0].seed).toBe("18446744073709551615");
   });
 
+  it("is refused aloud when Enter is pressed in the field", async () => {
+    const { user } = setup();
+    await form();
+    expect(seedField()).toHaveAccessibleDescription(
+      "Optional. The same seed and settings always give the same puzzle.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // The focus does not move, so only an alert makes a screen reader speak.
+    await user.type(seedField(), "x{Enter}");
+    expect(seedField()).toHaveFocus();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("A seed is a whole number from 0 to 18446744073709551615.");
+    expect(seedField().getAttribute("aria-describedby")).toBe(alert.id);
+
+    await user.type(seedField(), "{Backspace}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(seedField()).toHaveAccessibleDescription(
+      "Optional. The same seed and settings always give the same puzzle.",
+    );
+  });
+
   it("sends the form with Enter", async () => {
     const engine = engineWith();
     const generate = vi.spyOn(engine, "generate");

@@ -190,7 +190,7 @@ export function GenerateForm({
           // Read-only, not disabled: the field keeps the focus that Enter left in it.
           readOnly={busy}
           aria-invalid={seedInvalid || undefined}
-          aria-describedby={`${id}-seed-help`}
+          aria-describedby={seedInvalid ? `${id}-seed-error` : `${id}-seed-help`}
           onChange={(event) => {
             onSeedChange(event.target.value);
           }}
@@ -200,13 +200,22 @@ export function GenerateForm({
             if (!busy) onGenerate();
           }}
         />
-        <p
-          id={`${id}-seed-help`}
-          className="guchopa-field-help"
-          data-invalid={seedInvalid || undefined}
-        >
-          {seedInvalid ? app.seedInvalid : app.seedHelp}
-        </p>
+        {seedInvalid ? (
+          // An alert that is new to the page is announced, also while the focus stays in the field.
+          <p
+            key="error"
+            id={`${id}-seed-error`}
+            className="guchopa-field-help"
+            role="alert"
+            data-invalid
+          >
+            {app.seedInvalid}
+          </p>
+        ) : (
+          <p key="help" id={`${id}-seed-help`} className="guchopa-field-help">
+            {app.seedHelp}
+          </p>
+        )}
       </div>
       {error !== null && (
         <p className="guchopa-form-error" role="alert">
