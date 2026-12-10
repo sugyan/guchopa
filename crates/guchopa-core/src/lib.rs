@@ -5,14 +5,18 @@
 #![warn(missing_docs)]
 
 mod board;
+mod check;
 mod geom;
 mod grid;
 mod hand;
 mod puzzle;
 mod rules;
 mod sign;
+#[cfg(test)]
+mod testing;
 
 pub use board::{Board, BoardError};
+pub use check::{Violation, is_solved, violations};
 pub use geom::{Cell, Dir, Edge, Line};
 pub use grid::{Grid, Signs};
 pub use hand::{Hand, HandSet, HandSetIter, Hands};
