@@ -312,3 +312,41 @@ describe("the rules of the game", () => {
     expect(help.signs).toBe("A = sign joins two equal hands, a × sign joins two different hands.");
   });
 });
+
+describe("the form and the notices of the app", () => {
+  const { app } = messages;
+
+  it("names games, sizes and clue styles", () => {
+    expect(app.gameName(["rock", "paper"])).toBe("Rock and paper");
+    expect(app.gameName(["rock", "paper", "scissors"])).toBe("Rock, paper and scissors");
+    expect(app.sizeName(10)).toBe("10\u00a0×\u00a010");
+    expect(app.styleName).toEqual({
+      mixed: "Mixed",
+      "sign-heavy": "Mostly signs",
+      classic: "Hands only",
+    });
+  });
+
+  it("gives advice that fits where the seed came from", () => {
+    expect(app.targetNotReached({ difficulty: "Hard", seed: "123", fixed: true })).toBe(
+      "No hard puzzle came up for seed 123. Try another seed or another difficulty.",
+    );
+    expect(app.targetNotReached({ difficulty: "Expert", seed: "123", fixed: false })).toBe(
+      "No expert puzzle came up for this seed. " +
+        "Generate again for another seed, or choose another difficulty.",
+    );
+  });
+
+  it("sums up the settings of a puzzle", () => {
+    expect(app.summary({ size: 6, style: "mixed", difficulty: null })).toEqual([
+      "6\u00a0×\u00a06",
+      "Mixed",
+      "Any difficulty",
+    ]);
+    expect(app.summary({ size: 8, style: "classic", difficulty: "Hard" })).toEqual([
+      "8\u00a0×\u00a08",
+      "Hands only",
+      "Hard",
+    ]);
+  });
+});

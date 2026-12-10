@@ -1,4 +1,4 @@
-import type { Cell, Difficulty, Line, Technique } from "./engine/types.js";
+import type { Cell, Difficulty, Line, Style, Technique } from "./engine/types.js";
 import type { Assists } from "./state/types.js";
 
 /** How a cell relates to one of its neighbours through a sign, seen from the cell. */
@@ -190,6 +190,62 @@ export interface HelpMessages {
   hint: string;
 }
 
+/** What `PuzzleApp` says around the player: the form that asks for a puzzle and its notices. */
+export interface AppMessages {
+  /** The heading of the form. */
+  formTitle: string;
+  /** The label of the choice between games. */
+  game: string;
+  /** The name of a game, from the names of its hands. */
+  gameName(hands: readonly string[]): string;
+  size: string;
+  /** The name of a board size, such as "6 × 6". */
+  sizeName(size: number): string;
+  /** The label of the choice between clue styles. */
+  style: string;
+  styleName: Record<Style, string>;
+  difficulty: string;
+  /** The choice that asks for no particular difficulty. */
+  anyDifficulty: string;
+  seed: string;
+  /** Shown in the empty seed field. */
+  seedPlaceholder: string;
+  seedHelp: string;
+  /** The text in the seed field is not a seed. */
+  seedInvalid: string;
+  generate: string;
+  /** The label of the Generate button while a puzzle is being generated. */
+  generating: string;
+  /** Shown while the engine is asked what it offers. */
+  loading: string;
+  /** Shown while the puzzle that the app starts with is being generated. */
+  preparing: string;
+  /** The engine did not say what it offers. */
+  infoFailed: string;
+  retry: string;
+  /** The engine offers no puzzles at all. */
+  nothingOffered: string;
+  /**
+   * No puzzle of the wanted difficulty came up. `fixed` tells that the seed
+   * was chosen by a person or a link and not drawn at random.
+   */
+  targetNotReached(parts: { difficulty: string; seed: string; fixed: boolean }): string;
+  /** The engine does not offer what was asked for. */
+  unsupported: string;
+  /** The engine found the request malformed. */
+  invalidRequest: string;
+  /** Any other failure to generate a puzzle. */
+  failed: string;
+  /** The accessible name of the line under the player that tells which puzzle this is. */
+  summaryLabel: string;
+  /**
+   * The settings a puzzle was asked for, as the items of that line; the seed
+   * follows them. `difficulty` is the name of the wanted difficulty, or
+   * `null` for any.
+   */
+  summary(parts: { size: number; style: Style; difficulty: string | null }): string[];
+}
+
 /**
  * Every string the player shows or announces. The module is the single place
  * to translate or reword the user interface: pass a replacement to the
@@ -229,6 +285,8 @@ export interface Messages {
   hints: HintMessages;
   /** The dialog with the rules of the game. */
   help: HelpMessages;
+  /** What `PuzzleApp` says around the player. */
+  app: AppMessages;
 }
 
 const NEIGHBOURS: Record<SignRelation["neighbour"], string> = {
@@ -504,6 +562,54 @@ const help: HelpMessages = {
     "You can apply the step, or close the hint and make the move yourself.",
 };
 
+const STYLES: Record<Style, string> = {
+  mixed: "Mixed",
+  "sign-heavy": "Mostly signs",
+  classic: "Hands only",
+};
+
+function sizeName(size: number): string {
+  return `${size}\u00a0×\u00a0${size}`;
+}
+
+const app: AppMessages = {
+  formTitle: "New puzzle",
+  game: "Game",
+  gameName: (hands) => capitalised(listed(hands)),
+  size: "Size",
+  sizeName,
+  style: "Clues",
+  styleName: STYLES,
+  difficulty: "Difficulty",
+  anyDifficulty: "Any",
+  seed: "Seed",
+  seedPlaceholder: "random",
+  seedHelp: "Optional. The same seed and settings always give the same puzzle.",
+  seedInvalid: "A seed is a whole number from 0 to 18446744073709551615.",
+  generate: "Generate",
+  generating: "Generating…",
+  loading: "Loading…",
+  preparing: "Preparing the puzzle…",
+  infoFailed: "The puzzle generator could not be started.",
+  retry: "Try again",
+  nothingOffered: "The puzzle generator offers no puzzles.",
+  targetNotReached: ({ difficulty, seed, fixed }) =>
+    fixed
+      ? `No ${difficulty.toLowerCase()} puzzle came up for seed ${seed}. ` +
+        `Try another seed or another difficulty.`
+      : `No ${difficulty.toLowerCase()} puzzle came up for this seed. ` +
+        `Generate again for another seed, or choose another difficulty.`,
+  unsupported: "The generator does not offer puzzles with these settings. Choose other settings.",
+  invalidRequest: "The generator did not accept these settings.",
+  failed: "The puzzle could not be generated. Try again.",
+  summaryLabel: "This puzzle",
+  summary: ({ size, style, difficulty }) => [
+    sizeName(size),
+    STYLES[style],
+    difficulty ?? "Any difficulty",
+  ],
+};
+
 /** The English user interface. */
 export const defaultMessages: Messages = {
   boardLabel: (size) => `Puzzle board, ${size} by ${size} cells`,
@@ -555,4 +661,5 @@ export const defaultMessages: Messages = {
   solvedAnnouncement: "Puzzle solved.",
   hints,
   help,
+  app,
 };
