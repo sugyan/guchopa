@@ -30,7 +30,8 @@ function engineWith(overrides: Partial<Engine> = {}, ...seeds: string[]): Engine
  * the wanted game and size, whatever style and difficulty are asked for.
  */
 function offering(...games: GameInfo[]): Engine {
-  const engine = createFixtureEngine();
+  // Among the 6x6 fixtures, an even seed selects the easy one.
+  const engine = createFixtureEngine({ randomSeed: () => "0" });
   return {
     ...engine,
     info: async (): Promise<EngineInfo> => ({ ...(await engine.info()), games }),
