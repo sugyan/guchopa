@@ -133,7 +133,9 @@ cells.
 ## Features
 
 - `serde`: `Serialize` and `Deserialize` for the public types, in the JSON shapes below.
-  Reading goes through the same checks as the constructors, and unknown fields are rejected.
+  Reading is strict. It goes through the same checks as the constructors. A type with named
+  fields is read from an object only, never from a list of the field values, and an unknown
+  field is rejected in every data format. A `Dir` or a `Sign` is read from its name only.
   A `Solution` is written only: read a `Grid` and pass it to `Solution::new`.
 
 | Type | JSON |

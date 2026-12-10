@@ -1,29 +1,44 @@
-//! `Serialize` and `Deserialize` for the types that need more than a derive.
+//! `Serialize` and `Deserialize` for the public types.
 //!
-//! [`Cell`], [`Line`], [`Dir`], [`Sign`], [`Rules`] and
-//! [`Violation`](crate::Violation) derive their implementations next to
-//! their definitions. The types in this module have a JSON shape that
-//! differs from their Rust shape, or invariants that reading has to check:
+//! [`Cell`], [`Dir`], [`Sign`], [`Rules`] and [`Violation`] derive
+//! `Serialize` next to their definitions, and [`Line`] derives both traits
+//! there. Everything else is in this module: the types whose JSON shape
+//! differs from their Rust shape, and all the reading that has to check
+//! something.
 //!
-//! | Type       | JSON                                                     |
-//! |------------|----------------------------------------------------------|
-//! | `Hand`     | `0`, `1` or `2`                                          |
-//! | `Hands`    | `2` or `3`                                               |
-//! | `HandSet`  | the hands in ascending order, such as `[0, 2]`           |
-//! | `Edge`     | `{ "row": 1, "col": 2, "dir": "down" }`                  |
-//! | `Grid`     | the rows, each a list of hands or `null`                 |
-//! | `Signs`    | `{ "right": [...], "down": [...] }`, lists of rows       |
-//! | `Puzzle`   | `{ "rules": ..., "size": 4, "givens": ..., "signs": ... }` |
-//! | `Solution` | the rows, each a list of hands; written only             |
-//! | `Board`    | `{ "cells": ..., "notes": ... }`, `notes` is optional    |
+//! | Type        | JSON                                                     |
+//! |-------------|----------------------------------------------------------|
+//! | `Hand`      | `0`, `1` or `2`                                          |
+//! | `Hands`     | `2` or `3`                                               |
+//! | `HandSet`   | the hands in ascending order, such as `[0, 2]`           |
+//! | `Rules`     | `{ "hands": 2 }`                                         |
+//! | `Cell`      | `{ "row": 1, "col": 2 }`                                 |
+//! | `Dir`       | `"right"` or `"down"`                                    |
+//! | `Edge`      | `{ "row": 1, "col": 2, "dir": "down" }`                  |
+//! | `Sign`      | `"same"`, `"differ"`, `"first-wins"` or `"second-wins"`  |
+//! | `Grid`      | the rows, each a list of hands or `null`                 |
+//! | `Signs`     | `{ "right": [...], "down": [...] }`, lists of rows       |
+//! | `Puzzle`    | `{ "rules": ..., "size": 4, "givens": ..., "signs": ... }` |
+//! | `Solution`  | the rows, each a list of hands; written only             |
+//! | `Board`     | `{ "cells": ..., "notes": ... }`, `notes` is optional    |
+//! | `Violation` | `{ "kind": "sign", "edge": ... }` and two more kinds     |
 //!
-//! Reading uses the public constructors only, so data that does not make a
-//! valid value is rejected with the message of the constructor.
+//! Reading is strict. It uses the public constructors only, so data that
+//! does not make a valid value is rejected with the message of the
+//! constructor. A type with named fields is read from a map of exactly
+//! these fields and from nothing else, see [`from_map`], and a [`Dir`] or
+//! a [`Sign`] is read from its name and from nothing else, see
+//! [`from_name`].
 
-use serde::de::{self, Deserialize, Deserializer, Unexpected};
+use std::fmt;
+use std::marker::PhantomData;
+
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{self, Deserialize, Deserializer, MapAccess, Unexpected, Visitor};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 use crate::board::Board;
+use crate::check::Violation;
 use crate::geom::{Cell, Dir, Edge, Line};
 use crate::grid::{Grid, Signs};
 use crate::hand::{Hand, HandSet, Hands};
@@ -31,6 +46,89 @@ use crate::puzzle::Puzzle;
 use crate::rules::Rules;
 use crate::sign::Sign;
 use crate::solution::Solution;
+
+/// Reads a `T` from a map and from nothing else. `what` names the value in
+/// the message for anything that is not a map.
+///
+/// `T` is a type that derives `Deserialize` with named fields. On its own,
+/// such a type asks the data format for a struct, and that is too lenient
+/// in two ways. A format may answer with a list of the field values in the
+/// order of their declaration, which the derived code reads as well; JSON
+/// does. And a format may hand over the declared fields only, so that the
+/// derived code never sees a field that it should reject as unknown;
+/// `serde-wasm-bindgen` does. Asking for a map leaves no choice: the format
+/// refuses everything else, and the derived code is shown every entry.
+fn from_map<'de, D, T>(deserializer: D, what: &'static str) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct FromMap<T> {
+        what: &'static str,
+        value: PhantomData<T>,
+    }
+
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for FromMap<T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "a map with the fields of {}", self.what)
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+
+    deserializer.deserialize_map(FromMap {
+        what,
+        value: PhantomData,
+    })
+}
+
+/// Reads one of `names` and returns the entry of `values` in its place.
+/// `what` names the value in the message for anything that is not a string.
+///
+/// The derived code for an enum without fields would also read a map with
+/// the name as its only key.
+fn from_name<'de, D, T>(
+    deserializer: D,
+    what: &'static str,
+    names: &'static [&'static str],
+    values: &'static [T],
+) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Copy,
+{
+    struct FromName<T: 'static> {
+        what: &'static str,
+        names: &'static [&'static str],
+        values: &'static [T],
+    }
+
+    impl<T: Copy> Visitor<'_> for FromName<T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "the name of {}", self.what)
+        }
+
+        fn visit_str<E: de::Error>(self, name: &str) -> Result<T, E> {
+            let mut known = self.names.iter().zip(self.values);
+            match known.find(|(known, _)| **known == name) {
+                Some((_, value)) => Ok(*value),
+                None => Err(E::unknown_variant(name, self.names)),
+            }
+        }
+    }
+
+    deserializer.deserialize_str(FromName {
+        what,
+        names,
+        values,
+    })
+}
 
 impl Serialize for Hand {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -77,6 +175,50 @@ impl<'de> Deserialize<'de> for HandSet {
     }
 }
 
+/// The fields of [`Rules`], for reading.
+#[derive(serde::Deserialize)]
+#[serde(rename = "Rules", deny_unknown_fields)]
+struct RulesRepr {
+    hands: Hands,
+}
+
+impl<'de> Deserialize<'de> for Rules {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Rules, D::Error> {
+        let RulesRepr { hands } = from_map(deserializer, "the rules")?;
+        Ok(Rules { hands })
+    }
+}
+
+/// The fields of a [`Cell`], for reading.
+#[derive(serde::Deserialize)]
+#[serde(rename = "Cell", deny_unknown_fields)]
+struct CellRepr {
+    row: u8,
+    col: u8,
+}
+
+impl<'de> Deserialize<'de> for Cell {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Cell, D::Error> {
+        let CellRepr { row, col } = from_map(deserializer, "a cell")?;
+        Ok(Cell::new(row, col))
+    }
+}
+
+impl<'de> Deserialize<'de> for Dir {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Dir, D::Error> {
+        const NAMES: [&str; 2] = ["right", "down"];
+        const VALUES: [Dir; 2] = [Dir::Right, Dir::Down];
+        from_name(deserializer, "a direction", &NAMES, &VALUES)
+    }
+}
+
+impl<'de> Deserialize<'de> for Sign {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Sign, D::Error> {
+        const NAMES: [&str; 4] = ["same", "differ", "first-wins", "second-wins"];
+        from_name(deserializer, "a sign", &NAMES, &Sign::ALL)
+    }
+}
+
 /// The JSON shape of an edge: the coordinates of its first cell next to the
 /// direction.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -100,7 +242,7 @@ impl Serialize for Edge {
 
 impl<'de> Deserialize<'de> for Edge {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Edge, D::Error> {
-        let EdgeRepr { row, col, dir } = EdgeRepr::deserialize(deserializer)?;
+        let EdgeRepr { row, col, dir } = from_map(deserializer, "an edge")?;
         Ok(Edge::new(Cell::new(row, col), dir))
     }
 }
@@ -196,7 +338,7 @@ impl Serialize for Signs {
 
 impl<'de> Deserialize<'de> for Signs {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Signs, D::Error> {
-        let SignsRepr { right, down } = SignsRepr::deserialize(deserializer)?;
+        let SignsRepr { right, down } = from_map(deserializer, "the signs")?;
         let rows = right.len();
         let n = board_size("signs.right", rows)?;
         check_shape("signs.right", &right, rows, rows.saturating_sub(1))?;
@@ -237,7 +379,7 @@ impl Serialize for Puzzle {
 /// Reads a puzzle and checks it with [`Puzzle::new`].
 impl<'de> Deserialize<'de> for Puzzle {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Puzzle, D::Error> {
-        let repr = PuzzleRepr::deserialize(deserializer)?;
+        let repr: PuzzleRepr = from_map(deserializer, "a puzzle")?;
         if repr.givens.size() != repr.size {
             return Err(de::Error::custom(format_args!(
                 "the size is {} but the givens have {} rows",
@@ -288,7 +430,7 @@ impl Serialize for Board {
 /// Reads a board. Without `notes` every note is empty.
 impl<'de> Deserialize<'de> for Board {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Board, D::Error> {
-        let repr = BoardRepr::deserialize(deserializer)?;
+        let repr: BoardRepr = from_map(deserializer, "a board")?;
         let Some(notes) = repr.notes else {
             return Ok(Board::new(repr.cells));
         };
@@ -296,6 +438,30 @@ impl<'de> Deserialize<'de> for Board {
         check_shape("notes", &notes, n, n)?;
         let notes = notes.into_iter().flatten().collect();
         Board::with_notes(repr.cells, notes).map_err(de::Error::custom)
+    }
+}
+
+/// The fields of a [`Violation`], for reading.
+#[derive(serde::Deserialize)]
+#[serde(
+    rename = "Violation",
+    tag = "kind",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
+enum ViolationRepr {
+    Triple { line: Line, start: u8, hand: Hand },
+    Quota { line: Line, hand: Hand, count: u8 },
+    Sign { edge: Edge },
+}
+
+impl<'de> Deserialize<'de> for Violation {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Violation, D::Error> {
+        Ok(match from_map(deserializer, "a violation")? {
+            ViolationRepr::Triple { line, start, hand } => Violation::Triple { line, start, hand },
+            ViolationRepr::Quota { line, hand, count } => Violation::Quota { line, hand, count },
+            ViolationRepr::Sign { edge } => Violation::Sign { edge },
+        })
     }
 }
 
@@ -307,7 +473,7 @@ mod tests {
     use serde_json::{Value, from_value, json, to_value};
 
     use super::*;
-    use crate::check::{Violation, violations};
+    use crate::check::violations;
     use crate::testing::{SMALL, SMALL_SOLUTION, THREE_HANDS, TWO_HANDS, grid, scattered};
     use Hand::{Paper as P, Rock as R, Scissors as S};
 
@@ -862,6 +1028,266 @@ mod tests {
         ] {
             assert!(from_value::<Violation>(json.clone()).is_err(), "{json}");
         }
+    }
+
+    /// Checks that neither a JSON value nor its text is read as a `T`, and
+    /// returns the message for the value.
+    #[track_caller]
+    fn refused<T: DeserializeOwned + Debug>(json: Value) -> String {
+        let text = json.to_string();
+        let read = serde_json::from_str::<T>(&text);
+        assert!(read.is_err(), "{text} was read as {read:?}");
+        let read = from_value::<T>(json);
+        assert!(read.is_err(), "{text} was read as {read:?}");
+        read.unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_list_of_the_field_values_is_not_read() {
+        let cells = json!([[0, null], [null, 1]]);
+        let line = json!({ "row": 2 });
+        let edge = json!({ "row": 1, "col": 2, "dir": "down" });
+
+        assert_eq!(
+            refused::<Rules>(json!([2])),
+            "invalid type: sequence, expected a map with the fields of the rules"
+        );
+        assert_eq!(
+            refused::<Cell>(json!([1, 2])),
+            "invalid type: sequence, expected a map with the fields of a cell"
+        );
+        assert_eq!(
+            refused::<Edge>(json!([1, 2, "down"])),
+            "invalid type: sequence, expected a map with the fields of an edge"
+        );
+        assert_eq!(
+            refused::<Signs>(json!([[[null], [null]], [[null, null]]])),
+            "invalid type: sequence, expected a map with the fields of the signs"
+        );
+        let puzzle = small_json();
+        let positional = json!([
+            puzzle["rules"],
+            puzzle["size"],
+            puzzle["givens"],
+            puzzle["signs"]
+        ]);
+        assert_eq!(
+            refused::<Puzzle>(positional),
+            "invalid type: sequence, expected a map with the fields of a puzzle"
+        );
+        assert_eq!(
+            refused::<Board>(json!([cells])),
+            "invalid type: sequence, expected a map with the fields of a board"
+        );
+        assert_eq!(
+            refused::<Board>(json!([cells, [[[], []], [[], []]]])),
+            "invalid type: sequence, expected a map with the fields of a board"
+        );
+        for positional in [
+            json!(["triple", line, 1, 0]),
+            json!(["quota", line, 0, 4]),
+            json!(["sign", edge]),
+        ] {
+            assert_eq!(
+                refused::<Violation>(positional),
+                "invalid type: sequence, expected a map with the fields of a violation"
+            );
+        }
+    }
+
+    #[test]
+    fn a_list_is_not_read_inside_another_value() {
+        let mut json = small_json();
+        json["rules"] = json!([2]);
+        refused::<Puzzle>(json);
+
+        let mut json = small_json();
+        json["signs"] = json!([json["signs"]["right"], json["signs"]["down"]]);
+        refused::<Puzzle>(json);
+
+        refused::<Violation>(json!({ "kind": "sign", "edge": [1, 2, "down"] }));
+        refused::<Vec<Cell>>(json!([{ "row": 0, "col": 0 }, [0, 1]]));
+        refused::<Option<Rules>>(json!([3]));
+    }
+
+    #[test]
+    fn a_name_is_not_read_from_a_map() {
+        assert_eq!(
+            refused::<Sign>(json!({ "same": null })),
+            "invalid type: map, expected the name of a sign"
+        );
+        assert_eq!(
+            refused::<Dir>(json!({ "right": null })),
+            "invalid type: map, expected the name of a direction"
+        );
+        for json in [json!({ "differ": [] }), json!(["same"]), json!({})] {
+            refused::<Sign>(json);
+        }
+        for json in [
+            json!({ "down": {} }),
+            json!(["down"]),
+            json!(0),
+            json!(null),
+        ] {
+            refused::<Dir>(json);
+        }
+        assert_eq!(
+            refused::<Sign>(json!("equal")),
+            "unknown variant `equal`, expected one of \
+             `same`, `differ`, `first-wins`, `second-wins`"
+        );
+        assert_eq!(
+            refused::<Dir>(json!("left")),
+            "unknown variant `left`, expected `right` or `down`"
+        );
+
+        // Neither inside another value.
+        refused::<Edge>(json!({ "row": 1, "col": 2, "dir": { "down": null } }));
+        let signs = json!({ "right": [[{ "same": null }], [null]], "down": [[null, null]] });
+        refused::<Signs>(signs);
+    }
+
+    #[test]
+    fn an_unknown_field_is_not_read() {
+        let unknown = |message: String, field: &str| {
+            let expected = format!("unknown field `{field}`");
+            assert!(message.contains(&expected), "{message}");
+        };
+        unknown(refused::<Rules>(json!({ "hands": 2, "size": 4 })), "size");
+        unknown(refused::<Cell>(json!({ "row": 1, "col": 2, "x": 0 })), "x");
+        unknown(
+            refused::<Edge>(json!({ "row": 1, "col": 2, "dir": "down", "sign": "same" })),
+            "sign",
+        );
+        unknown(
+            refused::<Signs>(json!({ "right": [[]], "down": [], "left": [] })),
+            "left",
+        );
+        let mut json = small_json();
+        json["solution"] = json!([]);
+        unknown(refused::<Puzzle>(json), "solution");
+        let mut json = small_json();
+        json["signs"]["up"] = json!([]);
+        unknown(refused::<Puzzle>(json), "up");
+        unknown(
+            refused::<Board>(json!({ "cells": [[0]], "size": 1 })),
+            "size",
+        );
+        unknown(
+            refused::<Violation>(json!({
+                "kind": "sign",
+                "edge": { "row": 1, "col": 2, "dir": "down" },
+                "hand": 0,
+            })),
+            "hand",
+        );
+        unknown(
+            refused::<Violation>(json!({
+                "kind": "sign",
+                "edge": { "row": 1, "col": 2, "dir": "down", "sign": "same" },
+            })),
+            "sign",
+        );
+    }
+
+    /// A data format that shows the reader of a struct the declared fields
+    /// only, as `serde-wasm-bindgen` does with a JavaScript object. It reads
+    /// one level of a JSON value.
+    struct DeclaredFieldsOnly(Value);
+
+    impl<'de> Deserializer<'de> for DeclaredFieldsOnly {
+        type Error = serde_json::Error;
+
+        fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+            self.0.deserialize_any(visitor)
+        }
+
+        fn deserialize_struct<V: Visitor<'de>>(
+            self,
+            _name: &'static str,
+            fields: &'static [&'static str],
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            let Value::Object(mut entries) = self.0 else {
+                return Err(de::Error::custom("not an object"));
+            };
+            entries.retain(|key, _| fields.contains(&key.as_str()));
+            Value::Object(entries).deserialize_any(visitor)
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple
+            tuple_struct map enum identifier ignored_any
+        }
+    }
+
+    #[test]
+    fn an_unknown_field_is_seen_when_a_format_hides_it_from_structs() {
+        #[derive(Debug, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Derived {
+            row: u8,
+        }
+        // The format hides the field from a reader that asks for a struct.
+        let derived = Derived::deserialize(DeclaredFieldsOnly(json!({ "row": 1, "x": 0 })));
+        assert_eq!(derived.unwrap().row, 1);
+
+        #[track_caller]
+        fn unknown<T: DeserializeOwned + Debug>(json: Value, field: &str) {
+            let message = T::deserialize(DeclaredFieldsOnly(json))
+                .unwrap_err()
+                .to_string();
+            let expected = format!("unknown field `{field}`");
+            assert!(message.contains(&expected), "{message}");
+        }
+        unknown::<Rules>(json!({ "hands": 2, "size": 4 }), "size");
+        unknown::<Cell>(json!({ "row": 1, "col": 2, "x": 0 }), "x");
+        unknown::<Edge>(
+            json!({ "row": 1, "col": 2, "dir": "down", "sign": "same" }),
+            "sign",
+        );
+        unknown::<Signs>(json!({ "right": [[]], "down": [], "left": [] }), "left");
+        let mut json = small_json();
+        json["solution"] = json!([]);
+        unknown::<Puzzle>(json, "solution");
+        unknown::<Board>(json!({ "cells": [[0]], "size": 1 }), "size");
+        let edge = json!({ "row": 1, "col": 2, "dir": "down" });
+        unknown::<Violation>(json!({ "kind": "sign", "edge": edge, "hand": 0 }), "hand");
+
+        // What the format shows in full is still read.
+        let cell = Cell::deserialize(DeclaredFieldsOnly(json!({ "row": 1, "col": 2 })));
+        assert_eq!(cell.unwrap(), Cell::new(1, 2));
+        let puzzle = Puzzle::deserialize(DeclaredFieldsOnly(small_json()));
+        assert_eq!(puzzle.unwrap(), SMALL.parse().unwrap());
+    }
+
+    #[test]
+    fn the_fields_of_a_map_are_read_in_any_order() {
+        let cell: Cell = serde_json::from_str(r#"{"col":2,"row":1}"#).unwrap();
+        assert_eq!(cell, Cell::new(1, 2));
+        let edge: Edge = serde_json::from_str(r#"{"dir":"down","col":2,"row":1}"#).unwrap();
+        assert_eq!(edge, Edge::new(Cell::new(1, 2), Dir::Down));
+        let violation: Violation =
+            serde_json::from_str(r#"{"hand":1,"count":4,"line":{"col":0},"kind":"quota"}"#)
+                .unwrap();
+        let line = Line::Col(0);
+        assert_eq!(
+            violation,
+            Violation::Quota {
+                line,
+                hand: P,
+                count: 4
+            }
+        );
+
+        let puzzle: Puzzle = SMALL.parse().unwrap();
+        let json = small_json();
+        let text = format!(
+            r#"{{"signs":{{"down":{},"right":{}}},"givens":{},"size":4,"rules":{}}}"#,
+            json["signs"]["down"], json["signs"]["right"], json["givens"], json["rules"],
+        );
+        assert_eq!(serde_json::from_str::<Puzzle>(&text).unwrap(), puzzle);
     }
 
     #[test]

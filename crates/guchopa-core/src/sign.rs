@@ -22,7 +22,7 @@ use crate::hand::{Hand, Hands};
 /// "different" already says which hand wins, so that game has `Same` and
 /// `Differ` only; see [`Sign::valid_for`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
 pub enum Sign {
     /// Both cells hold the same hand. Written `=`.

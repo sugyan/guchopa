@@ -20,8 +20,7 @@ const THREE_HAND_SIZES: [u8; 3] = [6, 9, 12];
 /// holds each hand in play equally often. The rule set chooses the hands in
 /// play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Rules {
     /// The hands in play.
     pub hands: Hands,
