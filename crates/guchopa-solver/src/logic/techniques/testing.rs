@@ -130,6 +130,11 @@ impl Sketch {
         positions.iter().map(|&pos| self.cell(pos)).collect()
     }
 
+    /// Whether the slot `pos` carries `sign` between two empty cells.
+    pub(crate) fn is_empty_pair(&self, pos: usize, sign: Sign) -> bool {
+        self.signs[pos] == Some(sign) && self.cells[pos].is_none() && self.cells[pos + 1].is_none()
+    }
+
     /// The action that puts `hand` into the cell at `pos`.
     pub(crate) fn place(&self, pos: usize, hand: Hand) -> Action {
         let cell = self.cell(pos);

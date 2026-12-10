@@ -45,6 +45,11 @@ impl LineView {
         self.line
     }
 
+    /// The number of cells of the line.
+    pub(crate) fn size(&self) -> u8 {
+        self.n
+    }
+
     /// How often the line holds each hand when it is complete.
     pub(crate) fn quota(&self) -> u32 {
         u32::from(self.n / 2)
@@ -306,6 +311,7 @@ mod tests {
                 for (line, view) in Line::all(n).zip(views) {
                     assert_eq!(view, state.view(line));
                     assert_eq!(view.line(), line);
+                    assert_eq!(view.size(), n);
                     assert_eq!(view.quota(), u32::from(n) / 2);
                     assert_eq!(view.all(), positions(cells.line(line), |_| true));
                     let (rock, paper) = (Some(Hand::Rock), Some(Hand::Paper));

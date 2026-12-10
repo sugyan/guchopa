@@ -13,6 +13,7 @@ use guchopa_core::{Cell, Hand, Line};
 use super::state::{LineView, State};
 use super::step::{Action, Difficulty, Reason, Step, Technique};
 
+mod equal_pair_capped;
 mod pair;
 mod quota_full;
 mod sandwich;
@@ -32,11 +33,12 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 4] = [
+pub(crate) const IN_LINE: [(Technique, Scan); 5] = [
     (Technique::Pair, pair::scan),
     (Technique::Sandwich, sandwich::scan),
     (Technique::Sign, sign::scan),
     (Technique::QuotaFull, quota_full::scan),
+    (Technique::EqualPairCapped, equal_pair_capped::scan),
 ];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
@@ -88,6 +90,9 @@ enum Kind {
     Sign { pos: u8, from: u8 },
     /// The line holds the hand as often as it may.
     QuotaFull,
+    /// The slot at `pos` carries `=` between two empty cells, and the cell
+    /// at `cap` next to them holds the hand.
+    EqualPairCapped { pos: u8, cap: u8 },
 }
 
 impl Instance {
@@ -123,6 +128,7 @@ impl Instance {
             Kind::Sandwich { .. } => Technique::Sandwich,
             Kind::Sign { .. } => Technique::Sign,
             Kind::QuotaFull => Technique::QuotaFull,
+            Kind::EqualPairCapped { .. } => Technique::EqualPairCapped,
         }
     }
 
@@ -150,6 +156,7 @@ impl Instance {
             Kind::Sandwich { pos } => sandwich::reason(view, pos, hand),
             Kind::Sign { pos, from } => sign::reason(view, pos, from, hand),
             Kind::QuotaFull => quota_full::reason(view, hand),
+            Kind::EqualPairCapped { pos, cap } => equal_pair_capped::reason(view, pos, cap, hand),
         }
     }
 
