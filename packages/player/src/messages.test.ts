@@ -181,10 +181,9 @@ describe("hint texts", () => {
     );
     const block = (start: number) => [0, 1, 2, 3].map((offset) => at(start + offset, 5));
     expect(hints.blocks({ line: col, blocks: [block(0), block(4)], hand: "rock" })).toBe(
-      "In column 6, = signs join the empty cells in rows 2 and 3 and rows 6 and 7, and the " +
-        "cells on both sides of each pair are empty too. Whatever a pair holds, its two " +
-        "neighbours hold the other hand, so rows 1 to 4 and rows 5 to 8 hold rock exactly " +
-        "twice each.",
+      "In column 6, rows 1 to 4 and rows 5 to 8 are empty and a = sign joins the middle two " +
+        "of each group. Whatever those two hold, the cells beside them hold the other hand, " +
+        "so each group holds rock exactly twice.",
     );
   });
 

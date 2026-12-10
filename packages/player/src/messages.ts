@@ -350,15 +350,14 @@ const hints: HintMessages = {
         `${listed(pairs.map((pair) => placesIn(line, pair)))}: ` +
         `each pair holds ${hand} exactly once.`,
   blocks: ({ line, blocks: groups, hand }) => {
-    const inner = groups.map((cells) => placesIn(line, cells.slice(1, 3)));
-    const outer = groups.map((cells) => spanIn(line, cells));
+    const spans = listed(groups.map((cells) => spanIn(line, cells)));
     return groups.length === 1
-      ? `In ${lineName(line)}, a = sign joins the empty cells in ${inner[0] ?? ""}, and the ` +
-          `cells on both sides of them are empty too. Whatever the pair holds, its two ` +
-          `neighbours hold the other hand, so ${outer[0] ?? ""} hold ${hand} exactly twice.`
-      : `In ${lineName(line)}, = signs join the empty cells in ${listed(inner)}, and the ` +
-          `cells on both sides of each pair are empty too. Whatever a pair holds, its two ` +
-          `neighbours hold the other hand, so ${listed(outer)} hold ${hand} exactly twice each.`;
+      ? `In ${lineName(line)}, ${spans} are empty and a = sign joins the middle two. ` +
+          `Whatever those two hold, the cells beside them hold the other hand, ` +
+          `so the four cells hold ${hand} exactly twice.`
+      : `In ${lineName(line)}, ${spans} are empty and a = sign joins the middle two of ` +
+          `each group. Whatever those two hold, the cells beside them hold the other hand, ` +
+          `so each group holds ${hand} exactly twice.`;
   },
   usedUp: ({ line, hand, count, quota }) => {
     const placed =

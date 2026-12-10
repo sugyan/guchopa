@@ -195,9 +195,9 @@ describe("simple steps", () => {
   test("a balanced block names its four cells and the pairs beside it", () => {
     const frame = defined(framesOf(sampleSteps.balancedBlock)[1]);
     expect(texts(frame)).toEqual([
-      "In column 5, a = sign joins the empty cells in rows 4 and 5, and the cells on both " +
-        "sides of them are empty too. Whatever the pair holds, its two neighbours hold the " +
-        "other hand, so rows 3 to 6 hold paper exactly twice.",
+      "In column 5, rows 3 to 6 are empty and a = sign joins the middle two. Whatever those " +
+        "two hold, the cells beside them hold the other hand, so the four cells hold paper " +
+        "exactly twice.",
       "In column 5, a × sign joins the empty cells in rows 7 and 8: exactly one of them is paper.",
       "With the 2 cells that already hold paper, that makes 5, as many as the column may hold.",
       "So the cells in rows 1 and 2 must be rock.",
