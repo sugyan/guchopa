@@ -1,0 +1,26 @@
+# Rust
+target/
+**/*.rs.bk
+
+# wasm-pack output
+pkg/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# Playwright
+test-results/
+playwright-report/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+
+# Local settings of coding agents
+.claude/
