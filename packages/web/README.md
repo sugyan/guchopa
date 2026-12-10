@@ -60,6 +60,13 @@ npm run build   # the player library, then the app in packages/web/dist
 npm run e2e     # browser tests, against the production build
 ```
 
+The browser tests build the app and serve it on port 4173; they never use a server that is
+already running, which could serve an older build. Set `E2E_PORT` when that port is taken:
+
+```bash
+E2E_PORT=4273 npm run e2e
+```
+
 The production build uses the built player package, as another app would. Set `BASE_PATH` for a
 host that does not serve the app from the root of its domain:
 
