@@ -96,6 +96,11 @@ impl Sketch {
         self.cells.len()
     }
 
+    /// How often a complete line holds each hand.
+    pub(crate) fn quota(&self) -> usize {
+        self.len() / 2
+    }
+
     /// The cell at position `pos`.
     pub(crate) fn cell(&self, pos: usize) -> Cell {
         self.line.cell(u8::try_from(pos).unwrap())
@@ -104,6 +109,25 @@ impl Sketch {
     /// The edge of the slot `pos`.
     pub(crate) fn edge(&self, pos: usize) -> Edge {
         self.line.edge(u8::try_from(pos).unwrap())
+    }
+
+    /// The positions of the empty cells, in ascending order.
+    pub(crate) fn empty(&self) -> Vec<usize> {
+        (0..self.len())
+            .filter(|&pos| self.cells[pos].is_none())
+            .collect()
+    }
+
+    /// The positions of the cells that hold `hand`, in ascending order.
+    pub(crate) fn holding(&self, hand: Hand) -> Vec<usize> {
+        (0..self.len())
+            .filter(|&pos| self.cells[pos] == Some(hand))
+            .collect()
+    }
+
+    /// The cells at `positions`.
+    pub(crate) fn cells_at(&self, positions: &[usize]) -> Vec<Cell> {
+        positions.iter().map(|&pos| self.cell(pos)).collect()
     }
 
     /// The action that puts `hand` into the cell at `pos`.

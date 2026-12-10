@@ -45,6 +45,11 @@ impl LineView {
         self.line
     }
 
+    /// How often the line holds each hand when it is complete.
+    pub(crate) fn quota(&self) -> u32 {
+        u32::from(self.n / 2)
+    }
+
     /// The positions of all cells of the line.
     pub(crate) fn all(&self) -> u16 {
         u16::MAX >> (u16::BITS - u32::from(self.n))
@@ -53,6 +58,11 @@ impl LineView {
     /// The positions that hold `hand`.
     pub(crate) fn held(&self, hand: Hand) -> u16 {
         self.held[two_hand_index(hand)]
+    }
+
+    /// How often the line holds `hand` so far.
+    pub(crate) fn count(&self, hand: Hand) -> u32 {
+        self.held(hand).count_ones()
     }
 
     /// The positions of the placed cells.
@@ -296,12 +306,15 @@ mod tests {
                 for (line, view) in Line::all(n).zip(views) {
                     assert_eq!(view, state.view(line));
                     assert_eq!(view.line(), line);
+                    assert_eq!(view.quota(), u32::from(n) / 2);
                     assert_eq!(view.all(), positions(cells.line(line), |_| true));
                     let (rock, paper) = (Some(Hand::Rock), Some(Hand::Paper));
                     let held =
                         [rock, paper].map(|hand| positions(cells.line(line), |at| at == hand));
                     assert_eq!(view.held(Hand::Rock), held[0]);
                     assert_eq!(view.held(Hand::Paper), held[1]);
+                    assert_eq!(view.count(Hand::Rock), held[0].count_ones());
+                    assert_eq!(view.count(Hand::Paper), held[1].count_ones());
                     assert_eq!(view.placed(), held[0] | held[1]);
                     assert_eq!(view.empty(), positions(cells.line(line), |at| at.is_none()));
                     for (pos, hand) in (0..n).zip(cells.line(line)) {

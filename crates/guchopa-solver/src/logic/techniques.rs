@@ -8,12 +8,13 @@
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Hand};
+use guchopa_core::{Cell, Hand, Line};
 
 use super::state::{LineView, State};
 use super::step::{Action, Difficulty, Reason, Step, Technique};
 
 mod pair;
+mod quota_full;
 mod sandwich;
 mod sign;
 #[cfg(test)]
@@ -31,10 +32,11 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 3] = [
+pub(crate) const IN_LINE: [(Technique, Scan); 4] = [
     (Technique::Pair, pair::scan),
     (Technique::Sandwich, sandwich::scan),
     (Technique::Sign, sign::scan),
+    (Technique::QuotaFull, quota_full::scan),
 ];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
@@ -84,6 +86,8 @@ enum Kind {
     /// The slot at `pos` is signed, and of its two ends the one at `from`
     /// is placed.
     Sign { pos: u8, from: u8 },
+    /// The line holds the hand as often as it may.
+    QuotaFull,
 }
 
 impl Instance {
@@ -118,6 +122,7 @@ impl Instance {
             Kind::Pair { .. } => Technique::Pair,
             Kind::Sandwich { .. } => Technique::Sandwich,
             Kind::Sign { .. } => Technique::Sign,
+            Kind::QuotaFull => Technique::QuotaFull,
         }
     }
 
@@ -144,6 +149,7 @@ impl Instance {
             Kind::Pair { pos } => pair::reason(view, pos, hand),
             Kind::Sandwich { pos } => sandwich::reason(view, pos, hand),
             Kind::Sign { pos, from } => sign::reason(view, pos, from, hand),
+            Kind::QuotaFull => quota_full::reason(view, hand),
         }
     }
 
@@ -180,4 +186,9 @@ fn bits(set: u16) -> impl Iterator<Item = u8> {
             pos
         })
     })
+}
+
+/// The cells of `line` at the positions of a set, in ascending order.
+fn cells(line: Line, positions: u16) -> Vec<Cell> {
+    bits(positions).map(|pos| line.cell(pos)).collect()
 }
