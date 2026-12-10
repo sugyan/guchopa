@@ -5,8 +5,8 @@ software around it: a seeded puzzle generator, an exact solver that proves that 
 single solution, a logic solver that rates the difficulty and explains the next step, and a web
 player that runs all of it in the browser through WebAssembly.
 
-The project is at an early stage. The core crate is in place; the solvers, the generator and the
-web player are being built on top of it.
+The project is at an early stage. The core crate and the web player are in place; the solvers,
+the generator and the WebAssembly bindings that connect the two are being built.
 
 ## The two-hand game
 
@@ -52,9 +52,9 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | `crates/guchopa-wasm` | *Planned.* WebAssembly bindings. |
 | `crates/guchopa-cli` | *Planned.* Command-line tool. |
 | `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
-| `packages/player` | *Planned.* Reusable React components for playing a puzzle. |
-| `packages/web` | *Planned.* Web app that runs the engine in a Web Worker. |
-| [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks files and commit messages for content that must not be published. |
+| [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
+| `packages/web` | Web app around the player. It serves a fixed set of puzzles until the engine runs in a Web Worker. |
+| [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks the files and the history for content that must not be published. |
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
 the WebAssembly bindings, the command-line tool and the analysis tools.
@@ -69,6 +69,16 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/check-hygiene.sh
+```
+
+The web packages form an npm workspace and need Node.js 22.13 or later:
+
+```bash
+npm install
+npm run check   # lint, formatting, types and unit tests of every package
+npm run build   # the player library, then the web app
+npm run e2e     # browser tests of the web app, against the production build
+npm run dev     # development server of the web app
 ```
 
 ## About the rules
