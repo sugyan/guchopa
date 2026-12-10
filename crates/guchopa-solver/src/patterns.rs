@@ -276,20 +276,21 @@ impl LineTable {
     /// Removes from `set` every pattern whose hand at position `pos` is not
     /// one of `candidates`.
     pub(crate) fn restrict(&self, set: &mut [u64], pos: usize, candidates: HandSet) {
+        // Every pattern holds one of the hands in play at every position.
+        if HandSet::full(self.rules.hands).is_subset(candidates) {
+            return;
+        }
         let mut hands = candidates.iter();
-        match (hands.next(), hands.next(), hands.next()) {
-            (None, ..) => set.fill(0),
-            (Some(hand), None, _) => and_assign(set, self.cell_set(pos, hand)),
-            (Some(first), Some(second), None) => {
-                if self.rules.hands == Hands::Three {
-                    let (first, second) = (self.cell_set(pos, first), self.cell_set(pos, second));
-                    for ((word, a), b) in set.iter_mut().zip(first).zip(second) {
-                        *word &= a | b;
-                    }
+        match (hands.next(), hands.next()) {
+            (None, _) => set.fill(0),
+            (Some(hand), None) => and_assign(set, self.cell_set(pos, hand)),
+            // A third hand would have made the candidates complete.
+            (Some(first), Some(second)) => {
+                let (first, second) = (self.cell_set(pos, first), self.cell_set(pos, second));
+                for ((word, first), second) in set.iter_mut().zip(first).zip(second) {
+                    *word &= first | second;
                 }
             }
-            // Every pattern holds one of the three hands at every position.
-            (Some(_), Some(_), Some(_)) => {}
         }
     }
 
@@ -832,6 +833,26 @@ mod tests {
         assert_eq!(set.len(), 0);
         assert_eq!(set.nth(0), None);
         assert_eq!(set.candidates(0), HandSet::EMPTY);
+    }
+
+    #[test]
+    fn a_candidate_that_is_not_in_play_fits_no_pattern() {
+        let table = table(TWO, 4);
+        let any = HandSet::full(Hands::Two);
+        let rock_or_scissors: HandSet = [Hand::Rock, Hand::Scissors].into_iter().collect();
+        let with_stranger = table.matching([rock_or_scissors, any, any, any], [None; 3]);
+        let rock = table.matching([HandSet::only(Hand::Rock), any, any, any], [None; 3]);
+        assert!(with_stranger.iter().eq(rock.iter()));
+        assert_eq!(rock.len(), 3);
+
+        let scissors = HandSet::only(Hand::Scissors);
+        assert!(
+            table
+                .matching([scissors, any, any, any], [None; 3])
+                .is_empty()
+        );
+        let all = table.matching([HandSet::full(Hands::Three); 4], [None; 3]);
+        assert_eq!(all.len(), 6);
     }
 
     #[test]
