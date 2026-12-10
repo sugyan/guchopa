@@ -60,8 +60,9 @@ guchopa solve [--count <LIMIT>] [FILE]
 ```
 
 Reads a puzzle in the text format from the file, or from standard input when no file is named or
-the file is `-`, and prints its solution as a board. Puzzles of both games and of every board
-size are solved; a puzzle of the three-hand game starts with the line `hands=3`.
+the file is `-`, and prints its solution as a board. Puzzles of the two-hand game are solved on
+every board size. The tool does not support the three-hand game yet: a puzzle of that game, which
+starts with the line `hands=3`, is refused with a message that says so.
 
 ```text
 $ guchopa generate --size 6 --seed 1 | guchopa solve
@@ -97,5 +98,5 @@ $ guchopa solve --count 1000 blank-4x4.txt
 | Status | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | The command failed: a size that is not offered, a file that cannot be read, a text that is not a puzzle (reported with its line and column), or a puzzle without exactly one solution. The message on standard error starts with `guchopa:`. |
+| 1 | The command failed: a size that is not offered, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle of the three-hand game, or a puzzle without exactly one solution. The message on standard error starts with `guchopa:`. |
 | 2 | The command line is malformed. |

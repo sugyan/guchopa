@@ -115,6 +115,8 @@ enum CliError {
     Io(String, io::Error),
     /// The input is not a puzzle. The text names the input.
     Parse(String, ParseError),
+    /// The puzzle belongs to a game that the tool does not serve.
+    UnsupportedGame(Hands),
     /// The puzzle contradicts itself.
     NoSolution,
     /// The puzzle has at least two solutions.
@@ -134,6 +136,9 @@ impl fmt::Display for CliError {
             }
             CliError::Io(name, error) => write!(f, "{name}: {error}"),
             CliError::Parse(name, error) => write!(f, "{name}: {error}"),
+            CliError::UnsupportedGame(hands) => {
+                write!(f, "puzzles with {hands} hands are not supported yet")
+            }
             CliError::NoSolution => f.write_str("the puzzle has no solution"),
             CliError::ManySolutions => f.write_str("the puzzle has more than one solution"),
         }
@@ -207,6 +212,12 @@ fn seed_from_clock() -> u64 {
 fn solve(args: &SolveArgs) -> Result<(), CliError> {
     let (name, text) = read_input(args.file.as_deref())?;
     let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
+    // The tool serves one game for now. A puzzle of the other one is refused
+    // by every command rather than served by some.
+    let hands = puzzle.rules().hands;
+    if hands != Hands::Two {
+        return Err(CliError::UnsupportedGame(hands));
+    }
     let solver = ExactSolver::new();
     if let Some(limit) = args.count {
         // A limit beyond the address space is as good as none.
@@ -296,6 +307,10 @@ mod tests {
             parse
                 .to_string()
                 .starts_with("puzzle.txt: line 1, column 1: ")
+        );
+        assert_eq!(
+            CliError::UnsupportedGame(Hands::Three).to_string(),
+            "puzzles with 3 hands are not supported yet"
         );
         assert_eq!(
             CliError::NoSolution.to_string(),

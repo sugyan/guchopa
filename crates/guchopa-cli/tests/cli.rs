@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use guchopa_core::{Cell, Grid, Hand, Puzzle, Solution};
+use guchopa_core::{Grid, Puzzle, Solution};
 use guchopa_generator::GENERATOR_VERSION;
 use serde_json::{Value, json};
 
@@ -69,7 +69,8 @@ const IMPOSSIBLE: &str = "\
 +---------+
 ";
 
-/// A puzzle of the three-hand game with one solution.
+/// A puzzle of the three-hand game with one solution. The program does not
+/// serve that game yet.
 const THREE_HANDS: &str = "\
 hands=3
 +-------------+
@@ -336,18 +337,17 @@ fn solve_counts_the_solutions_up_to_the_limit() {
 }
 
 #[test]
-fn solve_solves_the_three_hand_game() {
-    let text = output(&["solve"], THREE_HANDS);
-    let rows = ["RPSSRP", "PSRPSR", "PPSSRR", "SRRPPS", "SRPRPS", "RSPRSP"];
-    let mut lines = text.lines();
-    assert_eq!(lines.next(), Some("hands=3"));
-    // The solution is printed in the format of a puzzle, so it can be read
-    // as one.
-    let solved: Puzzle = text.parse().expect("the solution is a puzzle");
-    for (cell, letter) in Cell::all(6).zip(rows.concat().chars()) {
-        assert_eq!(solved.givens().get(cell), Hand::from_letter(letter));
-    }
-    assert_eq!(output(&["solve", "--count", "9"], THREE_HANDS), "1\n");
+fn solve_refuses_the_three_hand_game() {
+    let refusal = "guchopa: puzzles with 3 hands are not supported yet\n";
+    assert_eq!(failure(&["solve"], THREE_HANDS), refusal);
+    assert_eq!(failure(&["solve", "--count", "9"], THREE_HANDS), refusal);
+    let path = file("three-hands.txt", THREE_HANDS);
+    let path = path.to_str().expect("the path is text");
+    assert_eq!(failure(&["solve", path], ""), refusal);
+    // A text that is no puzzle of that game either is reported as such.
+    let broken = THREE_HANDS.replacen('S', "Q", 1);
+    let message = failure(&["solve"], &broken);
+    assert!(message.contains("'Q' is not a cell"), "{message}");
 }
 
 #[test]

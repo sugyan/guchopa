@@ -163,10 +163,12 @@ and a loop over attempts to `generate`.
 ### Command-line tool (`guchopa-cli`)
 
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
-puzzle of a seed as text or JSON and offers the two-hand game only; `solve` reads a puzzle in the
-text format, prints its solution or, with `--count`, the number of its solutions. A failure is a
-message on standard error that starts with `guchopa:` and the exit status 1; the program does
-not panic on bad input. `tests/cli.rs` runs the built program.
+puzzle of a seed as text or JSON; `solve` reads a puzzle in the text format, prints its solution
+or, with `--count`, the number of its solutions. Both serve the two-hand game only: `solve`
+refuses a puzzle of the three-hand game with an explicit message, although the exact solver
+could solve it, until the whole tool supports that game. A failure is a message on standard
+error that starts with `guchopa:` and the exit status 1; the program does not panic on bad
+input. `tests/cli.rs` runs the built program.
 
 ### Web packages (`packages/`)
 
