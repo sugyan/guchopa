@@ -1,0 +1,252 @@
+import { useImperativeHandle, useMemo, useRef, type FocusEvent, type Ref } from "react";
+import type { Action, Cell, Edge, Hand, Line, Puzzle } from "../engine/types.js";
+import {
+  defaultMessages,
+  type CellDescription,
+  type Messages,
+  type SignRelation,
+} from "../messages.js";
+import { allEdges, cellKey, edgeKey, handAt, lineCells, type Grid } from "../state/geometry.js";
+import { signAt, type ViolationMarks } from "../state/rules.js";
+import { handSymbols } from "../symbols/hands.js";
+import type { SymbolSet } from "../symbols/types.js";
+import { CellView, cellOfElement, type CellHighlight } from "./CellView.js";
+import { classNames, customProperties, Root, type Theme } from "./root.js";
+import { SignView } from "./SignView.js";
+import { tapHandlers } from "./tap.js";
+
+/**
+ * What a board emphasises on top of the game itself, for example to
+ * illustrate a hint. Everything is optional.
+ */
+export interface BoardHighlight {
+  /** Rows and columns to tint. */
+  lines?: readonly Line[] | undefined;
+  /** Cells to emphasise, such as the cells a deduction starts from. */
+  cells?: readonly Cell[] | undefined;
+  /** Signs to emphasise. An edge without a sign shows nothing. */
+  edges?: readonly Edge[] | undefined;
+  /** Cells to mark as the ones that are about to change. */
+  targets?: readonly Cell[] | undefined;
+  /**
+   * Placements to preview: the hand is drawn translucently while its cell is
+   * empty. Eliminations concern the notes of the three-hand game, which the
+   * board does not draw; they are accepted and show nothing.
+   */
+  ghosts?: readonly Action[] | undefined;
+}
+
+/** What a host can ask of a rendered board. */
+export interface BoardHandle {
+  /** Moves the keyboard focus to a cell. */
+  focusCell(cell: Cell): void;
+}
+
+/** The properties of `Board`. */
+export interface BoardProps {
+  puzzle: Puzzle;
+  /** The hands on the board, givens included. Defaults to the givens of the puzzle. */
+  cells?: Grid | undefined;
+  /** The cell that shows the selection ring and is the tab stop of the grid. */
+  selected?: Cell | null | undefined;
+  /** The entries to mark as wrong. */
+  flagged?: readonly Cell[] | undefined;
+  /** The cells and signs to mark as breaking a rule; see `violationMarks`. */
+  marks?: ViolationMarks | undefined;
+  highlight?: BoardHighlight | undefined;
+  /** Shows the board in its completed state. */
+  solved?: boolean | undefined;
+  symbols?: SymbolSet | undefined;
+  messages?: Messages | undefined;
+  /** Used when the board is not rendered inside another component of the player. */
+  theme?: Theme | undefined;
+  className?: string | undefined;
+  /** The `id` of an element that describes the grid, such as keyboard instructions. */
+  describedBy?: string | undefined;
+  /** A cell was tapped, clicked or activated by assistive technology. */
+  onCellTap?: ((cell: Cell) => void) | undefined;
+  /** The keyboard focus moved to a cell. */
+  onCellFocus?: ((cell: Cell) => void) | undefined;
+  ref?: Ref<BoardHandle> | undefined;
+}
+
+function relation(sign: NonNullable<ReturnType<typeof signAt>>, isFirst: boolean) {
+  if (sign === "same" || sign === "differ") return sign;
+  return (sign === "first-wins") === isFirst ? "wins" : "loses";
+}
+
+/** The signs around a cell, from its own point of view: left, right, above, below. */
+function signsOf(puzzle: Puzzle, { row, col }: Cell): SignRelation[] {
+  const around: [SignRelation["neighbour"], Edge, boolean][] = [
+    ["left", { row, col: col - 1, dir: "right" }, false],
+    ["right", { row, col, dir: "right" }, true],
+    ["above", { row: row - 1, col, dir: "down" }, false],
+    ["below", { row, col, dir: "down" }, true],
+  ];
+  return around.flatMap(([neighbour, edge, isFirst]) => {
+    const sign = signAt(puzzle, edge);
+    return sign === null ? [] : [{ relation: relation(sign, isFirst), neighbour }];
+  });
+}
+
+function keysOf(cells: readonly Cell[] | undefined): ReadonlySet<string> {
+  return new Set(cells?.map(cellKey));
+}
+
+/**
+ * The board of a puzzle: an accessible grid of cells with the signs drawn on
+ * the borders between them. The board only displays what it is given and
+ * reports taps and focus; `Player` adds the game around it.
+ *
+ * The cells grow with the width the board is given, up to
+ * `--guchopa-cell-max`.
+ */
+export function Board({
+  puzzle,
+  cells = puzzle.givens,
+  selected = null,
+  flagged,
+  marks,
+  highlight,
+  solved = false,
+  symbols = handSymbols,
+  messages = defaultMessages,
+  theme,
+  className,
+  describedBy,
+  onCellTap,
+  onCellFocus,
+  ref,
+}: BoardProps) {
+  const { size } = puzzle;
+  const grid = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusCell({ row, col }) {
+        grid.current?.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${col}"]`)?.focus();
+      },
+    }),
+    [],
+  );
+
+  const signs = useMemo(
+    () =>
+      allEdges(size).flatMap((edge) => {
+        const sign = signAt(puzzle, edge);
+        return sign === null ? [] : [{ edge, sign, key: edgeKey(edge) }];
+      }),
+    [puzzle, size],
+  );
+  const signsByCell = useMemo(
+    () =>
+      Array.from({ length: size }, (_, row) =>
+        Array.from({ length: size }, (_, col) => signsOf(puzzle, { row, col })),
+      ),
+    [puzzle, size],
+  );
+
+  const flaggedCells = keysOf(flagged);
+  const conflictCells = keysOf(marks?.cells);
+  const brokenEdges = new Set(marks?.edges.map(edgeKey));
+  const lineCellKeys = keysOf(highlight?.lines?.flatMap((line) => lineCells(line, size)));
+  const emphasised = keysOf(highlight?.cells);
+  const targets = keysOf(highlight?.targets);
+  const highlightedEdges = new Set(highlight?.edges?.map(edgeKey));
+  const ghosts = new Map<string, Hand>();
+  for (const ghost of highlight?.ghosts ?? []) {
+    if (ghost.kind === "place") ghosts.set(cellKey(ghost.cell), ghost.hand);
+  }
+
+  const highlightOf = (key: string): CellHighlight | null => {
+    if (targets.has(key)) return "target";
+    if (emphasised.has(key)) return "cell";
+    return lineCellKeys.has(key) ? "line" : null;
+  };
+
+  const taps = tapHandlers(
+    (event) => (event.target as Element).closest(".guchopa-cell"),
+    (element) => {
+      const cell = cellOfElement(element);
+      if (cell !== null) onCellTap?.(cell);
+    },
+  );
+  const handleFocus = (event: FocusEvent) => {
+    const cell = cellOfElement(event.target);
+    if (cell !== null) onCellFocus?.(cell);
+  };
+
+  const tabStop = selected ?? { row: 0, col: 0 };
+  const indices = Array.from({ length: size }, (_, index) => index);
+
+  return (
+    <Root theme={theme} className={classNames("guchopa-board-frame", className)}>
+      <div
+        className="guchopa-board"
+        data-solved={solved || undefined}
+        style={customProperties({ "--guchopa-n": size })}
+      >
+        <div
+          ref={grid}
+          className="guchopa-grid"
+          role="grid"
+          aria-label={messages.boardLabel(size)}
+          aria-describedby={describedBy}
+          onFocus={handleFocus}
+          {...taps}
+        >
+          {indices.map((row) => (
+            <div key={row} className="guchopa-row" role="row">
+              {indices.map((col) => {
+                const cell = { row, col };
+                const key = cellKey(cell);
+                const hand = handAt(cells, cell);
+                const given = handAt(puzzle.givens, cell) !== null;
+                const description: CellDescription = {
+                  row,
+                  col,
+                  hand: hand === null ? null : symbols.hands[hand].label,
+                  given,
+                  flagged: flaggedCells.has(key),
+                  conflict: conflictCells.has(key),
+                  signs: signsByCell[row]?.[col] ?? [],
+                };
+                return (
+                  <CellView
+                    key={col}
+                    row={row}
+                    col={col}
+                    hand={hand}
+                    ghost={ghosts.get(key) ?? null}
+                    given={given}
+                    selected={selected?.row === row && selected.col === col}
+                    tabbable={tabStop.row === row && tabStop.col === col}
+                    flagged={description.flagged}
+                    conflict={description.conflict}
+                    highlight={highlightOf(key)}
+                    label={messages.cellLabel(description)}
+                    symbols={symbols}
+                  />
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="guchopa-signs" aria-hidden="true">
+          {signs.map(({ edge, sign, key }) => (
+            <SignView
+              key={key}
+              row={edge.row}
+              col={edge.col}
+              dir={edge.dir}
+              sign={sign}
+              broken={brokenEdges.has(key)}
+              highlighted={highlightedEdges.has(key)}
+            />
+          ))}
+        </div>
+      </div>
+    </Root>
+  );
+}

@@ -1,0 +1,95 @@
+import { memo } from "react";
+import type { Cell, Hand } from "../engine/types.js";
+import type { SymbolSet } from "../symbols/types.js";
+import { customProperties } from "./root.js";
+
+/** How a hint emphasises a cell, strongest first. */
+export type CellHighlight = "target" | "cell" | "line";
+
+/** The properties of `CellView`. */
+export interface CellViewProps {
+  row: number;
+  col: number;
+  /** The hand in the cell, or `null` when it is empty. */
+  hand: Hand | null;
+  /** A hand to draw translucently while the cell is empty. */
+  ghost: Hand | null;
+  given: boolean;
+  selected: boolean;
+  /** Whether the cell is the one stop of the grid in the tab order. */
+  tabbable: boolean;
+  /** The last check found the entry to be wrong. */
+  flagged: boolean;
+  /** The cell takes part in a rule violation. */
+  conflict: boolean;
+  highlight: CellHighlight | null;
+  /** The accessible name of the cell. */
+  label: string;
+  symbols: SymbolSet;
+}
+
+/** One cell of the board. */
+export const CellView = memo(function CellView({
+  row,
+  col,
+  hand,
+  ghost,
+  given,
+  selected,
+  tabbable,
+  flagged,
+  conflict,
+  highlight,
+  label,
+  symbols,
+}: CellViewProps) {
+  const shown = hand ?? ghost;
+  return (
+    <div
+      role="gridcell"
+      className="guchopa-cell"
+      tabIndex={tabbable ? 0 : -1}
+      aria-label={label}
+      aria-invalid={flagged || (conflict && !given) || undefined}
+      data-row={row}
+      data-col={col}
+      data-given={given || undefined}
+      data-selected={selected || undefined}
+      data-flagged={flagged || undefined}
+      data-conflict={conflict || undefined}
+      data-highlight={highlight ?? undefined}
+      style={customProperties({ "--guchopa-wave": row + col })}
+    >
+      {shown !== null && (
+        <span
+          key={shown}
+          className="guchopa-hand"
+          data-hand={shown}
+          data-ghost={hand === null || undefined}
+        >
+          {symbols.hands[shown].render()}
+        </span>
+      )}
+      {flagged && (
+        <span className="guchopa-cell-flag" aria-hidden="true">
+          <svg viewBox="0 0 16 16">
+            <path
+              d="M8 3.6v5.2M8 11.9v.1"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
+      )}
+    </div>
+  );
+});
+
+/** The cell that an element of the board belongs to, or `null` for any other element. */
+export function cellOfElement(element: Element | null): Cell | null {
+  const cell = element?.closest<HTMLElement>(".guchopa-cell");
+  if (cell == null) return null;
+  return { row: Number(cell.dataset.row), col: Number(cell.dataset.col) };
+}
