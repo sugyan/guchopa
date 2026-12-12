@@ -4,7 +4,10 @@
 #     npm install github:<owner>/<repository>#player-dist
 #
 # The branch holds one commit without parents, made afresh by every run and
-# pushed with force: it is a build output, not a history.
+# pushed with force: it is a build output, not a history. Every build also
+# gets a tag, player-dist-<first 8 characters of the source commit>, which is
+# never moved, so that a build can still be installed after the branch has
+# gone on to the next one.
 name: player-dist
 
 on:
@@ -73,7 +76,14 @@ jobs:
       # The commit carries the time of the source commit, so that the same
       # source gives the same commit and a second run changes nothing. Every
       # file of the package is added, whatever the runner is set to ignore.
-      - name: Push the branch player-dist
+      #
+      # The lock file of a project that installed the branch names the commit
+      # of the build. The tag keeps that commit in the repository when the
+      # branch is replaced; without it, `npm ci` of such a project would fail
+      # from the next build on. The branch and the tag are pushed as one
+      # transaction, and the tag without force: if the tag exists and names
+      # another commit, the push is refused as a whole and the run fails.
+      - name: Push the branch player-dist and the tag of the build
         run: |
           source_date=$(git log -1 --format=%cI "$GITHUB_SHA")
           export GIT_AUTHOR_DATE="$source_date" GIT_COMMITTER_DATE="$source_date"
@@ -86,4 +96,6 @@ jobs:
             -m "Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
           git -C "$PLAYER_DIST" log --stat
           git fetch -q --no-tags "$PLAYER_DIST" player-dist
-          git push --force origin FETCH_HEAD:refs/heads/player-dist
+          git push --atomic origin \
+            "+FETCH_HEAD:refs/heads/player-dist" \
+            "FETCH_HEAD:refs/tags/player-dist-${GITHUB_SHA::8}"
