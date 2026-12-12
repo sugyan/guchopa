@@ -1,0 +1,1220 @@
+//! The words of the tool for hints and for the steps of the logic solver.
+//!
+//! A hint is told the way a person would tell it to another: where to
+//! look, what is there, and what follows. Rows, columns and the cells of a
+//! line are counted from 1, and inside a sentence about one line a cell is
+//! named by what tells it apart there: its column in a row, its row in a
+//! column. Every text that a hint can show is in this module.
+
+use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign, Violation};
+use guchopa_solver::logic::{
+    Action, Blocked, Contradiction, Hint, Implication, Reason, Step, Technique, Witness,
+};
+
+/// What `guchopa hint` prints for `hint`, a hint for a board of `puzzle`.
+/// The text has one or more lines and no line break at its end.
+pub fn hint_text(puzzle: &Puzzle, hint: &Hint) -> String {
+    match hint {
+        Hint::Mistakes { cells } => {
+            let names: Vec<String> = cells.iter().map(|&cell| cell_name(cell)).collect();
+            let count = match names.len() {
+                1 => String::from("1 entry is"),
+                count => format!("{count} entries are"),
+            };
+            format!("{count} wrong: {}.", names.join("; "))
+        }
+        Hint::Step(step) => step_text(puzzle, step),
+        Hint::Solved => String::from("The board is solved."),
+        Hint::Stuck => String::from("No technique finds a step on this board."),
+    }
+}
+
+/// One step in full: the technique with its tier, what the step rests on
+/// and what follows.
+fn step_text(puzzle: &Puzzle, step: &Step) -> String {
+    let technique = step.technique;
+    let tier = technique.difficulty();
+    match &step.reason {
+        Reason::WhatIf {
+            cell,
+            assumed,
+            chain,
+            contradiction,
+        } => {
+            let moves = match chain.len() {
+                1 => String::from("1 move"),
+                count => format!("{count} moves"),
+            };
+            let mut text = format!("{technique} ({tier}), a chain of {moves}\n");
+            text += &format!("Suppose {} holds {assumed}.", cell_name(*cell));
+            // The moves of a round are found together, on the board as
+            // the rounds before left it.
+            let mut round = None;
+            for group in grouped(chain) {
+                if round != Some(group[0].round) {
+                    text += match round {
+                        None => " That forces:\n",
+                        Some(_) => "These force in turn:\n",
+                    };
+                    round = Some(group[0].round);
+                }
+                let moves: Vec<Action> = group.iter().map(|link| link.action).collect();
+                let reason = &group[0].reason;
+                text += &format!(
+                    "  - {}: {}\n",
+                    capitalised(&placements(line_of(reason), &moves)),
+                    premise(puzzle, reason)
+                );
+            }
+            if round.is_none() {
+                text += "\n";
+            }
+            text += &contradiction_text(puzzle, chain, contradiction);
+            let hand = step
+                .actions
+                .first()
+                .map_or(*assumed, |action| action.hand());
+            text += &format!(
+                "\nSo {} cannot hold {assumed}: it is {hand}.",
+                cell_name(*cell)
+            );
+            text
+        }
+        reason => format!(
+            "{technique} ({tier})\n{}\nSo {}.",
+            capitalised(&premise(puzzle, reason)),
+            placements(line_of(reason), &step.actions)
+        ),
+    }
+}
+
+/// One step on one line, for a list of steps: its number, the technique,
+/// the cells with the hands that go into them, such as `r2c3=P`, and the
+/// length of the chain of a what-if.
+pub fn step_line(number: usize, step: &Step) -> String {
+    let mut text = format!("{number:>3}  {:<17}", step.technique);
+    for action in &step.actions {
+        let Cell { row, col } = action.cell();
+        let (row, col) = (usize::from(row) + 1, usize::from(col) + 1);
+        let relation = match action {
+            Action::Place { .. } => '=',
+            Action::Eliminate { .. } => '!',
+        };
+        let letter = action.hand().letter();
+        text += &format!(" r{row}c{col}{relation}{letter}");
+    }
+    if let Reason::WhatIf { chain, .. } = &step.reason {
+        text += &format!("  (chain of {})", chain.len());
+    }
+    text
+}
+
+/// The moves of a chain, where neighbouring moves that one instance of a
+/// technique makes in one round stand together.
+fn grouped(chain: &[Implication]) -> Vec<&[Implication]> {
+    chain
+        .chunk_by(|a, b| a.round == b.round && a.reason == b.reason)
+        .collect()
+}
+
+/// The line that a reason is about. A what-if is about no line; its cell
+/// is named by its row.
+fn line_of(reason: &Reason) -> Line {
+    match reason {
+        Reason::Pair { line, .. }
+        | Reason::Sandwich { line, .. }
+        | Reason::QuotaFull { line, .. }
+        | Reason::EqualPairCapped { line, .. }
+        | Reason::EqualPairQuota { line, .. }
+        | Reason::CrossPairCount { line, .. }
+        | Reason::LastOne { line, .. }
+        | Reason::BalancedBlock { line, .. }
+        | Reason::LineEnumeration { line, .. } => *line,
+        Reason::Sign { edge, .. } => edge.line(),
+        Reason::WhatIf { cell, .. } => Line::Row(cell.row),
+    }
+}
+
+/// What a reason other than a what-if rests on, as one or more sentences
+/// that start with a small letter.
+fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
+    let quota = usize::from(puzzle.rules().quota(puzzle.size()));
+    match reason {
+        Reason::Pair { line, cells, hand } => format!(
+            "in {}, the cells in {} both hold {hand}. \
+             A third {hand} next to them would make three in a row.",
+            line_name(*line),
+            places(*line, cells)
+        ),
+        Reason::Sandwich { line, cells, hand } => {
+            let middle = line.position(cells[0]).map_or(0, usize::from) + 2;
+            format!(
+                "in {}, the empty cell in {} {middle} lies between two cells that hold {hand}. \
+                 A third {hand} there would make three in a row.",
+                line_name(*line),
+                cross_noun(*line)
+            )
+        }
+        Reason::Sign {
+            edge,
+            sign,
+            from,
+            hand,
+        } => {
+            let line = edge.line();
+            format!(
+                "in {}, an {} sign joins the cells in {}: {}. The cell in {} holds {hand}.",
+                line_name(line),
+                symbol(Some(*sign)),
+                places(line, &ends(*edge)),
+                meaning(*sign),
+                places(line, &[*from])
+            )
+        }
+        Reason::QuotaFull { line, hand, cells } => format!(
+            "{} already holds {hand} in {} cells, as many as a {} may hold.",
+            line_name(*line),
+            cells.len(),
+            noun(*line)
+        ),
+        Reason::EqualPairCapped {
+            line,
+            edge,
+            cap,
+            hand,
+        } => format!(
+            "{} Next to them, the cell in {} holds {hand}, \
+             so {hand} in both would make three in a row.",
+            equal_pair(*line, *edge),
+            places(*line, &[*cap])
+        ),
+        Reason::EqualPairQuota {
+            line,
+            edge,
+            hand,
+            cells,
+        } => format!(
+            "{} The {} may hold {hand} in {quota} cells and already does in {}, \
+             so there is no room for two more.",
+            equal_pair(*line, *edge),
+            noun(*line),
+            cells.len()
+        ),
+        Reason::CrossPairCount {
+            line,
+            pairs,
+            hand,
+            cells,
+        } => format!(
+            "in {}, {} {}",
+            line_name(*line),
+            cross_pairs(*line, pairs, *hand),
+            used_up(*line, *hand, cells.len(), quota)
+        ),
+        Reason::LastOne {
+            line,
+            hand,
+            cells: _,
+            blocked,
+            free,
+        } => {
+            let mut text = format!(
+                "{} needs exactly one more {hand}; its other empty cells will be {}.",
+                line_name(*line),
+                other(*hand)
+            );
+            for (index, blocked) in blocked.iter().enumerate() {
+                let subject = if index == 0 {
+                    format!("The {hand}")
+                } else {
+                    String::from("It")
+                };
+                text += &format!(" {subject} {}", blocked_text(puzzle, *line, blocked));
+            }
+            text += &match free.len() {
+                0 => String::from(" No cell is left for it."),
+                _ => format!(" That leaves {} for it.", places(*line, free)),
+            };
+            text
+        }
+        Reason::BalancedBlock {
+            line,
+            blocks,
+            pairs,
+            hand,
+            cells,
+        } => {
+            let spans: Vec<String> = blocks.iter().map(|&edge| block(*line, edge)).collect();
+            let (middle, each) = match spans.len() {
+                1 => ("the middle two", "the four cells hold"),
+                _ => ("the middle two of each group", "each group holds"),
+            };
+            let mut text = format!(
+                "in {}, {} are empty and an = sign joins {middle}. \
+                 Whatever those two hold, the cells beside them hold the other hand, \
+                 so {each} {hand} exactly twice.",
+                line_name(*line),
+                listed(&spans)
+            );
+            if !pairs.is_empty() {
+                text += &format!(" {}", capitalised(&cross_pairs(*line, pairs, *hand)));
+            }
+            text += &format!(" {}", used_up(*line, *hand, cells.len(), quota));
+            text
+        }
+        Reason::LineEnumeration {
+            line,
+            total,
+            completions,
+        } => {
+            let ways = match total {
+                1 => String::from("one way"),
+                total => format!("{total} ways"),
+            };
+            let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
+            let direction = match line {
+                Line::Row(_) => "from left to right",
+                Line::Col(_) => "from top to bottom",
+            };
+            format!(
+                "{} can be completed in {ways} only, {direction}: {}.",
+                line_name(*line),
+                listed(&completions)
+            )
+        }
+        Reason::WhatIf { cell, assumed, .. } => format!(
+            "{} cannot hold {assumed}, as trying it out shows.",
+            cell_name(*cell)
+        ),
+    }
+}
+
+/// The start of the reason of both techniques with an `=` pair.
+fn equal_pair(line: Line, edge: Edge) -> String {
+    format!(
+        "in {}, an = sign joins the empty cells in {}: {}.",
+        line_name(line),
+        places(line, &ends(edge)),
+        meaning(Sign::Same)
+    )
+}
+
+/// What the `x` pairs of a line say about `hand`, as a sentence that
+/// starts with a small letter.
+fn cross_pairs(line: Line, pairs: &[Edge], hand: Hand) -> String {
+    match pairs {
+        [pair] => format!(
+            "an x sign joins the empty cells in {}: exactly one of them is {hand}.",
+            places(line, &ends(*pair))
+        ),
+        pairs => {
+            let pairs: Vec<String> = pairs
+                .iter()
+                .map(|&pair| places(line, &ends(pair)))
+                .collect();
+            // The names of the pairs hold an "and" themselves.
+            let all = match pairs.split_last() {
+                Some((last, rest)) if !rest.is_empty() => {
+                    format!("{}, and {last}", rest.join(", "))
+                }
+                _ => pairs.concat(),
+            };
+            format!("x signs join the empty cells in {all}: each pair holds {hand} exactly once.")
+        }
+    }
+}
+
+/// The sentence that adds the groups named before it to the `count` cells
+/// that hold `hand`.
+fn used_up(line: Line, hand: Hand, count: usize, quota: usize) -> String {
+    let placed = match count {
+        0 => String::new(),
+        1 => format!("with the 1 cell that already holds {hand}, "),
+        count => format!("with the {count} cells that already hold {hand}, "),
+    };
+    capitalised(&format!(
+        "{placed}that makes {quota}, as many as the {} may hold.",
+        noun(line)
+    ))
+}
+
+/// Why the missing hand of a line cannot go into a blocked cell, as the
+/// end of a sentence about that hand.
+fn blocked_text(puzzle: &Puzzle, line: Line, blocked: &Blocked) -> String {
+    let place = places(line, &[blocked.cell]);
+    match blocked.witness {
+        Witness::Triple { cells, hand } => format!(
+            "cannot go into {place}: {} would then hold {hand} three times in a row.",
+            span(line, cells[0], cells[2])
+        ),
+        Witness::Sign { edge } => format!(
+            "cannot go into {place}: that would break the {} sign between {}.",
+            symbol(puzzle.signs().get(edge)),
+            places(line, &ends(edge))
+        ),
+    }
+}
+
+/// What goes wrong at the end of `chain`, as a sentence.
+fn contradiction_text(
+    puzzle: &Puzzle,
+    chain: &[Implication],
+    contradiction: &Contradiction,
+) -> String {
+    let quota = puzzle.rules().quota(puzzle.size());
+    match *contradiction {
+        Contradiction::Conflict { cell } => {
+            // The two moves that disagree are in the last round.
+            let last = chain.last().map_or(0, |link| link.round);
+            let moves = chain.iter().filter(|link| link.round == last);
+            let moves = moves.filter(|link| link.action.cell() == cell);
+            let hands: Vec<String> = moves.map(|link| link.action.hand().to_string()).collect();
+            format!(
+                "Now {} would have to be {} at once.",
+                cell_name(cell),
+                listed(&hands)
+            )
+        }
+        Contradiction::Rule { violation } => match violation {
+            Violation::Triple { line, start, hand } => format!(
+                "Now {} holds {hand} three times in a row, in {}.",
+                line_name(line),
+                span(line, line.cell(start), line.cell(start.saturating_add(2)))
+            ),
+            Violation::Quota { line, hand, count } => format!(
+                "Now {} holds {hand} in {count} cells, but it may hold it in {quota} only.",
+                line_name(line)
+            ),
+            Violation::Sign { edge } => {
+                let sign = puzzle.signs().get(edge);
+                let hands = match sign {
+                    Some(Sign::Same) => "different hands",
+                    _ => "equal hands",
+                };
+                format!(
+                    "Now the {} sign in {} joins two {hands}, in {}.",
+                    symbol(sign),
+                    line_name(edge.line()),
+                    places(edge.line(), &ends(edge))
+                )
+            }
+        },
+    }
+}
+
+/// The cells and hands of `actions`, which all lie in `line`, as the main
+/// part of a sentence: `row 2, column 3 is paper` for a single cell, and
+/// `in row 2, columns 1 and 4 are paper and column 3 is rock` for several,
+/// where cells that take the same hand stand together.
+fn placements(line: Line, actions: &[Action]) -> String {
+    if let [action] = actions {
+        return format!("{} is {}", cell_name(action.cell()), action.hand());
+    }
+    let mut groups: Vec<(Hand, Vec<Cell>)> = Vec::new();
+    for action in actions {
+        match groups.iter_mut().find(|(hand, _)| *hand == action.hand()) {
+            Some((_, cells)) => cells.push(action.cell()),
+            None => groups.push((action.hand(), vec![action.cell()])),
+        }
+    }
+    let parts: Vec<String> = groups
+        .iter()
+        .map(|(hand, cells)| {
+            let verb = if cells.len() == 1 { "is" } else { "are" };
+            format!("{} {verb} {hand}", places(line, cells))
+        })
+        .collect();
+    format!("in {}, {}", line_name(line), parts.join(" and "))
+}
+
+fn other(hand: Hand) -> Hand {
+    match hand {
+        Hand::Rock => Hand::Paper,
+        Hand::Paper | Hand::Scissors => Hand::Rock,
+    }
+}
+
+/// `row` or `column`.
+fn noun(line: Line) -> &'static str {
+    match line {
+        Line::Row(_) => "row",
+        Line::Col(_) => "column",
+    }
+}
+
+/// What tells the cells of `line` apart: `column` in a row, `row` in a
+/// column.
+fn cross_noun(line: Line) -> &'static str {
+    match line {
+        Line::Row(_) => "column",
+        Line::Col(_) => "row",
+    }
+}
+
+/// `row 2` or `column 3`.
+fn line_name(line: Line) -> String {
+    let (Line::Row(index) | Line::Col(index)) = line;
+    format!("{} {}", noun(line), usize::from(index) + 1)
+}
+
+/// `row 2, column 3`.
+fn cell_name(cell: Cell) -> String {
+    let (row, col) = (usize::from(cell.row) + 1, usize::from(cell.col) + 1);
+    format!("row {row}, column {col}")
+}
+
+/// The number that tells `cell` apart in `line`, counted from 1.
+fn number_in(line: Line, cell: Cell) -> usize {
+    let index = match line {
+        Line::Row(_) => cell.col,
+        Line::Col(_) => cell.row,
+    };
+    usize::from(index) + 1
+}
+
+/// Cells of `line` by what tells them apart: `column 4`, `columns 4 and
+/// 5` or `rows 1, 2 and 6`.
+fn places(line: Line, cells: &[Cell]) -> String {
+    let numbers: Vec<String> = cells
+        .iter()
+        .map(|&cell| number_in(line, cell).to_string())
+        .collect();
+    let plural = if numbers.len() == 1 { "" } else { "s" };
+    format!("{}{plural} {}", cross_noun(line), listed(&numbers))
+}
+
+/// Neighbouring cells of `line` from `first` to `last`: `columns 3 to 5`.
+fn span(line: Line, first: Cell, last: Cell) -> String {
+    format!(
+        "{}s {} to {}",
+        cross_noun(line),
+        number_in(line, first),
+        number_in(line, last)
+    )
+}
+
+/// The four cells of the block around `edge`, an `=` in `line`.
+fn block(line: Line, edge: Edge) -> String {
+    let position = edge.position();
+    span(
+        line,
+        line.cell(position.saturating_sub(1)),
+        line.cell(position.saturating_add(2)),
+    )
+}
+
+/// The two cells of an edge.
+fn ends(edge: Edge) -> [Cell; 2] {
+    [edge.first(), edge.second()]
+}
+
+/// The mark of a sign of the two-hand game in the text format.
+fn symbol(sign: Option<Sign>) -> &'static str {
+    match sign {
+        Some(Sign::Same) => "=",
+        Some(Sign::Differ) => "x",
+        Some(Sign::FirstWins | Sign::SecondWins) | None => "",
+    }
+}
+
+/// What a sign says about the two cells that it joins.
+fn meaning(sign: Sign) -> &'static str {
+    match sign {
+        Sign::Same => "they hold the same hand",
+        Sign::Differ => "they hold different hands",
+        Sign::FirstWins => "the first one wins",
+        Sign::SecondWins => "the second one wins",
+    }
+}
+
+/// The hands of a line as letters: `R R P P R P`.
+fn letters(hands: &[Hand]) -> String {
+    let letters: Vec<String> = hands.iter().map(|hand| hand.letter().to_string()).collect();
+    letters.join(" ")
+}
+
+/// `a`, `a and b` or `a, b and c`.
+fn listed(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => items.concat(),
+    }
+}
+
+/// `text` with a capital first letter.
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// The techniques with the number of steps that each made in `steps`, in
+/// the order of the ladder. A technique without a step is left out.
+pub fn technique_counts(steps: &[Step]) -> Vec<(Technique, usize)> {
+    Technique::LADDER
+        .into_iter()
+        .map(|technique| {
+            let made = steps.iter().filter(|step| step.technique == technique);
+            (technique, made.count())
+        })
+        .filter(|&(_, count)| count > 0)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use guchopa_core::Board;
+    use guchopa_core::Hand::{Paper as P, Rock as R};
+    use guchopa_solver::logic::LogicSolver;
+
+    use super::*;
+
+    fn puzzle(text: &str) -> Puzzle {
+        text.parse().expect("the text draws a puzzle")
+    }
+
+    /// The step that the solver takes first on the board that `text`
+    /// draws, where every hand counts as placed.
+    fn first_step(text: &str) -> Step {
+        let puzzle = puzzle(text);
+        let step = LogicSolver::default().next_step(&puzzle, puzzle.givens());
+        step.unwrap().expect("the board has a step")
+    }
+
+    /// The words for the first step on the board that `text` draws, line
+    /// by line.
+    fn told(text: &str) -> Vec<String> {
+        let hint = Hint::Step(first_step(text));
+        let told = hint_text(&puzzle(text), &hint);
+        told.lines().map(String::from).collect()
+    }
+
+    #[test]
+    fn a_pair_and_a_sandwich_are_told_with_their_line() {
+        let pair = told(
+            "
+            +---------+
+            | P P R=R |
+            |         |
+            | R R . . |
+            |         |
+            | RxP . . |
+            |         |
+            | P R R P |
+            +---------+",
+        );
+        assert_eq!(
+            pair,
+            [
+                "pair (easy)",
+                "In row 2, the cells in columns 1 and 2 both hold rock. \
+                 A third rock next to them would make three in a row.",
+                "So row 2, column 3 is paper.",
+            ]
+        );
+
+        let sandwich = told(
+            "
+            +---------+
+            | . P .=. |
+            |         |
+            | . . . . |
+            |         |
+            | RxP . . |
+            |         |
+            | . . R . |
+            +---------+",
+        );
+        assert_eq!(
+            sandwich,
+            [
+                "sandwich (easy)",
+                "In column 2, the empty cell in row 2 lies between two cells that hold paper. \
+                 A third paper there would make three in a row.",
+                "So row 2, column 2 is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sign_and_a_full_quota_are_told() {
+        let sign = told(
+            "
+            +---------+
+            | .x. P R |
+            |         |
+            | . . . P |
+            |         |
+            | . . . R |
+            |   =     |
+            | P R R P |
+            +---------+",
+        );
+        assert_eq!(
+            sign,
+            [
+                "sign (easy)",
+                "In column 2, an = sign joins the cells in rows 3 and 4: \
+                 they hold the same hand. The cell in row 4 holds rock.",
+                "So row 3, column 2 is rock.",
+            ]
+        );
+
+        let quota = told(
+            "
+            +---------+
+            | . P .=. |
+            |         |
+            | . R . . |
+            |         |
+            | RxP . . |
+            |         |
+            | . . R . |
+            +---------+",
+        );
+        assert_eq!(
+            quota,
+            [
+                "quota-full (easy)",
+                "Column 2 already holds paper in 2 cells, as many as a column may hold.",
+                "So row 4, column 2 is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_equal_pairs_are_told_with_what_stops_them() {
+        let capped = told(
+            "
+            +---------+
+            | PxRxP R |
+            | =       |
+            | P . . . |
+            |       = |
+            | R . . . |
+            |         |
+            | R . . . |
+            +---------+",
+        );
+        assert_eq!(
+            capped,
+            [
+                "equal-pair-capped (medium)",
+                "In column 4, an = sign joins the empty cells in rows 2 and 3: \
+                 they hold the same hand. Next to them, the cell in row 1 holds rock, \
+                 so rock in both would make three in a row.",
+                "So in column 4, rows 2 and 3 are paper.",
+            ]
+        );
+
+        let quota = told(
+            "
+            +---------+
+            | R . . . |
+            |         |
+            | . . . . |
+            |         |
+            | .=. . . |
+            | = =     |
+            | . . . . |
+            +---------+",
+        );
+        assert_eq!(
+            quota,
+            [
+                "equal-pair-quota (medium)",
+                "In column 1, an = sign joins the empty cells in rows 3 and 4: \
+                 they hold the same hand. The column may hold rock in 2 cells and \
+                 already does in 1, so there is no room for two more.",
+                "So in column 1, rows 3 and 4 are paper.",
+            ]
+        );
+    }
+
+    #[test]
+    fn cross_pairs_are_counted_with_the_placed_cells() {
+        let one = told(
+            "
+            +---------+
+            | P R .x. |
+            |       x |
+            | R P . . |
+            |       x |
+            | P R . . |
+            |         |
+            | R PxR P |
+            +---------+",
+        );
+        assert_eq!(
+            one,
+            [
+                "cross-pair-count (medium)",
+                "In column 4, an x sign joins the empty cells in rows 1 and 2: \
+                 exactly one of them is paper. With the 1 cell that already holds paper, \
+                 that makes 2, as many as the column may hold.",
+                "So row 3, column 4 is rock.",
+            ]
+        );
+
+        let two = told(
+            "
+            +-------------+
+            | P R . . . . |
+            |     x     = |
+            | . P .x. . . |
+            |             |
+            | . R P . . . |
+            |             |
+            | R . .=. . P |
+            |   x     =   |
+            | P .x. . . R |
+            |     x       |
+            | RxP . . . . |
+            +-------------+",
+        );
+        assert_eq!(
+            two,
+            [
+                "cross-pair-count (medium)",
+                "In column 3, x signs join the empty cells in rows 1 and 2, and rows 5 and 6: \
+                 each pair holds paper exactly once. With the 1 cell that already holds paper, \
+                 that makes 3, as many as the column may hold.",
+                "So row 4, column 3 is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_last_one_names_every_blocked_cell_and_what_is_left() {
+        let one_left = told(
+            "
+            +-------------+
+            | P R R P P R |
+            |             |
+            | . . P R P . |
+            |             |
+            | . . R P R . |
+            |     = x     |
+            | P P R R P R |
+            |             |
+            | . . PxR R P |
+            |         =   |
+            | . R P P R . |
+            +-------------+",
+        );
+        assert_eq!(
+            one_left,
+            [
+                "last-one (medium)",
+                "Column 2 needs exactly one more rock; its other empty cells will be paper. \
+                 The rock cannot go into row 2: rows 3 to 5 would then hold paper three times \
+                 in a row. It cannot go into row 5: rows 2 to 4 would then hold paper three \
+                 times in a row. That leaves row 3 for it.",
+                "So in column 2, rows 2 and 5 are paper and row 3 is rock.",
+            ]
+        );
+
+        let two_left = told(
+            "
+            +-------------+
+            | R . P . . . |
+            |             |
+            | R R P . . . |
+            |             |
+            | P . R . .=. |
+            |             |
+            | R P P R R P |
+            |             |
+            | P . R . . . |
+            |     =       |
+            | P R R P P R |
+            +-------------+",
+        );
+        assert_eq!(
+            two_left,
+            [
+                "last-one (medium)",
+                "Row 2 needs exactly one more rock; its other empty cells will be paper. \
+                 The rock cannot go into column 6: columns 3 to 5 would then hold paper three \
+                 times in a row. That leaves columns 4 and 5 for it.",
+                "So row 2, column 6 is paper.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_balanced_block_is_told_with_its_pairs() {
+        let alone = told(
+            "
+            +-------------+
+            | . . R . PxR |
+            |         x   |
+            | . RxP . R . |
+            |     =       |
+            | . . P . .x. |
+            |           = |
+            | . . R . . . |
+            |             |
+            | . . .=. .=. |
+            |             |
+            | . . . P . . |
+            +-------------+",
+        );
+        assert_eq!(
+            alone,
+            [
+                "balanced-block (hard)",
+                "In column 6, rows 2 to 5 are empty and an = sign joins the middle two. \
+                 Whatever those two hold, the cells beside them hold the other hand, \
+                 so the four cells hold rock exactly twice. With the 1 cell that already \
+                 holds rock, that makes 3, as many as the column may hold.",
+                "So row 6, column 6 is paper.",
+            ]
+        );
+
+        let with_a_pair = told(
+            "
+            +-----------------+
+            | . .x. PxR P R . |
+            |                 |
+            | . R . . . . P . |
+            |           x     |
+            | . P . . . . P . |
+            |   =             |
+            | . P . .x. . R . |
+            |                 |
+            | . R . . . . P . |
+            |                 |
+            | . . . P . . R . |
+            |         x =     |
+            | . . . R . . . . |
+            | =               |
+            | . . . . . . . . |
+            +-----------------+",
+        );
+        assert_eq!(
+            with_a_pair,
+            [
+                "balanced-block (hard)",
+                "In column 6, rows 5 to 8 are empty and an = sign joins the middle two. \
+                 Whatever those two hold, the cells beside them hold the other hand, \
+                 so the four cells hold paper exactly twice. An x sign joins the empty cells \
+                 in rows 2 and 3: exactly one of them is paper. With the 1 cell that already \
+                 holds paper, that makes 4, as many as the column may hold.",
+                "So row 4, column 6 is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_enumeration_lists_the_completions() {
+        let two = told(
+            "
+            +-------------+
+            | . . . . . . |
+            |       =     |
+            | . . . . . . |
+            |             |
+            | .=. . . . . |
+            |             |
+            | . . R P . . |
+            |             |
+            | . . .=. . . |
+            |   =         |
+            | . . . .x. . |
+            +-------------+",
+        );
+        assert_eq!(
+            two,
+            [
+                "line-enumeration (hard)",
+                "Column 4 can be completed in 2 ways only, from top to bottom: \
+                 R R P P R P and P P R P R R.",
+                "So row 5, column 4 is rock.",
+            ]
+        );
+
+        let one = told(
+            "
+            +-------------+
+            | P R . . .=. |
+            | =           |
+            | P P R . . R |
+            |             |
+            | R R P P R P |
+            |             |
+            | R P R=R P=P |
+            |             |
+            | P R P=P R R |
+            |             |
+            | R P . R . . |
+            +-------------+",
+        );
+        assert_eq!(
+            one,
+            [
+                "line-enumeration (hard)",
+                "Row 1 can be completed in one way only, from left to right: P R P P R R.",
+                "So in row 1, columns 3 and 4 are paper and columns 5 and 6 are rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_what_if_is_told_round_by_round() {
+        let conflict = told(
+            "
+            +---------+
+            | RxP R P |
+            | x       |
+            | P .x. R |
+            |   x     |
+            | . .=. . |
+            |       x |
+            | . R . . |
+            +---------+",
+        );
+        assert_eq!(
+            conflict,
+            [
+                "what-if-short (expert), a chain of 4 moves",
+                "Suppose row 2, column 2 holds paper. That forces:",
+                "  - Row 2, column 3 is rock: in row 2, the cells in columns 1 and 2 both \
+                 hold paper. A third paper next to them would make three in a row.",
+                "  - Row 3, column 2 is rock: in column 2, the cells in rows 1 and 2 both \
+                 hold paper. A third paper next to them would make three in a row.",
+                "These force in turn:",
+                "  - Row 3, column 3 is paper: in column 3, the cells in rows 1 and 2 both \
+                 hold rock. A third rock next to them would make three in a row.",
+                "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
+                 2 and 3: they hold the same hand. The cell in column 2 holds rock.",
+                "Now row 3, column 3 would have to be paper and rock at once.",
+                "So row 2, column 2 cannot hold paper: it is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_moves_of_one_instance_stand_together() {
+        // Both ends of the equal pair are moves of the chain.
+        let triple = told(
+            "
+            +---------+
+            | . . . . |
+            |         |
+            | . .=. . |
+            |   =     |
+            | . .=. . |
+            |         |
+            | . . R . |
+            +---------+",
+        );
+        assert_eq!(
+            triple,
+            [
+                "what-if-short (expert), a chain of 4 moves",
+                "Suppose row 1, column 2 holds paper. That forces:",
+                "  - In column 2, rows 2 and 3 are rock: in column 2, an = sign joins the \
+                 empty cells in rows 2 and 3: they hold the same hand. Next to them, the cell \
+                 in row 1 holds paper, so paper in both would make three in a row.",
+                "These force in turn:",
+                "  - Row 2, column 3 is rock: in row 2, an = sign joins the cells in columns \
+                 2 and 3: they hold the same hand. The cell in column 2 holds rock.",
+                "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
+                 2 and 3: they hold the same hand. The cell in column 2 holds rock.",
+                "Now column 3 holds rock three times in a row, in rows 2 to 4.",
+                "So row 1, column 2 cannot hold paper: it is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
+        let quota = told(
+            "
+            +---------+
+            | . . R . |
+            |         |
+            | . R . . |
+            |       = |
+            | P . . . |
+            |         |
+            | .x.x. . |
+            +---------+",
+        );
+        assert_eq!(quota.len(), 8);
+        assert_eq!(quota[1], "Suppose row 1, column 2 holds rock. That forces:");
+        assert_eq!(
+            quota[2],
+            "  - In row 1, columns 1 and 4 are paper: in row 1, the cells in columns 2 and 3 \
+             both hold rock. A third rock next to them would make three in a row."
+        );
+        assert_eq!(
+            quota[6..],
+            [
+                "Now row 2 holds rock in 3 cells, but it may hold it in 2 only.",
+                "So row 1, column 2 cannot hold rock: it is paper.",
+            ]
+        );
+
+        let sign = told(
+            "
+            +---------+
+            | . . .x. |
+            | x   =   |
+            | . .x.x. |
+            |   x     |
+            | P . . . |
+            |         |
+            | R . . . |
+            +---------+",
+        );
+        assert_eq!(sign.len(), 8);
+        assert_eq!(
+            sign[2],
+            "  - In row 3, columns 2 and 3 are rock: row 3 already holds paper in 2 cells, \
+             as many as a row may hold."
+        );
+        assert_eq!(
+            sign[6..],
+            [
+                "Now the x sign in row 2 joins two equal hands, in columns 2 and 3.",
+                "So row 3, column 4 cannot hold paper: it is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_witness_of_a_broken_sign_names_the_sign() {
+        let long = told(
+            "
+            +---------+
+            | . .=. . |
+            | x       |
+            | . . P . |
+            |   =     |
+            | . . . . |
+            |         |
+            | .=. . . |
+            +---------+",
+        );
+        assert_eq!(long[0], "what-if-long (master), a chain of 6 moves");
+        assert_eq!(
+            long[6],
+            "  - Row 1, column 2 is paper: column 2 needs exactly one more rock; its other \
+             empty cells will be paper. The rock cannot go into row 1: that would break the \
+             = sign between rows 2 and 3. It cannot go into row 4: that would break the \
+             = sign between rows 2 and 3. That leaves row 3 for it."
+        );
+        assert_eq!(
+            long[10],
+            "Now row 1, column 3 would have to be rock and paper at once."
+        );
+    }
+
+    #[test]
+    fn the_other_hints_are_one_sentence() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | .=. . . |
+            |         |
+            | .xR . . |
+            |         |
+            | . . . . |
+            |       x |
+            | P . . . |
+            +---------+",
+        );
+        let one = Hint::Mistakes {
+            cells: vec![Cell::new(0, 3)],
+        };
+        assert_eq!(
+            hint_text(&puzzle, &one),
+            "1 entry is wrong: row 1, column 4."
+        );
+        let three = Hint::Mistakes {
+            cells: vec![Cell::new(0, 3), Cell::new(1, 0), Cell::new(3, 2)],
+        };
+        assert_eq!(
+            hint_text(&puzzle, &three),
+            "3 entries are wrong: row 1, column 4; row 2, column 1; row 4, column 3."
+        );
+        assert_eq!(hint_text(&puzzle, &Hint::Solved), "The board is solved.");
+        assert_eq!(
+            hint_text(&puzzle, &Hint::Stuck),
+            "No technique finds a step on this board."
+        );
+
+        // The hints of the solver come out the same way.
+        let mut board = Board::new(puzzle.givens().clone());
+        board.set(Cell::new(0, 3), Some(R));
+        let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
+        assert_eq!(hint, one);
+        board.set(Cell::new(0, 3), Some(P));
+        let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
+        assert!(hint_text(&puzzle, &hint).starts_with("sign (easy)\n"));
+    }
+
+    #[test]
+    fn a_step_fits_on_one_line_of_a_list() {
+        let pair = first_step(
+            "
+            +---------+
+            | P P R=R |
+            |         |
+            | R R . . |
+            |         |
+            | RxP . . |
+            |         |
+            | P R R P |
+            +---------+",
+        );
+        assert_eq!(step_line(1, &pair), "  1  pair              r2c3=P");
+        let capped = first_step(
+            "
+            +---------+
+            | PxRxP R |
+            | =       |
+            | P . . . |
+            |       = |
+            | R . . . |
+            |         |
+            | R . . . |
+            +---------+",
+        );
+        assert_eq!(
+            step_line(12, &capped),
+            " 12  equal-pair-capped r2c4=P r3c4=P"
+        );
+        let what_if = first_step(
+            "
+            +---------+
+            | . .=. . |
+            | x       |
+            | . . P . |
+            |   =     |
+            | . . . . |
+            |         |
+            | .=. . . |
+            +---------+",
+        );
+        assert_eq!(
+            step_line(100, &what_if),
+            "100  what-if-long      r2c4=R  (chain of 6)"
+        );
+
+        let steps = [pair.clone(), capped, pair, what_if];
+        assert_eq!(
+            technique_counts(&steps),
+            [
+                (Technique::Pair, 2),
+                (Technique::EqualPairCapped, 1),
+                (Technique::WhatIfLong, 1),
+            ]
+        );
+        assert_eq!(technique_counts(&[]), []);
+    }
+}

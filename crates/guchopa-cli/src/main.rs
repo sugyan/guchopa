@@ -8,15 +8,18 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use guchopa_core::{Hands, ParseError, Puzzle, Rules, Solution};
+use guchopa_core::{Board, Hands, ParseError, Puzzle, Rules, Solution};
 use guchopa_generator::{
     GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, generate_seeded,
     supported_sizes,
 };
+use guchopa_solver::logic::{HintError, InvalidBoard, LogicSolver};
 use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::Serialize;
 
-/// Generates and solves guchopa logic puzzles.
+mod explain;
+
+/// Generates, solves and rates guchopa logic puzzles and gives hints.
 #[derive(Debug, Parser)]
 #[command(name = "guchopa", version)]
 struct Cli {
@@ -30,6 +33,10 @@ enum Command {
     Generate(GenerateArgs),
     /// Solve a puzzle in the text format
     Solve(SolveArgs),
+    /// Rate the difficulty of a puzzle in the text format
+    Rate(RateArgs),
+    /// Give a hint for a board of a puzzle in the text format
+    Hint(HintArgs),
 }
 
 #[derive(Debug, Args)]
@@ -93,6 +100,41 @@ struct SolveArgs {
     count: Option<u64>,
 }
 
+#[derive(Debug, Args)]
+struct RateArgs {
+    /// File with the puzzle; standard input when omitted or `-`
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+
+    /// List every step of the solution
+    #[arg(long)]
+    steps: bool,
+}
+
+#[derive(Debug, Args)]
+struct HintArgs {
+    /// File with the puzzle; standard input when omitted or `-`
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+
+    /// File with the board of the player, in the text format of a puzzle:
+    /// the givens together with the entries [default: the givens alone]
+    #[arg(long, value_name = "FILE")]
+    board: Option<PathBuf>,
+
+    /// How the hint is printed
+    #[arg(long, value_enum, default_value_t = HintFormat::Text)]
+    format: HintFormat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum HintFormat {
+    /// The hint in words
+    Text,
+    /// The hint as JSON, as the web player reads it
+    Json,
+}
+
 /// What `generate --format json` prints.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +163,10 @@ enum CliError {
     NoSolution,
     /// The puzzle has at least two solutions.
     ManySolutions,
+    /// The board is not a board of the puzzle.
+    Board(InvalidBoard),
+    /// Both the puzzle and the board are to be read from standard input.
+    TwoFromStandardInput,
 }
 
 impl fmt::Display for CliError {
@@ -141,6 +187,10 @@ impl fmt::Display for CliError {
             }
             CliError::NoSolution => f.write_str("the puzzle has no solution"),
             CliError::ManySolutions => f.write_str("the puzzle has more than one solution"),
+            CliError::Board(invalid) => invalid.fmt(f),
+            CliError::TwoFromStandardInput => {
+                f.write_str("the puzzle and the board cannot both come from standard input")
+            }
         }
     }
 }
@@ -150,6 +200,8 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Generate(args) => generate(&args),
         Command::Solve(args) => solve(&args),
+        Command::Rate(args) => rate(&args),
+        Command::Hint(args) => hint(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -210,14 +262,7 @@ fn seed_from_clock() -> u64 {
 
 /// Runs `guchopa solve`.
 fn solve(args: &SolveArgs) -> Result<(), CliError> {
-    let (name, text) = read_input(args.file.as_deref())?;
-    let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
-    // The tool serves one game for now. A puzzle of the other one is refused
-    // by every command rather than served by some.
-    let hands = puzzle.rules().hands;
-    if hands != Hands::Two {
-        return Err(CliError::UnsupportedGame(hands));
-    }
+    let puzzle = read_puzzle(args.file.as_deref())?;
     let solver = ExactSolver::new();
     if let Some(limit) = args.count {
         // A limit beyond the address space is as good as none.
@@ -229,6 +274,98 @@ fn solve(args: &SolveArgs) -> Result<(), CliError> {
         Uniqueness::NoSolution => Err(CliError::NoSolution),
         Uniqueness::Multiple => Err(CliError::ManySolutions),
     }
+}
+
+/// Runs `guchopa rate`.
+fn rate(args: &RateArgs) -> Result<(), CliError> {
+    let puzzle = read_puzzle(args.file.as_deref())?;
+    // The logic solver cannot tell a puzzle with several solutions from
+    // one that is too hard for it, so the exact solver looks first.
+    match ExactSolver::new().uniqueness(&puzzle) {
+        Uniqueness::Unique(_) => {}
+        Uniqueness::NoSolution => return Err(CliError::NoSolution),
+        Uniqueness::Multiple => return Err(CliError::ManySolutions),
+    }
+    let result = LogicSolver::default()
+        .solve_with_difficulty(&puzzle)
+        .map_err(|unsupported| CliError::UnsupportedGame(unsupported.rules.hands))?;
+
+    let mut report = match result.difficulty {
+        Some(difficulty) => format!("difficulty: {difficulty}\n"),
+        None => String::from("difficulty: unrated\n"),
+    };
+    report += &format!("steps: {}", result.steps.len());
+    if result.difficulty.is_none() {
+        // The steps of an unrated puzzle end on a board with empty cells.
+        let filled: usize = result.steps.iter().map(|step| step.actions.len()).sum();
+        let cells = usize::from(puzzle.size()) * usize::from(puzzle.size());
+        let empty = cells - puzzle.givens().count() - filled;
+        report += &format!(" ({empty} cells left empty)");
+    }
+    for (technique, count) in explain::technique_counts(&result.steps) {
+        report += &format!("\n  {technique:<17} {count:>3}");
+    }
+    if args.steps && !result.steps.is_empty() {
+        report += "\n";
+        for (index, step) in result.steps.iter().enumerate() {
+            report += &format!("\n{}", explain::step_line(index + 1, step));
+        }
+    }
+    print(&report)
+}
+
+/// Runs `guchopa hint`.
+fn hint(args: &HintArgs) -> Result<(), CliError> {
+    let from_standard_input = |file: Option<&Path>| file.is_none_or(|path| path == Path::new("-"));
+    if args.board.is_some()
+        && from_standard_input(args.file.as_deref())
+        && from_standard_input(args.board.as_deref())
+    {
+        return Err(CliError::TwoFromStandardInput);
+    }
+    let puzzle = read_puzzle(args.file.as_deref())?;
+    let board = match &args.board {
+        // A board is drawn like a puzzle. Its hands are the cells of the
+        // board; the signs belong to the puzzle and are not read here.
+        Some(path) => {
+            let (name, text) = read_input(Some(path))?;
+            let drawn: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
+            Board::new(drawn.givens().clone())
+        }
+        None => Board::new(puzzle.givens().clone()),
+    };
+    let hint = LogicSolver::default()
+        .hint(&puzzle, &board)
+        .map_err(|error| match error {
+            HintError::Unsupported(unsupported) => {
+                CliError::UnsupportedGame(unsupported.rules.hands)
+            }
+            HintError::InvalidBoard(invalid) => CliError::Board(invalid),
+            HintError::NoSolution => CliError::NoSolution,
+            HintError::NotUnique => CliError::ManySolutions,
+        })?;
+    match args.format {
+        HintFormat::Text => print(&explain::hint_text(&puzzle, &hint)),
+        HintFormat::Json => {
+            let json = serde_json::to_string(&hint)
+                .expect("the hint has text keys and no value that cannot be written");
+            print(&json)
+        }
+    }
+}
+
+/// Reads a puzzle in the text format from the file, or from standard
+/// input, and checks that it is one of the game that the tool serves.
+fn read_puzzle(file: Option<&Path>) -> Result<Puzzle, CliError> {
+    let (name, text) = read_input(file)?;
+    let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
+    // The tool serves one game for now. A puzzle of the other one is refused
+    // by every command rather than served by some.
+    let hands = puzzle.rules().hands;
+    if hands != Hands::Two {
+        return Err(CliError::UnsupportedGame(hands));
+    }
+    Ok(puzzle)
 }
 
 /// Reads the whole input: the file, or standard input when there is no
@@ -319,6 +456,18 @@ mod tests {
         assert_eq!(
             CliError::ManySolutions.to_string(),
             "the puzzle has more than one solution"
+        );
+        let board = CliError::Board(InvalidBoard::Size {
+            board: 4,
+            puzzle: 6,
+        });
+        assert_eq!(
+            board.to_string(),
+            "the board has 4 rows and columns, but the puzzle has 6"
+        );
+        assert_eq!(
+            CliError::TwoFromStandardInput.to_string(),
+            "the puzzle and the board cannot both come from standard input"
         );
     }
 }
