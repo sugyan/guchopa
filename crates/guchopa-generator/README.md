@@ -152,7 +152,7 @@ millisecond or less at 4x4 and 6x6. At 8x8 it takes 6 to 15 milliseconds on aver
 about 6 go into drawing the full board; the tests of a removal add little, even under the caps
 `expert` and `master`, where the logic solver searches for a what-if. A whole call of `generate`
 takes 25 milliseconds or less on average for every request but one, a classic expert puzzle at
-8x8: only one attempt in fourteen gives one, so it takes more than a tenth of a second.
+8x8: only one attempt in fourteen gives one, so it takes about a tenth of a second.
 
 ## Reproducibility
 

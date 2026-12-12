@@ -133,6 +133,15 @@ values, an unknown field such as a misspelt `difficulty`, and `null` or `undefin
 place of an optional field are all refused with `invalid-request`. Leave an optional field out
 instead.
 
+## Time
+
+The module runs the same code as the native engine, about two times slower. Measured with
+Node.js on a desktop machine over 20 seeds per request, `generate` takes less than 10
+milliseconds on average on boards of size 4 and 6, and about 15 to 40 milliseconds at size 8.
+One request stands out: a classic expert puzzle at size 8 needs about fifteen attempts and
+takes about 0.2 seconds on average and up to 0.6. The README of `guchopa-generator` tells
+where the time goes.
+
 ## Layout
 
 - `src/api.rs`: the requests and the answers as Rust types, the functions `generate`, `hint`
