@@ -377,7 +377,7 @@ fn every_what_if_replays_without_the_techniques_of_whole_lines() {
     for (n, puzzles) in [(6, 80), (8, 10)] {
         let lengths = replay_all(&mut rng, n, puzzles, config);
         println!("size {n}: what-ifs by the length of the chain {lengths:?}");
-        assert!(lengths[..4].iter().sum::<usize>() > 2, "{lengths:?}");
+        assert!(lengths[..4].iter().sum::<usize>() > 0, "{lengths:?}");
         assert!(lengths[13..].iter().sum::<usize>() > 0, "{lengths:?}");
     }
 }

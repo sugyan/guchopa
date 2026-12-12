@@ -19,10 +19,12 @@ use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, viola
 
 use super::{Groups, Reading, View, conclusions, relied_on};
 use crate::logic::LogicConfig;
-use crate::logic::step::{Action, Blocked, Contradiction, Implication, Reason, Step, Technique};
+use crate::logic::step::{
+    Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Technique,
+};
 
 /// The techniques that look at a single line, in the order of the ladder.
-const IN_LINE: [Technique; 11] = [
+const IN_LINE: [Technique; 12] = [
     Technique::Pair,
     Technique::Sandwich,
     Technique::Sign,
@@ -32,6 +34,7 @@ const IN_LINE: [Technique; 11] = [
     Technique::CrossPairCount,
     Technique::LastOne,
     Technique::LastPair,
+    Technique::GroupCount,
     Technique::BalancedBlock,
     Technique::LineEnumeration,
 ];
@@ -323,6 +326,69 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 }
             }
         }
+        Technique::GroupCount => {
+            for (hand, rest) in HANDS {
+                let is_empty = |pos: usize| pos < n && view.cells[pos].is_none();
+                let holds_rest = |pos: usize| pos < n && view.cells[pos] == Some(rest);
+
+                // The first walk takes the pairs: two empty neighbours that
+                // `x` joins, or else that have a cell with the other hand
+                // before them, or else behind them.
+                let (mut pairs, mut capped) = (Vec::new(), Vec::new());
+                let mut paired = vec![false; n];
+                let mut pos = 0;
+                while pos < n {
+                    let open = is_empty(pos) && is_empty(pos + 1);
+                    let cap = if pos > 0 && holds_rest(pos - 1) {
+                        Some(pos - 1)
+                    } else if holds_rest(pos + 2) {
+                        Some(pos + 2)
+                    } else {
+                        None
+                    };
+                    if open && view.signs[pos] == Some(Sign::Differ) {
+                        pairs.push(view.edge(pos));
+                    } else if let (true, Some(cap)) = (open, cap) {
+                        capped.push(CappedPair {
+                            cells: [view.cell(pos), view.cell(pos + 1)],
+                            cap: view.cell(cap),
+                        });
+                    } else {
+                        pos += 1;
+                        continue;
+                    }
+                    paired[pos] = true;
+                    paired[pos + 1] = true;
+                    pos += 2;
+                }
+
+                // The second walk takes the triples from the empty cells
+                // that are in no pair.
+                let mut triples = Vec::new();
+                let mut pos = 0;
+                while pos < n {
+                    if (pos..pos + 3).all(|at| is_empty(at) && !paired[at]) {
+                        triples.push([view.cell(pos), view.cell(pos + 1), view.cell(pos + 2)]);
+                        pos += 3;
+                    } else {
+                        pos += 1;
+                    }
+                }
+
+                let cells = held(hand);
+                let groups = pairs.len() + capped.len() + triples.len();
+                if cells.len() + groups == quota && capped.len() + triples.len() > 0 {
+                    found.push(Reason::GroupCount {
+                        line,
+                        hand,
+                        cells,
+                        pairs,
+                        capped,
+                        triples,
+                    });
+                }
+            }
+        }
         Technique::BalancedBlock => {
             let matching = Groups::walk(view, true);
             let covered = 2 * matching.blocks.len() + matching.pairs.len();
@@ -350,7 +416,7 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
-        Technique::GroupCount | Technique::WhatIfShort | Technique::WhatIfLong => {}
+        Technique::WhatIfShort | Technique::WhatIfLong => {}
     }
     found
 }

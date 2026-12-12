@@ -20,6 +20,7 @@ mod completeness;
 mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
+mod group_count;
 mod last_one;
 mod last_pair;
 mod line_enumeration;
@@ -37,7 +38,7 @@ mod testing;
 pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [Technique; 11] = [
+pub(crate) const IN_LINE: [Technique; 12] = [
     Technique::Pair,
     Technique::Sandwich,
     Technique::Sign,
@@ -47,6 +48,7 @@ pub(crate) const IN_LINE: [Technique; 11] = [
     Technique::CrossPairCount,
     Technique::LastOne,
     Technique::LastPair,
+    Technique::GroupCount,
     Technique::BalancedBlock,
     Technique::LineEnumeration,
 ];
@@ -80,11 +82,10 @@ pub(crate) fn scan_line(
         Technique::CrossPairCount => cross_pair_count::scan(view, visit),
         Technique::LastOne => last_one::scan(view, visit),
         Technique::LastPair => last_pair::scan(view, visit),
+        Technique::GroupCount => group_count::scan(view, visit),
         Technique::BalancedBlock => balanced_block::scan(view, visit),
         Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
-        Technique::GroupCount | Technique::WhatIfShort | Technique::WhatIfLong => {
-            ControlFlow::Continue(())
-        }
+        Technique::WhatIfShort | Technique::WhatIfLong => ControlFlow::Continue(()),
     }
 }
 
@@ -153,6 +154,9 @@ enum Kind {
     /// lacks the hand twice. With the hand in both cells the line shows
     /// `flaw`.
     LastPair { pos: u8, flaw: Flaw },
+    /// The groups of empty cells that each hold the hand at least once and
+    /// the cells that hold it fill its quota.
+    GroupCount,
     /// The blocks around `=`, the pairs of `x` and the cells that hold the
     /// hand fill its quota.
     BalancedBlock,
@@ -210,6 +214,7 @@ impl Instance {
             Kind::CrossPairCount => Technique::CrossPairCount,
             Kind::LastOne => Technique::LastOne,
             Kind::LastPair { .. } => Technique::LastPair,
+            Kind::GroupCount => Technique::GroupCount,
             Kind::BalancedBlock => Technique::BalancedBlock,
             Kind::LineEnumeration => Technique::LineEnumeration,
         }
@@ -244,6 +249,7 @@ impl Instance {
             Kind::CrossPairCount => cross_pair_count::reason(view, hand),
             Kind::LastOne => last_one::reason(view, hand),
             Kind::LastPair { pos, flaw } => last_pair::reason(view, pos, flaw, hand),
+            Kind::GroupCount => group_count::reason(view, hand),
             Kind::BalancedBlock => balanced_block::reason(view, hand),
             Kind::LineEnumeration => line_enumeration::reason(view),
         }

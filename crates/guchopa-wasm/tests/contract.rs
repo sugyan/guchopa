@@ -128,7 +128,7 @@ impl StepCase {
 /// by a search through the puzzles of the first seeds; each is the one with
 /// the shortest answer on the smallest board. The comments tell what the
 /// reason of a step shows beyond its kind.
-const STEPS: [StepCase; 19] = [
+const STEPS: [StepCase; 21] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -195,6 +195,21 @@ const STEPS: [StepCase; 19] = [
         (6, Style::Mixed, None, 22),
         14,
         Technique::LastPair,
+    ),
+    // The groups are a pair of `x` and a pair beside a cell with the other
+    // hand.
+    StepCase::new(
+        "group-count",
+        (8, Style::Mixed, None, 14),
+        17,
+        Technique::GroupCount,
+    ),
+    // The groups are a pair of `x` and three empty cells in a row.
+    StepCase::new(
+        "group-count-with-a-triple",
+        (8, Style::Mixed, None, 14),
+        16,
+        Technique::GroupCount,
     ),
     StepCase::new(
         "balanced-block",
@@ -693,11 +708,7 @@ fn the_calls_show_every_shape_of_an_answer() {
     let techniques: BTreeSet<&str> = hints()
         .filter_map(|(_, hint)| hint["step"]["technique"].as_str())
         .collect();
-    // `group-count` makes no step so far.
-    let made = Technique::LADDER
-        .into_iter()
-        .filter(|&technique| technique != Technique::GroupCount);
-    assert_eq!(techniques, made.map(Technique::name).collect());
+    assert_eq!(techniques, set(Technique::LADDER.map(Technique::name)));
 
     // Every kind of reason, of witness, of contradiction and of a broken
     // rule at the end of a chain.
@@ -711,6 +722,7 @@ fn the_calls_show_every_shape_of_an_answer() {
         "cross-pair-count",
         "last-one",
         "last-pair",
+        "group-count",
         "balanced-block",
         "line-enumeration",
         "what-if",

@@ -289,9 +289,7 @@ fn hints_lead_to_the_solution_of_a_large_sample() {
     let seen = games(&solver, &[(4, 100), (6, 300), (8, 50)]);
     println!("{seen:#?}");
     assert_eq!(seen.games, 1_350);
-    // `group-count` makes no step so far.
-    let made = seen.steps[..9].iter().chain(&seen.steps[10..]);
-    assert!(made.clone().all(|&count| count > 0), "{seen:?}");
+    assert!(seen.steps.iter().all(|&count| count > 0), "{seen:?}");
     // Some of these puzzles are beyond the techniques: on some boards a
     // hint finds a chain that is too long for the solver, and on others
     // nothing at all.

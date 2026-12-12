@@ -406,9 +406,7 @@ fn every_step_of_a_large_sample_agrees_with_the_solution_and_passes_the_reader()
     assert_eq!((seen.puzzles, seen.boards), (1_350, 6_750));
     // Every technique makes a step, and every technique that a chain may
     // use is used in one.
-    // `group-count` makes no step so far.
-    let made = seen.steps[..9].iter().chain(&seen.steps[10..]);
-    assert!(made.clone().all(|&count| count > 0), "{seen:?}");
+    assert!(seen.steps.iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.links[..8].iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.links[8..].iter().all(|&count| count == 0), "{seen:?}");
     assert!(seen.longest > 4, "{seen:?}");

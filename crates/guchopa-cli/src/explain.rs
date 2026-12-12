@@ -460,11 +460,19 @@ fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
     let rest = other(hand);
     let beside = |pair: &CappedPair| format!("the {rest} in {}", places(line, &[pair.cap]));
     if let [pair] = capped {
+        // The three cells that would hold the other hand: the pair with
+        // its cap before or behind it.
+        let (first, last) = if number_in(line, pair.cap) < number_in(line, pair.cells[0]) {
+            (pair.cap, pair.cells[1])
+        } else {
+            (pair.cells[0], pair.cap)
+        };
         return format!(
             "the empty cells in {} lie next to {}: if both were {rest}, \
-             three {rest} would stand in a row, so at least one of them is {hand}.",
+             {} would hold {rest} three times in a row, so at least one of them is {hand}.",
             places(line, &pair.cells),
-            beside(pair)
+            beside(pair),
+            span(line, first, last)
         );
     }
     let mut named: Vec<String> = Vec::new();
@@ -480,8 +488,8 @@ fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
     }
     // The names of the pairs hold an "and" themselves.
     format!(
-        "{}: two {rest} in such a pair would make three {rest} in a row, \
-         so each of these pairs holds at least one {hand}.",
+        "{}: two {rest} in such a pair would stand three in a row with the {rest} \
+         next to it, so each of these pairs holds at least one {hand}.",
         named.join(", and ")
     )
 }
@@ -1220,10 +1228,11 @@ mod tests {
                 "group-count (hard)",
                 "In column 4, an x sign joins the empty cells in rows 1 and 2: exactly one \
                  of them is paper. The empty cells in rows 6 and 7 lie next to the rock in \
-                 row 5: if both were rock, three rock would stand in a row, so at least one \
-                 of them is paper. Together these 2 groups hold at least 2 paper. The column \
-                 already holds paper in 2 cells and may hold it in 4, so each group holds \
-                 exactly one paper and no paper is left for the other empty cells.",
+                 row 5: if both were rock, rows 5 to 7 would hold rock three times in a row, \
+                 so at least one of them is paper. Together these 2 groups hold at least 2 \
+                 paper. The column already holds paper in 2 cells and may hold it in 4, so \
+                 each group holds exactly one paper and no paper is left for the other empty \
+                 cells.",
                 "So row 3, column 4 is rock.",
             ]
         );
@@ -1254,29 +1263,29 @@ mod tests {
         assert_eq!(
             told_of(&empty(8), shared)[1],
             "In row 1, the empty cells in columns 2 and 3 lie next to the rock in column 4, \
-             and so do those in columns 5 and 6: two rock in such a pair would make three \
-             rock in a row, so each of these pairs holds at least one paper. Together these \
-             2 groups hold at least 2 paper. The row already holds paper in 2 cells and may \
-             hold it in 4, so each group holds exactly one paper and no paper is left for \
-             the other empty cells."
-        );
-
-        // The first column holds `R . . P . . R .`: each pair has its own
-        // rock. The pairs fill the column alone.
-        let apart = group_count(Line::Col(0), &[3], &[], &[(1, 0), (4, 6)], &[], &[7]);
-        assert_eq!(
-            told_of(&empty(8), apart)[1],
-            "In column 1, the empty cells in rows 2 and 3 lie next to the rock in row 1, \
-             and those in rows 5 and 6 next to the rock in row 7: two rock in such a pair \
-             would make three rock in a row, so each of these pairs holds at least one \
-             paper. Together these 2 groups hold at least 2 paper. The column already holds \
-             paper in 1 cell and may hold it in 4, so each group holds exactly one paper \
+             and so do those in columns 5 and 6: two rock in such a pair would stand three \
+             in a row with the rock next to it, so each of these pairs holds at least one \
+             paper. Together these 2 groups hold at least 2 paper. The row already holds \
+             paper in 2 cells and may hold it in 4, so each group holds exactly one paper \
              and no paper is left for the other empty cells."
         );
 
-        // The first row of a board of ten holds `. . . P . . . P P .`,
-        // and the second `P . . . . P . . . .` with an `x` behind its
-        // second and behind its fourth cell.
+        // The first column of a board of ten holds `R . . P . . R P . P`:
+        // each pair has its own rock.
+        let apart = group_count(Line::Col(0), &[3, 7, 9], &[], &[(1, 0), (4, 6)], &[], &[8]);
+        assert_eq!(
+            told_of(&empty(10), apart)[1],
+            "In column 1, the empty cells in rows 2 and 3 lie next to the rock in row 1, \
+             and those in rows 5 and 6 next to the rock in row 7: two rock in such a pair \
+             would stand three in a row with the rock next to it, so each of these pairs \
+             holds at least one paper. Together these 2 groups hold at least 2 paper. The \
+             column already holds paper in 3 cells and may hold it in 5, so each group \
+             holds exactly one paper and no paper is left for the other empty cells."
+        );
+
+        // The first row of the board holds `. . . P . . . P P .`, and the
+        // second `P . . . . P . . . .` with an `x` behind its second and
+        // behind its fourth cell.
         let runs = group_count(Line::Row(0), &[3, 7, 8], &[], &[], &[0, 4], &[9]);
         assert_eq!(
             told_of(&empty(10), runs)[1],
@@ -1307,10 +1316,10 @@ mod tests {
             [
                 "group-count (hard)",
                 "In row 1, the empty cells in columns 2 and 3 lie next to the rock in column \
-                 1: if both were rock, three rock would stand in a row, so at least one of \
-                 them is paper. The row already holds paper in 3 cells and may hold it in 4, \
-                 so exactly one of them is paper and no paper is left for the other empty \
-                 cells.",
+                 1: if both were rock, columns 1 to 3 would hold rock three times in a row, \
+                 so at least one of them is paper. The row already holds paper in 3 cells \
+                 and may hold it in 4, so exactly one of them is paper and no paper is left \
+                 for the other empty cells.",
                 "So row 1, column 6 is rock.",
             ]
         );

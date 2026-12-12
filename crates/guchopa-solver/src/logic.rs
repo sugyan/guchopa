@@ -796,31 +796,28 @@ mod tests {
 
     #[test]
     fn a_line_enumeration_is_hard_and_lists_no_more_than_the_cap() {
-        // The second row has eight completions, and the last cell holds a
+        // The second row has three completions, R P P R P P R R,
+        // R P R R P R P P and R R P R P R P P, and the fifth cell holds a
         // paper in all of them.
         let puzzle = puzzle(
             "
-            +---------------------+
-            | . . . . . . . . . . |
-            |                     |
-            | R . . . R . . . R . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            +---------------------+",
+            +-----------------+
+            | . . . . . . . . |
+            |                 |
+            | R . . R . . .=. |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+",
         );
         let hard = |max_completions| {
             LogicSolver::new(LogicConfig {
@@ -830,11 +827,11 @@ mod tests {
             })
         };
 
-        let step = hard(8).next_step(&puzzle, puzzle.givens()).unwrap();
+        let step = hard(3).next_step(&puzzle, puzzle.givens()).unwrap();
         let step = step.expect("the row has few enough completions");
         assert_eq!(step.technique, Technique::LineEnumeration);
         assert_eq!(step.technique.difficulty(), Difficulty::Hard);
-        assert_eq!(step.actions, [place(1, 9, P)]);
+        assert_eq!(step.actions, [place(1, 4, P)]);
         let Reason::LineEnumeration {
             line,
             total,
@@ -843,11 +840,11 @@ mod tests {
         else {
             panic!("{step:?}");
         };
-        assert_eq!((*line, *total, completions.len()), (Line::Row(1), 8, 8));
+        assert_eq!((*line, *total, completions.len()), (Line::Row(1), 3, 3));
         assert_eq!(LogicConfig::default().max_completions, 8);
 
         // One completion less in the cap, and the row is too much to list.
-        assert_eq!(hard(7).next_step(&puzzle, puzzle.givens()), Ok(None));
+        assert_eq!(hard(2).next_step(&puzzle, puzzle.givens()), Ok(None));
         // No cheaper technique has anything to say about the board.
         let medium = LogicSolver::new(LogicConfig {
             max_tier: Difficulty::Medium,

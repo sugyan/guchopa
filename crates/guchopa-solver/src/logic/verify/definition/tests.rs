@@ -118,8 +118,10 @@ fn compare_lines(n: u8, stride: usize) -> (usize, Tally) {
 fn the_scans_find_the_instances_of_the_definition_in_every_line_of_four_cells() {
     let (lines, tally) = compare_lines(4, 1);
     assert_eq!(lines, 81 * 27);
-    // A block and a cell beside it need a longer line.
+    // A block and a cell beside it need a longer line, and so do a group
+    // that is no pair of `x`, a cell with the hand and a cell beside them.
     assert_eq!(count(&tally, Technique::BalancedBlock), 0);
+    assert_eq!(count(&tally, Technique::GroupCount), 0);
     // `cross-pair-count` needs a pair, one cell with the hand and one empty
     // cell. With the hand at an end of the line, one of the two slots
     // between the three empty cells carries `x`, which five of their nine
@@ -130,7 +132,7 @@ fn the_scans_find_the_instances_of_the_definition_in_every_line_of_four_cells() 
     for technique in IN_LINE {
         let pinned = matches!(
             technique,
-            Technique::CrossPairCount | Technique::BalancedBlock
+            Technique::CrossPairCount | Technique::GroupCount | Technique::BalancedBlock
         );
         assert!(pinned || count(&tally, technique) > 100, "{tally:?}");
     }
