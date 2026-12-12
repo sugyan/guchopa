@@ -163,3 +163,19 @@ assert_eq!(result.stats.attempts, 3);
 request.size = 10;
 assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 ```
+
+## The contract file
+
+`tests/fixtures/contract.json` holds named calls with their answers: `info`, puzzles of every
+size, style and difficulty, a hint of every kind with a step of every technique and of every
+kind of reason, and an error of every code that a caller can provoke. `tests/contract.rs` makes
+the calls natively and compares the answers with the file. The file is made for both sides of
+the boundary: a test of the web packages can check it against the types of the contract and
+replay it on the built module, which has to give the same results and errors with the same
+codes.
+
+After a change that is meant to move an answer, write the file anew and review the difference:
+
+```bash
+GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract
+```
