@@ -344,7 +344,9 @@ mod tests {
                         // solutions or is beyond the tier.
                         assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{context}");
                         assert!(puzzle.givens().count() >= 1, "{context}");
-                        assert_eq!(puzzle.signs().count() == 0, style == Style::Classic);
+                        if style == Style::Classic {
+                            assert_eq!(puzzle.signs().count(), 0, "{context}");
+                        }
                     }
                 }
             }

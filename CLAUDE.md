@@ -133,8 +133,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
   lists the filled cells that differ from the solution, in row-major order, or says that the
   full board is solved, or returns the first step of the solver on the filled cells, or says
-  that the solver is stuck. A board of another size or without a given of the puzzle is an
-  error, checked before anything that would panic on it. The notes of a board are never read.
+  that the solver is stuck. Where the solver has no step because every what-if of the board
+  is longer than `long_chain`, which right entries of a player can bring about on a rated
+  puzzle, the hint is the shortest what-if of any length as a `what-if-long`
+  (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
+  a given of the puzzle is an error, checked before anything that would panic on it. The
+  notes of a board are never read.
 - `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
   `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
   types cover all twelve techniques and follow the engine contract of the player field by field.
@@ -282,7 +286,7 @@ never add `rand` or `getrandom` to it.
 The engine for the web player: a `cdylib` that `wasm-pack build crates/guchopa-wasm --target web
 --release` turns into a module with the exports `generate`, `hint` and `info`. The values are
 those of the engine contract of the player. The crate depends on `wasm-bindgen`,
-`serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
+`js-sys`, `serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
 
 - `src/api.rs`: everything that can be tested natively. `GenerateRequest`, `GenerateResult`,
   `HintRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the functions
@@ -291,10 +295,15 @@ those of the engine contract of the player. The crate depends on `wasm-bindgen`,
   any serializer. Requests are read strictly with `from_map`, and an optional field is left
   out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
   puzzle itself before it calls the solver. Every failure maps to one code of the contract.
-- `src/bindings.rs` (`wasm32` only): the three exports, which pass JavaScript values through
-  the `serve_` functions with `Serializer::json_compatible()` and throw an error as a plain
-  object `{ code, message }`, and the panic hook. Keep it this thin: it has no tests of its
-  own.
+- `src/bindings.rs` (`wasm32` only): the three exports and no other, which pass JavaScript
+  values through the `serve_` functions with `Serializer::json_compatible()` and throw an
+  error as a plain object `{ code, message }`. `check` refuses a request that is no object or
+  can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs,
+  and writes the request out with `JSON.stringify` once, so that an exception from a getter or
+  a proxy comes back as a value: one that passes through the module leaves its stack where it
+  was. Every export sets the panic hook first; a function marked `start` would be a fourth
+  export. Keep the file this thin: it has no tests of its own, so after a change build the
+  module with `wasm-pack` and replay `contract.json` on it in Node.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   can replay it on the built module. The calls cover every kind of hint, a step of every
@@ -332,8 +341,10 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
 - `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
   the line, what is there and what follows, with rows and columns counted from 1; a what-if is
   told round by round, and the moves that one instance of a technique makes in a round stand
-  together. `step_line` is the short form of a step for `rate --steps`. The unit tests pin the
-  text for every kind of reason.
+  together; a move of a chain is told with what it rests on itself (`link_premise`), and a
+  round with several moves is headed as made at the same time, because each of them speaks
+  of the board before the round. `step_line` is the short form of a step for
+  `rate --steps`. The unit tests pin the text for every kind of reason.
 - `tests/cli.rs` runs the built program.
 
 ### Web packages (`packages/`)

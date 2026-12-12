@@ -25,7 +25,9 @@
 //!
 //! The same solver gives hints: [`LogicSolver::hint`] takes the board of a
 //! player and answers with a [`Hint`], which is the step that the solver
-//! takes first there, unless the board holds a mistake or is solved.
+//! takes first there, unless the board holds a mistake or is solved. Where
+//! the solver has no step, a hint still shows the shortest what-if of the
+//! board, however long its chain is.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -72,7 +74,10 @@ pub struct LogicConfig {
     /// [`Technique::WhatIfShort`].
     pub short_chain: u8,
     /// The longest chain of forced moves that makes a step of
-    /// [`Technique::WhatIfLong`]. A longer chain makes no step at all.
+    /// [`Technique::WhatIfLong`]. A longer chain makes no step of the
+    /// solver, so it never counts for a rating. Only
+    /// [`LogicSolver::hint`] shows one, on a board where the solver has
+    /// no step at all.
     pub long_chain: u8,
     /// The largest number of completions of a line that a step of
     /// [`Technique::LineEnumeration`] lists. A line with more completions
@@ -197,10 +202,30 @@ impl LogicSolver {
     /// holds a hand that is not in play.
     pub fn next_step(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Option<Step>, Unsupported> {
         check_rules(puzzle)?;
+        Ok(self.step_on(puzzle, placed, false))
+    }
+
+    /// The step of [`LogicSolver::next_step`] on a board of the two-hand
+    /// game. With `any_chain`, a board on which the solver finds nothing
+    /// gets a second look, for a hint: the what-if with the shortest chain
+    /// however long it is, as a step of [`Technique::WhatIfLong`], if the
+    /// configuration allows that technique.
+    fn step_on(&self, puzzle: &Puzzle, placed: &Grid, any_chain: bool) -> Option<Step> {
         let state = State::new(puzzle, placed);
         let mut search = Search::new(puzzle);
-        let found = self.first(&state, &mut search);
-        Ok(found.map(|found| self.step(&found, &state, &mut search)))
+        let found = match self.first(&state, &mut search) {
+            Some(found) => found,
+            None => {
+                let allowed = Technique::WhatIfLong.difficulty() <= self.config.max_tier;
+                if !(any_chain && allowed) {
+                    return None;
+                }
+                // Longer than every chain that `first` looked for, so the
+                // step is one of the long what-if.
+                Found::WhatIf(search.shortest(&state, usize::MAX)?)
+            }
+        };
+        Some(self.step(&found, &state, &mut search))
     }
 
     /// Applies one step after the other to the givens of `puzzle`, each

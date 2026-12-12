@@ -867,8 +867,9 @@ fn hint_says_when_no_technique_finds_a_step() {
     assert_eq!(lines[0], "what-if-short (expert), a chain of 4 moves");
     assert_eq!(
         lines[1],
-        "Suppose row 6, column 5 holds paper. That forces:"
+        "Suppose row 6, column 5 holds paper. That forces at the same time:"
     );
+    assert_eq!(lines[4], "Which in turn forces at the same time:");
     assert_eq!(
         lines[7..],
         [
@@ -880,9 +881,19 @@ fn hint_says_when_no_technique_finds_a_step() {
     let args = ["hint", "--board", "-"];
     let path = file("unrated.txt", UNRATED);
     let path = path.to_str().expect("the path is text");
+    // The solver stops after that step, because every what-if of the board
+    // has more moves than it follows. A hint shows the shortest of them
+    // all the same.
+    let hint = output(&[args[0], path, args[1], args[2]], &entered);
+    let lines: Vec<&str> = hint.lines().collect();
+    assert_eq!(lines[0], "what-if-long (master), a chain of 13 moves");
     assert_eq!(
-        output(&[args[0], path, args[1], args[2]], &entered),
-        "No technique finds a step on this board.\n"
+        lines[1],
+        "Suppose row 5, column 6 holds paper. That forces at the same time:"
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&"So row 5, column 6 cannot hold paper: it is rock.")
     );
 }
 

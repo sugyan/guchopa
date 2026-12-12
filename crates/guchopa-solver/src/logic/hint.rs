@@ -19,13 +19,24 @@ pub enum Hint {
         /// at least one.
         cells: Vec<Cell>,
     },
-    /// The step that the solver takes first on the board.
+    /// The step that the solver takes first on the board. Where the solver
+    /// finds none only because every what-if of the board has a chain
+    /// beyond [`LogicConfig::long_chain`](super::LogicConfig::long_chain),
+    /// this is the what-if with the shortest chain as a step of
+    /// [`Technique::WhatIfLong`](super::Technique::WhatIfLong): a hint
+    /// that is long to read helps more than none.
     Step(Step),
     /// Every cell is filled and the board is the solution.
     Solved,
-    /// No technique that the solver may use applies to the board. This
-    /// happens on a puzzle that the solver does not rate, or with a solver
-    /// that is limited to the lower tiers.
+    /// No technique that the solver may use applies to the board, and no
+    /// what-if of any length either. This happens with a solver that is
+    /// limited to the lower tiers and on boards that take more than one
+    /// assumption at a time, which are mostly those of a puzzle that the
+    /// solver does not rate. A puzzle with a rating can have such a board
+    /// as well, once the player has filled cells that the solver would
+    /// have come to later: a what-if is not sure to stay within reach
+    /// when more cells are known. No such board of a generated puzzle is
+    /// known, but nothing rules one out.
     Stuck,
 }
 
@@ -129,8 +140,18 @@ impl LogicSolver {
     /// 3. If the board is full, the hint is [`Hint::Solved`].
     /// 4. Otherwise the hint is the step that the solver takes first when
     ///    every filled cell of the board is known, as
-    ///    [`LogicSolver::next_step`] returns it, or [`Hint::Stuck`] when no
-    ///    technique of the configuration applies.
+    ///    [`LogicSolver::next_step`] returns it.
+    /// 5. A board without such a step gets a second look if the
+    ///    configuration allows [`Technique::WhatIfLong`](super::Technique::WhatIfLong):
+    ///    the hint is the what-if with the shortest chain, however long,
+    ///    as a step of that technique. The limit
+    ///    [`LogicConfig::long_chain`](super::LogicConfig::long_chain) says
+    ///    what the solver does and so what a rating means; it is not meant
+    ///    to leave a player without a hint. The chain of a what-if can
+    ///    grow when more cells are known, so this happens on puzzles with
+    ///    a rating too, after entries that the solver would have made
+    ///    later.
+    /// 6. Otherwise the hint is [`Hint::Stuck`].
     ///
     /// The step is found on the filled cells alone: the notes of the board
     /// tell what the player thinks, and nothing is concluded from them.
@@ -164,7 +185,7 @@ impl LogicSolver {
         }
         // Every filled cell holds a hand of the solution, so none of them
         // is a hand that is not in play.
-        Ok(match self.next_step(puzzle, cells)? {
+        Ok(match self.step_on(puzzle, cells, true) {
             Some(step) => Hint::Step(step),
             None => Hint::Stuck,
         })
@@ -194,6 +215,7 @@ mod tests {
     use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
     use guchopa_core::{Dir, Edge, Grid, Hand, HandSet, Hands, Rules, Sign, Signs};
 
+    use super::super::verify::{verify_reason, verify_step};
     use super::super::{Action, Difficulty, LogicConfig, Reason, Technique};
     use super::*;
 
@@ -420,6 +442,145 @@ mod tests {
             matches!(&hint, Hint::Step(step) if step.technique.difficulty() == Difficulty::Medium),
             "{hint:?}"
         );
+    }
+
+    /// A puzzle that the generator made for the rating master. Its
+    /// first step is a what-if with a chain of eleven moves.
+    const LONG: &str = "
+        +-------------+
+        | . .=. . . . |
+        |   x         |
+        | . . P . . R |
+        |   x         |
+        | . . . . . . |
+        |         x   |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |     x   = x |
+        | . . . .x. . |
+        +-------------+";
+
+    /// Another one, with signs only but for one hand. Its first step is a
+    /// what-if with a chain of twelve moves.
+    const LONGER: &str = "
+        +-------------+
+        | . .x. .x. . |
+        |   =   x     |
+        | . . . .=. . |
+        |             |
+        | . . . . . . |
+        | =   x     x |
+        | . . . .x. . |
+        |   x         |
+        | . . . .x. . |
+        |   x x       |
+        | . . . . . P |
+        +-------------+";
+
+    #[test]
+    fn a_what_if_beyond_the_limit_of_the_solver_is_still_a_hint() {
+        let solver = LogicSolver::default();
+        let config = solver.config();
+        // Each puzzle with a cell that the player fills with the hand of
+        // the solution, and the lengths of the chain of the first hint
+        // before and after that. The entry puts every chain of the board
+        // beyond the limit of the solver.
+        let games = [
+            (LONG, Cell::new(2, 5), P, 11, 14),
+            (LONGER, Cell::new(5, 3), R, 12, 13),
+        ];
+        for (text, cell, hand, before, after) in games {
+            let puzzle = puzzle(text);
+            let Uniqueness::Unique(solution) = ExactSolver::new().uniqueness(&puzzle) else {
+                panic!("the puzzle has one solution:\n{puzzle}");
+            };
+            assert_eq!(solution.get(cell), hand);
+            let rated = solver.solve_with_difficulty(&puzzle).unwrap();
+            assert_eq!(rated.difficulty, Some(Difficulty::Master));
+
+            let chain_of = |step: &Step| match &step.reason {
+                Reason::WhatIf { chain, .. } => chain.len(),
+                reason => panic!("the step is a what-if: {reason:?}"),
+            };
+            let mut board = start(&puzzle);
+            let Ok(Hint::Step(step)) = solver.hint(&puzzle, &board) else {
+                panic!("the givens have a step:\n{puzzle}");
+            };
+            assert_eq!(step, rated.steps[0]);
+            assert_eq!(
+                (step.technique, chain_of(&step)),
+                (Technique::WhatIfLong, before)
+            );
+            assert_eq!(verify_step(&puzzle, board.cells(), &step, &config), Ok(()));
+
+            board.set(cell, Some(hand));
+            assert_eq!(solver.next_step(&puzzle, board.cells()), Ok(None));
+            let Ok(Hint::Step(step)) = solver.hint(&puzzle, &board) else {
+                panic!("the board has a hint:\n{puzzle}");
+            };
+            assert_eq!(
+                (step.technique, chain_of(&step)),
+                (Technique::WhatIfLong, after)
+            );
+            assert!(after > usize::from(config.long_chain));
+            let [Action::Place { cell, hand }] = step.actions[..] else {
+                panic!("a what-if fills one cell: {step:?}");
+            };
+            assert_eq!(board.get(cell), None);
+            assert_eq!(solution.get(cell), hand);
+            let reason = verify_reason(&puzzle, board.cells(), &step.actions, &step.reason);
+            assert_eq!(reason, Ok(()));
+            // The hint is what a solver with room for the chain does.
+            let patient = LogicSolver::new(LogicConfig {
+                long_chain: u8::MAX,
+                ..config
+            });
+            assert_eq!(patient.next_step(&puzzle, board.cells()), Ok(Some(step)));
+
+            // A solver that may not use the long what-if gives no such
+            // hint.
+            let expert = LogicSolver::new(LogicConfig {
+                max_tier: Difficulty::Expert,
+                ..config
+            });
+            assert_eq!(expert.hint(&puzzle, &board), Ok(Hint::Stuck));
+        }
+    }
+
+    #[test]
+    fn a_board_without_any_what_if_is_stuck() {
+        // The puzzle has one solution, but no technique of a line applies
+        // to its givens and no hand in any cell forces its way to a
+        // contradiction: it takes two assumptions at once.
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | . . . .x. . |
+            | =           |
+            | . . . P . . |
+            |             |
+            | . . . . .x. |
+            |             |
+            | . .x. . . . |
+            |           = |
+            | . . . . .=. |
+            |             |
+            | . . R . . . |
+            +-------------+",
+        );
+        let unique = ExactSolver::new().uniqueness(&puzzle);
+        assert!(matches!(unique, Uniqueness::Unique(_)), "{unique:?}");
+        let solver = LogicSolver::default();
+        let board = start(&puzzle);
+        assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Stuck));
+        let patient = LogicSolver::new(LogicConfig {
+            long_chain: u8::MAX,
+            ..LogicConfig::default()
+        });
+        assert_eq!(patient.next_step(&puzzle, board.cells()), Ok(None));
+        let rated = solver.solve_with_difficulty(&puzzle).unwrap();
+        assert_eq!((rated.difficulty, rated.steps.len()), (None, 0));
     }
 
     #[test]

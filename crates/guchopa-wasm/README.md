@@ -65,7 +65,7 @@ The answer:
 ```
 
 `difficulty` is the rating of the puzzle, which is the difficulty of the request if there was
-one. `seed` and `style` repeat the request, with the style that was used if the request named
+one and any of the five otherwise. `seed` and `style` repeat the request, with the style that was used if the request named
 none. `stats.attempts` counts the puzzles that the generator made until one had the difficulty.
 `generatorVersion` tells for how long the seed keeps its puzzle: a generator with another
 version may give another one.
@@ -80,8 +80,15 @@ any number of entries. The answer is one of
 - `{ "kind": "step", "step": { "technique": ..., "actions": [...], "reason": ... } }`: the
   step that the logic solver takes first on the board, with the reason that makes it right;
 - `{ "kind": "solved" }`;
-- `{ "kind": "stuck" }`: no technique applies. This happens only on a puzzle that the solver
-  does not rate, and so on none that `generate` made.
+- `{ "kind": "stuck" }`: no technique applies, and no what-if of any length. This is the
+  answer for puzzles that the solver does not rate. No board of a puzzle that `generate` made
+  is known to have it, but nothing rules one out, so a caller needs an answer for it, such
+  as revealing a cell.
+
+A step of `what-if-long` usually has a chain of 5 to 12 moves, which is as far as the solver
+goes when it rates a puzzle. Where every what-if of a board is longer, which right entries of
+a player can bring about on a puzzle rated master, the hint is the shortest of them all the
+same, with a chain of 13 moves or more.
 
 The notes of a board are checked like its cells and have no part in the hint.
 
@@ -105,6 +112,12 @@ The notes of a board are checked like its cells and have no part in the hint.
 is the capability table of the generator: `generate` serves a request if and only if its game,
 its size and its style are listed and its difficulty, if it has one, is among `difficulties`.
 
+`difficulties` lists what a request can ask for, which is what the generator reaches often
+enough. It does not list every rating that an answer can have: a puzzle that is made without a
+difficulty keeps the rating that it happens to get, and for a few in a hundred that is one that
+the list of its size and style lacks, such as a master puzzle among the mixed ones of size 4. Do
+not look the `difficulty` of an answer up in the list of `info`.
+
 ## Errors
 
 A function that fails throws a plain object, not an `Error`:
@@ -123,7 +136,7 @@ A function that fails throws a plain object, not an `Error`:
 
 The code is for the program and the message for a person. The message of a request that could
 not be read comes from the reader of the data format and is not the same for JavaScript values
-as for JSON.
+as for JSON; the module itself words the message for a request that is no object.
 
 `target-not-reached` is rare by design: a difficulty is offered only where the generator all
 but always reaches it, so no seed with this answer is known.
@@ -133,14 +146,30 @@ values, an unknown field such as a misspelt `difficulty`, and `null` or `undefin
 place of an optional field are all refused with `invalid-request`. Leave an optional field out
 instead.
 
+A request is plain data, as `postMessage` delivers it and as `JSON.parse` returns it. The
+request itself has to be an object that cannot be iterated: a list, a `Map` and a `Set` are
+refused, also when they hold pairs of field names and values. Further inside, only the shape
+is checked, and a `Map` is still read like an object there. A request whose reading throws,
+because of a getter or of a proxy, is refused with `invalid-request` as well, with the message
+of the exception.
+
+Every failure that a function knows of is thrown as the object above. If a call ever throws
+anything else, such as a `RuntimeError` of WebAssembly, the instance of the module is broken
+and must not be called again: load a new one, which in a browser means a new worker.
+
 ## Time
 
 The module runs the same code as the native engine, about two times slower. Measured with
 Node.js on a desktop machine over 20 seeds per request, `generate` takes less than 10
 milliseconds on average on boards of size 4 and 6, and about 15 to 40 milliseconds at size 8.
-One request stands out: a classic expert puzzle at size 8 needs about fifteen attempts and
-takes about 0.2 seconds on average and up to 0.6. The README of `guchopa-generator` tells
-where the time goes.
+One request stands out: a classic expert puzzle at size 8. Only one attempt in fourteen
+gives one, so the time varies widely: over 400 seeds it was 0.2 seconds on average and 0.13
+for half of the seeds, but more than 0.6 seconds for one seed in twenty and 1.6 seconds for
+the slowest, which took 105 attempts. A device that is a few times slower than a desktop
+machine takes seconds for such a seed, and a call cannot be cancelled, so a caller should show
+that it is working. Of the other requests the slowest was a mixed master puzzle at size 8, with
+at most 0.25 seconds over 200 seeds. The README of `guchopa-generator` tells where the time
+goes.
 
 ## Layout
 
@@ -148,9 +177,10 @@ where the time goes.
   and `info` on them, and `serve_generate`, `serve_hint` and `serve_info`, which read a request
   from any data format of `serde` and write the answer to any. Nothing in it knows WebAssembly,
   so the tests run natively.
-- `src/bindings.rs`, compiled for WebAssembly only: the three exports, which pass JavaScript
-  values to the `serve_` functions through `serde-wasm-bindgen`, and the panic hook that
-  reports a defect of the engine on the console.
+- `src/bindings.rs`, compiled for WebAssembly only: the three exports and nothing else. They
+  check that a request is an object and that it can be read without an exception, pass it to
+  the `serve_` functions through `serde-wasm-bindgen`, and set the panic hook that reports a
+  defect of the engine on the console.
 
 ```rust
 use guchopa_core::{Hands, Rules};

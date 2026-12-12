@@ -89,6 +89,12 @@ attempts reach it, counted over a thousand attempts by the example `difficulty_s
 why some lists have a gap. No attempt at size 4 was rated hard, although some needed a what-if,
 and without signs few puzzles need a technique above `medium` at all.
 
+The table says what can be asked for, not what a rating can be. A puzzle that is made without
+a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
+list lacks: about 2 in a hundred mixed puzzles of size 4 and classic puzzles of size 6, and
+about 4 in a hundred classic puzzles of size 8. A program that shows the rating of a puzzle
+must not look it up in the list.
+
 ## How a puzzle is made
 
 `generate` makes *attempts*. Each attempt takes its random numbers from where the one before
@@ -144,6 +150,11 @@ The `Style` sets the order of the removal:
 | `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 10 signs |
 | `Style::Classic` | `classic` | the signs are all removed, then the hands are tried | about 9 hands |
 
+A style is an order, not a promise about the clues. A mixed puzzle usually keeps hands and
+signs, but on a small board the signs can all turn out to be spare: about 2 in a hundred mixed
+puzzles of size 4 show hands only. No puzzle of size 6 or 8 did in a sample of 3,000 and of
+600.
+
 ### Time
 
 Nothing in an attempt is approximated or cut short to save time: every removal is tested as
@@ -152,7 +163,9 @@ millisecond or less at 4x4 and 6x6. At 8x8 it takes 6 to 15 milliseconds on aver
 about 6 go into drawing the full board; the tests of a removal add little, even under the caps
 `expert` and `master`, where the logic solver searches for a what-if. A whole call of `generate`
 takes 25 milliseconds or less on average for every request but one, a classic expert puzzle at
-8x8: only one attempt in fourteen gives one, so it takes about a tenth of a second.
+8x8: only one attempt in fourteen gives one, so it takes about a tenth of a second on average,
+and several times as long for a seed that needs fifty attempts or more, which about one seed in
+forty does.
 
 ## Reproducibility
 

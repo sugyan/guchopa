@@ -197,6 +197,7 @@ dependencies = [
  "guchopa-core",
  "guchopa-generator",
  "guchopa-solver",
+ "js-sys",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",

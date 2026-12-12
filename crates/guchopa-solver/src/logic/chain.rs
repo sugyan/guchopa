@@ -19,7 +19,14 @@
 //!    hands into one cell, which then stays empty, or when the placed cells
 //!    break a rule. The contradictions of a round have an order too: the
 //!    conflicts by their cells in row-major order, then the broken rules as
-//!    [`guchopa_core::violations`] lists them.
+//!    [`guchopa_core::violations`] lists them. The first round is the
+//!    first that can end in one: the board with the assumed hand is not
+//!    looked at before its moves are made. On a board without a mistake
+//!    this changes nothing, because a hand that breaks a rule by itself
+//!    is one that a technique of a line would have ruled out. A board
+//!    that breaks a rule before anything is assumed is outside of the
+//!    definition: every assumption ends in the first round there, and the
+//!    violation that it names may have nothing to do with its cell.
 //! 4. A round without a contradiction and without a link ends the search
 //!    for this assumption: nothing follows from it.
 //! 5. The *chain* of a contradiction is what a reader has to follow to see
@@ -75,6 +82,15 @@
 //! `last-one` filled the line with the other hand and broke a sign or the
 //! quota. If it lacked the hand twice or more, it had three pairs, and
 //! that is what a steady board rules out.
+//!
+//! The condition is needed. The tests of `reference` hold a board, built
+//! by hand, on which two crossing lines have three pairs each and more
+//! pairs than room; an assumption there ends in the third round with a
+//! chain of two links, which a search that stops after two rounds does
+//! not find. That board has wrong entries, since a line with more pairs
+//! than room has no completion. Whether a board without a mistake can
+//! get there inside a what-if is not known: no example was found, and
+//! the proof does not need to know.
 
 use std::ops::ControlFlow;
 

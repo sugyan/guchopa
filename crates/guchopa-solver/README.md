@@ -119,8 +119,18 @@ ladder of techniques, each a piece of reasoning about one row or column that can
 without trying anything out. It looks for the first place where the cheapest technique applies,
 fills the cells that follow there, and starts over from the bottom of the ladder. The search
 order is fixed: the techniques in the order of the ladder, for each technique the rows from top
-to bottom and then the columns from left to right, and within a line the positions in ascending
-order, with rock before paper. A puzzle therefore always gets the same steps.
+to bottom and then the columns from left to right, and within a line the order in which the
+technique scans it. A puzzle therefore always gets the same steps.
+
+The scan of a line depends on what the technique looks for. `pair`, `sandwich`, `sign` and
+`equal-pair-capped` go through the positions in ascending order, and the hand is the one of the
+cells that they find. The techniques that count a hand, which are `quota-full`,
+`equal-pair-quota`, `cross-pair-count`, `last-one` and `balanced-block`, try rock and then
+paper; `equal-pair-quota` goes through the positions once for each hand. So "positions
+ascending, rock before paper" is not the order of every technique. It shows where an `=` pair
+has a cap on both sides with different hands, which only happens inside a what-if: the two caps
+make two moves for the same cells, and the one of the cap before the pair comes first, whatever
+it holds. The chain of a what-if lists the moves of a round in this order.
 
 In the table, A is one of the two hands and B is the other one, a cell is *placed* when its hand
 is known and *empty* otherwise, and a line holds each hand `h` times.
@@ -208,8 +218,12 @@ another implementation of the definition finds the same one:
    collects every move that the techniques 1 to 8 force there, from every place where one of
    them applies, in the search order of the solver. The moves of a round are made together.
 3. A round ends in a contradiction when two of its moves put different hands into one cell,
-   which then stays empty, or when the placed cells break a rule. An assumption whose moves
-   run out without a contradiction shows nothing.
+   which then stays empty, or when the placed cells break a rule. The first round is the
+   first that can end in one. An assumption whose moves run out without a contradiction
+   shows nothing. A board that breaks a rule before anything is assumed is outside of this
+   definition: every assumption "ends" in its first round there, with a violation that need
+   not concern its cell. `hint` never looks for a step on such a board, because it reports
+   the wrong entries first.
 4. The *chain* of a contradiction holds the moves that fill its cells, the moves that fill the
    premises of those moves, and so on back to the assumption. A move that the contradiction
    does not rest on is not part of it. The first round with a contradiction decides: of
@@ -218,7 +232,8 @@ another implementation of the definition finds the same one:
    rules in the order of `guchopa_core::violations`.
 5. The step is the assumption with the shortest chain, and of equal ones the first. A chain of
    at most `short_chain` moves, 4 by default, makes it a `what-if-short`, one of at most
-   `long_chain` moves, 12 by default, a `what-if-long`. A longer chain is no step.
+   `long_chain` moves, 12 by default, a `what-if-long`. A longer chain is no step of the
+   solver and never counts for a rating; only a hint shows one, as described below.
 
 The reason `Reason::WhatIf` names the cell and the assumed hand, lists the chain and ends with
 the contradiction. Every move of the chain has the number of its round and its own reason, so a
@@ -275,9 +290,26 @@ The answer is found in this order:
    wrong board can conclude anything. An entry can be wrong without breaking a rule.
 3. If the board is full, the hint is `Hint::Solved`.
 4. Otherwise the hint is `Hint::Step` with the step that the solver takes first when every
-   filled cell is known, as `next_step` returns it. If no technique of the configuration
-   applies, the hint is `Hint::Stuck`; this happens on the boards of an unrated puzzle and with
-   a solver that is limited to the lower tiers.
+   filled cell is known, as `next_step` returns it.
+5. If the solver has no step there and may use `what-if-long`, the hint is the what-if with the
+   shortest chain of the board, however long, as a step of `what-if-long`. Its chain has more
+   than `long_chain` moves, which is how a caller can tell it from a step of the solver.
+6. Otherwise the hint is `Hint::Stuck`: no technique applies and no assumption leads to a
+   contradiction by forced moves alone, or the solver is limited to the lower tiers.
+
+The fifth case exists because the length of a chain is not monotone in the board. The solver
+keeps, for every move of a round, the first reason in its search order, not the one that rests
+on the fewest moves. When the player has filled a cell that the solver would have come to
+later, a cheaper technique can give a move of the chain a reason that rests on more moves, and
+the chain grows. So a puzzle that is rated master by a chain of 11 or 12 moves can have boards
+on which every chain has 13 or more, although every entry on them is right. The limit
+`long_chain` says what a rating means; it is not meant to leave a player without a hint, so a
+hint ignores it where nothing else is left. Among the puzzles of `guchopa-generator`, a few
+in a hundred of those rated master at the sizes 6 and 8 have such a board, and in a sample of
+more than a million games that started with one to three right entries no puzzle with a lower
+rating had one. `Hint::Stuck` was not seen on any board of that sample, but nothing rules it
+out: a what-if could also stop leading to a contradiction. A caller should keep an answer for
+it, such as revealing a cell.
 
 The notes of the board are not read: they tell what the player thinks, and nothing is concluded
 from them. A board of another size, or one that does not hold every given of the puzzle, is
@@ -285,7 +317,8 @@ refused with `HintError::InvalidBoard`, and a puzzle of the three-hand game with
 `HintError::Unsupported`. Both are checked before the puzzle is solved.
 
 The hints of a game that starts at the givens and follows every hint are the steps of
-`solve_with_difficulty`.
+`solve_with_difficulty`, for as long as the solver has a step. On a puzzle that it does not
+rate they can go on where its steps end.
 
 ### JSON
 

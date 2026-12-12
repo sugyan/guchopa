@@ -48,25 +48,32 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
             let mut text = format!("{technique} ({tier}), a chain of {moves}\n");
             text += &format!("Suppose {} holds {assumed}.", cell_name(*cell));
             // The moves of a round are found together, on the board as
-            // the rounds before left it.
-            let mut round = None;
-            for group in grouped(chain) {
-                if round != Some(group[0].round) {
-                    text += match round {
-                        None => " That forces:\n",
-                        Some(_) => "Which in turn forces:\n",
-                    };
-                    round = Some(group[0].round);
+            // the rounds before left it, so a move can speak of a cell as
+            // empty that the move above it fills. The heading of a round
+            // with several moves says that they stand side by side.
+            let groups = grouped(chain);
+            let rounds: Vec<&[&[Implication]]> =
+                groups.chunk_by(|a, b| a[0].round == b[0].round).collect();
+            for (index, round) in rounds.iter().enumerate() {
+                text += match index {
+                    0 => " That forces",
+                    _ => "Which in turn forces",
+                };
+                text += match round.len() {
+                    1 => ":\n",
+                    _ => " at the same time:\n",
+                };
+                for group in *round {
+                    let moves: Vec<Action> = group.iter().map(|link| link.action).collect();
+                    let reason = &group[0].reason;
+                    text += &format!(
+                        "  - {}: {}\n",
+                        capitalised(&placements(line_of(reason), &moves)),
+                        link_premise(puzzle, reason, &moves)
+                    );
                 }
-                let moves: Vec<Action> = group.iter().map(|link| link.action).collect();
-                let reason = &group[0].reason;
-                text += &format!(
-                    "  - {}: {}\n",
-                    capitalised(&placements(line_of(reason), &moves)),
-                    premise(puzzle, reason)
-                );
             }
-            if round.is_none() {
+            if rounds.is_empty() {
                 text += "\n";
             }
             text += &contradiction_text(puzzle, chain, contradiction);
@@ -218,19 +225,8 @@ fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
             blocked,
             free,
         } => {
-            let mut text = format!(
-                "{} needs exactly one more {hand}; its other empty cells will be {}.",
-                line_name(*line),
-                other(*hand)
-            );
-            for (index, blocked) in blocked.iter().enumerate() {
-                let subject = if index == 0 {
-                    format!("The {hand}")
-                } else {
-                    String::from("It")
-                };
-                text += &format!(" {subject} {}", blocked_text(puzzle, *line, blocked));
-            }
+            let shown: Vec<&Blocked> = blocked.iter().collect();
+            let mut text = last_one(puzzle, *line, *hand, &shown);
             text += &match free.len() {
                 0 => String::from(" No cell is left for it."),
                 _ => format!(" That leaves {} for it.", places(*line, free)),
@@ -287,6 +283,70 @@ fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
             cell_name(*cell)
         ),
     }
+}
+
+/// What the moves of one instance in one round of a chain rest on: the
+/// premise of the reason, cut down to what these moves need. The chain
+/// holds only the moves that its contradiction rests on, so they can be a
+/// part of what the instance fills.
+///
+/// A blocked cell of a `last-one` takes the other hand because the missing
+/// hand cannot go into that very cell; what stops the hand elsewhere says
+/// nothing about it. Such moves are told with their own cells alone. That
+/// also holds where no cell at all is left for the hand: the moves are
+/// sound each by itself, and the text says that the line is beyond help.
+fn link_premise(puzzle: &Puzzle, reason: &Reason, moves: &[Action]) -> String {
+    let Reason::LastOne {
+        line,
+        hand,
+        blocked,
+        free,
+        ..
+    } = reason
+    else {
+        return premise(puzzle, reason);
+    };
+    let filled = |cell: Cell| moves.iter().any(|action| action.cell() == cell);
+    if free.iter().any(|&cell| filled(cell)) {
+        return premise(puzzle, reason);
+    }
+    let shown: Vec<&Blocked> = blocked.iter().filter(|b| filled(b.cell)).collect();
+    let mut text = last_one(puzzle, *line, *hand, &shown);
+    if free.is_empty() {
+        text += &if shown.len() == blocked.len() {
+            format!(
+                " No cell is left for it, so the {} cannot be completed at all.",
+                noun(*line)
+            )
+        } else {
+            format!(
+                " No other empty cell of the {} can take it either, \
+                 so the {} cannot be completed at all.",
+                noun(*line),
+                noun(*line)
+            )
+        };
+    }
+    text
+}
+
+/// The start of the reason of a `last-one`: what the line needs, and why
+/// the missing hand cannot go into each cell of `shown`.
+fn last_one(puzzle: &Puzzle, line: Line, hand: Hand, shown: &[&Blocked]) -> String {
+    let mut text = format!(
+        "{} needs exactly one more {hand}; its other empty cells will be {}.",
+        line_name(line),
+        other(hand)
+    );
+    for (index, blocked) in shown.iter().enumerate() {
+        let subject = if index == 0 {
+            format!("The {hand}")
+        } else {
+            String::from("It")
+        };
+        text += &format!(" {subject} {}", blocked_text(puzzle, line, blocked));
+    }
+    text
 }
 
 /// The start of the reason of both techniques with an `=` pair.
@@ -980,12 +1040,12 @@ mod tests {
             conflict,
             [
                 "what-if-short (expert), a chain of 4 moves",
-                "Suppose row 2, column 2 holds paper. That forces:",
+                "Suppose row 2, column 2 holds paper. That forces at the same time:",
                 "  - Row 2, column 3 is rock: in row 2, the cells in columns 1 and 2 both \
                  hold paper. A third paper next to them would make three in a row.",
                 "  - Row 3, column 2 is rock: in column 2, the cells in rows 1 and 2 both \
                  hold paper. A third paper next to them would make three in a row.",
-                "Which in turn forces:",
+                "Which in turn forces at the same time:",
                 "  - Row 3, column 3 is paper: in column 3, the cells in rows 1 and 2 both \
                  hold rock. A third rock next to them would make three in a row.",
                 "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
@@ -1019,7 +1079,7 @@ mod tests {
                 "  - In column 2, rows 2 and 3 are rock: in column 2, an = sign joins the \
                  empty cells in rows 2 and 3: they hold the same hand. Next to them, the cell \
                  in row 1 holds paper, so paper in both would make three in a row.",
-                "Which in turn forces:",
+                "Which in turn forces at the same time:",
                 "  - Row 2, column 3 is rock: in row 2, an = sign joins the cells in columns \
                  2 and 3: they hold the same hand. The cell in column 2 holds rock.",
                 "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
@@ -1046,6 +1106,7 @@ mod tests {
         );
         assert_eq!(quota.len(), 8);
         assert_eq!(quota[1], "Suppose row 1, column 2 holds rock. That forces:");
+        assert_eq!(quota[3], "Which in turn forces at the same time:");
         assert_eq!(
             quota[2],
             "  - In row 1, columns 1 and 4 are paper: in row 1, the cells in columns 2 and 3 \
@@ -1105,12 +1166,98 @@ mod tests {
             long[6],
             "  - Row 1, column 2 is paper: column 2 needs exactly one more rock; its other \
              empty cells will be paper. The rock cannot go into row 1: that would break the \
-             = sign between rows 2 and 3. It cannot go into row 4: that would break the \
-             = sign between rows 2 and 3. That leaves row 3 for it."
+             = sign between rows 2 and 3."
         );
         assert_eq!(
             long[10],
             "Now row 1, column 3 would have to be rock and paper at once."
+        );
+    }
+
+    #[test]
+    fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
+        // The chain fills the one cell that is left for the paper of row 6,
+        // which rests on what stops the paper in every other cell.
+        let left = told(
+            "
+            +-------------+
+            | R . . P R P |
+            |   =   =     |
+            | . . RxP . R |
+            |   x       = |
+            | . . . R P R |
+            |             |
+            | R . . P RxP |
+            |   x         |
+            | .=. . R P . |
+            |   x         |
+            | P . . R . . |
+            +-------------+",
+        );
+        assert_eq!(
+            left[..2],
+            [
+                "what-if-short (expert), a chain of 4 moves",
+                "Suppose row 1, column 2 holds rock. That forces at the same time:",
+            ]
+        );
+        assert_eq!(
+            left[6],
+            "  - Row 6, column 5 is paper: row 6 needs exactly one more paper; its other \
+             empty cells will be rock. The paper cannot go into column 3: columns 1 to 3 \
+             would then hold paper three times in a row. It cannot go into column 6: \
+             columns 3 to 5 would then hold rock three times in a row. That leaves column 5 \
+             for it."
+        );
+
+        // No cell of row 2 can take its last paper. The chain needs the
+        // rock in column 3 only, which rests on that cell alone.
+        let none = told(
+            "
+            +-----------------+
+            | . . P R R P=P R |
+            |                 |
+            | P R . .=. . . . |
+            |                 |
+            | . . . . P R . P |
+            |                 |
+            | . . P . . . .=. |
+            |                 |
+            | . .x. . R P=P R |
+            |                 |
+            | . . . . P R R P |
+            |   x             |
+            | . . P R=R P R P |
+            |   x             |
+            | . .=. . PxR P R |
+            +-----------------+",
+        );
+        assert_eq!(none[0], "what-if-long (master), a chain of 5 moves");
+        assert_eq!(
+            none[1..8],
+            [
+                "Suppose row 2, column 7 holds paper. That forces:",
+                "  - Row 4, column 7 is rock: column 7 already holds paper in 4 cells, as \
+                 many as a column may hold.",
+                "Which in turn forces:",
+                "  - Row 4, column 8 is rock: in row 4, an = sign joins the cells in columns \
+                 7 and 8: they hold the same hand. The cell in column 7 holds rock.",
+                "Which in turn forces:",
+                "  - Row 2, column 8 is paper: column 8 already holds rock in 4 cells, as \
+                 many as a column may hold.",
+                "Which in turn forces at the same time:",
+            ]
+        );
+        assert_eq!(
+            none[9..],
+            [
+                "  - Row 2, column 3 is rock: row 2 needs exactly one more paper; its other \
+                 empty cells will be rock. The paper cannot go into column 3: columns 4 to 6 \
+                 would then hold rock three times in a row. No other empty cell of the row \
+                 can take it either, so the row cannot be completed at all.",
+                "Now row 2 holds rock three times in a row, in columns 2 to 4.",
+                "So row 2, column 7 cannot hold paper: it is rock.",
+            ]
         );
     }
 

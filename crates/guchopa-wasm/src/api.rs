@@ -97,7 +97,7 @@ pub struct EngineError {
 
 impl EngineError {
     /// An error with the given code and the text of `message`.
-    fn new(code: ErrorCode, message: impl fmt::Display) -> EngineError {
+    pub(crate) fn new(code: ErrorCode, message: impl fmt::Display) -> EngineError {
         EngineError {
             code,
             message: message.to_string(),
@@ -105,7 +105,7 @@ impl EngineError {
     }
 
     /// The error for a request that could not be read or makes no sense.
-    fn invalid(message: impl fmt::Display) -> EngineError {
+    pub(crate) fn invalid(message: impl fmt::Display) -> EngineError {
         EngineError::new(ErrorCode::InvalidRequest, message)
     }
 }
@@ -284,7 +284,9 @@ pub struct SizeInfo {
 pub struct StyleInfo {
     /// The style.
     pub style: Style,
-    /// The difficulties that can be asked for, the easiest first.
+    /// The difficulties that can be asked for, the easiest first. The
+    /// rating of a puzzle that was made without a difficulty can be any
+    /// of the five, also one that is not in this list.
     pub difficulties: Vec<Difficulty>,
 }
 
