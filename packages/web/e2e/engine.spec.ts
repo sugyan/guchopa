@@ -1,0 +1,317 @@
+/*
+ * The app on the real engine, from the link to the solved board: the
+ * puzzles that the contract file pins come out of the WebAssembly module in
+ * the worker of the page, the hints of the engine lead through whole games,
+ * and a page whose engine cannot be loaded says so and recovers.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import type { Difficulty, Style } from "../../player/src/engine/types.js";
+import {
+  allGenerated,
+  boardNames,
+  consoleProblems,
+  emptyCells,
+  generated,
+  offeredSizes,
+  queryOf,
+  shownNames,
+  shownSigns,
+  signMarks,
+  solvedNames,
+  typeFromCorner,
+  whatIfDifficulties,
+  type Generated,
+} from "./contract.js";
+
+const puzzles = allGenerated();
+const small = generated("generate-with-defaults");
+
+const TIER_NAMES: Record<Difficulty, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+  expert: "Expert",
+  master: "Master",
+};
+
+const STYLE_NAMES: Record<Style, string> = {
+  mixed: "Mixed",
+  "sign-heavy": "Mostly signs",
+  classic: "Hands only",
+};
+
+/** The first puzzle of the contract file with one of the given ratings. */
+function rated(difficulties: readonly Difficulty[], what: string): Generated {
+  const found = puzzles.find(({ result }) => difficulties.includes(result.difficulty));
+  if (found === undefined) throw new Error(`the contract file has no ${what} puzzle`);
+  return found;
+}
+
+test.describe("a puzzle of the contract file", () => {
+  for (const { name, puzzle, request, result, link } of puzzles) {
+    test(`${name} is the puzzle of its link`, async ({ page }) => {
+      const problems = consoleProblems(page);
+      await page.goto(link);
+      await expect(page.getByRole("grid")).toHaveAccessibleName(
+        `Puzzle board, ${puzzle.size} by ${puzzle.size} cells`,
+      );
+      // Every given and every sign that the engine made natively, and nothing else.
+      expect(await shownNames(page)).toEqual(boardNames(puzzle));
+      expect(await shownSigns(page)).toEqual(signMarks(puzzle));
+      await expect(page.getByText(`Difficulty: ${TIER_NAMES[result.difficulty]}`)).toBeAttached();
+      await expect(page.getByRole("list", { name: "This puzzle" })).toContainText(
+        `Seed ${request.seed}`,
+      );
+      expect(problems).toEqual([]);
+    });
+  }
+});
+
+/** The kinds of the frames of the hint on show, stepping through all of them to the last. */
+async function stepThrough(page: Page): Promise<string[]> {
+  const panel = page.getByRole("region", { name: "Hint" });
+  const frame = panel.locator(".guchopa-hint-frame");
+  const progress = await panel.getByText(/^Step 1 of \d+$/).innerText();
+  const frames = Number(progress.replace("Step 1 of ", ""));
+  const kinds: string[] = [];
+  for (let at = 1; at <= frames; at += 1) {
+    await expect(panel).toContainText(`Step ${at} of ${frames}`);
+    kinds.push((await frame.getAttribute("data-kind")) ?? "");
+    await expect(frame.locator(".guchopa-hint-title")).not.toBeEmpty();
+    // Only the last frame offers the step.
+    await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(at === frames ? 1 : 0);
+    if (at < frames) await panel.getByRole("button", { name: "Next" }).click();
+  }
+  return kinds;
+}
+
+/**
+ * Solves the puzzle on show with nothing but its hints: Hint, through all
+ * frames, Apply, until the board is solved. Returns the kinds of the frames
+ * of every hint.
+ */
+async function followHints(page: Page, { puzzle }: Generated): Promise<string[][]> {
+  const panel = page.getByRole("region", { name: "Hint" });
+  const hints: string[][] = [];
+  // Every hint fills a cell, so there are no more hints than empty cells.
+  const most = emptyCells(puzzle).length;
+  while (!(await page.getByText("Solved!").isVisible())) {
+    expect(hints.length).toBeLessThan(most);
+    const before = await page.getByRole("gridcell", { name: /, empty/ }).count();
+    await page.getByRole("button", { name: "Hint" }).click();
+    await expect(panel).toBeVisible();
+    hints.push(await stepThrough(page));
+    // The last frame shows what the step places; applying it fills those cells.
+    const ghosts = await page.locator(".guchopa-hand[data-ghost]").count();
+    expect(ghosts).toBeGreaterThan(0);
+    await panel.getByRole("button", { name: "Apply" }).click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole("gridcell", { name: /, empty/ })).toHaveCount(before - ghosts);
+  }
+  return hints;
+}
+
+test.describe("the hints of the engine", () => {
+  test("solve an easy puzzle, one row or column at a time", async ({ page }) => {
+    const easy = rated(["easy"], "easy");
+    const problems = consoleProblems(page);
+    await page.goto(easy.link);
+    await expect(page.getByRole("grid")).toBeVisible();
+
+    const hints = await followHints(page, easy);
+    // An easy step points at its line and then explains it.
+    expect(new Set(hints.map((kinds) => kinds.join(" ")))).toEqual(new Set(["nudge explanation"]));
+
+    expect(await shownNames(page)).toEqual(solvedNames(easy.puzzle, easy.solution));
+    await expect(page.getByText(new RegExp(`^With ${hints.length} hints?\\.$`))).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText("Puzzle solved.");
+    expect(problems).toEqual([]);
+  });
+
+  test("solve a puzzle that needs a what-if", async ({ page }) => {
+    const hard = rated(whatIfDifficulties(), "what-if");
+    const problems = consoleProblems(page);
+    await page.goto(hard.link);
+    await expect(page.getByRole("grid")).toBeVisible();
+
+    const hints = await followHints(page, hard);
+    // A what-if assumes a hand, follows what it forces and ends in a contradiction.
+    const whatIfs = hints.filter((kinds) => kinds.includes("assumption"));
+    expect(whatIfs.length).toBeGreaterThan(0);
+    for (const kinds of whatIfs) {
+      expect(kinds.slice(0, 2)).toEqual(["nudge", "assumption"]);
+      expect(kinds.slice(-2)).toEqual(["contradiction", "conclusion"]);
+      expect(kinds.slice(2, -2).length).toBeGreaterThan(0);
+      expect(new Set(kinds.slice(2, -2))).toEqual(new Set(["implication"]));
+    }
+
+    expect(await shownNames(page)).toEqual(solvedNames(hard.puzzle, hard.solution));
+    await expect(page.getByText(new RegExp(`^With ${hints.length} hints?\\.$`))).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test("solve every puzzle of the contract file with a what-if rating on a phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const problems = consoleProblems(page);
+    const tiers = whatIfDifficulties();
+    for (const puzzle of puzzles.filter(({ result }) => tiers.includes(result.difficulty))) {
+      await page.goto(puzzle.link);
+      await expect(page.getByRole("grid")).toBeVisible();
+      const hints = await followHints(page, puzzle);
+      expect(hints.some((kinds) => kinds.includes("contradiction"))).toBe(true);
+      expect(await shownNames(page)).toEqual(solvedNames(puzzle.puzzle, puzzle.solution));
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe("the keyboard alone", () => {
+  test("solves a small puzzle", async ({ page }) => {
+    const { puzzle, solution, link } = small;
+    const problems = consoleProblems(page);
+    await page.goto(link);
+    await expect(page.getByRole("grid")).toBeVisible();
+
+    // Tab leads to the board, which is one stop: a cell of it has the focus.
+    const focused = page.locator(".guchopa-cell:focus");
+    for (let presses = 0; presses < 10 && (await focused.count()) === 0; presses += 1) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(focused).toHaveCount(1);
+    // The selection stops at the edges, so this ends in the top left cell.
+    for (let step = 1; step < puzzle.size; step += 1) {
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ArrowLeft");
+    }
+    await expect(page.getByRole("gridcell", { name: /^Row 1, column 1,/ })).toBeFocused();
+
+    await typeFromCorner(page, solution);
+    await expect(page.getByText("Solved!")).toBeVisible();
+    await expect(page.getByText("Without any checks or hints.")).toBeVisible();
+    expect(await shownNames(page)).toEqual(solvedNames(puzzle, solution));
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe("the address", () => {
+  test("follows the form, survives a reload and keeps the way back", async ({ page }) => {
+    // Settings that differ from those the form starts with, as far as the engine has them.
+    const choices = offeredSizes().flatMap(({ size, styles }) =>
+      styles.flatMap(({ style, difficulties }) =>
+        difficulties.map((difficulty) => ({ size, style, difficulty })),
+      ),
+    );
+    const apart = (choice: (typeof choices)[number]) =>
+      Number(choice.size !== 6) + Number(choice.style !== "mixed");
+    const [choice] = [...choices].sort((a, b) => apart(b) - apart(a));
+    if (choice === undefined) throw new Error("the engine offers no puzzle with a difficulty");
+    const { size, style, difficulty } = choice;
+    const settings = `?size=${size}&difficulty=${difficulty}&style=${style}&seed=`;
+    const problems = consoleProblems(page);
+
+    await page.goto("./");
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await form.getByRole("radio", { name: `${size} × ${size}` }).check();
+    await form.getByRole("radio", { name: STYLE_NAMES[style] }).check();
+    await form.getByRole("radio", { name: TIER_NAMES[difficulty] }).check();
+    await form.getByRole("button", { name: "Generate" }).click();
+
+    // The address says what was chosen, with the seed that was drawn.
+    const grid = page.getByRole("grid");
+    await expect(grid).toHaveAccessibleName(`Puzzle board, ${size} by ${size} cells`);
+    const first = new URL(page.url());
+    expect(first.search.startsWith(settings)).toBe(true);
+    const seed = first.searchParams.get("seed") ?? "";
+    expect(seed).toMatch(/^(0|[1-9][0-9]{0,19})$/);
+    await expect(page.getByRole("list", { name: "This puzzle" }).getByRole("listitem")).toHaveText([
+      `${size} × ${size}`,
+      STYLE_NAMES[style],
+      TIER_NAMES[difficulty],
+      `Seed ${seed}`,
+    ]);
+    const board = { names: await shownNames(page), signs: await shownSigns(page) };
+
+    // A reload generates the puzzle of the address again: the same one.
+    await page.reload();
+    await expect(grid).toBeVisible();
+    expect(page.url()).toBe(first.href);
+    expect({ names: await shownNames(page), signs: await shownSigns(page) }).toEqual(board);
+
+    // A new puzzle keeps the settings and draws another seed.
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    await expect(form).toBeVisible();
+    await expect(form.getByRole("radio", { name: `${size} × ${size}` })).toBeChecked();
+    await expect(form.getByRole("radio", { name: STYLE_NAMES[style] })).toBeChecked();
+    await expect(form.getByRole("radio", { name: TIER_NAMES[difficulty] })).toBeChecked();
+    await form.getByRole("button", { name: "Generate" }).click();
+    await expect(grid).toBeVisible();
+    const second = new URL(page.url());
+    expect(second.search.startsWith(settings)).toBe(true);
+    expect(second.searchParams.get("seed")).not.toBe(seed);
+
+    // Back leads over the form to the puzzle before.
+    await page.goBack();
+    await expect(form).toBeVisible();
+    await page.goBack();
+    await expect(grid).toBeVisible();
+    expect(page.url()).toBe(first.href);
+    expect({ names: await shownNames(page), signs: await shownSigns(page) }).toEqual(board);
+    await page.goForward();
+    await page.goForward();
+    await expect(grid).toBeVisible();
+    expect(page.url()).toBe(second.href);
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe("an engine that cannot be loaded", () => {
+  /** Lets every request for the WebAssembly module fail, and counts them. */
+  async function blockModule(page: Page): Promise<{ requests: number }> {
+    const seen = { requests: 0 };
+    await page.route(/\.wasm(\?.*)?$/, async (route) => {
+      seen.requests += 1;
+      await route.abort();
+    });
+    return seen;
+  }
+
+  test("is reported on the start screen, and a new try works", async ({ page }) => {
+    const seen = await blockModule(page);
+    await page.goto("./");
+    await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveText("The puzzle generator could not be started.");
+    await expect(page.getByRole("form")).toHaveCount(0);
+    expect(seen.requests).toBe(1);
+
+    // A try that fails again says so again.
+    const retry = page.getByRole("button", { name: "Try again" });
+    await retry.click();
+    await expect.poll(() => seen.requests).toBe(2);
+    await expect(page.getByRole("alert")).toHaveText("The puzzle generator could not be started.");
+
+    await page.unroute(/\.wasm(\?.*)?$/);
+    await retry.click();
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await expect(form).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await form.getByRole("button", { name: "Generate" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+  });
+
+  test("is reported for a link, and a new try shows the puzzle of the link", async ({ page }) => {
+    await blockModule(page);
+    await page.goto(small.link);
+    await expect(page.getByRole("alert")).toHaveText("The puzzle generator could not be started.");
+    await expect(page.getByRole("grid")).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
+
+    await page.unroute(/\.wasm(\?.*)?$/);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(await shownNames(page)).toEqual(boardNames(small.puzzle));
+    expect(await shownSigns(page)).toEqual(signMarks(small.puzzle));
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
+  });
+});

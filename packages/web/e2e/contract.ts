@@ -47,7 +47,11 @@ export interface Generated {
   result: GenerateResult;
   puzzle: Puzzle;
   solution: Hand[][];
-  /** The path and the query that open the puzzle in the app. */
+  /**
+   * The link that opens the puzzle in the app. It is relative, like every
+   * address of these tests, so that it also leads to an app that is served
+   * under a sub-path.
+   */
   link: string;
 }
 
@@ -72,8 +76,24 @@ export function generated(name: string): Generated {
     result,
     puzzle: result.puzzle,
     solution: result.solution,
-    link: `/${queryOf(request)}`,
+    link: `./${queryOf(request)}`,
   };
+}
+
+/** Every call of `generate` in the contract file that has a puzzle, with its name. */
+export function allGenerated(): (Generated & { name: string })[] {
+  return Object.entries(entries).flatMap(([name, entry]) =>
+    entry?.method === "generate" && entry.result !== undefined
+      ? [{ name, ...generated(name) }]
+      : [],
+  );
+}
+
+/** The difficulties whose techniques include a what-if, from the ladder of the engine. */
+export function whatIfDifficulties(): Difficulty[] {
+  return engineInfo()
+    .techniques.filter(({ technique }) => technique.startsWith("what-if"))
+    .map(({ difficulty }) => difficulty);
 }
 
 /** What the engine offers, from the call of `info` in the contract file. */
@@ -163,6 +183,11 @@ export function boardNames(puzzle: Puzzle): string[] {
   return cellsOf(puzzle).map((cell) => cellName(puzzle, cell));
 }
 
+/** The accessible names of all cells of a puzzle with its solution entered, in row-major order. */
+export function solvedNames(puzzle: Puzzle, solution: readonly (readonly Hand[])[]): string[] {
+  return cellsOf(puzzle).map((cell) => cellName(puzzle, cell, handAt(solution, cell)));
+}
+
 /** The accessible names of all cells of the board on show, in row-major order. */
 export function shownNames(page: Page): Promise<(string | null)[]> {
   return page
@@ -192,12 +217,11 @@ export async function shownSigns(page: Page): Promise<string[]> {
 }
 
 /**
- * Types the whole solution into the board with the keyboard alone: the
- * selection walks the rows like a snake, and every cell gets the key of
- * its hand. Givens ignore the keys.
+ * Types the whole solution into the board, starting with the focus on the
+ * top left cell: the selection walks the rows like a snake, and every cell
+ * gets the key of its hand. Givens ignore the keys.
  */
-export async function typeSolution(page: Page, solution: readonly (readonly Hand[])[]) {
-  await cellAt(page, { row: 0, col: 0 }).focus();
+export async function typeFromCorner(page: Page, solution: readonly (readonly Hand[])[]) {
   for (const [row, hands] of solution.entries()) {
     const leftToRight = row % 2 === 0;
     const columns = hands.map((_, col) => (leftToRight ? col : hands.length - 1 - col));
@@ -211,4 +235,28 @@ export async function typeSolution(page: Page, solution: readonly (readonly Hand
     }
     await page.keyboard.press("ArrowDown");
   }
+}
+
+/** Types the whole solution into the board with the keys of `typeFromCorner`. */
+export async function typeSolution(page: Page, solution: readonly (readonly Hand[])[]) {
+  await cellAt(page, { row: 0, col: 0 }).focus();
+  await typeFromCorner(page, solution);
+}
+
+/**
+ * What the page and its workers put on the console as an error or a
+ * warning, and what the page threw, from now on. The list fills while the
+ * test goes on.
+ */
+export function consoleProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") {
+      problems.push(`${message.type()}: ${message.text()}`);
+    }
+  });
+  page.on("pageerror", (error) => {
+    problems.push(`thrown: ${error.message}`);
+  });
+  return problems;
 }

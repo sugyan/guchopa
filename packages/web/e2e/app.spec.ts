@@ -52,7 +52,7 @@ function overflow(page: Page): Promise<number> {
 
 test.describe("the start screen", () => {
   test("shows the form with what the engine offers", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
     const form = page.getByRole("form", { name: "New puzzle" });
     await expect(form).toBeVisible();
@@ -87,7 +87,7 @@ test.describe("the start screen", () => {
     test.skip(pair === undefined, "every size reaches the same difficulties");
     if (pair === undefined) return;
 
-    await page.goto("/");
+    await page.goto("./");
     const difficulties = page.getByRole("group", { name: "Difficulty" }).getByRole("radio");
     await page.getByRole("radio", { name: sizeName(pair.from) }).check();
     await expect(difficulties).toHaveCount(offeredDifficulties(pair.from, "mixed").length + 1);
@@ -99,7 +99,7 @@ test.describe("the start screen", () => {
   });
 
   test("refuses a seed that is not a number", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     const seed = page.getByRole("textbox", { name: "Seed" });
     await seed.fill("12x");
     await page.getByRole("button", { name: "Generate" }).click();
@@ -114,7 +114,7 @@ test.describe("the start screen", () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
     test("fits the window and works by touch", async ({ page }) => {
-      await page.goto("/");
+      await page.goto("./");
       await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
       expect(await overflow(page)).toBe(0);
       await page.getByRole("radio", { name: "4 × 4" }).tap();
@@ -128,7 +128,7 @@ test.describe("the start screen", () => {
 
 test.describe("generating", () => {
   test("shows the puzzle of the form, and the address carries the request", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("radio", { name: "Medium" }).check();
     await page.getByRole("button", { name: "Generate" }).click();
 
@@ -154,7 +154,7 @@ test.describe("generating", () => {
   });
 
   test("a reload shows the same puzzle again", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
     const address = page.url();
@@ -198,7 +198,7 @@ test.describe("generating", () => {
     test.skip(style === null, "the largest size has no mixed puzzles");
     const corrected = `?size=${largest}&style=mixed&seed=1`;
 
-    await page.goto(`/?size=${largest + 4}&seed=1`);
+    await page.goto(`./?size=${largest + 4}&seed=1`);
     await expect(page.getByRole("grid")).toHaveAccessibleName(
       `Puzzle board, ${largest} by ${largest} cells`,
     );
@@ -229,7 +229,7 @@ test.describe("generating", () => {
     test.skip(gap === undefined, "every size and style reaches every difficulty");
     if (gap === undefined) return;
 
-    await page.goto(`/?size=${gap.size}&difficulty=${gap.tier}&style=${gap.style}&seed=1`);
+    await page.goto(`./?size=${gap.size}&difficulty=${gap.tier}&style=${gap.style}&seed=1`);
     await expect(page.getByRole("grid")).toHaveAccessibleName(
       `Puzzle board, ${gap.size} by ${gap.size} cells`,
     );
@@ -239,7 +239,7 @@ test.describe("generating", () => {
   });
 
   test("a link that makes no sense leads to the form", async ({ page }) => {
-    await page.goto("/?size=six&seed=1");
+    await page.goto("./?size=six&seed=1");
     await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
@@ -250,7 +250,7 @@ test.describe("the buttons of a game on the narrowest phone", () => {
 
   test("share one row under a board that fills the window", async ({ page }) => {
     // The largest board that the engine offers.
-    await page.goto(`/?size=${largest}&seed=0`);
+    await page.goto(`./?size=${largest}&seed=0`);
     const buttons = page.getByRole("group", { name: "Game controls" }).getByRole("button");
     await expect(buttons).toHaveCount(5);
     const tops = await buttons.evaluateAll((all) =>
@@ -263,7 +263,7 @@ test.describe("the buttons of a game on the narrowest phone", () => {
 
 test.describe("the history", () => {
   test("back returns to the form and forward to the puzzle", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("textbox", { name: "Seed" }).fill("0");
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
@@ -282,7 +282,7 @@ test.describe("the history", () => {
   });
 
   test("a new puzzle is a step that can be taken back", async ({ page }) => {
-    await page.goto("/?size=4&seed=3");
+    await page.goto("./?size=4&seed=3");
     await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
 
     await page.getByRole("button", { name: "New puzzle" }).click();
@@ -322,7 +322,7 @@ test.describe("a game in progress", () => {
 
 test.describe("the rules of the game", () => {
   test("open from the start screen and close with their button", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("button", { name: "How to play" }).click();
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
@@ -363,7 +363,7 @@ test.describe("the rules of the game", () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
     test("fit the window, with the button that closes them in view", async ({ page }) => {
-      await page.goto("/");
+      await page.goto("./");
       await page.getByRole("button", { name: "How to play" }).tap();
       const dialog = page.getByRole("dialog", { name: "How to play" });
       await expect(dialog).toBeVisible();
@@ -384,7 +384,7 @@ test.describe("the rules of the game on a tablet", () => {
 
   test("stay open after the tap on their button", async ({ page }) => {
     // The board is wide enough for the button to lie beside the dialog.
-    await page.goto(`/?size=${largest}&seed=0`);
+    await page.goto(`./?size=${largest}&seed=0`);
     await expect(page.getByRole("grid")).toBeVisible();
     await page.getByRole("button", { name: "How to play" }).tap();
     const dialog = page.getByRole("dialog", { name: "How to play" });
