@@ -97,6 +97,9 @@ npm run e2e     # browser tests of the web app, against the production build
 npm run dev     # development server of the web app
 ```
 
+Other projects install the built player from the branch `player-dist`; see
+[Installing](packages/player/README.md#installing) in the README of the player.
+
 ## About the rules
 
 The rules of the two-hand game are those of the puzzle commonly known as Tango or Binairo+.

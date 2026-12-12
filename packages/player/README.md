@@ -7,6 +7,57 @@ new puzzles around the player. The package also holds the engine contract, the J
 `Engine` interface that a puzzle generator implements, so a host can connect any engine to the
 player.
 
+## Installing
+
+Inside this repository the package is a member of the npm workspace: a package of the workspace
+lists `"guchopa-player": "*"` among its dependencies, and `npm install` at the root links it.
+`npm run build -w guchopa-player` builds it into `dist/`, which is what the entry points of the
+package name.
+
+Another project installs the built package from the branch `player-dist` of the repository, which
+holds the ES modules, their type declarations, one style sheet and the source maps, and needs no
+build step of its own:
+
+```bash
+npm install github:<owner>/<repository>#player-dist
+```
+
+The branch is rebuilt by every change to the player on `main`. `scripts/build-player-dist.sh`
+assembles the same package locally.
+
+The host provides:
+
+- React 19 and React DOM 19, the peer dependencies; the package bundles neither;
+- an `Engine`, the asynchronous interface of `src/engine/types.ts` that generates puzzles and
+  answers hints. The package ships no engine for real play; `createFixtureEngine` of
+  `guchopa-player/testing` serves a few fixed puzzles, which is enough to try the components;
+- a bundler or a browser that loads ES modules and a CSS file, such as Vite.
+
+The package works with the TypeScript module resolutions `bundler` and `node16`. A minimal host:
+
+```tsx
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { PuzzleApp, type Engine } from "guchopa-player";
+import { createFixtureEngine } from "guchopa-player/testing";
+import "guchopa-player/styles.css";
+
+// Any implementation of Engine will do; this one serves the fixture puzzles.
+const engine: Engine = createFixtureEngine();
+
+const root = document.getElementById("root");
+if (root === null) throw new Error("The page has no #root element.");
+
+createRoot(root).render(
+  <StrictMode>
+    <PuzzleApp engine={engine} initialRequest={{ rules: { hands: 2 }, size: 6, seed: "0" }} />
+  </StrictMode>,
+);
+```
+
+Every style of the sheet lies in the cascade layer `guchopa` and under the class `guchopa-player`
+of the outer element of the components, so the sheet leaves the rest of the page alone.
+
 ## Usage
 
 There are two ways in: `PuzzleApp` is the whole app around an engine, and `Player` plays one puzzle
