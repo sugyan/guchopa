@@ -313,7 +313,15 @@ describe("what-if steps", () => {
         expect(frame.title).toBe(`Then… (${index + 1} of ${moves.length})`);
         expect(frame.highlight.targets).toEqual(actions.map((action) => action.cell));
         expect(frame.highlight.lines).toHaveLength(1);
-        expect(frame.pieces.at(-1)?.kind).toBe("conclusion");
+        // The conclusion closes the frame; only the remark on a line that
+        // is beyond help comes after it.
+        const closing = frame.pieces.map((piece) => piece.kind).lastIndexOf("conclusion");
+        expect(closing).toBeGreaterThan(0);
+        const after = frame.pieces.slice(closing + 1);
+        expect(after.length).toBeLessThanOrEqual(1);
+        for (const piece of after) {
+          expect(piece.kind === "text" && piece.text).toContain("cannot be completed at all");
+        }
 
         // The ghost hands accumulate along the chain: the assumed hand, the
         // hands of the earlier rounds and those of the frame itself are
@@ -332,25 +340,40 @@ describe("what-if steps", () => {
           ]),
         );
 
-        // A hand of the same round is left out only together with a sentence that says so.
-        const hidden = all.filter((action) => !shown(action));
+        // A hand of the same round is left out only together with a sentence
+        // that says so: one for the cells that the frame shows empty, and
+        // one for the cells that it fills itself.
+        const missing = all.filter((action) => !shown(action));
         const line = defined(defined(frame.highlight.lines)[0]);
         const place = (cell: Cell) => ("row" in line ? cell.col : cell.row);
-        const leadIn = defaultMessages.hints.sameBoard({
-          line,
-          cells: hidden
+        const fills = (cell: Cell) => actions.some((action) => sameValue(action.cell, cell));
+        const cellsOf = (wanted: (cell: Cell) => boolean) =>
+          missing
             .map((action) => action.cell)
+            .filter(wanted)
             .filter((cell, at, cells) => cells.findIndex((item) => sameValue(item, cell)) === at)
-            .sort((a, b) => place(a) - place(b)),
-        });
-        expect(texts(frame).includes(leadIn)).toBe(hidden.length > 0);
+            .sort((a, b) => place(a) - place(b));
+        const hidden = cellsOf((cell) => !fills(cell));
+        const refilled = cellsOf(fills);
+        const { hints } = defaultMessages;
+        expect(texts(frame).includes(hints.sameBoard({ line, cells: hidden }))).toBe(
+          hidden.length > 0,
+        );
         expect(texts(frame).filter((text) => text.includes("shown empty again"))).toHaveLength(
           hidden.length > 0 ? 1 : 0,
         );
+        expect(texts(frame).includes(hints.sameCell({ line, cells: refilled }))).toBe(
+          refilled.length > 0,
+        );
+        expect(texts(frame).filter((text) => text.includes("still empty for this"))).toHaveLength(
+          refilled.length > 0 ? 1 : 0,
+        );
+        // No cell is shown with two hands.
+        expect(new Set(ghosts.map((ghost) => cellKey(ghost.cell))).size).toBe(ghosts.length);
 
         // What the frame says is true of what it shows: its reason holds on
         // the board with the ghost hands, apart from the cells that it fills
-        // itself. A cell with two demands shows the hand of the frame.
+        // itself.
         const board = sample.cells.map((row) => [...row]);
         for (const ghost of ghosts) {
           const own = actions.some((action) => sameValue(action.cell, ghost.cell));
@@ -387,12 +410,39 @@ describe("what-if steps", () => {
       ],
       [
         "Then… (2 of 2)",
+        "The cell in row 3 is still empty for this step, which follows from the same board as " +
+          "the step that filled it.",
         "In column 2, a =\u00a0sign joins the cells in rows 2 and 3: they hold the same hand. " +
           "The cell in row 2 holds rock.",
         "So the cell in row 3 must be rock.",
       ],
       ["Contradiction", "Now the cell in row 3, column 2 would have to be paper and rock at once."],
       ["Conclusion", "The cell in row 2, column 2 cannot hold rock, so it must be paper."],
+    ]);
+  });
+
+  test("a move into a cell that its round has filled says so and shows its own hand", () => {
+    // The two moves of the conflict the other way round: the sandwich now
+    // calls a cell empty that the frame before it has filled.
+    const step = structuredClone(sampleSteps.whatIfConflict.step);
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    step.reason.chain.reverse();
+    const [, , sign, sandwich] = framesOf(sampleSteps.whatIfConflict, step);
+    expect(texts(defined(sign)).join(" ")).not.toContain("still empty");
+    expect(texts(defined(sandwich))).toEqual([
+      "The cell in row 3 is still empty for this step, which follows from the same board as " +
+        "the step that filled it.",
+      "In column 2, the empty cell in row 3 lies between two cells that hold rock. " +
+        "A third rock there would make three in a row.",
+      "So the cell in row 3 must be paper.",
+    ]);
+    expect(defined(sign).highlight.ghosts).toEqual([
+      { kind: "place", cell: at(1, 1), hand: 0 },
+      { kind: "place", cell: at(2, 1), hand: 0 },
+    ]);
+    expect(defined(sandwich).highlight.ghosts).toEqual([
+      { kind: "place", cell: at(1, 1), hand: 0 },
+      { kind: "place", cell: at(2, 1), hand: 1 },
     ]);
   });
 
@@ -571,6 +621,75 @@ describe("what-if steps", () => {
     // Its premise includes the assumed cell, which the board shows as a ghost.
     expect(frame.highlight.cells).toEqual([at(3, 0), at(3, 4)]);
     expect(frame.highlight.ghosts?.map((ghost) => cellKey(ghost.cell))).toContain("3,4");
+  });
+
+  test("a move that fills a blocked cell is told with what blocks that cell", () => {
+    // The last paper of row 5 still has two cells to go to; the chain needs
+    // the rock in a cell that cannot take it.
+    const frame = defined(framesOf(sampleSteps.whatIfNoRoom)[3]);
+    expect([frame.title, ...texts(frame)]).toEqual([
+      "Then… (2 of 7)",
+      "Row 5 needs exactly one more paper; its other empty cells will be rock.",
+      "Not in column 5: columns 2 to 4 would then be rock three times in a row.",
+      "So the cell in column 5 must be rock.",
+    ]);
+  });
+
+  test("a line whose last hand fits no cell is said to be beyond help", () => {
+    const frames = framesOf(sampleSteps.whatIfNoRoom);
+    const frame = defined(frames.at(-3));
+    expect([frame.title, ...texts(frame)]).toEqual([
+      "Then… (7 of 7)",
+      "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
+        "board as the steps that filled them.",
+      "Row 1 needs exactly one more paper; its other empty cells will be rock.",
+      "Not in column 1: columns 2 to 4 would then be rock three times in a row.",
+      "So the cell in column 1 must be rock.",
+      "No other empty cell of the row can take the last paper either, so the row cannot be " +
+        "completed at all.",
+    ]);
+    expect(frame.pieces.map((piece) => piece.kind)).toEqual([
+      "text",
+      "text",
+      "list",
+      "conclusion",
+      "text",
+    ]);
+    expect(texts(defined(frames.at(-2)))).toEqual([
+      "Now row 1 holds rock three times in a row, in columns 1 to 3.",
+    ]);
+  });
+
+  test("a line whose last hand fits no cell says so when every cell is listed, too", () => {
+    const step = structuredClone(sampleSteps.whatIfNoRoom.step);
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    const last = defined(step.reason.chain.at(-1));
+    if (last.reason.kind !== "last-one") throw new Error("not a last-one");
+    // The same instance, with a move into every cell that it blocks.
+    step.reason.chain = [
+      ...step.reason.chain.filter((item) => item.round < last.round),
+      ...last.reason.blocked.map(({ cell }) => ({
+        ...last,
+        action: { kind: "place" as const, cell, hand: 0 as const },
+      })),
+    ];
+    const frame = defined(framesOf(sampleSteps.whatIfNoRoom, step).at(-3));
+    expect(texts(frame)).toEqual([
+      "Row 1 needs exactly one more paper; its other empty cells will be rock.",
+      "Not in column 1: columns 2 to 4 would then be rock three times in a row.",
+      "Not in column 2: that would break the =\u00a0sign between columns 2 and 3.",
+      "Not in column 3: that would break the =\u00a0sign between columns 2 and 3.",
+      "Not in column 4: columns 1 to 3 would then be rock three times in a row.",
+      "So the cells in columns 1, 2, 3 and 4 must be rock.",
+      "That leaves no cell for the last paper, so the row cannot be completed at all.",
+    ]);
+  });
+
+  test("a last one that has a cell for its hand says nothing about a line beyond help", () => {
+    for (const sample of allSampleSteps) {
+      const said = framesOf(sample).flatMap(texts).join(" ").includes("cannot be completed");
+      expect(said, sample.name).toBe(sample === sampleSteps.whatIfNoRoom);
+    }
   });
 
   test("the long chain is named as such", () => {

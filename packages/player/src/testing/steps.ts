@@ -454,6 +454,118 @@ const whatIfLong: SampleStep = {
   },
 };
 
+/**
+ * A chain whose last move rests on a row that cannot be completed: no empty
+ * cell can take the last paper of the first row. The move fills one of the
+ * blocked cells, and two cells of that row are filled in the same round.
+ * Its first round fills a blocked cell of a row whose last paper still has
+ * two cells to go to. An engine gives this step on this board.
+ */
+const whatIfNoRoom: SampleStep = {
+  name: "what-if, no cell for the last one",
+  fixture: fixtures.master6,
+  cells: parseGrid("...... / ..P..R / ...... / ...... / P..... / ......"),
+  step: {
+    technique: "what-if-long",
+    actions: [place(4, 5, R)],
+    reason: {
+      kind: "what-if",
+      cell: at(4, 5),
+      assumed: P,
+      chain: [
+        implies(1, place(5, 5, R), {
+          kind: "sign",
+          edge: down(4, 5),
+          sign: "differ",
+          from: at(4, 5),
+          hand: P,
+        }),
+        implies(1, place(4, 4, R), {
+          kind: "last-one",
+          line: { row: 4 },
+          hand: P,
+          cells: [at(4, 0), at(4, 5)],
+          blocked: [
+            {
+              cell: at(4, 1),
+              witness: { kind: "triple", cells: [at(4, 2), at(4, 3), at(4, 4)], hand: R },
+            },
+            {
+              cell: at(4, 4),
+              witness: { kind: "triple", cells: [at(4, 1), at(4, 2), at(4, 3)], hand: R },
+            },
+          ],
+          free: [at(4, 2), at(4, 3)],
+        }),
+        implies(2, place(5, 4, R), {
+          kind: "sign",
+          edge: down(4, 4),
+          sign: "same",
+          from: at(4, 4),
+          hand: R,
+        }),
+        implies(2, place(0, 5, P), {
+          kind: "last-one",
+          line: { col: 5 },
+          hand: R,
+          cells: [at(1, 5), at(5, 5)],
+          blocked: [
+            {
+              cell: at(0, 5),
+              witness: { kind: "triple", cells: [at(2, 5), at(3, 5), at(4, 5)], hand: P },
+            },
+          ],
+          free: [at(2, 5), at(3, 5)],
+        }),
+        implies(3, place(0, 4, P), {
+          kind: "cross-pair-count",
+          line: { col: 4 },
+          pairs: [down(2, 4)],
+          hand: R,
+          cells: [at(4, 4), at(5, 4)],
+        }),
+        implies(4, place(0, 1, R), {
+          kind: "equal-pair-quota",
+          line: { row: 0 },
+          edge: right(0, 1),
+          hand: P,
+          cells: [at(0, 4), at(0, 5)],
+        }),
+        implies(4, place(0, 2, R), {
+          kind: "equal-pair-quota",
+          line: { row: 0 },
+          edge: right(0, 1),
+          hand: P,
+          cells: [at(0, 4), at(0, 5)],
+        }),
+        implies(4, place(0, 0, R), {
+          kind: "last-one",
+          line: { row: 0 },
+          hand: P,
+          cells: [at(0, 4), at(0, 5)],
+          blocked: [
+            {
+              cell: at(0, 0),
+              witness: { kind: "triple", cells: [at(0, 1), at(0, 2), at(0, 3)], hand: R },
+            },
+            { cell: at(0, 1), witness: { kind: "sign", edge: right(0, 1) } },
+            { cell: at(0, 2), witness: { kind: "sign", edge: right(0, 1) } },
+            {
+              cell: at(0, 3),
+              witness: { kind: "triple", cells: [at(0, 0), at(0, 1), at(0, 2)], hand: R },
+            },
+          ],
+          free: [],
+        }),
+      ],
+      contradiction: {
+        kind: "rule",
+        violation: { kind: "triple", line: { row: 0 }, start: 0, hand: R },
+      },
+    },
+  },
+};
+
 /** The sample steps by name: at least one for every kind of reason, witness and contradiction. */
 export const sampleSteps = {
   pair,
@@ -473,6 +585,7 @@ export const sampleSteps = {
   whatIfQuota,
   whatIfSign,
   whatIfLong,
+  whatIfNoRoom,
 };
 
 /** The sample steps as a list, cheapest technique first. */

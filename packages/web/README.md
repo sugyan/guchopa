@@ -155,7 +155,8 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
   steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
   of the real one, and every fixture has to be solved by the hints of the engine with the
-  difficulty that the fixture states.
+  difficulty that the fixture states. The sample step that is an answer of the engine, the
+  chain with a line that cannot be completed, has to be its hint for its board to the letter.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

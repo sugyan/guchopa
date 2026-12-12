@@ -2,8 +2,8 @@
 /*
  * The canned data of the player, shown to the built WebAssembly engine.
  * `guchopa-player/testing` has puzzles, hint steps and an engine that
- * serves them, all written by hand so that the player can be developed
- * without the Rust side. Here the real engine says whether they are what
+ * serves them, nearly all written by hand so that the player can be
+ * developed without the Rust side. Here the real engine says whether they are what
  * they claim to be.
  */
 import {
@@ -19,6 +19,7 @@ import {
   allSampleSteps,
   createFixtureEngine,
   samplePuzzle,
+  sampleSteps,
 } from "guchopa-player/testing";
 import { describe, expect, it } from "vitest";
 import { loadEngine } from "./module.js";
@@ -86,5 +87,22 @@ describe.each(allSampleSteps)("the sample step $name", (sample) => {
   it("keeps the order and the places of the engine contract", () => {
     expect(orderFlaws(sample.step, ladder, puzzle.size)).toEqual([]);
     expect(strays(puzzle.size, sample.step)).toEqual([]);
+  });
+});
+
+/*
+ * One sample is no work of a hand: it is what the engine answers on its
+ * board, kept in the player because no smaller board shows the same. It has
+ * a move that rests on a line whose last hand fits no cell.
+ */
+describe.each([sampleSteps.whatIfNoRoom])("the sample step $name", (sample) => {
+  it("is the hint of the engine for its board", () => {
+    const { puzzle } = sample.fixture;
+    expect(engine.hint(puzzle, { cells: sample.cells })).toStrictEqual({
+      kind: "step",
+      step: sample.step,
+    });
+    // The entries of the board are right ones, on a puzzle with two clues fewer.
+    expect(sample.cells).not.toEqual(puzzle.givens);
   });
 });

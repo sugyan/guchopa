@@ -246,7 +246,12 @@ acts on the answer:
   these moves. Moves that follow from the same board are told one after the other; where one
   of them fills a cell that the next one reasons about as empty, the board of the next one
   shows that cell empty again and the text says so, so that every frame is true of the board
-  it is shown with. Applying a hint is one move for undo.
+  it is shown with. Where the next one fills that very cell, which is a contradiction in the
+  making, its frame shows its own hand there and says that the cell is empty on the board that
+  the move follows from. A move that rests on the last missing hand of a row or column is told
+  with what stops that hand in the cells that the move fills; where no cell at all can take the
+  hand, the frame adds that the line cannot be completed.
+  Applying a hint is one move for undo.
   The texts name cells by row and column, so the empty cells of the row or column that a frame
   marks carry their number in a corner.
 - Wrong entries are flagged as by a check, and no hint is given until they are corrected.
@@ -354,7 +359,9 @@ names of hands, so a translation can reword them freely.
   step; it rejects a three-hand puzzle as unsupported. The options `steps` and `hint` script it;
 - `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
-  first step a solver would find on their board;
+  first step a solver would find on their board. One what-if on the fixture `master6` is an
+  answer of the engine, kept because no hand-built board shows the same: a chain with a move
+  that rests on a row whose last missing hand fits no cell;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
   solver. It judges what a step says: it accepts the lists of a step in any order, except that
   the moves of a what-if have to come round by round. `verifyImplication` checks one move of a

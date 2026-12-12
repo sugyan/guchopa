@@ -108,6 +108,14 @@ export interface HintMessages {
   }): string;
   /** The last `hand` cannot go into `cell`: the sign between `pair` would break. */
   blockedBySign(parts: { line: Line; cell: Cell; sign: "same" | "differ"; pair: CellPair }): string;
+  /**
+   * No empty cell of the line can take its last `hand`, which a move of a
+   * what-if can meet: the line cannot be completed. `others` tells whether
+   * the line has empty cells besides those that the frame has just listed
+   * with what stops the hand there. The sentence comes after what the frame
+   * arrives at, which holds for the listed cells by themselves.
+   */
+  lastOneNowhere(parts: { line: Line; hand: string; others: boolean }): string;
   /** The line can be completed in `total` ways only. */
   lineEnumeration(parts: { line: Line; total: number }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
@@ -124,6 +132,13 @@ export interface HintMessages {
    * them.
    */
   sameBoard(parts: { line: Line; cells: readonly Cell[] }): string;
+  /**
+   * Leads into a move of a what-if that fills `cells` although a frame
+   * before it filled them: this move follows from the same board as the
+   * moves that filled them, and on that board the cells are empty. The
+   * board of the frame shows them with the hands of this move.
+   */
+  sameCell(parts: { line: Line; cells: readonly Cell[] }): string;
   contradictionTitle: string;
   conclusionTitle: string;
   /** Assumes `hand` in a cell. */
@@ -510,6 +525,11 @@ const hints: HintMessages = {
   blockedBySign: ({ line, cell, sign, pair }) =>
     `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]}\u00a0sign between ` +
     `${placesIn(line, pair)}.`,
+  lastOneNowhere: ({ line, hand, others }) =>
+    (others
+      ? `No other empty cell of the ${lineNoun(line)} can take the last ${hand} either, `
+      : `That leaves no cell for the last ${hand}, `) +
+    `so the ${lineNoun(line)} cannot be completed at all.`,
   lineEnumeration: ({ line, total }) =>
     total === 1
       ? `${capitalised(lineName(line))} can be completed in one way only.`
@@ -524,6 +544,12 @@ const hints: HintMessages = {
       ? `${capitalised(cellsIn(line, cells))} is shown empty again: this step follows from ` +
         `the same board as the step that filled it.`
       : `${capitalised(cellsIn(line, cells))} are shown empty again: this step follows from ` +
+        `the same board as the steps that filled them.`,
+  sameCell: ({ line, cells }) =>
+    cells.length === 1
+      ? `${capitalised(cellsIn(line, cells))} is still empty for this step, which follows from ` +
+        `the same board as the step that filled it.`
+      : `${capitalised(cellsIn(line, cells))} are still empty for this step, which follows from ` +
         `the same board as the steps that filled them.`,
   contradictionTitle: "Contradiction",
   conclusionTitle: "Conclusion",

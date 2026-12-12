@@ -57,7 +57,7 @@ function solveWithEasyTechniques(puzzle: Puzzle): (Hand | null)[][] {
 describe("fixtures", () => {
   test("cover the boards the player is built for", () => {
     const twoHands = allFixtures.filter((fixture) => fixture.puzzle.rules.hands === 2);
-    expect(twoHands.map((fixture) => fixture.puzzle.size)).toEqual([4, 6, 6, 8, 10]);
+    expect(twoHands.map((fixture) => fixture.puzzle.size)).toEqual([4, 6, 6, 6, 8, 10]);
     expect(fixtures.threeHands6.puzzle.rules).toEqual({ hands: 3 });
     expect(fixtures.threeHands6.puzzle.size).toBe(6);
   });

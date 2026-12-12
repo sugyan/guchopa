@@ -168,6 +168,18 @@ describe("sample steps", () => {
     },
   );
 
+  test("one chain has a last-one whose hand fits no cell, and one that still has room", () => {
+    const { reason } = sampleSteps.whatIfNoRoom.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    const lastOnes = reason.chain.flatMap((item) =>
+      item.reason.kind === "last-one" ? [item.reason] : [],
+    );
+    expect(lastOnes.map(({ free }) => free.length)).toEqual([2, 2, 0]);
+    // None of them places its hand: each move fills a cell that is blocked.
+    expect(reason.chain.at(-1)?.reason).toBe(lastOnes[2]);
+    expect(lastOnes[2]?.blocked.length).toBeGreaterThan(1);
+  });
+
   test("the long chain has several rounds", () => {
     const { reason } = sampleSteps.whatIfLong.step;
     if (reason.kind !== "what-if") throw new Error("not a what-if");
@@ -334,6 +346,21 @@ describe("verifyStep", () => {
     if (unsorted.reason.kind !== "what-if") throw new Error("not a what-if");
     unsorted.reason.chain.reverse();
     expect(check(whatIfLong, unsorted)).toThrow("the chain is not sorted by round");
+  });
+
+  test("accepts a last-one without a free cell inside a chain, and holds it to its claim", () => {
+    const { whatIfNoRoom } = sampleSteps;
+    expect(check(whatIfNoRoom, whatIfNoRoom.step)).not.toThrow();
+
+    // The other last-one of the chain has two free cells; it may not hide them.
+    const none = copyOf(whatIfNoRoom);
+    if (none.reason.kind !== "what-if") throw new Error("not a what-if");
+    const open = none.reason.chain[1]?.reason;
+    if (open?.kind !== "last-one") throw new Error("not a last-one");
+    open.free = [];
+    expect(check(whatIfNoRoom, none)).toThrow(
+      "blocked and free cells are not the empty cells of the line",
+    );
   });
 
   test("rejects a contradiction that the chain does not reach", () => {

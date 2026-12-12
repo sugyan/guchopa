@@ -9,7 +9,8 @@ export interface Fixture {
   solution: Hand[][];
   /**
    * The difficulty the puzzle is presented with. A fixture without one
-   * exists to exercise rendering and is never served by the fixture engine.
+   * exists to exercise rendering or to carry a sample step, and `generate`
+   * of the fixture engine never serves it.
    * The labels are canned data: `easy` means that the four easy techniques
    * (pair, sandwich, sign, full quota) solve the puzzle, which the tests of
    * this module verify; anything above that is not measured here.
@@ -77,6 +78,30 @@ const medium6: Fixture = {
     +-------------+
   `),
   solution: parseSolution("PRRPRP / RPPRPR / RPRPRP / PRPRPR / PPRRPR / RRPPRP"),
+};
+
+/**
+ * A 6x6 puzzle with two givens, which an engine rates `master`. It carries
+ * the sample steps that are answers of an engine.
+ */
+const master6: Fixture = {
+  name: "6x6 master",
+  puzzle: parsePuzzle(`
+    +-------------+
+    | . .=. . . . |
+    |   x         |
+    | . . P . . R |
+    |   x         |
+    | . . . . . . |
+    |         x   |
+    | . . . . . . |
+    |             |
+    | . . . . . . |
+    |     x   = x |
+    | . . . .x. . |
+    +-------------+
+  `),
+  solution: parseSolution("RPPRPR / PRPRPR / RPRPRP / RPRRPP / PRPPRR / PRRPRP"),
 };
 
 /** An 8x8 puzzle. */
@@ -163,7 +188,7 @@ const threeHands6: Fixture = {
 };
 
 /** The canned puzzles by name. Every one of them has exactly one solution. */
-export const fixtures = { easy4, easy6, medium6, easy8, easy10, threeHands6 };
+export const fixtures = { easy4, easy6, medium6, master6, easy8, easy10, threeHands6 };
 
 /** The canned puzzles as a list, smallest board first. */
 export const allFixtures: readonly Fixture[] = Object.values(fixtures);

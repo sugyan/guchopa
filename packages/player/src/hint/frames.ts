@@ -318,6 +318,12 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
    * The last missing hand of a line: every blocked cell with what would
    * break there. Actions that only fill blocked cells need only the
    * witnesses of those cells; placing the hand itself needs all of them.
+   *
+   * Inside a what-if the hand can be blocked in every empty cell. Each
+   * blocked cell still takes the other hand for its own witness alone, so
+   * the conclusion stands; but a reader who looks for the cell that is left
+   * for the hand finds none, and the text says that the line is beyond
+   * help instead of leaving that open.
    */
   function explainLastOne(
     reason: ReasonOf<"last-one">,
@@ -352,7 +358,22 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       hand: name(reason.hand),
       other: name(other(reason.hand)),
     });
-    return [{ kind: "text", text: intro }, { kind: "list", items }, conclusion];
+    const pieces: HintPiece[] = [
+      { kind: "text", text: intro },
+      { kind: "list", items },
+      conclusion,
+    ];
+    if (reason.free.length === 0) {
+      pieces.push({
+        kind: "text",
+        text: hints.lastOneNowhere({
+          line,
+          hand: name(reason.hand),
+          others: items.length < blocked.length,
+        }),
+      });
+    }
+    return pieces;
   }
 
   /** The nudge and the explanation of a step that is not a what-if. */
@@ -473,7 +494,10 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     // reason speaks about one line, so the frame of a move leaves out the
     // hands that its own round has put into that line so far, as far as
     // the reason would read wrongly with them, and says so. They are back
-    // with the next frame that they do not disturb.
+    // with the next frame that they do not disturb. A cell that the move
+    // fills itself after an earlier move of its round, which is a conflict
+    // in the making, shows the hand of this move, and the frame says that
+    // the cell is empty on the board that the move follows from.
     const ghosts: Action[] = [assumption];
     /** The hands of the round that is being told. */
     let found: Action[] = [];
@@ -481,30 +505,37 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       if (moves[index - 1]?.round !== round) found = [];
       const line = lineOf(why);
       const cellsOfLine = new Set(lineCells(line, puzzle.size).map(cellKey));
-      const hidden = new Map(
-        found
-          .filter((action) => cellsOfLine.has(cellKey(action.cell)) && disturbs(why, action))
-          .map((action) => [cellKey(action.cell), action.cell]),
-      );
-      const pieces = explain(why, actions);
+      const own = new Set(actions.map((action) => cellKey(action.cell)));
+      const cellsOf = (wanted: (action: Action) => boolean) =>
+        new Map(
+          found
+            .filter((action) => cellsOfLine.has(cellKey(action.cell)) && wanted(action))
+            .map((action) => [cellKey(action.cell), action.cell]),
+        );
+      const refilled = cellsOf((action) => own.has(cellKey(action.cell)));
+      const hidden = cellsOf((action) => !own.has(cellKey(action.cell)) && disturbs(why, action));
+      const inLine = (cells: Map<string, Cell>) => inOrder(line, [...cells.values()]);
+      const leadIns: string[] = [
+        ...(hidden.size > 0 ? [hints.sameBoard({ line, cells: inLine(hidden) })] : []),
+        ...(refilled.size > 0 ? [hints.sameCell({ line, cells: inLine(refilled) })] : []),
+      ];
       frames.push({
         kind: "implication",
         title: hints.implicationTitle(index + 1, moves.length),
-        pieces:
-          hidden.size > 0
-            ? [
-                {
-                  kind: "text",
-                  text: hints.sameBoard({ line, cells: inOrder(line, [...hidden.values()]) }),
-                },
-                ...pieces,
-              ]
-            : pieces,
+        pieces: [
+          ...leadIns.map((text): HintPiece => ({ kind: "text", text })),
+          ...explain(why, actions),
+        ],
         highlight: {
           lines: [line],
           ...premise(why),
           targets: actions.map((action) => action.cell),
-          ghosts: [...ghosts.filter((ghost) => !hidden.has(cellKey(ghost.cell))), ...actions],
+          ghosts: [
+            ...ghosts.filter(
+              ({ cell: at }) => !hidden.has(cellKey(at)) && !refilled.has(cellKey(at)),
+            ),
+            ...actions,
+          ],
         },
       });
       ghosts.push(...actions);
@@ -574,7 +605,13 @@ export function hasHints(rules: Rules): boolean {
  *   the board before that round, so the frame of a move leaves out a hand
  *   that an earlier move of its round put where its reason sees an empty
  *   cell or counts the hands, and says so. What a frame says about its
- *   line is then true of the board that is shown with it.
+ *   line is then true of the board that is shown with it. Where a move
+ *   fills a cell that an earlier move of its round has filled, the frame
+ *   shows the hand of this move and says that the cell is empty on the
+ *   board that the move follows from; the contradiction comes next.
+ *   A move that follows from the last missing hand of a line is told with
+ *   what stops that hand in the cells that the move fills; when the hand
+ *   fits no cell at all, the frame says that the line cannot be completed.
  *
  * The texts name cells in the order of their line, whatever the order of
  * the lists in the step.
