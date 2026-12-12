@@ -1163,13 +1163,17 @@ fn compare_section() {
 
 /// The time `tau` of a decay like `exp(-t / tau)`, from a line through the
 /// logarithm of the points `(t, value)` whose values are between `low` and
-/// `high`, by least squares.
-fn decay_time(points: &[(f64, f64)], low: f64, high: f64) -> f64 {
+/// `high`, by least squares. `None` when fewer than three points are in
+/// that range or when they do not fall.
+fn decay_time(points: &[(f64, f64)], low: f64, high: f64) -> Option<f64> {
     let points: Vec<(f64, f64)> = points
         .iter()
         .filter(|&&(_, value)| (low..=high).contains(&value))
         .map(|&(t, value)| (t, value.ln()))
         .collect();
+    if points.len() < 3 {
+        return None;
+    }
     let count = points.len() as f64;
     let mean_t = points.iter().map(|&(t, _)| t).sum::<f64>() / count;
     let mean_y = points.iter().map(|&(_, y)| y).sum::<f64>() / count;
@@ -1181,7 +1185,35 @@ fn decay_time(points: &[(f64, f64)], low: f64, high: f64) -> f64 {
             .iter()
             .map(|&(t, _)| (t - mean_t).powi(2))
             .sum::<f64>();
-    -1.0 / slope
+    (slope < 0.0).then(|| -1.0 / slope)
+}
+
+/// How many pairs of neighbouring cells hold the same hand, for a board
+/// that is given by its rows and columns.
+fn equal_neighbours(size: u8, lines: &[u16]) -> u32 {
+    let pairs = (1_u16 << (size - 1)) - 1;
+    lines
+        .iter()
+        .map(|line| (!(line ^ line >> 1) & pairs).count_ones())
+        .sum()
+}
+
+/// What the runs of one part of `decay_section` add up to. Every sum has
+/// one entry per point in time.
+struct Decay<const POINTS: usize> {
+    /// From the start: the cells that agree with the start, less half the
+    /// cells, and the number of equal neighbours.
+    start_agreeing: [f64; POINTS],
+    start_equal: [f64; POINTS],
+    /// From a late board: the cells that agree with it, less half the
+    /// cells; the number of equal neighbours; and that number times the
+    /// number of equal neighbours of the late board.
+    late_agreeing: [f64; POINTS],
+    late_equal: [f64; POINTS],
+    late_products: [f64; POINTS],
+    /// The number of equal neighbours of the late boards, and its square.
+    equal: f64,
+    equal_squares: f64,
 }
 
 fn decay_section() {
@@ -1191,34 +1223,38 @@ fn decay_section() {
     println!("== decay: how fast the chain forgets a board ==");
     println!();
     println!(
-        "{} runs per size and kind. The mean number of cells in which the board",
+        "{} runs per size and kind, each of 1.25 n^4 proposals. Two numbers are",
         CHUNKS * PER_CHUNK
     );
-    println!("of a chain agrees with its board t proposals earlier falls to half the cells.");
-    println!("The excess over that half, as a share of half the cells, is followed for");
-    println!("1.25 n^4 proposals from two kinds of earlier boards:");
-    println!("  - `start`: the board where the sampler starts. `tau` is the time of a decay");
-    println!("    like exp(-t / tau) where the excess is between 30 % and 3 %, and `1 %` the");
-    println!("    first measured t with an excess below 1 %.");
-    println!("  - `late`: a board that a chain has reached after the proposals of the");
-    println!("    sampler and more, which stands for any board. `tau` is fitted where the");
-    println!("    excess is between 10 % and 1 %, and `tail` between 3 % and 0.3 %.");
-    println!("`sd` is the standard deviation of the number of agreeing cells in the long");
-    println!("run. A mean excess of m cells moves the distribution of that number by a");
-    println!("total variation distance of about 0.4 m / sd, so the distance of the chain");
-    println!("to the uniform distribution is below 0.001 only when m < sd / 400. `needed`");
-    println!("is where the excess from the start gets there if it falls like the tail");
-    println!("after the 1 % point. `accepted` is the share of accepted proposals in the");
-    println!("long run.");
+    println!("followed, and each of them from two kinds of first boards:");
+    println!("  - `agree`: in how many cells the board agrees with the first board of the");
+    println!("    run, as the excess over half the cells, which is what boards without a");
+    println!("    memory of the first board have on average;");
+    println!("  - `equal`: how many pairs of neighbouring cells hold the same hand. This");
+    println!("    stays the same when the two hands are exchanged, and `agree` turns round;");
+    println!("  - `start`: the first board is the start of the sampler, where all cells");
+    println!("    agree and no neighbours are equal. Followed is the distance of the mean");
+    println!("    to its value in the long run, as a share of the distance at the start;");
+    println!("  - `late`: the first board is one that a chain has reached after the");
+    println!("    proposals of the sampler and more, which stands for any board. Followed");
+    println!("    is the mean excess of `agree` as a share of half the cells, and the");
+    println!("    correlation of `equal` with its value on the first board.");
+    println!("Each column is the time tau of a decay like exp(-t / tau), fitted where the");
+    println!("share is in the given range; the decays slow down as they go on. `slowest`");
+    println!("is the largest of them, and the last column the proposals of the sampler in");
+    println!("units of it. `accepted` is the share of accepted proposals in the long run.");
     println!();
-    println!("                  start             late");
-    println!("size  accepted    tau     1 %     tau    tail    sd  needed  proposals  / needed");
-    for size in [4, 6, 8, 10, 12, 14, 16] {
+    println!("                 start, agree    start, equal     late, agree  late, equal");
+    println!(
+        "size  accepted   30-3%  3-0.3%   30-3%  3-0.3%   10-1%  3-0.3%       30-3%  slowest  proposals  / slowest"
+    );
+    // The board of 4x4 forgets within a few proposals, too fast for this.
+    for size in [6, 8, 10, 12, 14, 16] {
         let start = start_of(size);
         let start_lines = lines_of(&start);
         let n = u32::from(size);
         let half = f64::from(n * n) / 2.0;
-        let step = (n.pow(4) / 40).max(1);
+        let step = n.pow(4) / 40;
         let proposals = chain_proposals(size);
 
         // The share of accepted proposals, after a long run from the start.
@@ -1229,63 +1265,91 @@ fn decay_section() {
 
         let parts = in_parallel(CHUNKS, |chunk| {
             let mut rng = GameRng::new(u64::from(size) << 32 | chunk as u64);
-            let mut sums = [[0.0; POINTS]; 2];
-            let mut squares = 0.0;
+            let mut sums = Decay {
+                start_agreeing: [0.0; POINTS],
+                start_equal: [0.0; POINTS],
+                late_agreeing: [0.0; POINTS],
+                late_equal: [0.0; POINTS],
+                late_products: [0.0; POINTS],
+                equal: 0.0,
+                equal_squares: 0.0,
+            };
             for _ in 0..PER_CHUNK {
                 let mut chain = start.clone();
-                for sum in &mut sums[0] {
+                for point in 0..POINTS {
                     chain.run(&mut rng, step);
-                    *sum += f64::from(agreement(size, &lines_of(&chain), &start_lines)) - half;
+                    let lines = lines_of(&chain);
+                    sums.start_agreeing[point] +=
+                        f64::from(agreement(size, &lines, &start_lines)) - half;
+                    sums.start_equal[point] += f64::from(equal_neighbours(size, &lines));
                 }
             }
             // One long chain: every board in which a run ends is the
-            // earlier board of the next run.
+            // first board of the next run.
             let mut chain = start.clone();
             chain.run(&mut rng, proposals);
             for _ in 0..PER_CHUNK {
-                let earlier = lines_of(&chain);
-                let mut excess = 0.0;
-                for sum in &mut sums[1] {
+                let first = lines_of(&chain);
+                let first_equal = f64::from(equal_neighbours(size, &first));
+                sums.equal += first_equal;
+                sums.equal_squares += first_equal * first_equal;
+                for point in 0..POINTS {
                     chain.run(&mut rng, step);
-                    excess = f64::from(agreement(size, &lines_of(&chain), &earlier)) - half;
-                    *sum += excess;
+                    let lines = lines_of(&chain);
+                    let equal = f64::from(equal_neighbours(size, &lines));
+                    sums.late_agreeing[point] += f64::from(agreement(size, &lines, &first)) - half;
+                    sums.late_equal[point] += equal;
+                    sums.late_products[point] += equal * first_equal;
                 }
-                squares += excess * excess;
             }
-            (sums, squares)
+            sums
         });
         let runs = (CHUNKS * PER_CHUNK) as f64;
-        let curve = |kind: usize| -> Vec<(f64, f64)> {
+        let total = |of: &dyn Fn(&Decay<POINTS>) -> f64| parts.iter().map(of).sum::<f64>() / runs;
+        let time = |point: usize| f64::from(step) * (point + 1) as f64;
+        // The number of equal neighbours in the long run, and its variance.
+        let equal = total(&|part| part.equal);
+        let variance = total(&|part| part.equal_squares) - equal * equal;
+        let curve = |share: &dyn Fn(usize) -> f64| -> Vec<(f64, f64)> {
             (0..POINTS)
-                .map(|point| {
-                    let sum: f64 = parts.iter().map(|(sums, _)| sums[kind][point]).sum();
-                    (f64::from(step) * (point + 1) as f64, sum / runs / half)
-                })
+                .map(|point| (time(point), share(point)))
                 .collect()
         };
-        let (from_start, late) = (curve(0), curve(1));
-        let tau_start = decay_time(&from_start, 0.03, 0.3);
-        let tau_late = decay_time(&late, 0.01, 0.1);
-        // The boards at the two ends of the longest runs are as good as
-        // independent, so their agreement has the spread of the long run.
-        let sd = (parts.iter().map(|(_, squares)| squares).sum::<f64>() / runs).sqrt();
-        print!("{size:>4} {accepted:>9.4} {tau_start:>6.0}");
-        // On the smallest board the excess is gone within a few points,
-        // and nothing is left to fit a tail to.
-        let below = from_start.iter().find(|&&(_, excess)| excess < 0.01);
-        match below {
-            Some(&(t, excess)) if size > 4 => {
-                let tail = decay_time(&late, 0.003, 0.03);
-                let needed = t + tail * (excess * half * 400.0 / sd).ln();
-                println!(
-                    " {t:>7.0} {tau_late:>7.0} {tail:>7.0} {sd:>5.2} {needed:>7.0} {proposals:>10} {:>9.1}",
-                    f64::from(proposals) / needed
-                );
+        let start_agreeing = curve(&|point| total(&|part| part.start_agreeing[point]) / half);
+        let start_equal = curve(&|point| 1.0 - total(&|part| part.start_equal[point]) / equal);
+        let late_agreeing = curve(&|point| total(&|part| part.late_agreeing[point]) / half);
+        let late_equal = curve(&|point| {
+            let product = total(&|part| part.late_products[point]);
+            (product - equal * total(&|part| part.late_equal[point])) / variance
+        });
+        let times = [
+            decay_time(&start_agreeing, 0.03, 0.3),
+            decay_time(&start_agreeing, 0.003, 0.03),
+            decay_time(&start_equal, 0.03, 0.3),
+            decay_time(&start_equal, 0.003, 0.03),
+            decay_time(&late_agreeing, 0.01, 0.1),
+            decay_time(&late_agreeing, 0.003, 0.03),
+            decay_time(&late_equal, 0.03, 0.3),
+        ];
+        // On a small board a decay can be over within a few points, and a
+        // range then holds too few of them for a line.
+        let slowest = largest(times.iter().flatten().copied());
+        print!("{size:>4} {accepted:>9.4}");
+        for (index, time) in times.iter().enumerate() {
+            let gap = match index {
+                2 | 4 => "  ",
+                6 => "      ",
+                _ => "",
+            };
+            match time {
+                Some(time) => print!("{gap} {time:>7.0}"),
+                None => print!("{gap}       -"),
             }
-            _ => println!(
-                "       - {tau_late:>7.0}       - {sd:>5.2}       - {proposals:>10}         -"
-            ),
         }
+        println!(
+            " {slowest:>8.0} {proposals:>10} {:>10.0}",
+            f64::from(proposals) / slowest
+        );
     }
     println!();
 }
@@ -1442,22 +1506,36 @@ impl Stuck {
         search
     }
 
-    /// The accepted switch moves of the rows `upper` and `lower`. Only the
-    /// rows that are placed count for the columns, so the result is final
-    /// once two more rows are placed below `lower`, or when the board is
-    /// full.
+    /// The switch moves of the rows `upper` and `lower` that are accepted
+    /// whatever the rows hold that are not placed yet. Once two more rows
+    /// are placed below `lower`, or when the board is full, these are all
+    /// the accepted moves of the two rows.
+    ///
+    /// A move changes a column in the rows `upper` and `lower`. Among the
+    /// rows that are placed it must leave no three equal hands. A row that
+    /// is placed later can only complete three equal hands in the last two
+    /// placed rows, so the move is certain when these do not hold the same
+    /// hand in either column after it, or when `lower` is not one of them.
     fn moves(&self, upper: usize, lower: usize) -> u32 {
         let (n, known) = (self.n, self.rows.len());
         let (a, b) = (self.rows[upper], self.rows[lower]);
         let in_cols = 1 << upper | 1 << lower;
+        // Whether rows that are placed later can still refuse a move that
+        // changes the cell of `lower` in this column.
+        let open = |col: u16| {
+            known < n && lower + 2 == known && (col >> lower ^ col >> (lower + 1)) & 1 == 0
+        };
         let mut count = 0;
         for c1 in (0..n).filter(|&col| (a & !b) >> col & 1 == 1) {
             for c2 in (0..n).filter(|&col| (!a & b) >> col & 1 == 1) {
                 let in_rows = 1 << c1 | 1 << c2;
+                let (col1, col2) = (self.cols[c1] ^ in_cols, self.cols[c2] ^ in_cols);
                 let refused = three_equal(a ^ in_rows, n)
                     || three_equal(b ^ in_rows, n)
-                    || three_equal(self.cols[c1] ^ in_cols, known)
-                    || three_equal(self.cols[c2] ^ in_cols, known);
+                    || three_equal(col1, known)
+                    || three_equal(col2, known)
+                    || open(col1)
+                    || open(col2);
                 count += u32::from(!refused);
             }
         }
@@ -1496,7 +1574,19 @@ impl Stuck {
                 moves += self.moves(upper, lower);
             }
         }
-        if moves <= self.most {
+        // The moves of the row above the new one that are certain already
+        // are counted again when that row is finished, so they only help
+        // to turn back early.
+        let mut certain = moves;
+        if row >= 1 && row + 1 < n {
+            for upper in 0..row - 1 {
+                if certain > self.most {
+                    break;
+                }
+                certain += self.moves(upper, row - 1);
+            }
+        }
+        if certain <= self.most {
             if row + 1 == n {
                 self.found[moves as usize] += 1;
                 self.boards.push(self.rows.clone());
