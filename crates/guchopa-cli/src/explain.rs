@@ -54,7 +54,7 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
                 if round != Some(group[0].round) {
                     text += match round {
                         None => " That forces:\n",
-                        Some(_) => "These force in turn:\n",
+                        Some(_) => "Which in turn forces:\n",
                     };
                     round = Some(group[0].round);
                 }
@@ -985,7 +985,7 @@ mod tests {
                  hold paper. A third paper next to them would make three in a row.",
                 "  - Row 3, column 2 is rock: in column 2, the cells in rows 1 and 2 both \
                  hold paper. A third paper next to them would make three in a row.",
-                "These force in turn:",
+                "Which in turn forces:",
                 "  - Row 3, column 3 is paper: in column 3, the cells in rows 1 and 2 both \
                  hold rock. A third rock next to them would make three in a row.",
                 "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
@@ -1019,7 +1019,7 @@ mod tests {
                 "  - In column 2, rows 2 and 3 are rock: in column 2, an = sign joins the \
                  empty cells in rows 2 and 3: they hold the same hand. Next to them, the cell \
                  in row 1 holds paper, so paper in both would make three in a row.",
-                "These force in turn:",
+                "Which in turn forces:",
                 "  - Row 2, column 3 is rock: in row 2, an = sign joins the cells in columns \
                  2 and 3: they hold the same hand. The cell in column 2 holds rock.",
                 "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
