@@ -286,7 +286,7 @@ never add `rand` or `getrandom` to it.
 The engine for the web player: a `cdylib` that `wasm-pack build crates/guchopa-wasm --target web
 --release` turns into a module with the exports `generate`, `hint` and `info`. The values are
 those of the engine contract of the player. The crate depends on `wasm-bindgen`,
-`serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
+`js-sys`, `serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
 
 - `src/api.rs`: everything that can be tested natively. `GenerateRequest`, `GenerateResult`,
   `HintRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the functions
@@ -295,10 +295,15 @@ those of the engine contract of the player. The crate depends on `wasm-bindgen`,
   any serializer. Requests are read strictly with `from_map`, and an optional field is left
   out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
   puzzle itself before it calls the solver. Every failure maps to one code of the contract.
-- `src/bindings.rs` (`wasm32` only): the three exports, which pass JavaScript values through
-  the `serve_` functions with `Serializer::json_compatible()` and throw an error as a plain
-  object `{ code, message }`, and the panic hook. Keep it this thin: it has no tests of its
-  own.
+- `src/bindings.rs` (`wasm32` only): the three exports and no other, which pass JavaScript
+  values through the `serve_` functions with `Serializer::json_compatible()` and throw an
+  error as a plain object `{ code, message }`. `check` refuses a request that is no object or
+  can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs,
+  and writes the request out with `JSON.stringify` once, so that an exception from a getter or
+  a proxy comes back as a value: one that passes through the module leaves its stack where it
+  was. Every export sets the panic hook first; a function marked `start` would be a fourth
+  export. Keep the file this thin: it has no tests of its own, so after a change build the
+  module with `wasm-pack` and replay `contract.json` on it in Node.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   can replay it on the built module. The calls cover every kind of hint, a step of every

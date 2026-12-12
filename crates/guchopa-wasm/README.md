@@ -130,7 +130,7 @@ A function that fails throws a plain object, not an `Error`:
 
 The code is for the program and the message for a person. The message of a request that could
 not be read comes from the reader of the data format and is not the same for JavaScript values
-as for JSON.
+as for JSON; the module itself words the message for a request that is no object.
 
 `target-not-reached` is rare by design: a difficulty is offered only where the generator all
 but always reaches it, so no seed with this answer is known.
@@ -139,6 +139,17 @@ Requests are read strictly. A request is an object with exactly its fields: a li
 values, an unknown field such as a misspelt `difficulty`, and `null` or `undefined` in the
 place of an optional field are all refused with `invalid-request`. Leave an optional field out
 instead.
+
+A request is plain data, as `postMessage` delivers it and as `JSON.parse` returns it. The
+request itself has to be an object that cannot be iterated: a list, a `Map` and a `Set` are
+refused, also when they hold pairs of field names and values. Further inside, only the shape
+is checked, and a `Map` is still read like an object there. A request whose reading throws,
+because of a getter or of a proxy, is refused with `invalid-request` as well, with the message
+of the exception.
+
+Every failure that a function knows of is thrown as the object above. If a call ever throws
+anything else, such as a `RuntimeError` of WebAssembly, the instance of the module is broken
+and must not be called again: load a new one, which in a browser means a new worker.
 
 ## Time
 
@@ -155,9 +166,10 @@ where the time goes.
   and `info` on them, and `serve_generate`, `serve_hint` and `serve_info`, which read a request
   from any data format of `serde` and write the answer to any. Nothing in it knows WebAssembly,
   so the tests run natively.
-- `src/bindings.rs`, compiled for WebAssembly only: the three exports, which pass JavaScript
-  values to the `serve_` functions through `serde-wasm-bindgen`, and the panic hook that
-  reports a defect of the engine on the console.
+- `src/bindings.rs`, compiled for WebAssembly only: the three exports and nothing else. They
+  check that a request is an object and that it can be read without an exception, pass it to
+  the `serve_` functions through `serde-wasm-bindgen`, and set the panic hook that reports a
+  defect of the engine on the console.
 
 ```rust
 use guchopa_core::{Hands, Rules};

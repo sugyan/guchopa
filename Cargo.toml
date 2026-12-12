@@ -16,6 +16,7 @@ guchopa-generator = { path = "crates/guchopa-generator" }
 guchopa-solver = { path = "crates/guchopa-solver" }
 clap = { version = "4", features = ["derive"] }
 console_error_panic_hook = "0.1.7"
+js-sys = "0.3.107"
 # Without the default features, the two crates need neither the standard
 # library nor a source of entropy, so they also build for WebAssembly.
 rand_chacha = { version = "0.10", default-features = false }
