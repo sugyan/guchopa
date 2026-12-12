@@ -25,6 +25,8 @@ const REASON_KINDS: Record<Technique, Reason["kind"]> = {
   "equal-pair-quota": "equal-pair-quota",
   "cross-pair-count": "cross-pair-count",
   "last-one": "last-one",
+  "last-pair": "last-pair",
+  "group-count": "group-count",
   "balanced-block": "balanced-block",
   "line-enumeration": "line-enumeration",
   "what-if-short": "what-if",
@@ -311,6 +313,9 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
         ...(free.length === 1 ? fill(view, free, reason.hand) : []),
       ].sort((a, b) => positionOf(view, a.cell) - positionOf(view, b.cell));
     }
+    case "last-pair":
+    case "group-count":
+      throw new Error(`hint step: the reader does not know a ${reason.kind} yet`);
     case "line-enumeration": {
       demand(!nested, "a what-if chain uses a line enumeration");
       const view = viewOf(puzzle, grid, reason.line);

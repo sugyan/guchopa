@@ -897,6 +897,40 @@ describe("names and limits", () => {
   });
 });
 
+describe("the reasons that version 2 of the ladder adds", () => {
+  test("are rejected until the frames tell them", () => {
+    const { fixture, cells } = sampleSteps.pair;
+    const line = { row: 4 };
+    const lastPair: Step = {
+      technique: "last-pair",
+      actions: [{ kind: "place", cell: at(4, 0), hand: 1 }],
+      reason: {
+        kind: "last-pair",
+        line,
+        edge: { row: 4, col: 0, dir: "right" },
+        hand: 0,
+        cells: [at(4, 5)],
+        witness: { kind: "triple", cells: [at(4, 2), at(4, 3), at(4, 4)], hand: 1 },
+      },
+    };
+    const groupCount: Step = {
+      technique: "group-count",
+      actions: [{ kind: "place", cell: at(4, 0), hand: 0 }],
+      reason: { kind: "group-count", line, hand: 1, cells: [], pairs: [], capped: [], triples: [] },
+    };
+    const context = {
+      puzzle: fixture.puzzle,
+      cells,
+      symbols: handSymbols,
+      messages: defaultMessages,
+    };
+    expect(() => hintFrames(lastPair, context)).toThrow("guchopa: hints do not cover a last-pair");
+    expect(() => hintFrames(groupCount, context)).toThrow(
+      "guchopa: hints do not cover a group-count",
+    );
+  });
+});
+
 describe("stuckFrame", () => {
   test("offers to reveal the cell it is given", () => {
     expect(stuckFrame(at(1, 2), defaultMessages)).toEqual({

@@ -455,6 +455,15 @@ const hints: HintMessages = {
       name: "Last one",
       description: "When a line needs one more of a hand, try every empty cell for it.",
     },
+    "last-pair": {
+      name: "Last two",
+      description: "When a line needs two more of a hand, try both in an empty =\u00a0pair.",
+    },
+    "group-count": {
+      name: "Counting groups",
+      description:
+        "Some groups of empty cells cannot do without a hand. Count them against what the line may still hold.",
+    },
     "balanced-block": {
       name: "Balanced block",
       description:

@@ -66,6 +66,7 @@ export type {
   Action,
   Blocked,
   Board as BoardState,
+  CappedPair,
   Cell,
   Contradiction,
   Difficulty,

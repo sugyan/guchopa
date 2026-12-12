@@ -73,8 +73,12 @@ export interface HintContext {
 
 type ReasonOf<Kind extends Reason["kind"]> = Extract<Reason, { kind: Kind }>;
 
-/** A reason of a what-if chain or of a simple step: every kind but the what-if itself. */
-type SimpleReason = Exclude<Reason, { kind: "what-if" }>;
+/**
+ * A reason of a what-if chain or of a simple step that the frames tell:
+ * every kind but the what-if itself and the two that version 2 of the
+ * ladder adds, which the frames do not cover yet.
+ */
+type SimpleReason = Exclude<Reason, { kind: "what-if" | "last-pair" | "group-count" }>;
 
 function unsupported(what: string): never {
   throw new Error(`guchopa: hints do not cover ${what}`);
@@ -477,6 +481,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const moves: { round: number; reason: SimpleReason; actions: Action[] }[] = [];
     for (const { round, action, reason: why } of chain) {
       if (why.kind === "what-if") unsupported("a what-if inside a what-if");
+      if (why.kind === "last-pair" || why.kind === "group-count") unsupported(`a ${why.kind}`);
       const last = moves.at(-1);
       if (last?.round === round && sameValue(last.reason, why)) {
         last.actions.push(action);
@@ -631,12 +636,18 @@ export function hasHints(rules: Rules): boolean {
  *
  * Hints exist for the two-hand game only: a puzzle with three hands, an
  * elimination or a win sign makes the function throw. `hasHints` tells
- * beforehand whether a game is covered.
+ * beforehand whether a game is covered. A `last-pair` and a `group-count`
+ * make it throw as well.
  */
 export function hintFrames(step: Step, context: HintContext): HintFrame[] {
   if (!hasHints(context.puzzle.rules)) unsupported("the three-hand game");
   const { simple, whatIf } = frameBuilders(context);
-  return step.reason.kind === "what-if" ? whatIf(step, step.reason) : simple(step, step.reason);
+  const { reason } = step;
+  if (reason.kind === "what-if") return whatIf(step, reason);
+  if (reason.kind === "last-pair" || reason.kind === "group-count") {
+    return unsupported(`a ${reason.kind}`);
+  }
+  return simple(step, reason);
 }
 
 /**

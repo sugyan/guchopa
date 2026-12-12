@@ -98,7 +98,7 @@ describe("hint texts", () => {
       expect(description).toMatch(/\.$/);
       expect(description).not.toMatch(/rock|paper|scissors/);
     }
-    expect(Object.keys(hints.technique)).toHaveLength(12);
+    expect(Object.keys(hints.technique)).toHaveLength(14);
   });
 
   it("points at rows, columns and cells counted from one", () => {
