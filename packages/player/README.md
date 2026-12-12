@@ -101,7 +101,8 @@ board, the clue style, the difficulty and an optional seed. It offers only what 
 for the chosen size and style, and the choice of the game appears when the engine lists more than
 one. "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
 "New puzzle" returns to the form with the settings kept and the seed field empty, so the next
-puzzle is another one. When the engine turns a request down, the form says why.
+puzzle is another one. When the engine turns a request down, the form says why, in the place of
+the help text under the seed field, so the button that sends the form stays where it is.
 
 While the engine works on a request, the button of the form is busy and a Cancel button stands
 next to it; the rest of the form stays usable. Cancel withdraws the request, and so does any
@@ -178,6 +179,9 @@ imported once by the host; the components themselves import no CSS.
 
 A new `puzzle` or `solution` object starts a new game, so keep both stable while a game is in
 progress.
+
+The completion banner appears under the controls, in the place of the line that reports a check,
+so the board and the buttons stay where they are when the last cell is filled.
 
 ### Properties of `Player`
 
