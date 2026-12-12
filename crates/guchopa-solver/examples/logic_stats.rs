@@ -7,11 +7,14 @@
 //! takes the clues back one by one, hands and signs in one random order,
 //! for as long as the board stays the only solution. It prints
 //!
-//! - how the solver rates the puzzles, and how many of them it solves
-//!   when it is held to the techniques up to each tier;
+//! - how the solver rates the puzzles, with its default limits and when
+//!   `line-enumeration` may list any number of completions;
+//! - how many of the puzzles it solves when it is held to the techniques
+//!   up to each tier;
 //! - how often each technique makes a step, and in how many puzzles;
-//! - the average time of [`LogicSolver::solve_with_difficulty`] and of
-//!   [`LogicSolver::solvable`].
+//! - how many forced moves the chains of the what-if steps have;
+//! - the time of [`LogicSolver::solve_with_difficulty`] by the rating of
+//!   the puzzle, and the average time of [`LogicSolver::solvable`].
 //!
 //! The puzzles are the same on every run; the times depend on the machine.
 //! The time of a puzzle is that of the fastest of a few batches of calls,
@@ -25,7 +28,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Signs, Solution, violations};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Technique};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique};
 use guchopa_solver::{ExactSolver, LineTable};
 
 /// The board sizes to measure, each with the number of puzzles.
@@ -59,14 +62,20 @@ enum Clue {
     Sign(Edge),
 }
 
+/// The names of the ratings: the tiers and, last, the puzzles that the
+/// solver does not solve.
+const RATINGS: [&str; 6] = ["easy", "medium", "hard", "expert", "master", "unrated"];
+
 /// What was measured for one board size.
 struct Stats {
     /// The givens and the signs that the puzzles keep.
     givens: usize,
     signs: usize,
-    /// The puzzles that the solver rates with each tier, in the order of
-    /// [`Difficulty::ALL`]. The others are unrated.
-    rated: [usize; 5],
+    /// The puzzles with each rating, in the order of [`RATINGS`].
+    rated: [usize; 6],
+    /// The same when a step of `line-enumeration` may list any number of
+    /// completions.
+    rated_without_cap: [usize; 6],
     /// The puzzles that the solver solves with the techniques up to each
     /// tier.
     solved_up_to: [usize; 5],
@@ -75,8 +84,13 @@ struct Stats {
     /// solver gives up counts with the steps up to there.
     steps: [usize; 12],
     used_in: [usize; 12],
-    /// The time of one call per puzzle, added up.
-    solve: Duration,
+    /// The what-if steps by the number of forced moves in their chains.
+    chains: Vec<usize>,
+    /// The time of one call of `solve_with_difficulty` per puzzle: for
+    /// each rating the sum and the longest.
+    solve: [Duration; 6],
+    slowest: [Duration; 6],
+    /// The time of one call of `solvable` per puzzle, added up.
     solvable: Duration,
 }
 
@@ -91,18 +105,19 @@ fn main() {
     println!("The rating of the puzzles:");
     println!("size puzzles givens signs |  easy medium   hard expert master unrated");
     for (n, puzzles, stats) in &all {
-        let rated: usize = stats.rated.iter().sum();
-        println!(
-            "{n:>4} {puzzles:>7} {:>6.1} {:>5.1} | {:>5} {:>6} {:>6} {:>6} {:>6} {:>7}",
+        print!(
+            "{n:>4} {puzzles:>7} {:>6.1} {:>5.1} |",
             stats.givens as f64 / *puzzles as f64,
             stats.signs as f64 / *puzzles as f64,
-            stats.rated[0],
-            stats.rated[1],
-            stats.rated[2],
-            stats.rated[3],
-            stats.rated[4],
-            puzzles - rated,
         );
+        print_ratings(&stats.rated);
+    }
+    println!();
+    println!("The same when line-enumeration may list any number of completions:");
+    println!("size puzzles |  easy medium   hard expert master unrated");
+    for (n, puzzles, stats) in &all {
+        print!("{n:>4} {puzzles:>7} |");
+        print_ratings(&stats.rated_without_cap);
     }
 
     println!();
@@ -120,7 +135,7 @@ fn main() {
     println!("The steps of each technique, and the puzzles that it has a step in:");
     print!("{:18} {:6}", "technique", "tier");
     for (n, _, _) in &all {
-        print!(" | size {n:<2} steps puzzles");
+        print!(" | size {n:<2} steps puzzles share");
     }
     println!();
     for (index, technique) in Technique::LADDER.into_iter().enumerate() {
@@ -129,23 +144,79 @@ fn main() {
             technique.name(),
             technique.difficulty().name()
         );
-        for (_, _, stats) in &all {
-            print!(" | {:>13} {:>7}", stats.steps[index], stats.used_in[index]);
+        for (_, puzzles, stats) in &all {
+            print!(
+                " | {:>13} {:>7} {:>4.0}%",
+                stats.steps[index],
+                stats.used_in[index],
+                100.0 * stats.used_in[index] as f64 / *puzzles as f64,
+            );
         }
         println!();
     }
 
     println!();
-    println!("The average time per puzzle in microseconds:");
-    println!("size puzzles | solve_with_difficulty solvable");
+    println!("The what-if steps by the number of forced moves in their chains:");
+    let longest = all.iter().map(|(_, _, stats)| stats.chains.len()).max();
+    print!("size |");
+    for length in 0..longest.unwrap_or(0) {
+        print!(" {length:>3}");
+    }
+    println!();
+    for (n, _, stats) in &all {
+        print!("{n:>4} |");
+        for count in &stats.chains {
+            print!(" {count:>3}");
+        }
+        println!();
+    }
+
+    println!();
+    println!("The time of solve_with_difficulty per puzzle in microseconds, by rating:");
+    println!("size rating  puzzles |    mean     max");
     for (n, puzzles, stats) in &all {
-        let count = u32::try_from(*puzzles).expect("a small number of puzzles");
+        for (index, rating) in RATINGS.into_iter().enumerate() {
+            if let Some(count) = count_of(stats.rated[index]) {
+                println!(
+                    "{n:>4} {rating:7} {:>7} | {:>7.2} {:>7.2}",
+                    stats.rated[index],
+                    micros(stats.solve[index] / count),
+                    micros(stats.slowest[index]),
+                );
+            }
+        }
+        let count = count_of(*puzzles).expect("at least one puzzle");
         println!(
-            "{n:>4} {puzzles:>7} | {:>21.2} {:>8.2}",
-            micros(stats.solve / count),
-            micros(stats.solvable / count),
+            "{n:>4} {:7} {puzzles:>7} | {:>7.2} {:>7.2}",
+            "all",
+            micros(stats.solve.iter().sum::<Duration>() / count),
+            micros(stats.slowest.into_iter().max().unwrap_or_default()),
         );
     }
+
+    println!();
+    println!("The average time of solvable per puzzle in microseconds:");
+    println!("size puzzles | solvable");
+    for (n, puzzles, stats) in &all {
+        let count = count_of(*puzzles).expect("at least one puzzle");
+        println!(
+            "{n:>4} {puzzles:>7} | {:>8.2}",
+            micros(stats.solvable / count)
+        );
+    }
+}
+
+/// Prints the number of puzzles with each rating.
+fn print_ratings(rated: &[usize; 6]) {
+    println!(
+        " {:>5} {:>6} {:>6} {:>6} {:>6} {:>7}",
+        rated[0], rated[1], rated[2], rated[3], rated[4], rated[5],
+    );
+}
+
+/// A number of puzzles as a divisor of a duration, unless it is zero.
+fn count_of(puzzles: usize) -> Option<u32> {
+    u32::try_from(puzzles).ok().filter(|&count| count > 0)
 }
 
 /// A duration in microseconds, for printing.
@@ -157,21 +228,25 @@ fn micros(duration: Duration) -> f64 {
 /// them.
 fn measure(n: u8, puzzles: usize) -> Stats {
     let mut rng = Lcg(u64::from(n));
-    let solver = LogicSolver::default();
-    let limited = Difficulty::ALL.map(|max_tier| {
-        LogicSolver::new(LogicConfig {
-            max_tier,
-            ..LogicConfig::default()
-        })
+    let config = LogicConfig::default();
+    let solver = LogicSolver::new(config);
+    let without_cap = LogicSolver::new(LogicConfig {
+        max_completions: u8::MAX,
+        ..config
     });
+    let limited =
+        Difficulty::ALL.map(|max_tier| LogicSolver::new(LogicConfig { max_tier, ..config }));
     let mut stats = Stats {
         givens: 0,
         signs: 0,
-        rated: [0; 5],
+        rated: [0; 6],
+        rated_without_cap: [0; 6],
         solved_up_to: [0; 5],
         steps: [0; 12],
         used_in: [0; 12],
-        solve: Duration::ZERO,
+        chains: vec![0; usize::from(config.long_chain) + 1],
+        solve: [Duration::ZERO; 6],
+        slowest: [Duration::ZERO; 6],
         solvable: Duration::ZERO,
     };
     for _ in 0..puzzles {
@@ -183,12 +258,14 @@ fn measure(n: u8, puzzles: usize) -> Stats {
         let result = solver
             .solve_with_difficulty(&puzzle)
             .expect("a puzzle of the two-hand game");
-        if let Some(difficulty) = result.difficulty {
-            stats.rated[tier_index(difficulty)] += 1;
-        }
+        let rating = rating_index(result.difficulty);
+        stats.rated[rating] += 1;
         let mut steps = [0; 12];
         for step in &result.steps {
             steps[technique_index(step.technique)] += 1;
+            if let Reason::WhatIf { chain, .. } = &step.reason {
+                stats.chains[chain.len()] += 1;
+            }
         }
         for (index, &count) in steps.iter().enumerate() {
             stats.steps[index] += count;
@@ -198,10 +275,16 @@ fn measure(n: u8, puzzles: usize) -> Stats {
             let solved = limited.solvable(&puzzle);
             stats.solved_up_to[index] += usize::from(solved == Ok(true));
         }
+        let uncapped = without_cap
+            .solve_with_difficulty(&puzzle)
+            .expect("a puzzle of the two-hand game");
+        stats.rated_without_cap[rating_index(uncapped.difficulty)] += 1;
 
-        stats.solve += time_of(|| {
+        let time = time_of(|| {
             black_box(solver.solve_with_difficulty(black_box(&puzzle)).is_ok());
         });
+        stats.solve[rating] += time;
+        stats.slowest[rating] = stats.slowest[rating].max(time);
         stats.solvable += time_of(|| {
             black_box(solver.solvable(black_box(&puzzle)).is_ok());
         });
@@ -222,12 +305,14 @@ fn time_of(mut call: impl FnMut()) -> Duration {
     batches.min().expect("at least one batch")
 }
 
-/// The place of a tier in [`Difficulty::ALL`].
-fn tier_index(difficulty: Difficulty) -> usize {
+/// The place of a rating in [`RATINGS`].
+fn rating_index(difficulty: Option<Difficulty>) -> usize {
     let mut tiers = Difficulty::ALL.into_iter();
-    tiers
-        .position(|tier| tier == difficulty)
-        .expect("every tier is listed")
+    difficulty.map_or(RATINGS.len() - 1, |difficulty| {
+        tiers
+            .position(|tier| tier == difficulty)
+            .expect("every tier is listed")
+    })
 }
 
 /// The place of a technique in the ladder.
