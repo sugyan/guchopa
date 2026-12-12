@@ -272,7 +272,7 @@ pub(crate) fn assert_scan_follows(technique: Technique, definition: fn(&Sketch) 
     every_line(6, &mut check);
     let mut rng = Lcg(technique as u64);
     for n in [8, 10, 16] {
-        sampled_lines(n, 3_000, &mut rng, &mut check);
+        sampled_lines(n, 6_000, &mut rng, &mut check);
     }
     assert!(instances_seen > 1_000, "{instances_seen}");
 }

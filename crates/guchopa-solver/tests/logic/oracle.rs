@@ -3,7 +3,7 @@
 
 use guchopa_core::{Cell, Grid, Hand, Puzzle, Solution};
 use guchopa_solver::ExactSolver;
-use guchopa_solver::logic::{Action, Difficulty, LogicConfig, LogicSolver, Step, Technique};
+use guchopa_solver::logic::{Action, Difficulty, LogicConfig, LogicSolver, Step};
 
 use crate::common::{Lcg, cut, full_board, minimal_puzzle};
 
@@ -57,7 +57,6 @@ fn assert_forced(puzzle: &Puzzle, placed: &Grid, step: &Step) {
 fn walk(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid) -> Grid {
     let mut placed = placed.clone();
     while let Some(step) = solver.next_step(puzzle, &placed).unwrap() {
-        assert!(step.technique <= Technique::LastOne, "{step:?}");
         assert_forced(puzzle, &placed, &step);
         apply(&mut placed, &step);
     }

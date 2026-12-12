@@ -13,6 +13,7 @@ use guchopa_core::{Cell, Edge, Hand, Line};
 use super::state::{LineView, State};
 use super::step::{Action, Difficulty, Reason, Step, Technique};
 
+mod balanced_block;
 mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
@@ -36,7 +37,7 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 8] = [
+pub(crate) const IN_LINE: [(Technique, Scan); 9] = [
     (Technique::Pair, pair::scan),
     (Technique::Sandwich, sandwich::scan),
     (Technique::Sign, sign::scan),
@@ -45,6 +46,7 @@ pub(crate) const IN_LINE: [(Technique, Scan); 8] = [
     (Technique::EqualPairQuota, equal_pair_quota::scan),
     (Technique::CrossPairCount, cross_pair_count::scan),
     (Technique::LastOne, last_one::scan),
+    (Technique::BalancedBlock, balanced_block::scan),
 ];
 
 /// Visits the instances of the techniques up to the tier `max_tier` on the
@@ -106,6 +108,9 @@ enum Kind {
     CrossPairCount,
     /// The line lacks the hand once, and some cells cannot take it.
     LastOne,
+    /// The blocks around `=`, the pairs of `x` and the cells that hold the
+    /// hand fill its quota.
+    BalancedBlock,
 }
 
 impl Instance {
@@ -145,6 +150,7 @@ impl Instance {
             Kind::EqualPairQuota { .. } => Technique::EqualPairQuota,
             Kind::CrossPairCount => Technique::CrossPairCount,
             Kind::LastOne => Technique::LastOne,
+            Kind::BalancedBlock => Technique::BalancedBlock,
         }
     }
 
@@ -176,6 +182,7 @@ impl Instance {
             Kind::EqualPairQuota { pos } => equal_pair_quota::reason(view, pos, hand),
             Kind::CrossPairCount => cross_pair_count::reason(view, hand),
             Kind::LastOne => last_one::reason(view, hand),
+            Kind::BalancedBlock => balanced_block::reason(view, hand),
         }
     }
 

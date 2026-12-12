@@ -12,6 +12,7 @@ use guchopa_core::HandSet;
 
 use super::IN_LINE;
 use super::testing::{Sketch, every_line, instances, sampled_lines};
+use crate::logic::step::Technique;
 use crate::testing::Lcg;
 
 /// How often each technique of [`IN_LINE`] was checked.
@@ -59,8 +60,12 @@ fn every_conclusion_holds_in_every_completion_of_a_small_line() {
     for n in [4, 6] {
         let mut tally = Tally::default();
         every_line(n, &mut |sketch| check(sketch, &mut tally));
-        // Every technique had something to say.
-        assert!(tally.iter().all(|&checked| checked > 0), "{n}: {tally:?}");
+        // Every technique had something to say, except that a line of four
+        // cells has no room for a cell beside a block.
+        for ((technique, _), checked) in IN_LINE.into_iter().zip(tally) {
+            let cramped = n == 4 && technique == Technique::BalancedBlock;
+            assert_eq!(checked == 0, cramped, "{n}: {technique}");
+        }
     }
 }
 
@@ -76,8 +81,6 @@ fn every_conclusion_holds_in_every_completion_of_a_sampled_line() {
 
 #[test]
 fn the_techniques_are_listed_in_the_order_of_the_ladder() {
-    use crate::logic::step::Technique;
-
     let listed = IN_LINE.map(|(technique, _)| technique);
     assert_eq!(listed, Technique::LADDER[..listed.len()]);
 }

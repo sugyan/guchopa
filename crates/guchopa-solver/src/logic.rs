@@ -16,9 +16,9 @@
 //! the three-hand game with [`Unsupported`].
 //!
 //! The solver does not climb the whole ladder yet: it applies the
-//! techniques up to [`Technique::LastOne`]. The four techniques above have
-//! their names, tiers and reasons, but a puzzle that needs one of them is
-//! left unfinished and unrated for now.
+//! techniques up to [`Technique::BalancedBlock`]. The three techniques
+//! above have their names, tiers and reasons, but a puzzle that needs one
+//! of them is left unfinished and unrated for now.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -643,6 +643,47 @@ mod tests {
         assert!(tiers.contains(&Difficulty::Easy));
         assert_eq!(solver.solvable(&puzzle), Ok(true));
         assert_eq!(easy_solver().solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn a_balanced_block_is_hard() {
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | . .=. . R . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let step = Step {
+            technique: Technique::BalancedBlock,
+            actions: vec![place(0, 5, P)],
+            reason: Reason::BalancedBlock {
+                line: Line::Row(0),
+                blocks: vec![Edge::new(Cell::new(0, 1), Dir::Right)],
+                pairs: vec![],
+                hand: R,
+                cells: vec![Cell::new(0, 4)],
+            },
+        };
+        let solver = LogicSolver::default();
+        assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(Some(step)));
+
+        // No cheaper technique has anything to say about the board.
+        let medium = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Medium,
+            ..LogicConfig::default()
+        });
+        assert_eq!(medium.next_step(&puzzle, puzzle.givens()), Ok(None));
+        assert_eq!(Technique::BalancedBlock.difficulty(), Difficulty::Hard);
     }
 
     #[test]
