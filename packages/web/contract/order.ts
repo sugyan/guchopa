@@ -5,7 +5,8 @@
  * of the contract:
  *
  * - the cells of a reason and its blocked cells ascend along their line,
- *   and so do its edges by their first end;
+ *   and so do its edges by their first end and its capped pairs and
+ *   triples by their first cell;
  * - the actions of a step about one line ascend along the line, and a
  *   what-if has one action;
  * - the completions of a line come in the order of their hands, rock first;
@@ -85,6 +86,24 @@ function reasonFlaws(reason: Exclude<Reason, { kind: "what-if" }>): string[] {
       for (const { witness } of reason.blocked) {
         if (witness.kind === "triple") cells("cells of a witness", witness.cells);
       }
+      break;
+    case "last-pair":
+      cells("cells", reason.cells);
+      if (reason.witness.kind === "triple") cells("cells of a witness", reason.witness.cells);
+      break;
+    case "group-count":
+      cells("cells", reason.cells);
+      edges("pairs", reason.pairs);
+      cells(
+        "capped pairs",
+        reason.capped.map((pair) => pair.cells[0]),
+      );
+      for (const pair of reason.capped) cells("cells of a capped pair", pair.cells);
+      cells(
+        "triples",
+        reason.triples.map((triple) => triple[0]),
+      );
+      for (const triple of reason.triples) cells("cells of a triple", triple);
       break;
     case "balanced-block":
       edges("blocks", reason.blocks);

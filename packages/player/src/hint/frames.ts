@@ -1,6 +1,7 @@
 import type { BoardHighlight } from "../components/Board.js";
 import type {
   Action,
+  Blocked,
   Cell,
   Contradiction,
   Edge,
@@ -11,17 +12,18 @@ import type {
   Rules,
   Step,
 } from "../engine/types.js";
-import { sameValue } from "../engine/equal.js";
-import type { CellPair, HandCount, HintPlacement, Messages } from "../messages.js";
-import { cellKey, edgeEnds, handAt, lineCells, type Grid } from "../state/geometry.js";
+import { deductionsOf } from "../engine/deductions.js";
+import type { CellPair, HandCount, HintFlaw, HintPlacement, Messages } from "../messages.js";
+import { cellKey, edgeEnds, edgeKey, handAt, lineCells, type Grid } from "../state/geometry.js";
 import { quota, violationMarks, type ViolationMarks } from "../state/rules.js";
 import type { SymbolSet } from "../symbols/types.js";
 
 /**
  * What a frame is for. Every hint starts with a `nudge`. A simple step then
- * has one `explanation`; a what-if goes on with its `assumption`, an
- * `implication` for every reason of its chain, the `contradiction` and the
- * `conclusion`.
+ * has one `explanation`, or several where its argument has stages, as that
+ * of a `last-pair` and of a `group-count` has; a what-if goes on with its
+ * `assumption`, an `implication` for every deduction of its chain, the
+ * `contradiction` and the `conclusion`.
  * `stuck` is the single frame of a board without a hint.
  */
 export type HintFrameKind =
@@ -57,7 +59,10 @@ export interface HintFrame {
   title: string;
   pieces: HintPiece[];
   highlight: BoardHighlight;
-  /** Cells and signs to show as breaking a rule: the contradiction of a what-if. */
+  /**
+   * Cells and signs to show as breaking a rule: the contradiction of a
+   * what-if, or what a filling breaks that a frame tries out.
+   */
   marks?: ViolationMarks;
 }
 
@@ -72,6 +77,13 @@ export interface HintContext {
 }
 
 type ReasonOf<Kind extends Reason["kind"]> = Extract<Reason, { kind: Kind }>;
+
+/** One frame of the explanation of a simple step, without what all of them share. */
+interface Stage {
+  pieces: HintPiece[];
+  highlight: Omit<BoardHighlight, "lines">;
+  marks?: ViolationMarks;
+}
 
 /** A reason of a what-if chain or of a simple step: every kind but the what-if itself. */
 type SimpleReason = Exclude<Reason, { kind: "what-if" }>;
@@ -97,6 +109,11 @@ function positionIn(line: Line, cell: Cell): number {
   return "row" in line ? cell.col : cell.row;
 }
 
+/** Where the first of some cells of a line lies in it. */
+function startIn(line: Line, cells: readonly Cell[]): number {
+  return Math.min(...cells.map((cell) => positionIn(line, cell)));
+}
+
 /**
  * Cells or edges of a line in the order of the line. An engine gives them
  * in this order already; the texts name cells from the left or from the
@@ -106,13 +123,86 @@ function inOrder<T extends Cell>(line: Line, items: readonly T[]): T[] {
   return [...items].sort((a, b) => positionIn(line, a) - positionIn(line, b));
 }
 
+/** A list without the entries that repeat an earlier one. */
+function distinct<T>(items: readonly T[], key: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const known = seen.has(key(item));
+    seen.add(key(item));
+    return !known;
+  });
+}
+
+/**
+ * A highlight in which no list names a cell, a sign, a line, a group or a
+ * hand in a cell twice: two witnesses of a reason can share a sign, and
+ * each of them brings it along.
+ */
+function withoutRepeats(highlight: BoardHighlight): BoardHighlight {
+  const { lines, cells, edges, groups, targets, ghosts } = highlight;
+  return {
+    ...(lines ? { lines: distinct(lines, (line) => JSON.stringify(line)) } : {}),
+    ...(cells ? { cells: distinct(cells, cellKey) } : {}),
+    ...(edges ? { edges: distinct(edges, edgeKey) } : {}),
+    ...(groups ? { groups: distinct(groups, (group) => group.map(cellKey).join(" ")) } : {}),
+    ...(targets ? { targets: distinct(targets, cellKey) } : {}),
+    ...(ghosts ? { ghosts: distinct(ghosts, (ghost) => JSON.stringify(ghost)) } : {}),
+  };
+}
+
+/**
+ * The groups of a `group-count` by their kind, each as its two or three
+ * empty cells in the order of the line, and the groups of a kind in that
+ * order as well.
+ */
+function groupsOf(
+  reason: ReasonOf<"group-count">,
+): Record<"pairs" | "capped" | "triples", Cell[][]> {
+  const { line } = reason;
+  const sorted = (groups: readonly (readonly Cell[])[]) =>
+    groups.map((cells) => inOrder(line, cells)).sort((a, b) => startIn(line, a) - startIn(line, b));
+  return {
+    pairs: sorted(reason.pairs.map(edgeEnds)),
+    capped: sorted(reason.capped.map(({ cells }) => cells)),
+    triples: sorted(reason.triples),
+  };
+}
+
+/** All groups of a `group-count`, whatever their kind, in the order of the line. */
+function allGroups(reason: ReasonOf<"group-count">): Cell[][] {
+  const { pairs, capped, triples } = groupsOf(reason);
+  return [...pairs, ...capped, ...triples].sort(
+    (a, b) => startIn(reason.line, a) - startIn(reason.line, b),
+  );
+}
+
 /** The line a reason is about. A sign lies in the row or column of its edge. */
 function lineOf(reason: SimpleReason): Line {
   return reason.kind === "sign" ? lineOfEdge(reason.edge) : reason.line;
 }
 
-/** The filled cells and the signs a reason starts from. */
-function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> {
+/**
+ * The blocked cells of a `last-one` that the frame of `actions` lists with
+ * what stops the hand there. A step that places the hand itself rests on
+ * every blocked cell, and so does a line in which the hand fits nowhere;
+ * a step that only fills blocked cells rests on those cells alone.
+ */
+function shownBlocked(reason: ReasonOf<"last-one">, actions: readonly Action[]): Blocked[] {
+  const targets = new Set(actions.map((action) => cellKey(action.cell)));
+  const all = reason.free.length === 0 || reason.free.some((cell) => targets.has(cellKey(cell)));
+  return [...reason.blocked]
+    .sort((a, b) => positionIn(reason.line, a.cell) - positionIn(reason.line, b.cell))
+    .filter(({ cell }) => all || targets.has(cellKey(cell)));
+}
+
+/**
+ * The filled cells and the signs that the explanation of a reason speaks
+ * of, for the step that fills the cells of `actions`.
+ */
+function premise(
+  reason: SimpleReason,
+  actions: readonly Action[],
+): Pick<BoardHighlight, "cells" | "edges" | "groups"> {
   switch (reason.kind) {
     case "pair":
     case "sandwich":
@@ -129,10 +219,33 @@ function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> 
     case "last-one":
       return {
         cells: reason.cells,
-        edges: reason.blocked.flatMap(({ witness }) =>
+        edges: shownBlocked(reason, actions).flatMap(({ witness }) =>
           witness.kind === "sign" ? [witness.edge] : [],
         ),
       };
+    // The cells that hold the hand, the = pair and what the tried filling breaks.
+    case "last-pair": {
+      const { witness } = reason;
+      return {
+        cells: distinct(
+          [...reason.cells, ...(witness.kind === "triple" ? witness.cells : [])],
+          cellKey,
+        ),
+        edges: distinct([reason.edge, ...(witness.kind === "sign" ? [witness.edge] : [])], edgeKey),
+      };
+    }
+    // The cells that hold the hand, and every group with its sign or its cap.
+    case "group-count": {
+      const groups = allGroups(reason);
+      return {
+        cells: distinct(
+          [...reason.cells, ...groups.flat(), ...reason.capped.map(({ cap }) => cap)],
+          cellKey,
+        ),
+        edges: distinct(reason.pairs, edgeKey),
+        groups,
+      };
+    }
     case "balanced-block":
       return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
     case "line-enumeration":
@@ -165,10 +278,22 @@ function disturbs(reason: SimpleReason, action: Action): boolean {
       return action.hand === reason.hand || reason.pairs.some(onEdge);
     // These speak about every empty cell of the line.
     case "last-one":
+    case "last-pair":
+    case "group-count":
     case "balanced-block":
     case "line-enumeration":
       return true;
   }
+}
+
+/** A copy of a board with the hands of some placements on it. */
+function withHands(board: Grid, actions: readonly Action[]): (Hand | null)[][] {
+  const copy = board.map((row) => [...row]);
+  for (const { cell, hand } of actions) {
+    const row = copy[cell.row];
+    if (row !== undefined && cell.col in row) row[cell.col] = hand;
+  }
+  return copy;
 }
 
 /** The builders of the frames of one hint. */
@@ -212,8 +337,95 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       .sort((a, b) => first(a) - first(b));
   }
 
-  /** The text of a reason, as far as it explains the given actions. */
-  function explain(reason: SimpleReason, actions: readonly Action[]): HintPiece[] {
+  /** What the completion that a `last-pair` tries out breaks, for the text and for the board. */
+  function flawOf({ line, witness }: ReasonOf<"last-pair">): {
+    flaw: HintFlaw;
+    marks: ViolationMarks;
+  } {
+    if (witness.kind === "triple") {
+      const cells = inOrder(line, witness.cells);
+      return {
+        flaw: { kind: "triple", cells, hand: name(witness.hand) },
+        marks: { cells, edges: [] },
+      };
+    }
+    const pair = pairOf(witness.edge);
+    return {
+      flaw: { kind: "sign", sign: signOn(witness.edge), pair },
+      marks: { cells: [...pair], edges: [witness.edge] },
+    };
+  }
+
+  /**
+   * The filling that a `last-pair` tries out on `board`: the hand in both
+   * cells of its = pair and the other hand in every other empty cell of the
+   * line. `rest` counts those other cells.
+   */
+  function trialOf(reason: ReasonOf<"last-pair">, board: Grid): { fill: Action[]; rest: number } {
+    const pair = new Set(edgeEnds(reason.edge).map(cellKey));
+    const fill = lineCells(reason.line, puzzle.size)
+      .filter((cell) => handAt(board, cell) === null)
+      .map((cell): Action => ({
+        kind: "place",
+        cell,
+        hand: pair.has(cellKey(cell)) ? reason.hand : other(reason.hand),
+      }));
+    return { fill, rest: fill.filter(({ cell }) => !pair.has(cellKey(cell))).length };
+  }
+
+  /** The three sentences of a `last-pair` on `board`: what the line needs, the trial and what it leaves. */
+  function lastPairTexts(reason: ReasonOf<"last-pair">, board: Grid) {
+    const { line } = reason;
+    const hand = name(reason.hand);
+    const pair = pairOf(reason.edge);
+    return {
+      need: hints.lastPair({ ...handCount(line, reason.hand, reason.cells.length), pair }),
+      trial: hints.lastPairTrial({
+        line,
+        hand,
+        other: name(other(reason.hand)),
+        rest: trialOf(reason, board).rest,
+        flaw: flawOf(reason).flaw,
+      }),
+      refuted: hints.lastPairRefuted({ line, pair, hand }),
+    };
+  }
+
+  /**
+   * The sentences of a `group-count`: one for every kind of group that the
+   * line has, the x pairs first, then the pairs next to a cell with the
+   * other hand, then the triples; and the count.
+   */
+  function groupCountTexts(reason: ReasonOf<"group-count">) {
+    const { line } = reason;
+    const parts = { line, hand: name(reason.hand), other: name(other(reason.hand)) };
+    const capped = reason.capped
+      .map(({ cells, cap }) => {
+        const [first, second] = inOrder(line, cells);
+        if (first === undefined || second === undefined) return unsupported("a pair of one cell");
+        return { cells: [first, second] as const, cap };
+      })
+      .sort((a, b) => startIn(line, a.cells) - startIn(line, b.cells));
+    const { triples } = groupsOf(reason);
+    return {
+      pairs:
+        reason.pairs.length > 0
+          ? hints.crossPairs({ ...parts, pairs: inOrder(line, reason.pairs).map(pairOf) })
+          : null,
+      capped: capped.length > 0 ? hints.cappedPairs({ ...parts, pairs: capped }) : null,
+      triples: triples.length > 0 ? hints.emptyTriples({ ...parts, triples }) : null,
+      count: hints.groupCount({
+        ...handCount(line, reason.hand, reason.cells.length),
+        groups: allGroups(reason),
+      }),
+    };
+  }
+
+  /**
+   * The text of a reason, as far as it explains the given actions. `board`
+   * is the board that the reason is read on.
+   */
+  function explain(reason: SimpleReason, actions: readonly Action[], board: Grid): HintPiece[] {
     const line = lineOf(reason);
     const conclusion: HintPiece = {
       kind: "conclusion",
@@ -290,6 +502,18 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       }
       case "last-one":
         return explainLastOne(reason, actions, conclusion);
+      // In one frame, a move of a what-if: the trial is told and not shown.
+      case "last-pair": {
+        const { need, trial } = lastPairTexts(reason, board);
+        return text(need, trial);
+      }
+      case "group-count": {
+        const { pairs, capped, triples, count } = groupCountTexts(reason);
+        return text(
+          ...[pairs, capped, triples].flatMap((item) => (item === null ? [] : [item])),
+          count,
+        );
+      }
       case "line-enumeration": {
         const targets = new Set(actions.map((action) => cellKey(action.cell)));
         const at = lineCells(line, puzzle.size);
@@ -305,7 +529,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
                 hands,
                 label: hints.completion(hands.map((hand) => name(hand))),
               })),
-            placed: positions((cell) => handAt(boardCells, cell) !== null),
+            placed: positions((cell) => handAt(board, cell) !== null),
             agreeing: positions((cell) => targets.has(cellKey(cell))),
           },
           conclusion,
@@ -333,27 +557,22 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     conclusion: HintPiece,
   ): HintPiece[] {
     const { line } = reason;
-    const targets = new Set(actions.map((action) => cellKey(action.cell)));
-    const placesTheHand = reason.free.some((cell) => targets.has(cellKey(cell)));
     const beyondHelp = reason.free.length === 0;
-    const items = [...reason.blocked]
-      .sort((a, b) => positionIn(line, a.cell) - positionIn(line, b.cell))
-      .filter(({ cell }) => placesTheHand || beyondHelp || targets.has(cellKey(cell)))
-      .map(({ cell, witness }) =>
-        witness.kind === "triple"
-          ? hints.blockedByTriple({
-              line,
-              cell,
-              cells: inOrder(line, witness.cells),
-              triple: name(witness.hand),
-            })
-          : hints.blockedBySign({
-              line,
-              cell,
-              sign: signOn(witness.edge),
-              pair: pairOf(witness.edge),
-            }),
-      );
+    const items = shownBlocked(reason, actions).map(({ cell, witness }) =>
+      witness.kind === "triple"
+        ? hints.blockedByTriple({
+            line,
+            cell,
+            cells: inOrder(line, witness.cells),
+            triple: name(witness.hand),
+          })
+        : hints.blockedBySign({
+            line,
+            cell,
+            sign: signOn(witness.edge),
+            pair: pairOf(witness.edge),
+          }),
+    );
     const intro = hints.lastOne({
       line,
       hand: name(reason.hand),
@@ -373,10 +592,118 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     return pieces;
   }
 
-  /** The nudge and the explanation of a step that is not a what-if. */
+  /**
+   * The stages of a `last-pair` as a step of its own: what the line needs
+   * and its = pair; the trial, with the tried filling on the board and what
+   * it breaks marked; and what is left for the pair.
+   */
+  function lastPairStages(step: Step, reason: ReasonOf<"last-pair">): Stage[] {
+    const { line, edge } = reason;
+    const { need, trial, refuted } = lastPairTexts(reason, boardCells);
+    const pair = [...pairOf(edge)];
+    const conclusion: HintPiece = {
+      kind: "conclusion",
+      text: hints.conclusion({ line, placements: placements(line, step.actions) }),
+    };
+    return [
+      {
+        pieces: [{ kind: "text", text: need }],
+        highlight: { cells: reason.cells, edges: [edge], targets: pair },
+      },
+      {
+        pieces: [{ kind: "text", text: trial }],
+        highlight: {
+          cells: reason.cells,
+          edges: [edge],
+          targets: pair,
+          ghosts: trialOf(reason, boardCells).fill,
+        },
+        marks: flawOf(reason).marks,
+      },
+      {
+        pieces: [{ kind: "text", text: refuted }, conclusion],
+        highlight: {
+          edges: [edge],
+          targets: step.actions.map((action) => action.cell),
+          ghosts: step.actions,
+        },
+      },
+    ];
+  }
+
+  /**
+   * The stages of a `group-count`: every kind of group that the line has
+   * on its own, with its cells and what makes them a group marked, and then
+   * the count with all of them and the cells that hold the hand. Every
+   * group is listed as a group of the highlight in all of these stages, so
+   * that the board outlines it: two groups without a sign between them can
+   * lie side by side.
+   */
+  function groupCountStages(step: Step, reason: ReasonOf<"group-count">): Stage[] {
+    const { line } = reason;
+    const { pairs, capped, triples, count } = groupCountTexts(reason);
+    const groups = groupsOf(reason);
+    // Every pair with the filled cell next to it; two pairs can share that cell.
+    const withCaps = [...reason.capped]
+      .sort((a, b) => startIn(line, a.cells) - startIn(line, b.cells))
+      .flatMap(({ cells, cap }) => [...inOrder(line, cells), cap]);
+    const shown: [string | null, Pick<BoardHighlight, "cells" | "edges" | "groups">][] = [
+      [pairs, { cells: groups.pairs.flat(), edges: reason.pairs, groups: groups.pairs }],
+      [capped, { cells: withCaps, groups: groups.capped }],
+      [triples, { cells: groups.triples.flat(), groups: groups.triples }],
+    ];
+    const kinds = shown.flatMap(([text, highlight]): Stage[] =>
+      text === null ? [] : [{ pieces: [{ kind: "text", text }], highlight }],
+    );
+    return [
+      ...kinds,
+      {
+        pieces: [
+          { kind: "text", text: count },
+          {
+            kind: "conclusion",
+            text: hints.conclusion({ line, placements: placements(line, step.actions) }),
+          },
+        ],
+        highlight: {
+          cells: [
+            ...reason.cells,
+            ...groups.pairs.flat(),
+            ...groups.capped.flat(),
+            ...groups.triples.flat(),
+          ],
+          ...(reason.pairs.length > 0 ? { edges: reason.pairs } : {}),
+          groups: allGroups(reason),
+          targets: step.actions.map((action) => action.cell),
+          ghosts: step.actions,
+        },
+      },
+    ];
+  }
+
+  /**
+   * The nudge and the explanation of a step that is not a what-if. A
+   * `last-pair` and a `group-count` are explained in stages, each a frame
+   * of its own; every other reason has one frame.
+   */
   function simple(step: Step, reason: SimpleReason): HintFrame[] {
     const technique = hints.technique[step.technique];
     const line = lineOf(reason);
+    const stages: Stage[] =
+      reason.kind === "last-pair"
+        ? lastPairStages(step, reason)
+        : reason.kind === "group-count"
+          ? groupCountStages(step, reason)
+          : [
+              {
+                pieces: explain(reason, step.actions, boardCells),
+                highlight: {
+                  ...premise(reason, step.actions),
+                  targets: step.actions.map((action) => action.cell),
+                  ghosts: step.actions,
+                },
+              },
+            ];
     return [
       {
         kind: "nudge",
@@ -387,17 +714,13 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         ],
         highlight: { lines: [line] },
       },
-      {
+      ...stages.map(({ pieces, highlight, marks }): HintFrame => ({
         kind: "explanation",
         title: technique.name,
-        pieces: explain(reason, step.actions),
-        highlight: {
-          lines: [line],
-          ...premise(reason),
-          targets: step.actions.map((action) => action.cell),
-          ghosts: step.actions,
-        },
-      },
+        pieces,
+        highlight: { lines: [line], ...highlight },
+        ...(marks ? { marks } : {}),
+      })),
     ];
   }
 
@@ -473,17 +796,13 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       },
     ];
 
-    // A reason that forces several cells in one round is explained once, for all of them.
-    const moves: { round: number; reason: SimpleReason; actions: Action[] }[] = [];
-    for (const { round, action, reason: why } of chain) {
+    // A deduction, one reason that forces several cells in one round, is
+    // explained once, for all of them.
+    const moves = deductionsOf(chain).map((implications) => {
+      const [{ round, reason: why }] = implications;
       if (why.kind === "what-if") unsupported("a what-if inside a what-if");
-      const last = moves.at(-1);
-      if (last?.round === round && sameValue(last.reason, why)) {
-        last.actions.push(action);
-      } else {
-        moves.push({ round, reason: why, actions: [action] });
-      }
-    }
+      return { round, reason: why, actions: implications.map(({ action }) => action) };
+    });
 
     // The moves of one round all start from the board at the end of the
     // round before, and the reason of a move is true of that board: a cell
@@ -498,8 +817,13 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const ghosts: Action[] = [assumption];
     /** The hands of the round that is being told, each with the number of its move. */
     let found: { action: Action; move: number }[] = [];
+    /** The board that the moves of the round follow from: the assumption and the rounds before. */
+    let before = withHands(boardCells, ghosts);
     moves.forEach(({ round, reason: why, actions }, index) => {
-      if (moves[index - 1]?.round !== round) found = [];
+      if (moves[index - 1]?.round !== round) {
+        found = [];
+        before = withHands(boardCells, ghosts);
+      }
       const line = lineOf(why);
       const cellsOfLine = new Set(lineCells(line, puzzle.size).map(cellKey));
       const own = new Set(actions.map((action) => cellKey(action.cell)));
@@ -533,11 +857,11 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         title: hints.implicationTitle(index + 1, moves.length),
         pieces: [
           ...leadIns.map((text): HintPiece => ({ kind: "text", text })),
-          ...explain(why, actions),
+          ...explain(why, actions, before),
         ],
         highlight: {
           lines: [line],
-          ...premise(why),
+          ...premise(why, actions),
           targets: actions.map((action) => action.cell),
           ghosts: [
             ...ghosts.filter(
@@ -556,11 +880,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const settled = ghosts.filter(
       (ghost) => conflict === null || cellKey(ghost.cell) !== cellKey(conflict),
     );
-    const board = boardCells.map((row) => [...row]);
-    for (const { cell: at, hand } of settled) {
-      const row = board[at.row];
-      if (row !== undefined && at.col in row) row[at.col] = hand;
-    }
+    const board = withHands(boardCells, settled);
     const broken = describeContradiction(
       reason.contradiction,
       chain.map((implication) => implication.action),
@@ -607,6 +927,17 @@ export function hasHints(rules: Rules): boolean {
  *   look, without the answer;
  * - a simple step then has one explanation: the reason, with the premise
  *   highlighted and the placements shown as ghost hands;
+ * - a `last-pair` is explained in three frames: what the line needs and
+ *   its = pair; the trial, which shows the hand in both cells of the pair
+ *   and the other hand in every other empty cell of the line as ghost
+ *   hands, and marks what that breaks; and the conclusion;
+ * - a `group-count` has a frame for every kind of group that its line has,
+ *   which marks the cells of those groups and the sign or the filled cell
+ *   that makes them one, and then a frame with the count and the
+ *   conclusion, which marks all groups and the cells that hold the hand.
+ *   The highlight of each of these frames lists its groups, so that the
+ *   board outlines every one of them: two groups without a sign can lie
+ *   side by side, and the marks of their cells are the same;
  * - a what-if shows its assumption, the forced moves in the order of the
  *   chain, the contradiction and the conclusion. Moves of one round that
  *   have the same reason share a frame. The ghost hands accumulate along
@@ -618,6 +949,8 @@ export function hasHints(rules: Rules): boolean {
  *   fills a cell that an earlier move of its round has filled, the frame
  *   shows the hand of this move and says that the cell is empty on the
  *   board that the move follows from; the contradiction comes next.
+ *   A `last-pair` in a chain is told in one frame, which names what its
+ *   trial breaks and marks those cells or that sign.
  *   A move that follows from the last missing hand of a line is told with
  *   what stops that hand in the cells that the move fills; when the hand
  *   fits no cell at all, the frame shows that for every empty cell of the
@@ -636,7 +969,9 @@ export function hasHints(rules: Rules): boolean {
 export function hintFrames(step: Step, context: HintContext): HintFrame[] {
   if (!hasHints(context.puzzle.rules)) unsupported("the three-hand game");
   const { simple, whatIf } = frameBuilders(context);
-  return step.reason.kind === "what-if" ? whatIf(step, step.reason) : simple(step, step.reason);
+  const { reason } = step;
+  const frames = reason.kind === "what-if" ? whatIf(step, reason) : simple(step, reason);
+  return frames.map((frame) => ({ ...frame, highlight: withoutRepeats(frame.highlight) }));
 }
 
 /**

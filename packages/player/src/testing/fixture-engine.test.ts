@@ -43,7 +43,13 @@ describe("info", () => {
 
   test("lists the ladder of techniques, cheapest first", async () => {
     const { techniques } = await createFixtureEngine().info();
-    expect(techniques).toHaveLength(12);
+    expect(techniques).toHaveLength(14);
+    expect(techniques.slice(7, 11)).toEqual([
+      { technique: "last-one", difficulty: "medium" },
+      { technique: "last-pair", difficulty: "medium" },
+      { technique: "group-count", difficulty: "hard" },
+      { technique: "balanced-block", difficulty: "hard" },
+    ]);
     expect(techniques[0]).toEqual({ technique: "pair", difficulty: "easy" });
     expect(techniques.at(-1)).toEqual({ technique: "what-if-long", difficulty: "master" });
     const tiers = ["easy", "medium", "hard", "expert", "master"];

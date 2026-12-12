@@ -144,6 +144,17 @@ function ghosts(): string[] {
     .map((cell) => `${cell.dataset.row ?? ""},${cell.dataset.col ?? ""}`);
 }
 
+/** The outlines that the board draws around groups of cells of one line, in the words of a hint. */
+function outlined(): string[] {
+  return [...document.querySelectorAll<HTMLElement>(".guchopa-group")].map((outline) => {
+    const read = (name: string) => Number(outline.style.getPropertyValue(`--guchopa-${name}`));
+    const [col, row, cols, rows] = [read("x"), read("y"), read("w"), read("h")];
+    return rows === 1
+      ? `row ${row + 1}, columns ${col + 1} to ${col + cols}`
+      : `column ${col + 1}, rows ${row + 1} to ${row + rows}`;
+  });
+}
+
 function status(): HTMLElement {
   return screen.getByRole("status");
 }
@@ -394,6 +405,116 @@ describe("a step", () => {
     await user.click(button("Apply"));
     expect(closed()).toBe(true);
     expect(content(4, 4)).toBe("rock");
+  });
+
+  it("shows what a last-pair tries out, and what that breaks, before its conclusion", async () => {
+    const { user } = setupSample(sampleSteps.lastPair);
+    await user.click(button("Hint"));
+    const region = await panel();
+    expect(within(region).getByText("Last two")).toBeInTheDocument();
+    expect(within(region).getByText("Step 1 of 4")).toBeInTheDocument();
+
+    await user.click(button("Next"));
+    expect(marked("data-highlight", "cell")).toEqual(["4,5"]);
+    expect(marked("data-highlight", "target")).toEqual(["4,0", "4,1"]);
+    expect(ghosts()).toEqual([]);
+    expect(marked("data-conflict")).toEqual([]);
+
+    // The trial: rock in the pair, paper in the other empty cells, and three papers in a row.
+    await user.click(button("Next"));
+    expect(within(region).getByText(/^If both were rock/)).toBeInTheDocument();
+    expect(ghosts()).toEqual(["4,0", "4,1", "4,2", "4,3"]);
+    expect(marked("data-conflict")).toEqual(["4,2", "4,3", "4,4"]);
+    expect([content(4, 0), content(4, 2)]).toEqual(["empty", "empty, breaks a rule"]);
+
+    await user.click(button("Next"));
+    expect(within(region).getByText("Step 4 of 4")).toBeInTheDocument();
+    expect(marked("data-conflict")).toEqual([]);
+    expect(ghosts()).toEqual(["4,0", "4,1"]);
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    expect([content(4, 0), content(4, 1), content(4, 2)]).toEqual(["paper", "paper", "empty"]);
+  });
+
+  it("shows the groups of a group-count one kind at a time, and then the count", async () => {
+    const { user } = setupSample(sampleSteps.groupCount);
+    await user.click(button("Hint"));
+    const region = await panel();
+    expect(within(region).getByText("Counting groups")).toBeInTheDocument();
+
+    // No group is outlined while the hint only says where to look.
+    expect(outlined()).toEqual([]);
+    // The x pair with its sign.
+    await user.click(button("Next"));
+    expect(marked("data-highlight", "cell")).toEqual(["0,3", "1,3"]);
+    expect(document.querySelectorAll(".guchopa-sign[data-highlight]")).toHaveLength(1);
+    expect(outlined()).toEqual(["column 4, rows 1 to 2"]);
+    // The two empty cells under the rock, and the rock, which is outside the outline.
+    await user.click(button("Next"));
+    expect(marked("data-highlight", "cell")).toEqual(["4,3", "5,3", "6,3"]);
+    expect(document.querySelectorAll(".guchopa-sign[data-highlight]")).toHaveLength(0);
+    expect(outlined()).toEqual(["column 4, rows 6 to 7"]);
+    expect(ghosts()).toEqual([]);
+    // The count: both groups and the two papers, and the cell that is left.
+    await user.click(button("Next"));
+    expect(marked("data-highlight", "cell")).toEqual(["0,3", "1,3", "3,3", "5,3", "6,3", "7,3"]);
+    expect(marked("data-highlight", "target")).toEqual(["2,3"]);
+    expect(outlined()).toEqual(["column 4, rows 1 to 2", "column 4, rows 6 to 7"]);
+    expect(ghosts()).toEqual(["2,3"]);
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    expect(content(2, 3)).toBe("rock");
+    expect(outlined()).toEqual([]);
+  });
+
+  it("outlines two groups that lie side by side one by one", async () => {
+    // Columns 3 to 6 of the first row are empty and marked alike; they are two pairs.
+    const { user } = setupSample(sampleSteps.groupCountAdjacent);
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Next"));
+    expect(marked("data-highlight", "cell")).toEqual(["0,1", "0,2", "0,3", "0,4", "0,5", "0,6"]);
+    expect(outlined()).toEqual(["row 1, columns 3 to 4", "row 1, columns 5 to 6"]);
+    await user.click(button("Next"));
+    expect(outlined()).toEqual(["row 1, columns 3 to 4", "row 1, columns 5 to 6"]);
+    expect(marked("data-highlight", "target")).toEqual(["0,9"]);
+  });
+
+  it.each([
+    sampleSteps.lastPair,
+    sampleSteps.lastPairColumn,
+    sampleSteps.lastPairSign,
+    sampleSteps.groupCount,
+    sampleSteps.groupCountTriple,
+    sampleSteps.groupCountSharedCap,
+    sampleSteps.groupCountAdjacent,
+    sampleSteps.whatIfLastPair,
+  ])("walks through $name frame by frame and applies it", async (sample) => {
+    const { user } = setupSample(sample);
+    await user.click(button("Hint"));
+    const region = await panel();
+    const said: string[] = [];
+    for (let frames = 1; screen.queryByRole("button", { name: "Apply" }) === null; frames++) {
+      expect(frames).toBeLessThan(10);
+      said.push(region.textContent);
+      await user.click(button("Next"));
+    }
+    said.push(region.textContent);
+    // Every frame says something of its own, and the last one shows the hands of the step.
+    expect(new Set(said).size).toBe(said.length);
+    expect(said.length).toBeGreaterThan(2);
+    const cells = sample.step.actions.map(({ cell }) => `${cell.row},${cell.col}`);
+    expect(ghosts()).toEqual(cells);
+    expect(marked("data-highlight", "target")).toEqual(cells);
+    expect(marked("data-conflict")).toEqual([]);
+
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    for (const { cell, hand } of sample.step.actions) {
+      expect(content(cell.row, cell.col)).toBe(["rock", "paper"][hand]);
+    }
+    await user.click(button("Undo"));
+    for (const { cell } of sample.step.actions) expect(content(cell.row, cell.col)).toBe("empty");
   });
 
   it("closes a step that changes nothing when it is applied", async () => {

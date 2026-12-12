@@ -225,6 +225,8 @@ describe("the style sheet", () => {
       "--guchopa-n",
       "--guchopa-x",
       "--guchopa-y",
+      "--guchopa-w",
+      "--guchopa-h",
       "--guchopa-wave",
       "--guchopa-hint-room",
     ];
