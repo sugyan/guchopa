@@ -17,6 +17,7 @@
     "format:check": "prettier --check package.json tsconfig.base.json eslint.config.js .prettierrc.json packages",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces",
+    "build:wasm": "wasm-pack build crates/guchopa-wasm --target web --release --no-pack --out-dir ../../packages/web/src/engine/pkg",
     "build": "npm run build -w guchopa-player && npm run build -w guchopa-web",
     "dev": "npm run dev -w guchopa-web",
     "e2e": "npm run e2e -w guchopa-web",

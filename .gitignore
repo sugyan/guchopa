@@ -2,7 +2,7 @@
 target/
 **/*.rs.bk
 
-# wasm-pack output
+# wasm-pack output: `npm run build:wasm` writes packages/web/src/engine/pkg
 pkg/
 
 # Node
