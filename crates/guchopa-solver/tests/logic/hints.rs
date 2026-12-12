@@ -9,13 +9,13 @@
 //! notes, which must not change a hint.
 
 use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Puzzle, Sign, Solution};
-use guchopa_generator::{GeneratorParams, Style, generate_seeded};
+use guchopa_generator::Style;
 use guchopa_solver::logic::verify::verify_step;
 use guchopa_solver::logic::{
     Action, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Step, Technique,
 };
 
-use crate::common::{Lcg, TWO};
+use crate::common::{Lcg, styled_puzzle};
 
 /// What a number of games have shown.
 #[derive(Debug, Default)]
@@ -166,15 +166,9 @@ fn games(solver: &LogicSolver, sizes: &[(u8, u64)]) -> Seen {
     let mut seen = Seen::default();
     for &(size, puzzles) in sizes {
         for (number, style) in (0..).zip(Style::ALL) {
-            let params = GeneratorParams {
-                rules: TWO,
-                size,
-                style,
-            };
             for seed in 0..puzzles {
                 let seed = 2_000_000 * number + seed;
-                let generated = generate_seeded(seed, &params).expect("an offered size");
-                let (puzzle, solution) = (&generated.puzzle, &generated.solution);
+                let (puzzle, solution) = &styled_puzzle(seed, size, style);
                 let steps = play(solver, puzzle, solution, &mut rng, &mut seen);
 
                 // The hints of a game are the steps of the solver for as
@@ -257,22 +251,16 @@ fn a_puzzle_without_exactly_one_solution_has_no_hint() {
     let solver = LogicSolver::default();
     for (number, style) in (0..).zip(Style::ALL) {
         for (size, seeds) in [(4, 4), (6, 4), (8, 1)] {
-            let params = GeneratorParams {
-                rules: TWO,
-                size,
-                style,
-            };
             for seed in 0..seeds {
                 let seed = 3_000_000 * number + seed;
-                let generated = generate_seeded(seed, &params).expect("an offered size");
-                let (puzzle, solution) = (&generated.puzzle, &generated.solution);
+                let (puzzle, solution) = &styled_puzzle(seed, size, style);
                 let start = |puzzle: &Puzzle| Board::new(puzzle.givens().clone());
                 assert!(matches!(
                     solver.hint(puzzle, &start(puzzle)),
                     Ok(Hint::Step(_) | Hint::Stuck)
                 ));
 
-                // No clue of a generated puzzle can be removed: without
+                // No clue of such a puzzle can be removed: without
                 // any one of them the puzzle has several solutions. That
                 // stays an error on every board, also on the solution.
                 let n = puzzle.size();

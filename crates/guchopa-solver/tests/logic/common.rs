@@ -1,7 +1,9 @@
 //! Helpers shared by the tests: a small random number generator and
-//! puzzles that are built with the exact solver.
+//! puzzles that are built with the exact solver or with the parts of the
+//! generator.
 
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Signs, Solution};
+use guchopa_generator::{GameRng, Style, reduce, sample_solution};
 use guchopa_solver::ExactSolver;
 
 /// The rules of the two-hand game.
@@ -78,6 +80,19 @@ pub fn minimal_puzzle(rng: &mut Lcg, solution: &Solution) -> Puzzle {
         }
     }
     puzzle
+}
+
+/// The puzzle of a seed in a style of the generator, with its solution: a
+/// uniformly random full board of size `n` and the clues that the removal
+/// of the generator leaves of it when it asks for one solution and for
+/// nothing else. No clue of such a puzzle can be removed, and some of
+/// these puzzles are beyond the techniques, which the generator itself no
+/// longer lets through.
+pub fn styled_puzzle(seed: u64, n: u8, style: Style) -> (Puzzle, Solution) {
+    let mut rng = GameRng::new(seed);
+    let solution = sample_solution(&mut rng, TWO, n).expect("a size that the generator samples");
+    let puzzle = reduce(&mut rng, &solution, style);
+    (puzzle, solution)
 }
 
 /// A puzzle that keeps the given shares of the hands and of the signs of

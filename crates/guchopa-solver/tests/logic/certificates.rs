@@ -9,11 +9,11 @@
 //! part of the solution already.
 
 use guchopa_core::{Cell, Grid, Hand, Line, Puzzle, Sign, Solution};
-use guchopa_generator::{GeneratorParams, Style, generate_seeded};
+use guchopa_generator::Style;
 use guchopa_solver::logic::verify::verify_step;
 use guchopa_solver::logic::{Action, LogicSolver, Reason, Step, Technique};
 
-use crate::common::{Lcg, TWO};
+use crate::common::{Lcg, styled_puzzle};
 
 /// What a sweep over puzzles has seen.
 #[derive(Debug, Default)]
@@ -320,16 +320,10 @@ fn sweep(sizes: &[(u8, u64)], boards: usize, spoil: bool) -> Seen {
     let mut seen = Seen::default();
     for &(size, puzzles) in sizes {
         for (number, style) in (0..).zip(Style::ALL) {
-            let params = GeneratorParams {
-                rules: TWO,
-                size,
-                style,
-            };
             for seed in 0..puzzles {
                 // Another style gets other boards, not only other clues.
                 let seed = 1_000_000 * number + seed;
-                let generated = generate_seeded(seed, &params).expect("an offered size");
-                let (puzzle, solution) = (&generated.puzzle, &generated.solution);
+                let (puzzle, solution) = &styled_puzzle(seed, size, style);
                 let givens = puzzle.givens();
                 let last = follow(&solver, puzzle, solution, givens, spoil, &mut seen);
                 seen.puzzles += 1;

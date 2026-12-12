@@ -13,13 +13,13 @@
 
 use guchopa_core::Hand::{Paper as P, Rock as R};
 use guchopa_core::{Cell, Dir, Edge, Grid, Hand, Line, Puzzle, Sign, Solution};
-use guchopa_generator::{GeneratorParams, Style, generate_seeded};
+use guchopa_generator::Style;
 use guchopa_solver::logic::verify::{first_step, verify_step};
 use guchopa_solver::logic::{
     Action, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique,
 };
 
-use crate::common::{Lcg, TWO};
+use crate::common::{Lcg, styled_puzzle};
 
 /// Puzzles of the generator with their solutions: for every size of
 /// `sizes`, that many of each style.
@@ -27,16 +27,10 @@ fn generated(sizes: &[(u8, u64)]) -> Vec<(Puzzle, Solution)> {
     let mut puzzles = Vec::new();
     for &(size, count) in sizes {
         for (number, style) in (0..).zip(Style::ALL) {
-            let params = GeneratorParams {
-                rules: TWO,
-                size,
-                style,
-            };
             for seed in 0..count {
                 // Another style gets other boards, not only other clues.
                 let seed = 1_000_000 * number + 500_000 + seed;
-                let made = generate_seeded(seed, &params).expect("an offered size");
-                puzzles.push((made.puzzle, made.solution));
+                puzzles.push(styled_puzzle(seed, size, style));
             }
         }
     }
