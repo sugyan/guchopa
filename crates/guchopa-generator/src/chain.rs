@@ -357,9 +357,17 @@ impl SwitchChain {
 /// The first grows with the board; if it grows from 8x8 on as it does from
 /// 6x6 to 8x8, `size^5` is still six times what 16x16 needs.
 ///
+/// # Panics
+///
+/// Panics if `size` is above 84, because the fifth power of such a size
+/// does not fit into 32 bits. No board is larger than 16x16.
+///
 /// [`sample_solution`]: crate::sample_solution
 pub const fn chain_proposals(size: u8) -> u32 {
-    (size as u32).pow(5)
+    match (size as u32).checked_pow(5) {
+        Some(proposals) => proposals,
+        None => panic!("the number of proposals does not fit into 32 bits"),
+    }
 }
 
 /// The full board whose cell in row `r` and column `c` holds the hand with
@@ -717,6 +725,24 @@ mod tests {
             assert_eq!(chain.propose(&mut rng), kind == 0, "{kind}");
             assert_eq!(rng.taken(), 3);
         }
+    }
+
+    #[test]
+    fn the_number_of_proposals_is_the_fifth_power_of_the_size() {
+        let proposals: Vec<u32> = TWO.sizes().iter().map(|&n| chain_proposals(n)).collect();
+        assert_eq!(
+            proposals,
+            [1_024, 7_776, 32_768, 100_000, 248_832, 537_824, 1_048_576]
+        );
+        // The largest size whose fifth power fits into 32 bits.
+        assert_eq!(chain_proposals(0), 0);
+        assert_eq!(chain_proposals(84), 4_182_119_424);
+    }
+
+    #[test]
+    #[should_panic(expected = "the number of proposals does not fit into 32 bits")]
+    fn the_number_of_proposals_of_a_size_above_84_panics() {
+        chain_proposals(85);
     }
 
     #[test]
