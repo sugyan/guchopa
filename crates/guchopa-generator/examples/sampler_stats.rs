@@ -18,21 +18,25 @@
 //!   distribution, from the start of the sampler and from the boards that
 //!   are slowest to leave; the second eigenvalue of the chain; and a check
 //!   of the matrix behind these numbers against the chain itself.
-//! - `mixing8` (only when asked for, it takes a quarter of an hour): the
+//! - `mixing8` (only when asked for, it takes several minutes): the
 //!   distance at 8x8, from the board where the sampler starts.
+//! - `starts` (only when asked for, it takes several minutes): the
+//!   number of proposals that a chain needs at 4x4 and 6x6 from every first
+//!   board, which shows the boards that are the worst to start from.
 //! - `compare`: boards of the chain at 8x8 against the exact frequencies of
 //!   line patterns, of pairs of neighbouring lines and of the agreement with
 //!   the start, for several numbers of proposals, with boards of the exact
 //!   sampler and boards picked from the list of all boards as controls.
 //! - `decay`: how fast the board of a chain stops agreeing with an earlier
-//!   one at every size, and the number of proposals that this asks for.
+//!   one at every size, next to the number of proposals of the sampler.
 //! - `diagnostics`: at 10x10 to 16x16, where no exact numbers exist, the
 //!   properties that uniformly drawn boards must have, for the number of
 //!   proposals of the sampler and for too few.
 //! - `stuck`: a search for the boards with the fewest switch moves at 6x6,
 //!   8x8 and 10x10, which does not go through all boards.
-//! - `stuck12` (only when asked for, it takes hours): the boards of 12x12
-//!   without a switch move, and how many cycle moves each of them has.
+//! - `stuck12` (only when asked for, it takes more than an hour): the
+//!   boards of 12x12 without a switch move, and how many cycle moves each
+//!   of them has.
 //! - `speed`: the time that `sample_solution` takes for a board.
 //!
 //! Every board is drawn from a fixed seed, so all numbers but the times are
@@ -65,7 +69,7 @@ const DEFAULT_SECTIONS: [&str; 7] = [
 
 fn main() {
     let asked: Vec<String> = env::args().skip(1).collect();
-    let known = ["mixing8", "stuck12"];
+    let known = ["mixing8", "starts", "stuck12"];
     for section in &asked {
         let section = section.as_str();
         assert!(
@@ -89,6 +93,9 @@ fn main() {
     }
     if wanted("mixing8") {
         mixing_section(8, 3_000, 100);
+    }
+    if wanted("starts") {
+        starts_section();
     }
     if wanted("compare") {
         compare_section();
@@ -954,6 +961,61 @@ fn mixing_section(size: u8, horizon: usize, every: usize) {
             }
         }
         println!();
+    }
+    println!();
+}
+
+// ----------------------------------------------------------------------
+// starts
+// ----------------------------------------------------------------------
+
+/// The first number of proposals after which a chain from the board `start`
+/// of a graph is closer to the uniform distribution than `limit` in total
+/// variation distance.
+fn first_below(graph: &Graph, start: usize, limit: f64) -> usize {
+    let mut distribution = vec![0.0; graph.len()];
+    distribution[start] = 1.0 / f64::from(graph.classes[start]);
+    let mut next = vec![0.0; graph.len()];
+    let mut t = 0;
+    while distance(graph, &distribution) >= limit {
+        graph.step(&distribution, &mut next);
+        std::mem::swap(&mut distribution, &mut next);
+        t += 1;
+    }
+    t
+}
+
+fn starts_section() {
+    const LIMIT: f64 = 1e-3;
+    println!("== starts: the proposals that a chain needs from every first board ==");
+    println!();
+    println!("The first t at which the distribution of a chain is closer to the uniform");
+    println!("distribution than {LIMIT} in total variation distance, for a chain from every");
+    println!("board: `least` and `most` are over all first boards. The symmetries of the");
+    println!("start map chains to chains, so one board of each class is computed.");
+    println!();
+    println!("size  boards  classes  the start  least   most  boards with the most");
+    for size in [4, 6] {
+        let graph = Graph::new(size, true, false);
+        let folded = Graph::new(size, true, true);
+        let firsts = in_parallel(folded.len(), |class| {
+            let board = graph.boards.binary_search(&folded.boards[class]);
+            first_below(&graph, board.expect("a board of all boards"), LIMIT)
+        });
+        let least = firsts.iter().min().expect("there are boards");
+        let most = firsts.iter().max().expect("there are boards");
+        let with_most: u32 = firsts
+            .iter()
+            .zip(&folded.classes)
+            .filter(|&(first, _)| first == most)
+            .map(|(_, &class)| u32::from(class))
+            .sum();
+        println!(
+            "{size:>4} {:>7} {:>8} {:>10} {least:>6} {most:>6} {with_most:>21}",
+            graph.len(),
+            folded.len(),
+            firsts[folded.start()]
+        );
     }
     println!();
 }
