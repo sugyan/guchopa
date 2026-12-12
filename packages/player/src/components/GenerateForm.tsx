@@ -11,14 +11,20 @@ export interface GenerateFormProps {
   /** The current choices, which are among the `options`. */
   settings: Settings;
   options: Options;
-  /** A choice was made. The owner answers with new settings and the options that go with them. */
+  /**
+   * A choice was made, also while a puzzle is being generated. The owner
+   * answers with new settings and the options that go with them.
+   */
   onSettingsChange: (change: Partial<Settings>) => void;
   /** The text of the seed field. */
   seed: string;
   /** The text of the seed field was found not to be a seed. */
   seedInvalid: boolean;
   onSeedChange: (text: string) => void;
-  /** A puzzle is being generated: the Generate button is busy and Cancel is offered. */
+  /**
+   * A puzzle is being generated: the Generate button is busy and Cancel is
+   * offered. The settings and the seed can still be changed.
+   */
   busy: boolean;
   /** What went wrong with the last request. */
   error: string | null;
@@ -39,8 +45,6 @@ interface ChoiceProps<T extends string | number> {
   name: string;
   options: readonly { value: T; label: string }[];
   value: T;
-  /** The choice cannot be changed for now. */
-  disabled: boolean;
   onChange: (value: T) => void;
 }
 
@@ -50,11 +54,10 @@ function Choice<T extends string | number>({
   name,
   options,
   value,
-  disabled,
   onChange,
 }: ChoiceProps<T>) {
   return (
-    <fieldset className="guchopa-choice" disabled={disabled}>
+    <fieldset className="guchopa-choice">
       <legend className="guchopa-label">{legend}</legend>
       <div className="guchopa-choice-options">
         {options.map((option) => (
@@ -82,8 +85,9 @@ const ANY = "any";
  * The form that asks for a puzzle: the game when there is more than one, the
  * size, the clue style, the difficulty and an optional seed. It shows the
  * choices it is given and reports every change; `PuzzleApp` owns the state.
- * While a puzzle is being generated the settings cannot be changed, so the
- * puzzle that arrives is the one the form shows.
+ * The form stays usable while a puzzle is being generated: nothing in it is
+ * locked, and its height does not change with the Cancel button, which
+ * shares a row with the button that sends the form.
  */
 export function GenerateForm({
   settings,
@@ -131,7 +135,6 @@ export function GenerateForm({
           name={`${id}-game`}
           options={options.games.map((hands) => ({ value: hands, label: gameName(hands) }))}
           value={settings.hands}
-          disabled={busy}
           onChange={(hands) => {
             onSettingsChange({ hands });
           }}
@@ -142,7 +145,6 @@ export function GenerateForm({
         name={`${id}-size`}
         options={options.sizes.map((size) => ({ value: size, label: app.sizeName(size) }))}
         value={settings.size}
-        disabled={busy}
         onChange={(size) => {
           onSettingsChange({ size });
         }}
@@ -152,7 +154,6 @@ export function GenerateForm({
         name={`${id}-style`}
         options={options.styles.map((style) => ({ value: style, label: app.styleName[style] }))}
         value={settings.style}
-        disabled={busy}
         onChange={(style) => {
           onSettingsChange({ style });
         }}
@@ -168,7 +169,6 @@ export function GenerateForm({
           })),
         ]}
         value={settings.difficulty ?? ANY}
-        disabled={busy}
         onChange={(difficulty) => {
           onSettingsChange({ difficulty: difficulty === ANY ? null : difficulty });
         }}
@@ -187,8 +187,6 @@ export function GenerateForm({
           spellCheck={false}
           placeholder={app.seedPlaceholder}
           value={seed}
-          // Read-only, not disabled: the field keeps the focus that Enter left in it.
-          readOnly={busy}
           aria-invalid={seedInvalid || undefined}
           aria-describedby={seedInvalid ? `${id}-seed-error` : `${id}-seed-help`}
           onChange={(event) => {

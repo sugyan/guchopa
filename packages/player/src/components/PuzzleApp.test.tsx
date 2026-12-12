@@ -436,7 +436,7 @@ describe("generating", () => {
     await screen.findByRole("grid");
   });
 
-  it("fixes the settings while the engine works, and frees them afterwards", async () => {
+  it("keeps the form usable while the engine works", async () => {
     const pending = deferred<GenerateResult>();
     const engine = engineWith({ generate: () => pending.promise });
     const { user } = setup({ engine });
@@ -445,21 +445,56 @@ describe("generating", () => {
     expect(button("Generating…")).toBeInTheDocument();
 
     for (const legend of ["Size", "Clues", "Difficulty"]) {
-      expect(screen.getByRole("group", { name: legend })).toBeDisabled();
+      expect(screen.getByRole("group", { name: legend })).toBeEnabled();
     }
-    // The seed field keeps the focus that Enter left in it, and its text.
-    expect(seedField()).toHaveAttribute("readonly");
-    expect(seedField()).toHaveFocus();
-    await user.keyboard("1");
-    expect(seedField()).toHaveValue("5");
-    await user.click(size(10));
-    expect(size(6)).toBeChecked();
-
-    await user.click(button("Cancel"));
-    expect(screen.getByRole("group", { name: "Size" })).toBeEnabled();
+    // The seed field keeps the focus that Enter left in it, and can be edited.
     expect(seedField()).not.toHaveAttribute("readonly");
-    await user.click(size(10));
-    expect(size(10)).toBeChecked();
+    expect(seedField()).toHaveFocus();
+    expect(seedField()).toHaveValue("5");
+
+    // The request goes on as long as the form still asks for its puzzle.
+    pending.resolve(result({ rules: { hands: 2 }, size: 6, seed: "5" }));
+    await screen.findByRole("grid");
+  });
+
+  it.each([
+    ["a setting", (user: ReturnType<typeof userEvent.setup>) => user.click(size(10))],
+    ["the seed", (user: ReturnType<typeof userEvent.setup>) => user.type(seedField(), "1")],
+  ])("withdraws the request when %s changes while the engine works", async (_, change) => {
+    const answers = [deferred<GenerateResult>(), deferred<GenerateResult>()];
+    const requests: GenerateRequest[] = [];
+    const engine = engineWith({
+      generate: (request) => {
+        requests.push(request);
+        return (answers[requests.length - 1] ?? deferred<GenerateResult>()).promise;
+      },
+    });
+    const { user, onGenerated, onCleared } = setup({ engine });
+    await form();
+    await user.type(seedField(), "5{Enter}");
+    expect(button("Generating…")).toBeInTheDocument();
+
+    await change(user);
+    expect(button("Generate")).not.toHaveAttribute("aria-busy");
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(onCleared).not.toHaveBeenCalled();
+
+    // The answer to the withdrawn request arrives and is dropped.
+    answers[0]?.resolve(result({ rules: { hands: 2 }, size: 6, seed: "5" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(onGenerated).not.toHaveBeenCalled();
+
+    // The form as it is now is sent with the next press.
+    await user.click(button("Generate"));
+    expect(requests).toHaveLength(2);
+    const [, second] = requests;
+    if (second === undefined) throw new Error("the second request is missing");
+    answers[1]?.resolve(result(second, second.size === 10 ? fixtures.easy10 : fixtures.easy6));
+    await screen.findByRole("grid");
+    expect(onGenerated).toHaveBeenCalledTimes(1);
+    expect(onGenerated.mock.calls[0]?.[0]).toBe(second);
+    expect([second.size, second.seed]).toEqual(second.size === 10 ? [10, "5"] : [6, "51"]);
   });
 
   it("reports to the host as it is when the engine answers", async () => {

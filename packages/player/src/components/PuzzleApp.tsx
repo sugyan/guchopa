@@ -122,7 +122,9 @@ function failureText({ code, request, fixedSeed }: Failure, messages: Messages):
  * The form is built from `engine.info()`: it offers the sizes, clue styles
  * and difficulties that the engine lists, and the choice between games when
  * there is more than one. An empty seed field asks `engine.randomSeed()` for
- * a seed. A request that fails leaves the form in place and says why. An
+ * a seed. A request that fails leaves the form in place and says why. The
+ * form stays usable while the engine works: a change to it withdraws the
+ * request, whose answer is dropped when it arrives. An
  * initial request is held to the same list: what the engine does not offer
  * gives way to the nearest thing that it offers.
  *
@@ -292,6 +294,17 @@ export function PuzzleApp({
     if (job.origin === "initial") onCleared?.();
   };
 
+  /**
+   * The form changed while the engine works on a request. That request is
+   * for a puzzle that the form no longer asks for, so its answer is dropped
+   * like that of a cancelled one.
+   */
+  const supersede = () => {
+    if (job === null) return;
+    latest.current += 1;
+    setJob(null);
+  };
+
   const newPuzzle = () => {
     refocus.current = true;
     setShown(null);
@@ -374,6 +387,7 @@ export function PuzzleApp({
         settings={settings}
         options={options}
         onSettingsChange={(change) => {
+          supersede();
           // The settings below the changed one follow as far as they are still offered.
           setWanted({ ...settings, ...change });
           setFailure(null);
@@ -381,6 +395,7 @@ export function PuzzleApp({
         seed={seedText}
         seedInvalid={seedInvalid}
         onSeedChange={(text) => {
+          supersede();
           setSeedText(text);
           setSeedInvalid(false);
           setFailure(null);

@@ -158,19 +158,9 @@
   }
 
   @media (hover: hover) {
-    .guchopa-player .guchopa-chip input:not(:checked, :disabled):hover + span {
+    .guchopa-player .guchopa-chip input:not(:checked):hover + span {
       background: color-mix(in srgb, var(--guchopa-color-text) 9%, var(--guchopa-color-bg));
     }
-  }
-
-  /* While a puzzle is being generated, the settings are fixed. */
-  .guchopa-player .guchopa-chip input:disabled {
-    cursor: default;
-  }
-
-  .guchopa-player .guchopa-chip input:disabled + span,
-  .guchopa-player .guchopa-input:read-only {
-    opacity: 0.55;
   }
 
   .guchopa-player .guchopa-input {

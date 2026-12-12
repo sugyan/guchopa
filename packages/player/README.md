@@ -101,8 +101,12 @@ board, the clue style, the difficulty and an optional seed. It offers only what 
 for the chosen size and style, and the choice of the game appears when the engine lists more than
 one. "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
 "New puzzle" returns to the form with the settings kept and the seed field empty, so the next
-puzzle is another one. When the engine turns a request down, the form says why. An answer of the
-engine that arrives after the request was cancelled or replaced is dropped.
+puzzle is another one. When the engine turns a request down, the form says why.
+
+While the engine works on a request, the button of the form is busy and a Cancel button stands
+next to it; the rest of the form stays usable. Cancel withdraws the request, and so does any
+change to the settings or the seed, because the form then asks for another puzzle. The engine is
+not interrupted: the answer to a withdrawn request is dropped when it arrives.
 
 While the engine has not said what it offers, the app shows a notice in place of the form. When
 the engine fails to say it, the notice offers to try again; `onRetry` tells the host, whose
