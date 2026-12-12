@@ -829,6 +829,14 @@ mod tests {
             .collect();
         assert_eq!(degrees.iter().min(), Some(&12));
         assert_eq!(degrees.iter().max(), Some(&16));
+        // With the cycle moves a board has 16 to 28 moves. `cycles` checks
+        // that each of them leads back.
+        let degrees: Vec<usize> = boards
+            .values_mut()
+            .map(|chain| neighbours(chain).len() + cycles(chain).len())
+            .collect();
+        assert_eq!(degrees.iter().min(), Some(&16));
+        assert_eq!(degrees.iter().max(), Some(&28));
     }
 
     #[test]
