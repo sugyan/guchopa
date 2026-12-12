@@ -47,6 +47,20 @@ export interface HandCount {
 }
 
 /**
+ * What a tried filling of a line breaks: `cells` hold `hand` three times in
+ * a row, or the hands of `pair` break the sign between them.
+ */
+export type HintFlaw =
+  | { kind: "triple"; cells: readonly Cell[]; hand: string }
+  | { kind: "sign"; sign: "same" | "differ"; pair: CellPair };
+
+/** Two empty cells next to `cap`, a cell of their line that is filled. */
+export interface HintCappedPair {
+  cells: CellPair;
+  cap: Cell;
+}
+
+/**
  * Everything the hints say. The texts are built from structured parameters:
  * lines and cells with zero-based numbers, and the names of hands as the
  * symbol set gives them. Inside a sentence about one line, cells are named
@@ -116,6 +130,57 @@ export interface HintMessages {
    * cell by what stops the hand in that cell alone.
    */
   lastOneNowhere(parts: { line: Line; hand: string }): string;
+  /**
+   * The line needs exactly two more `hand`, since it holds `count` of the
+   * `quota` that it may, and an = sign joins the empty cells `pair`.
+   */
+  lastPair(parts: HandCount & { pair: CellPair }): string;
+  /**
+   * Tries `hand` in both cells of that = pair. The line then holds all of
+   * its `hand`, so its `rest` other empty cells, which can be none, take
+   * `other`, and `flaw` is what breaks in the line that is filled this way.
+   */
+  lastPairTrial(parts: {
+    line: Line;
+    hand: string;
+    other: string;
+    rest: number;
+    flaw: HintFlaw;
+  }): string;
+  /**
+   * What the trial leaves: the two cells of the = pair hold the same hand,
+   * which is not `hand`. The conclusion follows it.
+   */
+  lastPairRefuted(parts: { line: Line; pair: CellPair; hand: string }): string;
+  /**
+   * Each of `pairs` is two empty cells next to a cell that holds `other`:
+   * `other` in both would make three in a row, so the pair holds `hand` at
+   * least once. Not more is known yet: the count comes later.
+   */
+  cappedPairs(parts: {
+    line: Line;
+    pairs: readonly HintCappedPair[];
+    hand: string;
+    other: string;
+  }): string;
+  /**
+   * Each of `triples` is three empty cells in a row: they cannot all be
+   * `other`, so they hold `hand` at least once.
+   */
+  emptyTriples(parts: {
+    line: Line;
+    triples: readonly (readonly Cell[])[];
+    hand: string;
+    other: string;
+  }): string;
+  /**
+   * The count of a line with groups of empty cells that each hold `hand` at
+   * least once, for the reasons given before: with the `count` cells that
+   * hold `hand` they make the quota. So every group holds `hand` exactly
+   * once and no cell outside the groups takes it. `groups` lists the two or
+   * three cells of each group, the groups in the order of the line.
+   */
+  groupCount(parts: HandCount & { groups: readonly (readonly Cell[])[] }): string;
   /** The line can be completed in `total` ways only. */
   lineEnumeration(parts: { line: Line; total: number }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
@@ -462,7 +527,8 @@ const hints: HintMessages = {
     "group-count": {
       name: "Counting groups",
       description:
-        "Some groups of empty cells cannot do without a hand. Count them against what the line may still hold.",
+        "Some groups of empty cells must hold a hand at least once. " +
+        "Count them against what the line may still take.",
     },
     "balanced-block": {
       name: "Balanced block",
@@ -545,6 +611,72 @@ const hints: HintMessages = {
     `${placesIn(line, pair)}.`,
   lastOneNowhere: ({ line, hand }) =>
     `That leaves no cell for the last ${hand}, so the ${lineNoun(line)} cannot be completed at all.`,
+  lastPair: ({ line, pair, hand, count, quota }) =>
+    `${capitalised(lineName(line))} may hold ${hand} in ${quota} cells and ` +
+    `${count === 0 ? "holds none yet" : `holds it in ${count}`}, so it needs exactly two more. ` +
+    `A =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ${SIGN_MEANINGS.same}.`,
+  lastPairTrial: ({ line, hand, other, rest, flaw }) => {
+    const broken =
+      flaw.kind === "triple"
+        ? `${spanIn(line, flaw.cells)} would hold ${flaw.hand} three times in a row`
+        : `the ${SIGNS[flaw.sign]}\u00a0sign between ${placesIn(line, flaw.pair)} would join two ` +
+          `${flaw.sign === "same" ? "different" : "equal"} hands`;
+    if (rest === 0) return `If both were ${hand}, ${broken}.`;
+    const others = rest === 1 ? "the other empty cell" : "every other empty cell";
+    return (
+      `If both were ${hand}, the ${lineNoun(line)} would have all its ${hand}: ` +
+      `${others} would be ${other}, and ${broken}.`
+    );
+  },
+  lastPairRefuted: ({ hand }) => `The two cells hold the same hand, and it cannot be ${hand}.`,
+  cappedPairs: ({ line, pairs, hand, other }) => {
+    const [only] = pairs;
+    if (pairs.length === 1 && only !== undefined) {
+      return (
+        `In ${lineName(line)}, the empty cells in ${placesIn(line, only.cells)} lie next to ` +
+        `${cellsIn(line, [only.cap])}, which holds ${other}. ${capitalised(other)} in both ` +
+        `would make three in a row, so at least one of them is ${hand}.`
+      );
+    }
+    const places = pairs.map(
+      ({ cells, cap }) => `${placesIn(line, cells)} (next to ${placesIn(line, [cap])})`,
+    );
+    return (
+      `In ${lineName(line)}, each of these pairs of empty cells lies next to a cell that holds ` +
+      `${other}: ${places.join(", ")}. ${capitalised(other)} in both cells of a pair would ` +
+      `make three in a row, so each pair holds ${hand} at least once.`
+    );
+  },
+  emptyTriples: ({ line, triples, hand, other }) =>
+    triples.length === 1
+      ? `In ${lineName(line)}, the cells in ${spanIn(line, triples[0] ?? [])} are empty. ` +
+        `${capitalised(other)} in all three would make three in a row, ` +
+        `so at least one of them is ${hand}.`
+      : `In ${lineName(line)}, ${listed(triples.map((cells) => spanIn(line, cells)))} are ` +
+        `three empty cells in a row each. ${capitalised(other)} in all three cells of a group ` +
+        `would make three in a row, so each group holds ${hand} at least once.`,
+  groupCount: ({ line, hand, count, quota, groups }) => {
+    const placed =
+      count === 0
+        ? `holds no ${hand} yet`
+        : `already holds ${hand} in ${counted(count, "cell", "cells")}`;
+    const more = count === 0 ? "at least one" : "at least one more";
+    const places = groups.map((cells) =>
+      cells.length === 2 ? placesIn(line, cells) : spanIn(line, cells),
+    );
+    const [needed, exact] =
+      groups.length === 1
+        ? [`the empty cells in ${places.join("")} hold ${more}`, "Those cells therefore hold"]
+        : [
+            `each of these groups holds ${more}: ${places.join(", ")}`,
+            "Each group therefore holds",
+          ];
+    return (
+      `${capitalised(lineName(line))} ${placed}, and ${needed}. That is ${quota} already, ` +
+      `as many as a ${lineNoun(line)} may hold. ${exact} ${hand} exactly once, ` +
+      `and no other cell of the ${lineNoun(line)} can be ${hand}.`
+    );
+  },
   lineEnumeration: ({ line, total }) =>
     total === 1
       ? `${capitalised(lineName(line))} can be completed in one way only.`

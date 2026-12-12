@@ -20,6 +20,11 @@ import { parseGrid } from "./text.js";
  * has no greatest length. The chain of a what-if sample ends in the one
  * contradiction it names: the assumption alone breaks no rule, and nothing
  * else is broken at the end.
+ *
+ * The samples of a `last-pair` and of a `group-count`, and the what-if with
+ * a `last-pair` in its chain, are built by hand as well and say so: they are
+ * no answers of an engine. Three of them are the examples of the engine
+ * contract, to the letter.
  */
 export interface SampleStep {
   /** A short name for test titles and demo menus. */
@@ -214,6 +219,157 @@ const lastOneOpen: SampleStep = {
   },
 };
 
+/**
+ * A row that needs two more rocks and starts with an empty = pair: rock in
+ * both would leave paper for the three cells after them. Built by hand; the
+ * step is the example of the engine contract.
+ */
+const lastPair: SampleStep = {
+  name: "last-pair",
+  fixture: fixtures.lastPair6,
+  cells: parseGrid("...P.. / .....R / ...... / .R.... / ....PR / ......"),
+  step: {
+    technique: "last-pair",
+    actions: [place(4, 0, P), place(4, 1, P)],
+    reason: {
+      kind: "last-pair",
+      line: { row: 4 },
+      edge: right(4, 0),
+      hand: R,
+      cells: [at(4, 5)],
+      witness: { kind: "triple", cells: [at(4, 2), at(4, 3), at(4, 4)], hand: P },
+    },
+  },
+};
+
+/**
+ * A column that needs two more papers and ends with an empty = pair: paper
+ * in both would leave rock for the three cells above them. Built by hand,
+ * on the first board of the puzzle.
+ */
+const lastPairColumn: SampleStep = {
+  name: "last-pair, column",
+  fixture: fixtures.lastPair6,
+  cells: parseGrid("...P.. / .....R / ...... / .R.... / ...... / ......"),
+  step: {
+    technique: "last-pair",
+    actions: [place(4, 3, R), place(5, 3, R)],
+    reason: {
+      kind: "last-pair",
+      line: { col: 3 },
+      edge: down(4, 3),
+      hand: P,
+      cells: [at(0, 3)],
+      witness: { kind: "triple", cells: [at(1, 3), at(2, 3), at(3, 3)], hand: R },
+    },
+  },
+};
+
+/**
+ * A row that needs two more rocks, where rock in both cells of an empty =
+ * pair breaks no three in a row: it leaves paper on both sides of an x sign.
+ * Built by hand, on the first board of the puzzle.
+ */
+const lastPairSign: SampleStep = {
+  name: "last-pair, sign",
+  fixture: fixtures.lastPair6,
+  cells: parseGrid("...P.. / .....R / ...... / .R.... / ...... / ......"),
+  step: {
+    technique: "last-pair",
+    actions: [place(1, 1, P), place(1, 2, P)],
+    reason: {
+      kind: "last-pair",
+      line: { row: 1 },
+      edge: right(1, 1),
+      hand: R,
+      cells: [at(1, 5)],
+      witness: { kind: "sign", edge: right(1, 3) },
+    },
+  },
+};
+
+/**
+ * A column of an 8x8 board with two papers, an empty x pair and two empty
+ * cells under a rock: each group needs a paper, which makes four. Built by
+ * hand, on the first board of the puzzle; the step is an example of the
+ * engine contract.
+ */
+const groupCount: SampleStep = {
+  name: "group-count",
+  fixture: fixtures.groupCount8,
+  cells: parseGrid(
+    "......R. / P....... / ..P....P / ..RP.... / P..R..P. / P.R...R. / ....R.R. / ...P....",
+  ),
+  step: {
+    technique: "group-count",
+    actions: [place(2, 3, R)],
+    reason: {
+      kind: "group-count",
+      line: { col: 3 },
+      hand: P,
+      cells: [at(3, 3), at(7, 3)],
+      pairs: [down(0, 3)],
+      capped: [{ cells: [at(5, 3), at(6, 3)], cap: at(4, 3) }],
+      triples: [],
+    },
+  },
+};
+
+/**
+ * A row of an 8x8 board with two papers, an empty x pair and four empty
+ * cells in a row, of which the first three need a paper. Built by hand; the
+ * step is an example of the engine contract.
+ */
+const groupCountTriple: SampleStep = {
+  name: "group-count, triple",
+  fixture: fixtures.groupCount8,
+  cells: parseGrid(
+    "......R. / P..P.... / ..P....P / ..RP.... / P..R..P. / P.R...R. / ....R.R. / ...P....",
+  ),
+  step: {
+    technique: "group-count",
+    actions: [place(1, 7, R)],
+    reason: {
+      kind: "group-count",
+      line: { row: 1 },
+      hand: P,
+      cells: [at(1, 0), at(1, 3)],
+      pairs: [right(1, 1)],
+      capped: [],
+      triples: [[at(1, 4), at(1, 5), at(1, 6)]],
+    },
+  },
+};
+
+/**
+ * A row of an 8x8 board with two papers and a rock that has two empty cells
+ * on either side: the rock caps both pairs. Built by hand, on the first
+ * board of the puzzle.
+ */
+const groupCountSharedCap: SampleStep = {
+  name: "group-count, shared cap",
+  fixture: fixtures.groupCount8,
+  cells: parseGrid(
+    "......R. / P....... / ..P....P / ..RP.... / P..R..P. / P.R...R. / ....R.R. / ...P....",
+  ),
+  step: {
+    technique: "group-count",
+    actions: [place(4, 7, R)],
+    reason: {
+      kind: "group-count",
+      line: { row: 4 },
+      hand: P,
+      cells: [at(4, 0), at(4, 6)],
+      pairs: [],
+      capped: [
+        { cells: [at(4, 1), at(4, 2)], cap: at(4, 3) },
+        { cells: [at(4, 4), at(4, 5)], cap: at(4, 3) },
+      ],
+      triples: [],
+    },
+  },
+};
+
 /** A block of four and an x pair in a column of a 10x10 board use up its papers. */
 const balancedBlock: SampleStep = {
   name: "balanced-block",
@@ -393,6 +549,51 @@ const whatIfSign: SampleStep = {
         }),
       ],
       contradiction: { kind: "rule", violation: { kind: "sign", edge: right(5, 3) } },
+    },
+  },
+};
+
+/**
+ * A short chain of three deductions, the first of which is a `last-pair`
+ * that fills two cells: with the assumed paper the first column needs two
+ * more, and its = pair cannot take them. Built by hand.
+ */
+const whatIfLastPair: SampleStep = {
+  name: "what-if, last pair",
+  fixture: fixtures.lastPair6,
+  cells: parseGrid("...P.. / R....R / ...... / .R.... / ...... / ......"),
+  step: {
+    technique: "what-if-short",
+    actions: [place(0, 0, R)],
+    reason: {
+      kind: "what-if",
+      cell: at(0, 0),
+      assumed: P,
+      chain: [
+        ...[4, 5].map((row) =>
+          implies(1, place(row, 0, R), {
+            kind: "last-pair",
+            line: { col: 0 },
+            edge: down(4, 0),
+            hand: P,
+            cells: [at(0, 0)],
+            witness: { kind: "triple", cells: [at(1, 0), at(2, 0), at(3, 0)], hand: R },
+          }),
+        ),
+        ...[4, 5].map((row) =>
+          implies(2, place(row, 1, R), {
+            kind: "sign",
+            edge: right(row, 0),
+            sign: "same",
+            from: at(row, 0),
+            hand: R,
+          }),
+        ),
+      ],
+      contradiction: {
+        kind: "rule",
+        violation: { kind: "triple", line: { col: 1 }, start: 3, hand: R },
+      },
     },
   },
 };
@@ -725,12 +926,19 @@ export const sampleSteps = {
   crossPairCount,
   lastOne,
   lastOneOpen,
+  lastPair,
+  lastPairColumn,
+  lastPairSign,
+  groupCount,
+  groupCountTriple,
+  groupCountSharedCap,
   balancedBlock,
   lineEnumeration,
   whatIfConflict,
   whatIfTriple,
   whatIfQuota,
   whatIfSign,
+  whatIfLastPair,
   whatIfLong,
   whatIfNoRoom,
   whatIfBeyond,

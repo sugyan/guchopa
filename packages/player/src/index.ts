@@ -20,6 +20,8 @@ export type {
   CellDescription,
   CellPair,
   HandCount,
+  HintCappedPair,
+  HintFlaw,
   HelpMessages,
   HintMessages,
   HintPlacement,
