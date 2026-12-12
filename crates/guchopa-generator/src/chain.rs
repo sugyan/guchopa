@@ -56,6 +56,12 @@ const PAIRS: [[u8; 2]; LINES * (LINES - 1) / 2] = {
 /// chain of such proposals therefore visits all the boards that it can
 /// reach from its start equally often in the long run.
 ///
+/// Which boards those are is known for the two-hand game up to 8x8, where
+/// the moves connect all boards. They do not connect all boards of every
+/// game and size: some boards of the two-hand game at 12x12 have no
+/// accepted move at all, and neither has the [`diagonal_board`] of the
+/// three-hand game.
+///
 /// ```
 /// use guchopa_core::{Hands, Rules};
 /// use guchopa_generator::{GameRng, SwitchChain, diagonal_board};
@@ -211,6 +217,33 @@ impl SwitchChain {
     }
 }
 
+/// The number of proposals after which [`sample_solution`] takes the board
+/// of a chain that started at the [`diagonal_board`] as its sample:
+/// `size^5`, which is 100,000 at 10x10 and 1,048,576 at 16x16.
+///
+/// The number rests on measurements and not on a proof; the example
+/// `sampler_stats` of this crate repeats them.
+///
+/// On the boards that are few enough to list, the distribution of the
+/// chain after any number of proposals is known exactly. Its total
+/// variation distance to the uniform distribution falls below 0.001 after
+/// 35 proposals at 4x4, after 352 at 6x6 and after 2,143 at 8x8. What
+/// fades last in these distributions is the memory of the start: the
+/// number of cells that still agree with it, beyond the half that agrees
+/// by chance. That excess falls like `exp(-t / tau)`, and the distance of
+/// 0.001 is reached after 7, 8 and 10 times `tau`.
+///
+/// The same `tau` can be measured on every board, and from 6x6 to 16x16 it
+/// grows like `size^5`: the proposals of this function are 150 to 200
+/// times `tau` at each of these sizes, 22 times what 6x6 needs and 15 times
+/// what 8x8 needs. How many times `tau` a larger board needs is not known;
+/// the margin is there because that number grows with the board.
+///
+/// [`sample_solution`]: crate::sample_solution
+pub const fn switch_proposals(size: u8) -> u32 {
+    (size as u32).pow(5)
+}
+
 /// The full board whose cell in row `r` and column `c` holds the hand with
 /// the index `(r + c) mod k`, where `k` is the number of hands in play.
 ///
@@ -258,8 +291,8 @@ mod tests {
         hands: Hands::Three,
     };
 
-    /// The board of a chain of the two-hand game as a number: the bit
-    /// `row * n + col` is set when the cell holds paper.
+    /// The board of a chain of the two-hand game up to 8x8 as a number: the
+    /// bit `row * n + col` is set when the cell holds paper.
     fn key(chain: &SwitchChain) -> u64 {
         Cell::all(chain.size())
             .filter(|&cell| chain.get(cell) == Hand::Paper)
@@ -495,6 +528,37 @@ mod tests {
                 for cols in pairs(size) {
                     assert!(!chain.switch(rows, cols), "{size}: {rows:?}, {cols:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_board_of_size_12_has_no_move() {
+        // The chain cannot reach this board and could not leave it: not
+        // every board of a large size can come out of the sampler. A search
+        // through the boards with few moves found it; there is no such
+        // board at 10x10 or below.
+        let stuck = board(
+            TWO,
+            &[
+                "PRPRPRPPRPRR",
+                "RPPRRPRPPRRP",
+                "PRRPRRPRPRPP",
+                "PPRPPRRPRPRR",
+                "RPPRRPRRPRPP",
+                "RRPPRPPRRPRP",
+                "PPRPPRRPRRPR",
+                "RPRRPPRPPRPR",
+                "RRPPRPPRRPRP",
+                "PRRPRRPRPRPP",
+                "RPRRPPRPRPPR",
+                "PRPRPRPRPPRR",
+            ],
+        );
+        let mut chain = SwitchChain::new(&stuck);
+        for rows in pairs(12) {
+            for cols in pairs(12) {
+                assert!(!chain.switch(rows, cols), "{rows:?}, {cols:?}");
             }
         }
     }

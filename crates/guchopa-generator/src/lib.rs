@@ -14,10 +14,10 @@ use std::fmt;
 use guchopa_core::{Hands, Puzzle, Rules, Solution};
 use rand_core::Rng;
 
-pub use chain::{SwitchChain, diagonal_board};
+pub use chain::{SwitchChain, diagonal_board, switch_proposals};
 pub use reduce::reduce;
 pub use rng::{Draw, GameRng};
-pub use sample::{sample_solution, sampled_sizes};
+pub use sample::{exact_sizes, sample_solution, sampled_sizes};
 
 /// The version of the generator.
 ///
@@ -31,10 +31,11 @@ pub const GENERATOR_VERSION: u32 = 1;
 ///
 /// These are 4, 6 and 8 for the two-hand game. The list is empty for the
 /// three-hand game, which [`generate`] does not offer yet;
-/// [`sample_solution`] and [`reduce`] already work for it.
+/// [`sample_solution`] and [`reduce`] already work for it, and
+/// [`sample_solution`] also draws larger boards of the two-hand game.
 pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
-        Hands::Two => sampled_sizes(rules),
+        Hands::Two => &[4, 6, 8],
         Hands::Three => &[],
     }
 }
@@ -345,6 +346,22 @@ mod tests {
             Err(GenerateError::Unsupported {
                 rules: THREE,
                 size: 6
+            })
+        );
+    }
+
+    #[test]
+    fn large_boards_are_refused_although_they_are_sampled() {
+        for &size in sampled_sizes(TWO) {
+            let generated = generate_seeded(1, &GeneratorParams::new(TWO, size));
+            assert_eq!(generated.is_ok(), size <= 8, "{size}");
+            assert_eq!(supported_sizes(TWO).contains(&size), size <= 8);
+        }
+        assert_eq!(
+            generate_seeded(1, &GeneratorParams::new(TWO, 10)),
+            Err(GenerateError::Unsupported {
+                rules: TWO,
+                size: 10
             })
         );
     }
