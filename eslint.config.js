@@ -11,6 +11,7 @@ export default defineConfig(
     "target/",
     "**/node_modules/",
     "**/dist/",
+    "**/dist-subpath/",
     "**/pkg/",
     "**/generated/",
     "**/coverage/",

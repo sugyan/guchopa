@@ -126,6 +126,26 @@ test("shows the board of the puzzle", async ({ page }) => {
   expectCentred(await signOffsets(page));
 });
 
+test("loads the page, the worker and the engine from under its own address", async ({
+  page,
+  baseURL,
+}) => {
+  // Where the app is served: the root of the server, or a path under it.
+  const home = new URL("./", baseURL).href;
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(request.url()));
+  await page.goto(link);
+  await expect(page.getByRole("grid")).toBeVisible();
+
+  expect(requested.filter((address) => !address.startsWith(home))).toEqual([]);
+  const files = requested.map((address) => new URL(address).pathname);
+  expect(files.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
+  // The engine runs in the one worker of the page.
+  const workers = page.workers().map((worker) => worker.url());
+  expect(workers).toHaveLength(1);
+  expect(workers.filter((address) => !address.startsWith(home))).toEqual([]);
+});
+
 test("the columns run from the left on a page written from right to left", async ({ page }) => {
   await page.evaluate(() => {
     document.documentElement.dir = "rtl";

@@ -12,6 +12,8 @@ packages/web/contract/generated/
 # Node
 node_modules/
 dist/
+# The build of the web app for a sub-path, made by its browser tests
+dist-subpath/
 *.tsbuildinfo
 npm-debug.log*
 

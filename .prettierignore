@@ -1,5 +1,6 @@
 # Build output and installed packages
 dist/
+dist-subpath/
 node_modules/
 package-lock.json
 
