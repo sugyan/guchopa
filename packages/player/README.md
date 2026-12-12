@@ -15,15 +15,17 @@ lists `"guchopa-player": "*"` among its dependencies, and `npm install` at the r
 package name.
 
 Another project installs the built package from the branch `player-dist` of the repository, which
-holds the ES modules, their type declarations, one style sheet and the source maps, and needs no
-build step of its own:
+holds the ES modules, their type declarations and one style sheet, and needs no build step of its
+own:
 
 ```bash
 npm install github:<owner>/<repository>#player-dist
 ```
 
-The branch is rebuilt by every change to the player on `main`. `scripts/build-player-dist.sh`
-assembles the same package locally.
+The branch is rebuilt by every change to the player on `main` and holds a single commit, the
+latest build: there are no versions to choose from, and the lock file of the project records the
+commit that it installed. The modules are not minified and come without source maps.
+`scripts/build-player-dist.sh` assembles the same package locally.
 
 The host provides:
 
@@ -34,7 +36,9 @@ The host provides:
 - a bundler that resolves the imports of ES modules and takes a CSS file as an import, such as
   Vite.
 
-The package works with the TypeScript module resolutions `bundler` and `node16`. A minimal host:
+The package works with the TypeScript module resolutions `bundler` and `node16`. From version 6
+on, TypeScript checks the import of the style sheet by default; the declaration for CSS files that
+a bundler brings along, such as the types `vite/client`, satisfies it. A minimal host:
 
 ```tsx
 import { StrictMode } from "react";
