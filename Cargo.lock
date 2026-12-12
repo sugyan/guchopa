@@ -137,6 +137,7 @@ name = "guchopa-solver"
 version = "0.1.0"
 dependencies = [
  "guchopa-core",
+ "guchopa-generator",
  "guchopa-solver",
 ]
 

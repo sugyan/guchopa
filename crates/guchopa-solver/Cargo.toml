@@ -18,6 +18,9 @@ guchopa-core = { workspace = true }
 [dev-dependencies]
 # The tests of this crate always build the reader of the certificates.
 guchopa-solver = { path = ".", features = ["testing"] }
+# Puzzles in every style of the generator, for the tests in `tests/logic`.
+# The generator depends on this crate, which is fine for a test.
+guchopa-generator = { workspace = true }
 
 [lints]
 workspace = true

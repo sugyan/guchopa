@@ -2,6 +2,7 @@
 //! the documentation and against the exact solver, which knows the
 //! solution of a puzzle without any of the techniques.
 
+mod certificates;
 mod common;
 mod examples;
 mod oracle;
