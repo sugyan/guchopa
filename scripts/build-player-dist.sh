@@ -61,8 +61,8 @@ for (const entry of readdirSync(join(player, "dist"), { recursive: true, withFil
   const target = join(out, relative(player, source));
   mkdirSync(dirname(target), { recursive: true });
   if (entry.name.endsWith(".js")) {
-    const module = readFileSync(source, "utf8");
-    writeFileSync(target, module.replace(/\n*\/\/# sourceMappingURL=\S+\s*$/, "\n"));
+    const code = readFileSync(source, "utf8");
+    writeFileSync(target, code.replace(/\n*\/\/# sourceMappingURL=\S+\s*$/, "\n"));
   } else {
     copyFileSync(source, target);
   }
@@ -123,8 +123,8 @@ function follow(entry, declarations) {
         if (!declared) errors.push(`${name(file)} imports ${fileName}, which is not a dependency`);
         continue;
       }
-      const module = resolve(dirname(file), fileName);
-      const target = declarations ? module.replace(/\.js$/, ".d.ts") : module;
+      const imported = resolve(dirname(file), fileName);
+      const target = declarations ? imported.replace(/\.js$/, ".d.ts") : imported;
       if (existsSync(target)) queue.push(target);
       else errors.push(`${name(file)} imports ${fileName}, which is not in the package`);
     }
