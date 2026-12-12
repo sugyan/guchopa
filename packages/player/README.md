@@ -342,10 +342,21 @@ Run these from the root of the repository:
 
 ```bash
 npm install
-npm run check   # lint, formatting, types and unit tests of every package
-npm run build   # the library in packages/player/dist, then the web app
-npm run e2e     # browser tests of the web app, against the production build
-npm run dev     # development server of the web app; /gallery.html shows the player in many states
+npm run check:player            # lint, formatting, types and unit tests of this package
+npm run build -w guchopa-player # the library in packages/player/dist
+```
+
+The package itself never needs WebAssembly: its tests and its build run on the fixture engine.
+The scripts that include the web app do, because the app runs the real engine. They need the
+module that `npm run build:wasm` builds, as the [README of the web app](../web/README.md)
+describes:
+
+```bash
+npm run build:wasm   # the WebAssembly engine for the web app
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the library, then the web app
+npm run e2e          # browser tests of the web app, against the production build
+npm run dev          # development server of the web app; /gallery.html shows the player in many states
 ```
 
 The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `hint/` (the
