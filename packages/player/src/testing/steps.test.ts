@@ -5,7 +5,7 @@ import { violations } from "../state/rules.js";
 import { bruteForceSolutions } from "./brute-force.js";
 import { reordered } from "./reorder.js";
 import { allSampleSteps, samplePuzzle, sampleSteps, type SampleStep } from "./steps.js";
-import { verifyStep } from "./verify-step.js";
+import { verifyImplication, verifyStep } from "./verify-step.js";
 
 function reasons(step: Step): Reason[] {
   return step.reason.kind === "what-if"
@@ -366,6 +366,59 @@ describe("verifyStep", () => {
     const { puzzle } = sampleSteps.pair.fixture;
     expect(() => {
       verifyStep({ ...puzzle, rules: { hands: 3 } }, pair.cells, pair.step);
+    }).toThrow("only the two-hand game has hint steps");
+  });
+});
+
+describe("verifyImplication", () => {
+  // The = pair of the quota sample: both of its cells are empty on the
+  // board with the assumed hand, and the first move of the chain fills one.
+  const { fixture, cells, step } = sampleSteps.whatIfQuota;
+  if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+  const { cell, assumed, chain } = step.reason;
+  const [pair, , capped] = chain;
+  if (pair === undefined || capped === undefined) throw new Error("the chain is too short");
+
+  function board(...moves: { cell: Cell; hand: Hand }[]): (Hand | null)[][] {
+    const grid = cells.map((row) => [...row]);
+    for (const move of [{ cell, hand: assumed }, ...moves]) {
+      const row = grid[move.cell.row];
+      if (row !== undefined) row[move.cell.col] = move.hand;
+    }
+    return grid;
+  }
+
+  test("accepts a move on the board that its round starts from", () => {
+    expect(() => {
+      verifyImplication(fixture.puzzle, board(), pair);
+      verifyImplication(fixture.puzzle, board(), capped);
+    }).not.toThrow();
+  });
+
+  test("rejects a move on a board that another move of its round has changed", () => {
+    expect(() => {
+      verifyImplication(fixture.puzzle, board(pair.action), capped);
+    }).toThrow("a pair is not empty");
+  });
+
+  test("rejects a move without its premise, into a filled cell or with another hand", () => {
+    expect(() => {
+      verifyImplication(fixture.puzzle, cells, capped);
+    }).toThrow("hint step:");
+    expect(() => {
+      verifyImplication(fixture.puzzle, board(capped.action), capped);
+    }).toThrow("an implication fills a cell that is filled");
+    expect(() => {
+      verifyImplication(fixture.puzzle, board(), {
+        ...capped,
+        action: { ...capped.action, hand: assumed },
+      });
+    }).toThrow("does not give its action");
+  });
+
+  test("covers the two-hand game only", () => {
+    expect(() => {
+      verifyImplication({ ...fixture.puzzle, rules: { hands: 3 } }, board(), pair);
     }).toThrow("only the two-hand game has hint steps");
   });
 });
