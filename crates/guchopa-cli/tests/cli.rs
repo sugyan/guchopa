@@ -88,8 +88,8 @@ hands=3
 +-------------+
 ";
 
-/// The puzzle of `generate --size 6 --seed 25`. The logic solver finds one
-/// step on it and then no other.
+/// A puzzle with one solution that is beyond the techniques: the logic
+/// solver finds one step on it and then no other.
 const UNRATED: &str = "\
 +-------------+
 | . . . . . . |
@@ -106,8 +106,7 @@ const UNRATED: &str = "\
 +-------------+
 ";
 
-/// The puzzle of `generate --size 6 --seed 2 --style sign-heavy`. The
-/// logic solver finds no step on it.
+/// A puzzle with one solution on which the logic solver finds no step.
 const STUCK: &str = "\
 +-------------+
 | . . .=. . . |
@@ -297,16 +296,24 @@ fn generate_without_a_seed_announces_the_seed_it_took() {
     assert_eq!(again, run.stdout);
 }
 
+/// What the program offers, as the message about a request that it does
+/// not serve lists it.
+const OFFERED: &str = "\
+offered:
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
+  size 6: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
+  size 8: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+";
+
 #[test]
 fn generate_refuses_sizes_that_are_not_offered() {
     for size in ["0", "2", "5", "10", "16", "255"] {
         // No seed is announced for a puzzle that is not made.
         assert_eq!(
             failure(&["generate", "--size", size], ""),
-            format!(
-                "guchopa: puzzles of size {size} with 2 hands are not offered \
-                 (offered sizes: 4, 6, 8)\n"
-            )
+            format!("guchopa: puzzles of size {size} with 2 hands are not offered\n{OFFERED}")
         );
     }
 }

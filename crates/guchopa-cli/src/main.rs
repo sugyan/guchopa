@@ -10,8 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use guchopa_core::{Board, Hands, ParseError, Puzzle, Rules, Solution};
 use guchopa_generator::{
-    GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, generate_seeded,
-    supported_sizes,
+    GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, capabilities, generate_seeded,
 };
 use guchopa_solver::logic::{HintError, InvalidBoard, LogicSolver};
 use guchopa_solver::{ExactSolver, Uniqueness};
@@ -172,14 +171,7 @@ enum CliError {
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CliError::Generate(error @ GenerateError::Unsupported { rules, .. }) => {
-                write!(f, "{error} (offered sizes:")?;
-                for (i, size) in supported_sizes(*rules).iter().enumerate() {
-                    let separator = if i == 0 { " " } else { ", " };
-                    write!(f, "{separator}{size}")?;
-                }
-                f.write_str(")")
-            }
+            CliError::Generate(error) => write!(f, "{error}\n{}", offered()),
             CliError::Io(name, error) => write!(f, "{name}: {error}"),
             CliError::Parse(name, error) => write!(f, "{name}: {error}"),
             CliError::UnsupportedGame(hands) => {
@@ -193,6 +185,29 @@ impl fmt::Display for CliError {
             }
         }
     }
+}
+
+/// What `generate` offers, for the message about a request that it does
+/// not serve: a line for every board size with its styles and, for each
+/// style, the difficulties that can be asked for.
+fn offered() -> String {
+    let mut text = String::from("offered:");
+    let mut last = None;
+    for entry in capabilities() {
+        if last == Some(entry.size) {
+            text += ";";
+        } else {
+            text += &format!("\n  size {}:", entry.size);
+            last = Some(entry.size);
+        }
+        text += &format!(" {} (", entry.style);
+        for (i, difficulty) in entry.difficulties.iter().enumerate() {
+            let separator = if i == 0 { "" } else { ", " };
+            text += &format!("{separator}{difficulty}");
+        }
+        text += ")";
+    }
+    text
 }
 
 fn main() -> ExitCode {
@@ -219,11 +234,13 @@ fn generate(args: &GenerateArgs) -> Result<(), CliError> {
         style,
         ..GeneratorParams::new(Rules { hands: Hands::Two }, args.size)
     };
-    // The size is checked before a seed is chosen and announced.
-    if !supported_sizes(params.rules).contains(&params.size) {
+    // The request is checked before a seed is chosen and announced.
+    if !params.is_offered() {
         return Err(CliError::Generate(GenerateError::Unsupported {
             rules: params.rules,
             size: params.size,
+            style: params.style,
+            difficulty: params.difficulty,
         }));
     }
     let seed = args.seed.unwrap_or_else(|| {
@@ -427,16 +444,32 @@ mod tests {
         }
     }
 
+    /// What the program offers, as its messages list it.
+    const OFFERED: &str = "\
+offered:
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
+  size 6: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
+  size 8: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)";
+
+    #[test]
+    fn the_list_of_what_is_offered_has_a_line_for_every_size() {
+        assert_eq!(offered(), OFFERED);
+    }
+
     #[test]
     fn error_messages() {
         let two = Rules { hands: Hands::Two };
         let unsupported = CliError::Generate(GenerateError::Unsupported {
             rules: two,
             size: 10,
+            style: Style::Mixed,
+            difficulty: None,
         });
         assert_eq!(
             unsupported.to_string(),
-            "puzzles of size 10 with 2 hands are not offered (offered sizes: 4, 6, 8)"
+            format!("puzzles of size 10 with 2 hands are not offered\n{OFFERED}")
         );
         let parse = "+---+".parse::<Puzzle>().unwrap_err();
         let parse = CliError::Parse(String::from("puzzle.txt"), parse);

@@ -115,7 +115,8 @@ impl Removal {
 ///
 /// Nothing here asks whether a person can solve the puzzle: some of these
 /// puzzles are beyond every technique of the logic solver. [`reduce_within`]
-/// keeps a puzzle within reach.
+/// keeps a puzzle within reach, and [`generate`](crate::generate) uses that
+/// one.
 ///
 /// The function works for both games and every board size.
 ///

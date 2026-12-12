@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+mod capability;
 mod reduce;
 mod rng;
 mod sample;
@@ -11,28 +12,42 @@ mod testing;
 use std::fmt;
 
 use guchopa_core::{Hands, Puzzle, Rules, Solution};
+use guchopa_solver::logic::{Difficulty, LogicSolver};
 use rand_core::Rng;
 
+pub use capability::{Capability, capabilities};
 pub use reduce::{reduce, reduce_within};
 pub use rng::{Draw, GameRng};
 pub use sample::{NotSampled, sample_solution, sampled_sizes};
+
+use capability::capability;
 
 /// The version of the generator.
 ///
 /// A seed and its parameters give the same puzzle for as long as this
 /// number stays the same. It grows by one with every change that makes a
 /// seed give a different puzzle.
-pub const GENERATOR_VERSION: u32 = 1;
+pub const GENERATOR_VERSION: u32 = 2;
 
-/// The board sizes that [`generate`] offers for `rules`, in ascending
-/// order.
+/// The largest number of attempts that [`generate`] makes at a puzzle of a
+/// chosen difficulty before it gives up.
+///
+/// The [capability table](capabilities) lists a difficulty only where at
+/// least one attempt in twenty reaches it, so running out of attempts is
+/// next to impossible for a request that the table allows: fewer than one
+/// request in a million does.
+pub const MAX_ATTEMPTS: u32 = 300;
+
+/// The board sizes that [`generate`] offers for `rules` in at least one
+/// style, in ascending order: the sizes of the [capability
+/// table](capabilities).
 ///
 /// These are 4, 6 and 8 for the two-hand game. The list is empty for the
 /// three-hand game, which [`generate`] does not offer yet;
 /// [`sample_solution`] and [`reduce`] already work for it.
 pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
-        Hands::Two => sampled_sizes(rules),
+        Hands::Two => &[4, 6, 8],
         Hands::Three => &[],
     }
 }
@@ -89,17 +104,32 @@ pub struct GeneratorParams {
     pub size: u8,
     /// Which clues the puzzle keeps.
     pub style: Style,
+    /// The rating that the puzzle has to have, or `None` for a puzzle of
+    /// any difficulty.
+    pub difficulty: Option<Difficulty>,
 }
 
 impl GeneratorParams {
     /// The parameters for a puzzle of the given rules and size in the
-    /// default style, [`Style::Mixed`].
+    /// default style, [`Style::Mixed`], and of any difficulty.
     pub const fn new(rules: Rules, size: u8) -> GeneratorParams {
         GeneratorParams {
             rules,
             size,
             style: Style::Mixed,
+            difficulty: None,
         }
+    }
+
+    /// Whether [`generate`] offers what the parameters ask for: the
+    /// [capability table](capabilities) has an entry for the rules, the
+    /// size and the style, and the entry lists the difficulty, if one is
+    /// asked for.
+    pub fn is_offered(&self) -> bool {
+        capability(self.rules, self.size, self.style).is_some_and(|entry| {
+            self.difficulty
+                .is_none_or(|target| entry.difficulties.contains(&target))
+        })
     }
 }
 
@@ -112,18 +142,23 @@ pub struct Stats {
     /// The number of signs of the puzzle.
     pub signs: u32,
     /// How many puzzles were made before this one was accepted, this one
-    /// included. The generator accepts every puzzle, so this is 1.
+    /// included. It is 1 when no difficulty was asked for, because every
+    /// puzzle is accepted then.
     pub attempts: u32,
 }
 
 /// A generated puzzle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Generated {
-    /// The puzzle. It has exactly one solution and loses it when any one
-    /// of its clues is removed.
+    /// The puzzle. It has exactly one solution, and the techniques of the
+    /// logic solver find it.
     pub puzzle: Puzzle,
     /// The solution of the puzzle.
     pub solution: Solution,
+    /// The rating of the puzzle: what
+    /// [`LogicSolver::solve_with_difficulty`] with the default limits makes
+    /// of it. It is the difficulty that was asked for, if one was.
+    pub difficulty: Difficulty,
     /// Numbers that describe the puzzle and its generation.
     pub stats: Stats,
 }
@@ -131,23 +166,71 @@ pub struct Generated {
 /// The reason why the generator did not make a puzzle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GenerateError {
-    /// The generator does not offer boards of this size for these rules.
+    /// The generator does not offer what was asked for: the [capability
+    /// table](capabilities) has no entry for the rules, the size and the
+    /// style, or the entry does not list the difficulty.
     Unsupported {
         /// The rules that were asked for.
         rules: Rules,
         /// The number of rows and columns that was asked for.
         size: u8,
+        /// The style that was asked for.
+        style: Style,
+        /// The difficulty that was asked for, if any.
+        difficulty: Option<Difficulty>,
+    },
+    /// None of the puzzles that the generator made had the rating that was
+    /// asked for, and it made as many as it is allowed to.
+    TargetNotReached {
+        /// The difficulty that was asked for.
+        target: Difficulty,
+        /// The number of puzzles that were made: [`MAX_ATTEMPTS`].
+        attempts: u32,
+        /// How many of these puzzles got each rating, in the order of
+        /// [`Difficulty::ALL`]. The removal keeps a puzzle from being
+        /// harder than the target, so all of them were easier.
+        ratings: [u32; 5],
     },
 }
 
 impl fmt::Display for GenerateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            GenerateError::Unsupported { rules, size } => write!(
-                f,
-                "puzzles of size {size} with {} hands are not offered",
-                rules.hands
-            ),
+            GenerateError::Unsupported {
+                rules,
+                size,
+                style,
+                difficulty,
+            } => {
+                // The message stops at the first part of the request that
+                // the table does not have.
+                write!(f, "puzzles of size {size} with {} hands", rules.hands)?;
+                if supported_sizes(rules).contains(&size) {
+                    write!(f, " in the style {style}")?;
+                    if let (Some(_), Some(difficulty)) =
+                        (capability(rules, size, style), difficulty)
+                    {
+                        write!(f, " and of the difficulty {difficulty}")?;
+                    }
+                }
+                f.write_str(" are not offered")
+            }
+            GenerateError::TargetNotReached {
+                target,
+                attempts,
+                ratings,
+            } => {
+                write!(f, "none of {attempts} puzzles was rated {target}")?;
+                let rated = Difficulty::ALL.into_iter().zip(ratings);
+                for (i, (difficulty, count)) in rated.filter(|&(_, count)| count > 0).enumerate() {
+                    let separator = if i == 0 { " (" } else { ", " };
+                    write!(f, "{separator}{count} {difficulty}")?;
+                }
+                if ratings.iter().any(|&count| count > 0) {
+                    f.write_str(")")?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -156,35 +239,79 @@ impl std::error::Error for GenerateError {}
 
 /// Makes a puzzle from the random numbers of `rng`.
 ///
-/// The function draws a full board with [`sample_solution`] and removes
-/// its clues with [`reduce`] in the order of the style. The puzzle depends
-/// on the parameters and on the numbers that `rng` returns and on nothing
-/// else, and the generator is left where the next puzzle can start.
+/// An attempt draws a full board with [`sample_solution`] and removes its
+/// clues with [`reduce_within`] in the order of the style, under the
+/// difficulty that was asked for as the cap, or under
+/// [`Difficulty::Master`] when none was. The [`LogicSolver`] with the
+/// default limits then rates the puzzle. Without a difficulty the puzzle of
+/// the first attempt is returned. With one, a puzzle is returned when its
+/// rating is that difficulty; the cap keeps it from being harder, and when
+/// it is easier, the next attempt draws a new board and a new order from
+/// the same generator, up to [`MAX_ATTEMPTS`] attempts.
+///
+/// The puzzle depends on the parameters and on the numbers that `rng`
+/// returns and on nothing else, and the generator is left where the next
+/// puzzle can start.
 ///
 /// # Errors
 ///
-/// Returns [`GenerateError::Unsupported`] when the size is not one of
-/// [`supported_sizes`] for the rules. No random number is taken then.
+/// Returns [`GenerateError::Unsupported`] when the [capability
+/// table](capabilities) does not list what the parameters ask for. No
+/// random number is taken then.
+///
+/// Returns [`GenerateError::TargetNotReached`] when no attempt gave a
+/// puzzle of the difficulty.
 pub fn generate<R: Rng + ?Sized>(
     rng: &mut R,
     params: &GeneratorParams,
 ) -> Result<Generated, GenerateError> {
-    let GeneratorParams { rules, size, style } = *params;
-    if !supported_sizes(rules).contains(&size) {
-        return Err(GenerateError::Unsupported { rules, size });
+    let GeneratorParams {
+        rules,
+        size,
+        style,
+        difficulty,
+    } = *params;
+    if !params.is_offered() {
+        return Err(GenerateError::Unsupported {
+            rules,
+            size,
+            style,
+            difficulty,
+        });
     }
-    let solution =
-        sample_solution(rng, rules, size).expect("the boards of every offered size are drawn");
-    let puzzle = reduce(rng, &solution, style);
-    let stats = Stats {
-        givens: count(puzzle.givens().count()),
-        signs: count(puzzle.signs().count()),
-        attempts: 1,
-    };
-    Ok(Generated {
-        puzzle,
-        solution,
-        stats,
+
+    let cap = difficulty.unwrap_or(Difficulty::Master);
+    let rater = LogicSolver::default();
+    let mut ratings = [0; 5];
+    for attempt in 1..=MAX_ATTEMPTS {
+        let solution =
+            sample_solution(rng, rules, size).expect("the boards of every offered size are drawn");
+        let puzzle = reduce_within(rng, &solution, style, cap)
+            .expect("the logic solver knows every offered game");
+        let rating = rater
+            .solve_with_difficulty(&puzzle)
+            .expect("the logic solver knows every offered game")
+            .difficulty
+            .expect("the removal keeps the puzzle within reach of the techniques");
+        if difficulty.is_none_or(|target| rating == target) {
+            let stats = Stats {
+                givens: count(puzzle.givens().count()),
+                signs: count(puzzle.signs().count()),
+                attempts: attempt,
+            };
+            return Ok(Generated {
+                puzzle,
+                solution,
+                difficulty: rating,
+                stats,
+            });
+        }
+        ratings[rating as usize] += 1;
+    }
+    Err(GenerateError::TargetNotReached {
+        target: cap,
+        attempts: MAX_ATTEMPTS,
+        ratings,
     })
 }
 
@@ -195,8 +322,7 @@ pub fn generate<R: Rng + ?Sized>(
 ///
 /// # Errors
 ///
-/// Returns [`GenerateError::Unsupported`] when the size is not one of
-/// [`supported_sizes`] for the rules.
+/// Returns the errors of [`generate`].
 pub fn generate_seeded(seed: u64, params: &GeneratorParams) -> Result<Generated, GenerateError> {
     generate(&mut GameRng::new(seed), params)
 }
@@ -208,67 +334,167 @@ fn count(clues: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use guchopa_solver::logic::LogicConfig;
     use guchopa_solver::{ExactSolver, Uniqueness};
 
     use super::*;
-    use crate::testing::Counting;
+    use crate::testing::{Counting, Looping};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
         hands: Hands::Three,
     };
 
+    /// The parameters for a puzzle of the two-hand game.
+    fn params(size: u8, style: Style, difficulty: Option<Difficulty>) -> GeneratorParams {
+        GeneratorParams {
+            rules: TWO,
+            size,
+            style,
+            difficulty,
+        }
+    }
+
+    /// Whether the table offers the parameters.
+    fn listed(params: &GeneratorParams) -> bool {
+        capabilities().iter().any(|entry| {
+            (entry.rules, entry.size, entry.style) == (params.rules, params.size, params.style)
+                && params
+                    .difficulty
+                    .is_none_or(|difficulty| entry.difficulties.contains(&difficulty))
+        })
+    }
+
+    /// Checks everything that a generated puzzle promises, whatever was
+    /// asked for.
+    fn check(generated: &Generated, params: &GeneratorParams, context: &str) {
+        let Generated {
+            puzzle,
+            solution,
+            difficulty,
+            stats,
+        } = generated;
+        assert_eq!((puzzle.rules(), puzzle.size()), (TWO, params.size));
+        assert_eq!(
+            ExactSolver::new().uniqueness(puzzle),
+            Uniqueness::Unique(solution.clone()),
+            "{context}:\n{puzzle}"
+        );
+        let rated = LogicSolver::default()
+            .solve_with_difficulty(puzzle)
+            .unwrap();
+        assert_eq!(rated.solution.as_ref(), Some(solution), "{context}");
+        assert_eq!(rated.difficulty, Some(*difficulty), "{context}:\n{puzzle}");
+        assert_eq!(stats.givens as usize, puzzle.givens().count());
+        assert_eq!(stats.signs as usize, puzzle.signs().count());
+        assert!((1..=MAX_ATTEMPTS).contains(&stats.attempts));
+        assert!(stats.givens >= 1);
+        assert_eq!(stats.signs == 0, params.style == Style::Classic);
+    }
+
     #[test]
-    fn a_generated_puzzle_has_its_solution_and_no_other() {
-        let solver = ExactSolver::new();
-        for &size in supported_sizes(TWO) {
-            for style in Style::ALL {
-                let params = GeneratorParams {
-                    rules: TWO,
-                    size,
-                    style,
+    fn a_puzzle_of_any_difficulty_is_the_first_attempt_and_is_rated() {
+        let mut seen = [false; 5];
+        for entry in capabilities() {
+            let params = params(entry.size, entry.style, None);
+            let seeds = if entry.size == 8 { 2 } else { 12 };
+            for seed in 0..seeds {
+                let generated = generate_seeded(seed, &params).unwrap();
+                check(&generated, &params, &format!("{entry:?}, seed {seed}"));
+                assert_eq!(generated.stats.attempts, 1);
+                seen[generated.difficulty as usize] = true;
+            }
+        }
+        // Without a target the puzzles come in every difficulty.
+        assert_eq!(seen, [true; 5]);
+    }
+
+    #[test]
+    fn every_offered_difficulty_is_reached_with_a_fixed_seed() {
+        for entry in capabilities() {
+            for &target in entry.difficulties {
+                let params = params(entry.size, entry.style, Some(target));
+                let generated = generate_seeded(2, &params).unwrap();
+                check(&generated, &params, &format!("{entry:?}, {target}"));
+                assert_eq!(generated.difficulty, target, "{entry:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_puzzle_loses_its_solution_or_its_tier_with_any_of_its_clues() {
+        let exact = ExactSolver::new();
+        for entry in capabilities().iter().filter(|entry| entry.size <= 6) {
+            let targets = entry.difficulties.iter().copied().map(Some);
+            for difficulty in targets.chain([None]) {
+                let params = params(entry.size, entry.style, difficulty);
+                let puzzle = generate_seeded(5, &params).unwrap().puzzle;
+                let capped = LogicSolver::new(LogicConfig {
+                    max_tier: difficulty.unwrap_or(Difficulty::Master),
+                    ..LogicConfig::default()
+                });
+                let within = |puzzle: &Puzzle| {
+                    exact.count(puzzle, 2) == 1 && capped.solvable(puzzle) == Ok(true)
                 };
-                for seed in 0..3 {
-                    let generated = generate_seeded(seed, &params).unwrap();
-                    let Generated {
-                        puzzle,
-                        solution,
-                        stats,
-                    } = generated;
-                    assert_eq!((puzzle.rules(), puzzle.size()), (TWO, size));
-                    assert_eq!(
-                        solver.uniqueness(&puzzle),
-                        Uniqueness::Unique(solution),
-                        "{style}, seed {seed}:\n{puzzle}"
-                    );
-                    assert_eq!(stats.givens as usize, puzzle.givens().count());
-                    assert_eq!(stats.signs as usize, puzzle.signs().count());
-                    assert_eq!(stats.attempts, 1);
-                    assert!(stats.givens >= 1);
-                    assert_eq!(stats.signs == 0, style == Style::Classic);
+                assert!(within(&puzzle), "{params:?}");
+                for (cell, _) in puzzle.givens().filled() {
+                    let mut fewer = puzzle.clone();
+                    fewer.remove_given(cell);
+                    assert!(!within(&fewer), "{params:?}, {cell:?}:\n{puzzle}");
+                }
+                for (edge, _) in puzzle.signs().placed() {
+                    let mut fewer = puzzle.clone();
+                    fewer.remove_sign(edge);
+                    assert!(!within(&fewer), "{params:?}, {edge:?}:\n{puzzle}");
                 }
             }
         }
     }
 
     #[test]
+    fn a_later_attempt_goes_on_in_the_same_stream_of_numbers() {
+        // A target that the first attempts of this seed miss.
+        let params = params(6, Style::Mixed, Some(Difficulty::Hard));
+        let generated = generate_seeded(3, &params).unwrap();
+        let attempts = generated.stats.attempts;
+        assert_eq!(attempts, 6);
+
+        // The same attempts by hand: each draws a board and removes its
+        // clues, one after the other from one generator.
+        let mut rng = GameRng::new(3);
+        let rater = LogicSolver::default();
+        for attempt in 1..=attempts {
+            let solution = sample_solution(&mut rng, TWO, 6).unwrap();
+            let puzzle = reduce_within(&mut rng, &solution, Style::Mixed, Difficulty::Hard);
+            let puzzle = puzzle.unwrap();
+            let rating = rater.solve_with_difficulty(&puzzle).unwrap().difficulty;
+            if attempt < attempts {
+                assert!(rating < Some(Difficulty::Hard), "attempt {attempt}");
+            } else {
+                assert_eq!(rating, Some(Difficulty::Hard));
+                assert_eq!(
+                    (&puzzle, &solution),
+                    (&generated.puzzle, &generated.solution)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_seed_gives_the_same_puzzle_every_time() {
-        let params = GeneratorParams::new(TWO, 6);
-        let first = generate_seeded(42, &params).unwrap();
-        assert_eq!(generate_seeded(42, &params).unwrap(), first);
-        assert_eq!(generate(&mut GameRng::new(42), &params).unwrap(), first);
-        assert_ne!(generate_seeded(43, &params).unwrap().puzzle, first.puzzle);
+        for difficulty in [None, Some(Difficulty::Expert)] {
+            let params = params(6, Style::Mixed, difficulty);
+            let first = generate_seeded(42, &params).unwrap();
+            assert_eq!(generate_seeded(42, &params).unwrap(), first);
+            assert_eq!(generate(&mut GameRng::new(42), &params).unwrap(), first);
+            assert_ne!(generate_seeded(43, &params).unwrap().puzzle, first.puzzle);
+        }
     }
 
     #[test]
     fn the_style_changes_the_clues_and_not_the_board() {
-        let generated = Style::ALL.map(|style| {
-            let params = GeneratorParams {
-                style,
-                ..GeneratorParams::new(TWO, 6)
-            };
-            generate_seeded(7, &params).unwrap()
-        });
+        let generated =
+            Style::ALL.map(|style| generate_seeded(7, &params(6, style, None)).unwrap());
         assert_eq!(generated[0].solution, generated[1].solution);
         assert_eq!(generated[0].solution, generated[2].solution);
         assert_ne!(generated[0].puzzle, generated[1].puzzle);
@@ -299,41 +525,61 @@ mod tests {
     }
 
     #[test]
-    fn the_default_parameters_ask_for_the_mixed_style() {
-        let params = GeneratorParams::new(TWO, 8);
+    fn the_default_parameters_ask_for_the_mixed_style_and_no_difficulty() {
         assert_eq!(
-            params,
+            GeneratorParams::new(TWO, 8),
             GeneratorParams {
                 rules: TWO,
                 size: 8,
-                style: Style::Mixed
+                style: Style::Mixed,
+                difficulty: None,
             }
         );
         assert_eq!(Style::default(), Style::Mixed);
     }
 
     #[test]
-    fn sizes_that_are_not_offered_are_refused_before_a_number_is_drawn() {
+    fn what_the_table_does_not_list_is_refused_before_a_number_is_drawn() {
         assert_eq!(supported_sizes(TWO), [4, 6, 8]);
         assert_eq!(supported_sizes(THREE), [0_u8; 0]);
+        let difficulties = Difficulty::ALL.map(Some).into_iter().chain([None]);
+        let mut refused = 0;
         for rules in [TWO, THREE] {
             for size in 0..=u8::MAX {
-                if supported_sizes(rules).contains(&size) {
-                    continue;
+                for style in Style::ALL {
+                    for difficulty in difficulties.clone() {
+                        let params = GeneratorParams {
+                            rules,
+                            size,
+                            style,
+                            difficulty,
+                        };
+                        assert_eq!(params.is_offered(), listed(&params));
+                        if listed(&params) {
+                            continue;
+                        }
+                        let error = GenerateError::Unsupported {
+                            rules,
+                            size,
+                            style,
+                            difficulty,
+                        };
+                        let mut rng = Counting::new(GameRng::new(0));
+                        assert_eq!(generate(&mut rng, &params), Err(error));
+                        assert_eq!(rng.taken(), 0);
+                        assert_eq!(generate_seeded(0, &params), Err(error));
+                        refused += 1;
+                    }
                 }
-                let params = GeneratorParams::new(rules, size);
-                let mut rng = Counting::new(GameRng::new(0));
-                assert_eq!(
-                    generate(&mut rng, &params),
-                    Err(GenerateError::Unsupported { rules, size })
-                );
-                assert_eq!(rng.taken(), 0);
-                assert_eq!(
-                    generate_seeded(0, &params),
-                    Err(GenerateError::Unsupported { rules, size })
-                );
             }
         }
+        // Everything but the entries of the table: each stands for a
+        // request without a difficulty and one for each that it lists.
+        let offered: usize = capabilities()
+            .iter()
+            .map(|entry| 1 + entry.difficulties.len())
+            .sum();
+        assert_eq!(refused + offered, 2 * 256 * 3 * 6);
     }
 
     #[test]
@@ -343,7 +589,40 @@ mod tests {
             generate_seeded(1, &GeneratorParams::new(THREE, 6)),
             Err(GenerateError::Unsupported {
                 rules: THREE,
-                size: 6
+                size: 6,
+                style: Style::Mixed,
+                difficulty: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_target_that_no_attempt_reaches_is_reported_with_the_ratings() {
+        // A seed whose first attempt at a hard puzzle gives an easier one,
+        // and the random numbers that the attempt takes.
+        let params = params(6, Style::Mixed, Some(Difficulty::Hard));
+        let mut counting = Counting::new(GameRng::new(3));
+        let solution = sample_solution(&mut counting, TWO, 6).unwrap();
+        let puzzle =
+            reduce_within(&mut counting, &solution, Style::Mixed, Difficulty::Hard).unwrap();
+        let rating = LogicSolver::default()
+            .solve_with_difficulty(&puzzle)
+            .unwrap()
+            .difficulty
+            .unwrap();
+        assert!(rating < Difficulty::Hard);
+
+        // A generator that returns these numbers again and again makes
+        // the same attempt every time.
+        let mut rng = Looping::new(GameRng::new(3), counting.taken());
+        let mut ratings = [0; 5];
+        ratings[rating as usize] = MAX_ATTEMPTS;
+        assert_eq!(
+            generate(&mut rng, &params),
+            Err(GenerateError::TargetNotReached {
+                target: Difficulty::Hard,
+                attempts: MAX_ATTEMPTS,
+                ratings,
             })
         );
     }
@@ -363,21 +642,39 @@ mod tests {
 
     #[test]
     fn error_messages() {
-        let error = GenerateError::Unsupported {
-            rules: TWO,
-            size: 10,
+        let unsupported = |rules, size, style, difficulty| {
+            let error = GenerateError::Unsupported {
+                rules,
+                size,
+                style,
+                difficulty,
+            };
+            error.to_string()
         };
+        // The message names the request as far as the first part that is
+        // not offered.
         assert_eq!(
-            error.to_string(),
+            unsupported(TWO, 10, Style::Classic, Some(Difficulty::Easy)),
             "puzzles of size 10 with 2 hands are not offered"
         );
-        let error: Box<dyn std::error::Error> = Box::new(GenerateError::Unsupported {
-            rules: THREE,
-            size: 6,
+        assert_eq!(
+            unsupported(THREE, 6, Style::Mixed, None),
+            "puzzles of size 6 with 3 hands are not offered"
+        );
+        assert_eq!(
+            unsupported(TWO, 6, Style::Classic, Some(Difficulty::Master)),
+            "puzzles of size 6 with 2 hands in the style classic and of the difficulty master \
+             are not offered"
+        );
+
+        let error: Box<dyn std::error::Error> = Box::new(GenerateError::TargetNotReached {
+            target: Difficulty::Master,
+            attempts: 300,
+            ratings: [12, 250, 0, 38, 0],
         });
         assert_eq!(
             error.to_string(),
-            "puzzles of size 6 with 3 hands are not offered"
+            "none of 300 puzzles was rated master (12 easy, 250 medium, 38 expert)"
         );
     }
 }
