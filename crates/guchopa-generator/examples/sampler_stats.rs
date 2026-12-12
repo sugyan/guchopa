@@ -37,6 +37,8 @@
 //! - `stuck12` (only when asked for, it takes more than an hour): the
 //!   boards of 12x12 without a switch move, and how many cycle moves each
 //!   of them has.
+//! - `stay`: how often a chain that starts on a board of 12x12 without a
+//!   switch move is still there after the proposals of the sampler.
 //! - `speed`: the time that `sample_solution` takes for a board.
 //!
 //! Every board is drawn from a fixed seed, so all numbers but the times are
@@ -57,13 +59,14 @@ use guchopa_solver::LineTable;
 const TWO: Rules = Rules { hands: Hands::Two };
 
 /// The sections that run when none is asked for.
-const DEFAULT_SECTIONS: [&str; 7] = [
+const DEFAULT_SECTIONS: [&str; 8] = [
     "graph",
     "mixing",
     "compare",
     "decay",
     "diagnostics",
     "stuck",
+    "stay",
     "speed",
 ];
 
@@ -111,6 +114,9 @@ fn main() {
     }
     if wanted("stuck12") {
         stuck12_section();
+    }
+    if wanted("stay") {
+        stay_section();
     }
     if wanted("speed") {
         speed_section();
@@ -1791,6 +1797,111 @@ fn stuck12_section() {
         print_rows(12, &boards[least].0);
         println!();
     }
+}
+
+// ----------------------------------------------------------------------
+// stay
+// ----------------------------------------------------------------------
+
+/// Two of the 32 boards of 12x12 without a switch move, as `stuck12` finds
+/// them, each with the number of its cycle moves: 16 of the boards have 58
+/// cycle moves and the other 16 have 25.
+const STUCK_BOARDS: [(usize, [&str; 12]); 2] = [
+    (
+        58,
+        [
+            "PRPRPRPPRPRR",
+            "RPPRRPRPPRRP",
+            "PRRPRRPRPRPP",
+            "PPRPPRRPRPRR",
+            "RPPRRPRRPRPP",
+            "RRPPRPPRRPRP",
+            "PPRPPRRPRRPR",
+            "RPRRPPRPPRPR",
+            "RRPPRPPRRPRP",
+            "PRRPRRPRPRPP",
+            "RPRRPPRPRPPR",
+            "PRPRPRPRPPRR",
+        ],
+    ),
+    (
+        25,
+        [
+            "RPRPRPPRPPRR",
+            "PRRPPRPPRRPR",
+            "RRPRPPRPRPRP",
+            "RPPRRPPRPRRP",
+            "PPRPPRRPRRPR",
+            "RRPPRRPPRPPR",
+            "PRPRRPRRPPRP",
+            "RPRRPRPRPRPP",
+            "PRRPPRRPRPPR",
+            "PRPPRPPRRPRR",
+            "RPPRRPRRPRPP",
+            "PPRRPRRPPRRP",
+        ],
+    ),
+];
+
+fn stay_section() {
+    const CHUNKS: usize = 40;
+    const PER_CHUNK: usize = 250;
+    let proposals = chain_proposals(12);
+    println!("== stay: chains that start on a board of 12x12 without a switch move ==");
+    println!();
+    println!(
+        "{} chains per board, each of the {proposals} proposals of the sampler. A board",
+        CHUNKS * PER_CHUNK
+    );
+    println!("without a switch move is left by a cycle move only, and one proposal makes a");
+    println!("given cycle move with the probability 1 / (48 * 220^2). `expected` is the");
+    println!("share of chains that should make none of them, `never left` the share of");
+    println!("these chains that made no move at all, and `there` the share that is on the");
+    println!("board in the end. A chain leads from a board to another as often as back,");
+    println!("so the sampler, which starts elsewhere, draws such a board about that much");
+    println!("less often than the others.");
+    println!();
+    println!("cycle moves  left once in  expected  never left    there");
+    for (number, (cycles, rows)) in (0..).zip(STUCK_BOARDS) {
+        let rows: Vec<u16> = rows
+            .iter()
+            .map(|row| {
+                let papers = row.bytes().enumerate().filter(|&(_, hand)| hand == b'P');
+                papers.map(|(col, _)| 1 << col).sum()
+            })
+            .collect();
+        let start = SwitchChain::new(&solution_of_rows(12, &rows));
+        let lines = || (0..12).flat_map(|a| (a + 1..12).map(move |b| [a, b]));
+        let switches = lines()
+            .flat_map(|rows| lines().map(move |cols| (rows, cols)))
+            .filter(|&(rows, cols)| start.clone().switch(rows, cols))
+            .count();
+        assert_eq!(switches, 0, "the board has no switch move");
+        assert_eq!(cycle_moves(12, &rows), cycles);
+        let parts = in_parallel(CHUNKS, |chunk| {
+            let mut rng = GameRng::new((1_200 + number) << 32 | chunk as u64);
+            let (mut never_left, mut there) = (0_u32, 0_u32);
+            for _ in 0..PER_CHUNK {
+                let mut chain = start.clone();
+                let accepted = chain.run(&mut rng, proposals);
+                never_left += u32::from(accepted == 0);
+                there += u32::from(chain == start);
+            }
+            (never_left, there)
+        });
+        let chains = (CHUNKS * PER_CHUNK) as f64;
+        let never_left = f64::from(parts.iter().map(|part| part.0).sum::<u32>()) / chains;
+        let there = f64::from(parts.iter().map(|part| part.1).sum::<u32>()) / chains;
+        let once_in = 48.0 * 220.0 * 220.0 / cycles as f64;
+        let expected = (1.0 - 1.0 / once_in).powf(f64::from(proposals));
+        println!(
+            "{cycles:>11} {once_in:>13.0} {:>8.2}% {:>10.2}% {:>7.2}%",
+            100.0 * expected,
+            100.0 * never_left,
+            100.0 * there
+        );
+    }
+    println!();
 }
 
 // ----------------------------------------------------------------------
