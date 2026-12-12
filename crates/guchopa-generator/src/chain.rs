@@ -63,6 +63,14 @@ const ORDERS: [[usize; 3]; 6] = [
 ];
 
 /// One proposal in this many is a cycle move; the others are switch moves.
+///
+/// The cycle moves are the only way out of a board without a switch move,
+/// and a single one of them is drawn far more rarely than a single switch
+/// move. With one proposal in eight, the 12x12 boards without a switch move
+/// are left once in 40,000 or once in 93,000 proposals, a few times within
+/// the proposals of a sample. More of them would cost the other boards
+/// more: at 6x6 the chain already needs an eighth more proposals than a
+/// chain of switch moves alone.
 const CYCLE_ONE_IN: u32 = 8;
 
 /// A full board that changes by *switch moves* and *cycle moves*, each of
@@ -101,13 +109,14 @@ const CYCLE_ONE_IN: u32 = 8;
 ///
 /// Which boards it can reach is known for the two-hand game up to 8x8,
 /// where the boards can be listed: there the switch moves alone lead from
-/// every board to every other. They do not at 12x12, where some boards
-/// have no accepted switch move at all; a chain of switch moves alone could
+/// every board to every other. They do not at 12x12, where 32 boards have
+/// no accepted switch move at all; a chain of switch moves alone could
 /// neither reach nor leave them. The cycle moves are there for these
-/// boards, and one proposal in eight is a cycle move. Whether the two
-/// kinds of moves together connect all boards of the sizes from 10x10
-/// upwards is not known. With three hands nothing is known, and the
-/// [`diagonal_board`] of that game has no accepted switch move.
+/// boards, which have 25 or 58 of them, and one proposal in eight is a
+/// cycle move. Whether the two kinds of moves together connect all boards
+/// of the sizes from 10x10 upwards is not known. With three hands nothing
+/// is known, and the [`diagonal_board`] of that game has no accepted switch
+/// move.
 ///
 /// ```
 /// use guchopa_core::{Hands, Rules};
@@ -326,8 +335,27 @@ impl SwitchChain {
 /// of a chain that started at the [`diagonal_board`] as its sample:
 /// `size^5`, which is 100,000 at 10x10 and 1,048,576 at 16x16.
 ///
-/// The number rests on measurements and not on a proof. The README of this
-/// crate reports them, and the example `sampler_stats` repeats them.
+/// The number rests on measurements and not on a proof; the example
+/// `sampler_stats` of this crate repeats them.
+///
+/// On the boards that are few enough to list, the distribution of the
+/// chain after any number of proposals is known exactly. From the diagonal
+/// board, its total variation distance to the uniform distribution falls
+/// below 0.001 after 37 proposals at 4x4, after 395 at 6x6 and after 2,419
+/// at 8x8.
+///
+/// How fast a chain forgets an earlier board can be measured at every
+/// size: the number of cells that agree with that board falls to the half
+/// that agrees by chance. The slowest decay that was found, late in a long
+/// chain, is like `exp(-t / tau)` with `tau` at 98 proposals at 6x6, 428
+/// at 8x8 and 14,308 at 16x16. The distance of 0.001 took 4.0 times `tau`
+/// at 6x6 and 5.7 times `tau` at 8x8, and `size^5` proposals are between
+/// 62 and 79 times `tau` at every size from 6x6 to 16x16.
+///
+/// What is not known is how many times `tau` a larger board needs, and
+/// whether something that these measurements do not see fades more slowly.
+/// The first grows with the board; if it grows from 8x8 on as it does from
+/// 6x6 to 8x8, `size^5` is still six times what 16x16 needs.
 ///
 /// [`sample_solution`]: crate::sample_solution
 pub const fn chain_proposals(size: u8) -> u32 {
