@@ -249,7 +249,9 @@ acts on the answer:
   concludes. A step that counts groups (`group-count`) has a frame for every kind of group in
   its line, two cells under an `x`, two cells next to a cell with the other hand, and three
   empty cells in a row, each with the cells of those groups marked, and a last frame that
-  counts the groups against what the line may hold. A what-if goes through its assumption, every
+  counts the groups against what the line may hold. The board draws one outline around the
+  cells of every group, so that two groups side by side, which a line of ten cells has room
+  for, are seen as two. A what-if goes through its assumption, every
   move the assumption forces, the contradiction and the conclusion, and the board collects the
   hands of these moves. Moves that follow from the same board are told one after the other; where
   one of them fills a cell that the next one reasons about as empty, the board of the next one
@@ -337,7 +339,7 @@ The player is assembled from parts that a host can also use on its own.
   given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
   lines, cells, signs, groups of cells, target cells and small "ghost" hands, for example to
   illustrate a hint. The empty cells of a highlighted line carry their number along it, and
-  every group has one frame around its cells, so that two groups side by side can be told
+  every group has one outline around its cells, so that two groups side by side can be told
   apart. With `interactive={false}` it is a picture without input, which assistive technology
   reads as one image with the `label` as its name.
 - `HowToPlay` is the dialog that describes the game, for a host that opens it from a place of its
@@ -346,7 +348,8 @@ The player is assembled from parts that a host can also use on its own.
 - `hintFrames` turns a `Step` of the engine into the frames of a hint: each has a title, pieces
   of text and the `highlight` that the board shows with it, and some have `marks`, a broken rule
   that the board shows with them: the contradiction of a what-if and the trial of a `last-pair`.
-  A highlight marks what the text of its frame speaks of, and names nothing twice. A step has a
+  A highlight marks what the text of its frame speaks of, and names nothing twice; the frames
+  of a `group-count` list its groups there. A step has a
   nudge and then one explanation, except a `last-pair`, which has three, and a `group-count`,
   which has one for every kind of group and one for the count; all of them have the kind
   `explanation`. It is a pure function that takes its

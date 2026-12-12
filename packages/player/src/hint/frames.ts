@@ -109,6 +109,11 @@ function positionIn(line: Line, cell: Cell): number {
   return "row" in line ? cell.col : cell.row;
 }
 
+/** Where the first of some cells of a line lies in it. */
+function startIn(line: Line, cells: readonly Cell[]): number {
+  return Math.min(...cells.map((cell) => positionIn(line, cell)));
+}
+
 /**
  * Cells or edges of a line in the order of the line. An engine gives them
  * in this order already; the texts name cells from the left or from the
@@ -129,28 +134,46 @@ function distinct<T>(items: readonly T[], key: (item: T) => string): T[] {
 }
 
 /**
- * A highlight in which no list names a cell, a sign, a line or a hand in a
- * cell twice: two witnesses of a reason can share a sign, and each of them
- * brings it along.
+ * A highlight in which no list names a cell, a sign, a line, a group or a
+ * hand in a cell twice: two witnesses of a reason can share a sign, and
+ * each of them brings it along.
  */
 function withoutRepeats(highlight: BoardHighlight): BoardHighlight {
-  const { lines, cells, edges, targets, ghosts } = highlight;
+  const { lines, cells, edges, groups, targets, ghosts } = highlight;
   return {
     ...(lines ? { lines: distinct(lines, (line) => JSON.stringify(line)) } : {}),
     ...(cells ? { cells: distinct(cells, cellKey) } : {}),
     ...(edges ? { edges: distinct(edges, edgeKey) } : {}),
+    ...(groups ? { groups: distinct(groups, (group) => group.map(cellKey).join(" ")) } : {}),
     ...(targets ? { targets: distinct(targets, cellKey) } : {}),
     ...(ghosts ? { ghosts: distinct(ghosts, (ghost) => JSON.stringify(ghost)) } : {}),
   };
 }
 
-/** The empty cells of the groups of a `group-count`, in the order of its lists. */
-function groupCells(reason: ReasonOf<"group-count">): Cell[] {
-  return [
-    ...reason.pairs.flatMap(edgeEnds),
-    ...reason.capped.flatMap((pair) => pair.cells),
-    ...reason.triples.flat(),
-  ];
+/**
+ * The groups of a `group-count` by their kind, each as its two or three
+ * empty cells in the order of the line, and the groups of a kind in that
+ * order as well.
+ */
+function groupsOf(
+  reason: ReasonOf<"group-count">,
+): Record<"pairs" | "capped" | "triples", Cell[][]> {
+  const { line } = reason;
+  const sorted = (groups: readonly (readonly Cell[])[]) =>
+    groups.map((cells) => inOrder(line, cells)).sort((a, b) => startIn(line, a) - startIn(line, b));
+  return {
+    pairs: sorted(reason.pairs.map(edgeEnds)),
+    capped: sorted(reason.capped.map(({ cells }) => cells)),
+    triples: sorted(reason.triples),
+  };
+}
+
+/** All groups of a `group-count`, whatever their kind, in the order of the line. */
+function allGroups(reason: ReasonOf<"group-count">): Cell[][] {
+  const { pairs, capped, triples } = groupsOf(reason);
+  return [...pairs, ...capped, ...triples].sort(
+    (a, b) => startIn(reason.line, a) - startIn(reason.line, b),
+  );
 }
 
 /** The line a reason is about. A sign lies in the row or column of its edge. */
@@ -179,7 +202,7 @@ function shownBlocked(reason: ReasonOf<"last-one">, actions: readonly Action[]):
 function premise(
   reason: SimpleReason,
   actions: readonly Action[],
-): Pick<BoardHighlight, "cells" | "edges"> {
+): Pick<BoardHighlight, "cells" | "edges" | "groups"> {
   switch (reason.kind) {
     case "pair":
     case "sandwich":
@@ -212,14 +235,17 @@ function premise(
       };
     }
     // The cells that hold the hand, and every group with its sign or its cap.
-    case "group-count":
+    case "group-count": {
+      const groups = allGroups(reason);
       return {
         cells: distinct(
-          [...reason.cells, ...groupCells(reason), ...reason.capped.map(({ cap }) => cap)],
+          [...reason.cells, ...groups.flat(), ...reason.capped.map(({ cap }) => cap)],
           cellKey,
         ),
         edges: distinct(reason.pairs, edgeKey),
+        groups,
       };
+    }
     case "balanced-block":
       return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
     case "line-enumeration":
@@ -373,24 +399,14 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
   function groupCountTexts(reason: ReasonOf<"group-count">) {
     const { line } = reason;
     const parts = { line, hand: name(reason.hand), other: name(other(reason.hand)) };
-    /** Where a group starts in the line. */
-    const start = (cells: readonly Cell[]) =>
-      Math.min(...cells.map((cell) => positionIn(line, cell)));
     const capped = reason.capped
       .map(({ cells, cap }) => {
         const [first, second] = inOrder(line, cells);
         if (first === undefined || second === undefined) return unsupported("a pair of one cell");
         return { cells: [first, second] as const, cap };
       })
-      .sort((a, b) => start(a.cells) - start(b.cells));
-    const triples = reason.triples
-      .map((cells) => inOrder(line, cells))
-      .sort((a, b) => start(a) - start(b));
-    const groups = [
-      ...reason.pairs.map((edge) => [...pairOf(edge)]),
-      ...capped.map(({ cells }) => [...cells]),
-      ...triples,
-    ].sort((a, b) => start(a) - start(b));
+      .sort((a, b) => startIn(line, a.cells) - startIn(line, b.cells));
+    const { triples } = groupsOf(reason);
     return {
       pairs:
         reason.pairs.length > 0
@@ -398,7 +414,10 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           : null,
       capped: capped.length > 0 ? hints.cappedPairs({ ...parts, pairs: capped }) : null,
       triples: triples.length > 0 ? hints.emptyTriples({ ...parts, triples }) : null,
-      count: hints.groupCount({ ...handCount(line, reason.hand, reason.cells.length), groups }),
+      count: hints.groupCount({
+        ...handCount(line, reason.hand, reason.cells.length),
+        groups: allGroups(reason),
+      }),
     };
   }
 
@@ -615,28 +634,26 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
   /**
    * The stages of a `group-count`: every kind of group that the line has
    * on its own, with its cells and what makes them a group marked, and then
-   * the count with all of them and the cells that hold the hand.
+   * the count with all of them and the cells that hold the hand. Every
+   * group is listed as a group of the highlight in all of these stages, so
+   * that the board outlines it: two groups without a sign between them can
+   * lie side by side.
    */
   function groupCountStages(step: Step, reason: ReasonOf<"group-count">): Stage[] {
     const { line } = reason;
     const { pairs, capped, triples, count } = groupCountTexts(reason);
-    const shown: [string | null, Pick<BoardHighlight, "cells" | "edges">][] = [
-      [pairs, { cells: reason.pairs.flatMap(edgeEnds), edges: reason.pairs }],
-      [capped, { cells: reason.capped.flatMap((pair) => [...pair.cells, pair.cap]) }],
-      [triples, { cells: reason.triples.flat() }],
+    const groups = groupsOf(reason);
+    // Every pair with the filled cell next to it; two pairs can share that cell.
+    const withCaps = [...reason.capped]
+      .sort((a, b) => startIn(line, a.cells) - startIn(line, b.cells))
+      .flatMap(({ cells, cap }) => [...inOrder(line, cells), cap]);
+    const shown: [string | null, Pick<BoardHighlight, "cells" | "edges" | "groups">][] = [
+      [pairs, { cells: groups.pairs.flat(), edges: reason.pairs, groups: groups.pairs }],
+      [capped, { cells: withCaps, groups: groups.capped }],
+      [triples, { cells: groups.triples.flat(), groups: groups.triples }],
     ];
-    const kinds = shown.flatMap(([text, { cells, edges }]): Stage[] =>
-      text === null
-        ? []
-        : [
-            {
-              pieces: [{ kind: "text", text }],
-              highlight: {
-                cells: distinct(cells ?? [], cellKey),
-                ...(edges ? { edges: distinct(edges, edgeKey) } : {}),
-              },
-            },
-          ],
+    const kinds = shown.flatMap(([text, highlight]): Stage[] =>
+      text === null ? [] : [{ pieces: [{ kind: "text", text }], highlight }],
     );
     return [
       ...kinds,
@@ -649,8 +666,14 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           },
         ],
         highlight: {
-          cells: distinct([...reason.cells, ...groupCells(reason)], cellKey),
-          ...(reason.pairs.length > 0 ? { edges: distinct(reason.pairs, edgeKey) } : {}),
+          cells: [
+            ...reason.cells,
+            ...groups.pairs.flat(),
+            ...groups.capped.flat(),
+            ...groups.triples.flat(),
+          ],
+          ...(reason.pairs.length > 0 ? { edges: reason.pairs } : {}),
+          groups: allGroups(reason),
           targets: step.actions.map((action) => action.cell),
           ghosts: step.actions,
         },
@@ -911,7 +934,10 @@ export function hasHints(rules: Rules): boolean {
  * - a `group-count` has a frame for every kind of group that its line has,
  *   which marks the cells of those groups and the sign or the filled cell
  *   that makes them one, and then a frame with the count and the
- *   conclusion, which marks all groups and the cells that hold the hand;
+ *   conclusion, which marks all groups and the cells that hold the hand.
+ *   The highlight of each of these frames lists its groups, so that the
+ *   board outlines every one of them: two groups without a sign can lie
+ *   side by side, and the marks of their cells are the same;
  * - a what-if shows its assumption, the forced moves in the order of the
  *   chain, the contradiction and the conclusion. Moves of one round that
  *   have the same reason share a frame. The ghost hands accumulate along

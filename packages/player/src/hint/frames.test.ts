@@ -1314,16 +1314,23 @@ describe("a group-count", () => {
       lines: [{ col: 3 }],
       cells: [at(0, 3), at(1, 3)],
       edges: [{ row: 0, col: 3, dir: "down" }],
+      groups: [[at(0, 3), at(1, 3)]],
     });
-    // The two empty cells and the rock next to them, which is the one filled cell among the three.
+    // The two empty cells and the rock next to them, which is the one filled cell among the
+    // three and no part of the group.
     expect(capped?.highlight).toEqual({
       lines: [{ col: 3 }],
       cells: [at(5, 3), at(6, 3), at(4, 3)],
+      groups: [[at(5, 3), at(6, 3)]],
     });
     expect(count?.highlight).toEqual({
       lines: [{ col: 3 }],
       cells: [at(3, 3), at(7, 3), at(0, 3), at(1, 3), at(5, 3), at(6, 3)],
       edges: [{ row: 0, col: 3, dir: "down" }],
+      groups: [
+        [at(0, 3), at(1, 3)],
+        [at(5, 3), at(6, 3)],
+      ],
       targets: [at(2, 3)],
       ghosts: groupCount.step.actions,
     });
@@ -1351,6 +1358,7 @@ describe("a group-count", () => {
     expect(frames[2]?.highlight).toEqual({
       lines: [{ row: 1 }],
       cells: [at(1, 4), at(1, 5), at(1, 6)],
+      groups: [[at(1, 4), at(1, 5), at(1, 6)]],
     });
   });
 
@@ -1373,6 +1381,129 @@ describe("a group-count", () => {
     // The cap of both pairs is marked once.
     expect(frames[1]?.highlight.cells).toEqual([at(4, 1), at(4, 2), at(4, 3), at(4, 4), at(4, 5)]);
   });
+
+  test("keeps two pairs side by side apart: each is a group of its own", () => {
+    // Four empty cells in a run between two rocks. Their marks are the same, so only
+    // the groups of the highlight, which the board outlines one by one, say where one
+    // pair ends and the next one begins.
+    const frames = framesOf(groupCountAdjacent);
+    expect(frames.slice(1).map((frame) => texts(frame))).toEqual([
+      [
+        "In row 1, each of these pairs of empty cells lies next to a cell that holds rock: " +
+          "columns 3 and 4 (next to column 2), columns 5 and 6 (next to column 7). Rock in both " +
+          "cells of a pair would make three in a row, so each pair holds paper at least once.",
+      ],
+      [
+        "Row 1 already holds paper in 3 cells, and each of these groups holds at least one " +
+          "more: columns 3 and 4, columns 5 and 6. That is 5 already, as many as a row may hold. " +
+          "Each group therefore holds paper exactly once, and no other cell of the row can " +
+          "be paper.",
+        "So the cell in column 10 must be rock.",
+      ],
+    ]);
+    const pairs = [
+      [at(0, 2), at(0, 3)],
+      [at(0, 4), at(0, 5)],
+    ];
+    expect(frames[1]?.highlight).toEqual({
+      lines: [{ row: 0 }],
+      cells: [at(0, 2), at(0, 3), at(0, 1), at(0, 4), at(0, 5), at(0, 6)],
+      groups: pairs,
+    });
+    expect(frames[2]?.highlight).toEqual({
+      lines: [{ row: 0 }],
+      cells: [at(0, 0), at(0, 7), at(0, 8), at(0, 2), at(0, 3), at(0, 4), at(0, 5)],
+      groups: pairs,
+      targets: [at(0, 9)],
+      ghosts: groupCountAdjacent.step.actions,
+    });
+  });
+
+  test("told in one frame, it lists all its groups with their signs and the cells that cap them", () => {
+    // An engine never uses a group-count in a chain and the reader of hints
+    // refuses one; the frames tell what they are given. Only the frame of the
+    // move is read: the chain around it proves nothing.
+    const { fixture, cells, step } = groupCount;
+    const chained: Step = {
+      technique: "what-if-short",
+      actions: [{ kind: "place", cell: at(0, 0), hand: 0 }],
+      reason: {
+        kind: "what-if",
+        cell: at(0, 0),
+        assumed: 1,
+        chain: [{ round: 1, action: defined(step.actions[0]), reason: step.reason }],
+        contradiction: {
+          kind: "rule",
+          violation: { kind: "quota", line: { row: 0 }, hand: 1, count: 5 },
+        },
+      },
+    };
+    const [frame] = hintFrames(chained, {
+      puzzle: fixture.puzzle,
+      cells,
+      symbols: handSymbols,
+      messages: defaultMessages,
+    }).filter((item) => item.kind === "implication");
+    expect(texts(defined(frame))).toEqual(
+      framesOf(groupCount)
+        .slice(1)
+        .flatMap((stage) => texts(stage)),
+    );
+    expect(defined(frame).highlight).toEqual({
+      lines: [{ col: 3 }],
+      cells: [at(3, 3), at(7, 3), at(0, 3), at(1, 3), at(5, 3), at(6, 3), at(4, 3)],
+      edges: [{ row: 0, col: 3, dir: "down" }],
+      groups: [
+        [at(0, 3), at(1, 3)],
+        [at(5, 3), at(6, 3)],
+      ],
+      targets: [at(2, 3)],
+      ghosts: [
+        { kind: "place", cell: at(0, 0), hand: 1 },
+        { kind: "place", cell: at(2, 3), hand: 0 },
+      ],
+    });
+  });
+
+  test.each([groupCount, groupCountTriple, groupCountSharedCap, groupCountAdjacent])(
+    "$name lists the groups of each kind in the frame of that kind, and all of them with the count",
+    (sample) => {
+      const { reason } = sample.step;
+      if (reason.kind !== "group-count") throw new Error("not a group-count");
+      const { line } = reason;
+      const position = (cell: Cell) => ("row" in line ? cell.col : cell.row);
+      const frames = framesOf(sample).slice(1);
+      const keys = (groups: readonly (readonly Cell[])[] | undefined) =>
+        (groups ?? []).map((cells) => cells.map(cellKey).join(" "));
+      const kinds = [
+        reason.pairs.map((edge) => edgeEnds(edge)),
+        reason.capped.map(({ cells }) => cells),
+        reason.triples,
+      ].filter((list) => list.length > 0);
+      frames.slice(0, -1).forEach((frame, index) => {
+        expect(keys(frame.highlight.groups)).toEqual(keys(kinds[index]));
+      });
+      // With the count: every group, from the start of the line to its end.
+      const all = defined(frames.at(-1)).highlight.groups ?? [];
+      expect(new Set(keys(all))).toEqual(new Set(keys(kinds.flat())));
+      const starts = all.map((cells) => position(defined(cells[0])));
+      expect(starts).toEqual([...starts].sort((a, b) => a - b));
+      for (const frame of frames) {
+        for (const cells of frame.highlight.groups ?? []) {
+          // Two or three empty cells next to each other, all of them marked as cells too.
+          const places = cells.map(position);
+          expect(places).toEqual(places.map((_, offset) => defined(places[0]) + offset));
+          for (const cell of cells) {
+            expect(handAt(sample.cells, cell)).toBeNull();
+            expect((frame.highlight.cells ?? []).map(cellKey)).toContain(cellKey(cell));
+          }
+        }
+        // No cell lies in two groups.
+        const inGroups = (frame.highlight.groups ?? []).flat().map(cellKey);
+        expect(new Set(inGroups).size).toBe(inGroups.length);
+      }
+    },
+  );
 
   test.each([groupCount, groupCountTriple, groupCountSharedCap, groupCountAdjacent])(
     "$name says exactly once of a pair without a sign or of a triple only after the count",
