@@ -100,22 +100,24 @@ check() {
 }
 
 # Keeps the lines of the input that hold an e-mail address, other than the
-# allowed one and those of the allowed domain. Two things look like an
-# address and are none: the name of an image for dense displays, such as
-# icon@2x.png, and the user of a remote repository, such as
-# git@example.org:owner/repository.git.
+# allowed one and those of the allowed domain. The name of a bot ends in a
+# word in brackets, such as [bot], and is part of its address. An address of
+# the allowed domain only passes when the domain ends it: what goes on with
+# another "@" belongs somewhere else. Two things look like an address and are
+# none: the name of an image for dense displays, such as icon@2x.png, and the
+# user of a remote repository, such as git@example.org:owner/repository.git.
 with_foreign_address() {
     awk -v allowed="$allowed_address" -v domain="$allowed_domain" '
         function harmless(address, next_char,    host) {
             host = substr(address, index(address, "@") + 1)
             return address == allowed \
-                || tolower(host) == domain \
+                || (tolower(host) == domain && next_char != "@") \
                 || host ~ /^[0-9]+x[.][A-Za-z0-9]+$/ \
                 || (address ~ /^git@/ && (next_char == ":" || next_char == "/"))
         }
         {
             rest = $0
-            while (match(rest, /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z][A-Za-z]+/)) {
+            while (match(rest, /[A-Za-z0-9._%+-]+(\[[A-Za-z0-9._%+-]+\])?@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)*[.][A-Za-z][A-Za-z]+/)) {
                 address = substr(rest, RSTART, RLENGTH)
                 rest = substr(rest, RSTART + RLENGTH)
                 if (!harmless(address, substr(rest, 1, 1))) {
