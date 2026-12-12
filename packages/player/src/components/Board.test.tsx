@@ -393,6 +393,69 @@ describe("highlight", () => {
     expect(highlighted[0]).toHaveAttribute("data-sign", "differ");
   });
 
+  it("frames every group of cells on its own, under the signs", () => {
+    const { container } = render(
+      <Board
+        puzzle={easy6.puzzle}
+        highlight={{
+          groups: [
+            // Two pairs side by side in a row, and three cells of a column in any order.
+            [
+              { row: 2, col: 0 },
+              { row: 2, col: 1 },
+            ],
+            [
+              { row: 2, col: 2 },
+              { row: 2, col: 3 },
+            ],
+            [
+              { row: 5, col: 4 },
+              { row: 3, col: 4 },
+              { row: 4, col: 4 },
+            ],
+          ],
+        }}
+      />,
+    );
+    // The top left corner of a frame and its size, in cells.
+    const frames = [...container.querySelectorAll<HTMLElement>(".guchopa-group")].map((frame) =>
+      ["--guchopa-x", "--guchopa-y", "--guchopa-w", "--guchopa-h"].map((name) =>
+        frame.style.getPropertyValue(name),
+      ),
+    );
+    expect(frames).toEqual([
+      ["0", "2", "2", "1"],
+      ["2", "2", "2", "1"],
+      ["4", "3", "1", "3"],
+    ]);
+    const layer = container.querySelector(".guchopa-groups");
+    expect(layer).toHaveAttribute("aria-hidden", "true");
+    // A sign on the border of a group is drawn after the frame, and so over it.
+    const signs = container.querySelector(".guchopa-signs");
+    expect(layer?.compareDocumentPosition(signs as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // A frame changes nothing about the cells: they are named and marked as before.
+    expect(cellAt(2, 0)).toHaveAccessibleName(/^Row 3, column 1, empty/);
+    expect(cellAt(2, 0)).not.toHaveAttribute("data-highlight");
+  });
+
+  it("draws one frame for groups of the same cells and none for a group without a cell", () => {
+    const pair = [
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+    ];
+    const { container } = render(
+      <Board puzzle={easy4.puzzle} highlight={{ groups: [pair, [...pair].reverse(), []] }} />,
+    );
+    expect(container.querySelectorAll(".guchopa-group")).toHaveLength(1);
+  });
+
+  it("has no layer of frames without a group", () => {
+    const { container } = render(
+      <Board puzzle={easy4.puzzle} highlight={{ lines: [{ row: 0 }], groups: [] }} />,
+    );
+    expect(container.querySelector(".guchopa-groups")).toBeNull();
+  });
+
   it("previews placements as ghosts in empty cells only", () => {
     render(
       <Board

@@ -29,6 +29,13 @@ export interface BoardHighlight {
   cells?: readonly Cell[] | undefined;
   /** Signs to emphasise. An edge without a sign shows nothing. */
   edges?: readonly Edge[] | undefined;
+  /**
+   * Sets of cells to show as belonging together, such as the cells of which
+   * a deduction says that one of them holds a hand. Each set gets one frame
+   * around the smallest rectangle of cells that holds it, so two sets that
+   * lie side by side can be told apart. A set without a cell shows nothing.
+   */
+  groups?: readonly (readonly Cell[])[] | undefined;
   /** Cells to mark as the ones that are about to change. */
   targets?: readonly Cell[] | undefined;
   /**
@@ -101,6 +108,33 @@ function signsOf(puzzle: Puzzle, { row, col }: Cell): SignRelation[] {
 
 function keysOf(cells: readonly Cell[] | undefined): ReadonlySet<string> {
   return new Set(cells?.map(cellKey));
+}
+
+/** The rectangle of cells around a group: its first row and column and its size in cells. */
+interface GroupFrame {
+  key: string;
+  row: number;
+  col: number;
+  rows: number;
+  cols: number;
+}
+
+/**
+ * The smallest rectangle of cells that holds each group. A group without a
+ * cell has none, and groups with the same rectangle share one.
+ */
+function framesOf(groups: readonly (readonly Cell[])[] | undefined): GroupFrame[] {
+  const frames = new Map<string, GroupFrame>();
+  for (const cells of groups ?? []) {
+    if (cells.length === 0) continue;
+    const row = Math.min(...cells.map((cell) => cell.row));
+    const col = Math.min(...cells.map((cell) => cell.col));
+    const rows = Math.max(...cells.map((cell) => cell.row)) - row + 1;
+    const cols = Math.max(...cells.map((cell) => cell.col)) - col + 1;
+    const key = `${row} ${col} ${rows} ${cols}`;
+    frames.set(key, { key, row, col, rows, cols });
+  }
+  return [...frames.values()];
 }
 
 /**
@@ -178,6 +212,7 @@ export function Board({
   const emphasised = keysOf(highlight?.cells);
   const targets = keysOf(highlight?.targets);
   const highlightedEdges = new Set(highlight?.edges?.map(edgeKey));
+  const groupFrames = framesOf(highlight?.groups);
   const ghosts = new Map<string, Hand>();
   for (const ghost of highlight?.ghosts ?? []) {
     if (ghost.kind === "place") ghosts.set(cellKey(ghost.cell), ghost.hand);
@@ -266,6 +301,23 @@ export function Board({
             </div>
           ))}
         </div>
+        {groupFrames.length > 0 && (
+          // Under the signs, so that a sign on the border of a group stays whole.
+          <div className="guchopa-groups" aria-hidden="true">
+            {groupFrames.map(({ key, row, col, rows, cols }) => (
+              <span
+                key={key}
+                className="guchopa-group"
+                style={customProperties({
+                  "--guchopa-x": col,
+                  "--guchopa-y": row,
+                  "--guchopa-w": cols,
+                  "--guchopa-h": rows,
+                })}
+              />
+            ))}
+          </div>
+        )}
         <div className="guchopa-signs" aria-hidden="true">
           {signs.map(({ edge, sign, key }) => (
             <SignView

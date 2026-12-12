@@ -335,10 +335,11 @@ The player is assembled from parts that a host can also use on its own.
 
 - `Board` draws a puzzle as an accessible grid and reports taps and focus. It shows what it is
   given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
-  lines, cells, signs, target cells and small "ghost" hands, for example to illustrate a
-  hint. The empty cells of a highlighted line carry their number along it. With
-  `interactive={false}` it is a picture without input, which assistive technology reads as one
-  image with the `label` as its name.
+  lines, cells, signs, groups of cells, target cells and small "ghost" hands, for example to
+  illustrate a hint. The empty cells of a highlighted line carry their number along it, and
+  every group has one frame around its cells, so that two groups side by side can be told
+  apart. With `interactive={false}` it is a picture without input, which assistive technology
+  reads as one image with the `label` as its name.
 - `HowToPlay` is the dialog that describes the game, for a host that opens it from a place of its
   own. `hasHowToPlay` tells whether there is a description for a game; the dialog throws for a
   game without one.
