@@ -1420,26 +1420,30 @@ mod tests {
 
         let one = told(
             "
-            +-------------+
-            | P R . . .=. |
-            | =           |
-            | P P R . . R |
-            |             |
-            | R R P P R P |
-            |             |
-            | R P R=R P=P |
-            |             |
-            | P R P=P R R |
-            |             |
-            | R P . R . . |
-            +-------------+",
+            +-----------------+
+            | R . .=. . .=. . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+",
         );
         assert_eq!(
             one,
             [
                 "line-enumeration (hard)",
-                "Row 1 can be completed in one way only, from left to right: P R P P R R.",
-                "So in row 1, columns 3 and 4 are paper and columns 5 and 6 are rock.",
+                "Row 1 can be completed in one way only, from left to right: R R P P R P P R.",
+                "So in row 1, columns 2, 5 and 8 are rock and columns 3, 4, 6 and 7 are paper.",
             ]
         );
     }

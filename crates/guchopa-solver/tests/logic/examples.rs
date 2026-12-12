@@ -188,7 +188,7 @@ fn a_puzzle_that_needs_a_short_what_if_is_expert() {
     let solution = result.solution.as_ref().expect("the techniques solve it");
     assert_eq!(solution.to_grid(), board(&EXPERT_SOLUTION));
     assert_eq!(result.difficulty, Some(Difficulty::Expert));
-    assert_eq!(uses(&result), [11, 1, 2, 8, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0]);
+    assert_eq!(uses(&result), [12, 1, 2, 8, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0]);
     assert_eq!(chain_length(&result), 4);
 
     // Without the what-if the solver stops where it is needed.

@@ -277,7 +277,7 @@ const CASES: [Case; 10] = [
 #[test]
 fn the_puzzles_of_the_pinned_seeds_did_not_change() {
     assert_eq!(
-        GENERATOR_VERSION, 2,
+        GENERATOR_VERSION, 3,
         "new puzzles for the seeds need new texts in this test"
     );
     let rules = Rules { hands: Hands::Two };

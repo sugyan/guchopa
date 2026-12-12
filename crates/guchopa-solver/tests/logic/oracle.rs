@@ -177,10 +177,10 @@ fn the_steps_of_a_puzzle_with_one_solution_agree_with_it() {
         puzzles_seen += puzzles;
     }
     // The solver solves most of the puzzles, and on the way it uses every
-    // technique of the ladder but `last-pair` and `group-count`, which
-    // make no step so far.
+    // technique of the ladder but `group-count`, which makes no step so
+    // far.
     assert!(2 * solved > puzzles_seen, "{solved} of {puzzles_seen}");
-    let made = uses[..8].iter().chain(&uses[10..]);
+    let made = uses[..9].iter().chain(&uses[10..]);
     assert!(made.clone().all(|&count| count > 0), "{uses:?}");
 }
 

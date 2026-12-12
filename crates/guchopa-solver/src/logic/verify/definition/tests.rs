@@ -20,7 +20,7 @@ use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Rules, Sign, Signs};
 use super::{HANDS, IN_LINE, instances, refute, shortest};
 use crate::logic::chain::Search;
 use crate::logic::state::State;
-use crate::logic::step::{Action, Step};
+use crate::logic::step::{Action, Step, Technique};
 use crate::logic::techniques::scan_line;
 use crate::logic::{LogicSolver, verify::verify_reason};
 use crate::testing::{Lcg, cut, full_board, minimal_puzzle};
@@ -46,11 +46,20 @@ fn board(n: u8, line: Line, mut cells: usize, mut signs: usize) -> Puzzle {
     Puzzle::new(rules, givens, edges).expect("a size of the game")
 }
 
+/// The number of instances of every technique of [`IN_LINE`].
+type Tally = [usize; IN_LINE.len()];
+
+/// The count of `technique` in `tally`.
+fn count(tally: &Tally, technique: Technique) -> usize {
+    let rung = IN_LINE.iter().position(|&listed| listed == technique);
+    tally[rung.expect("a technique of one line")]
+}
+
 /// Compares the scans of the solver with the definition in `line` of the
 /// board that the givens of `puzzle` make, for a solver that lists at most
 /// `max_completions` completions. Adds the number of instances of every
 /// technique to `tally`.
-fn compare(puzzle: &Puzzle, line: Line, max_completions: u8, tally: &mut [usize; 10]) {
+fn compare(puzzle: &Puzzle, line: Line, max_completions: u8, tally: &mut Tally) {
     let placed = puzzle.givens();
     let state = State::new(puzzle, placed);
     let view = state.view(line);
@@ -82,10 +91,10 @@ fn compare(puzzle: &Puzzle, line: Line, max_completions: u8, tally: &mut [usize;
 /// Compares the solver with the definition on every `stride`-th line of
 /// size `n`, counted through all cells and signs, as a row and as a column
 /// in turn. Returns the number of lines and the instances by technique.
-fn compare_lines(n: u8, stride: usize) -> (usize, [usize; 10]) {
+fn compare_lines(n: u8, stride: usize) -> (usize, Tally) {
     let cells = 3_usize.pow(u32::from(n));
     let signs = 3_usize.pow(u32::from(n) - 1);
-    let mut tally = [0; 10];
+    let mut tally = Tally::default();
     let mut lines = 0;
     for number in (0..cells * signs).step_by(stride) {
         // A line in the middle of the board, so that a mix-up of rows and
@@ -110,16 +119,21 @@ fn the_scans_find_the_instances_of_the_definition_in_every_line_of_four_cells() 
     let (lines, tally) = compare_lines(4, 1);
     assert_eq!(lines, 81 * 27);
     // A block and a cell beside it need a longer line.
-    assert_eq!(tally[8], 0);
+    assert_eq!(count(&tally, Technique::BalancedBlock), 0);
     // `cross-pair-count` needs a pair, one cell with the hand and one empty
     // cell. With the hand at an end of the line, one of the two slots
     // between the three empty cells carries `x`, which five of their nine
     // signs do, whatever the third slot carries; with the hand in between,
     // the slot between the two empty neighbours carries `x`. That makes
     // 15 + 9 + 9 + 15 lines for each hand.
-    assert_eq!(tally[6], 96);
-    let others = tally[..6].iter().chain(&tally[7..8]).chain(&tally[9..]);
-    assert!(others.clone().all(|&count| count > 100), "{tally:?}");
+    assert_eq!(count(&tally, Technique::CrossPairCount), 96);
+    for technique in IN_LINE {
+        let pinned = matches!(
+            technique,
+            Technique::CrossPairCount | Technique::BalancedBlock
+        );
+        assert!(pinned || count(&tally, technique) > 100, "{tally:?}");
+    }
 }
 
 #[test]

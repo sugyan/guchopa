@@ -128,7 +128,7 @@ impl StepCase {
 /// by a search through the puzzles of the first seeds; each is the one with
 /// the shortest answer on the smallest board. The comments tell what the
 /// reason of a step shows beyond its kind.
-const STEPS: [StepCase; 17] = [
+const STEPS: [StepCase; 19] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -181,10 +181,25 @@ const STEPS: [StepCase; 17] = [
         19,
         Technique::LastOne,
     ),
+    // The pair cannot take the last two of a hand: three of the other hand
+    // would stand in a row.
+    StepCase::new(
+        "last-pair",
+        (6, Style::Mixed, None, 25),
+        22,
+        Technique::LastPair,
+    ),
+    // The witness is a broken sign.
+    StepCase::new(
+        "last-pair-with-a-broken-sign",
+        (6, Style::Mixed, None, 22),
+        14,
+        Technique::LastPair,
+    ),
     StepCase::new(
         "balanced-block",
-        (6, Style::Mixed, Some(Difficulty::Hard), 68),
-        18,
+        (6, Style::Mixed, None, 0),
+        5,
         Technique::BalancedBlock,
     ),
     StepCase::new(
@@ -678,10 +693,10 @@ fn the_calls_show_every_shape_of_an_answer() {
     let techniques: BTreeSet<&str> = hints()
         .filter_map(|(_, hint)| hint["step"]["technique"].as_str())
         .collect();
-    // `last-pair` and `group-count` make no step so far.
+    // `group-count` makes no step so far.
     let made = Technique::LADDER
         .into_iter()
-        .filter(|technique| !matches!(technique, Technique::LastPair | Technique::GroupCount));
+        .filter(|&technique| technique != Technique::GroupCount);
     assert_eq!(techniques, made.map(Technique::name).collect());
 
     // Every kind of reason, of witness, of contradiction and of a broken
@@ -695,6 +710,7 @@ fn the_calls_show_every_shape_of_an_answer() {
         "equal-pair-quota",
         "cross-pair-count",
         "last-one",
+        "last-pair",
         "balanced-block",
         "line-enumeration",
         "what-if",

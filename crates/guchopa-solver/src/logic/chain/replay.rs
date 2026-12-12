@@ -364,8 +364,9 @@ fn every_what_if_of_the_solver_replays() {
 
 #[test]
 fn every_what_if_replays_without_the_techniques_of_whole_lines() {
-    // Without line-enumeration a what-if takes over where one line alone
-    // refutes the assumption, and a longer limit lets long chains through.
+    // Without line-enumeration a what-if takes over where the completions
+    // of one line gave the step, also with a chain of fewer than four
+    // moves, and a longer limit lets long chains through.
     let mut rng = Lcg(32);
     let config = LogicConfig {
         max_tier: Difficulty::Master,
@@ -376,7 +377,7 @@ fn every_what_if_replays_without_the_techniques_of_whole_lines() {
     for (n, puzzles) in [(6, 80), (8, 10)] {
         let lengths = replay_all(&mut rng, n, puzzles, config);
         println!("size {n}: what-ifs by the length of the chain {lengths:?}");
-        assert!(lengths[..3].iter().sum::<usize>() > 5, "{lengths:?}");
+        assert!(lengths[..4].iter().sum::<usize>() > 2, "{lengths:?}");
         assert!(lengths[13..].iter().sum::<usize>() > 0, "{lengths:?}");
     }
 }

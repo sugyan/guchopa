@@ -27,7 +27,7 @@ use capability::capability;
 /// A seed and its parameters give the same puzzle for as long as this
 /// number stays the same. It grows by one with every change that makes a
 /// seed give a different puzzle.
-pub const GENERATOR_VERSION: u32 = 2;
+pub const GENERATOR_VERSION: u32 = 3;
 
 /// The largest number of attempts that [`generate`] makes at a puzzle of a
 /// chosen difficulty before it gives up.
@@ -510,7 +510,7 @@ mod tests {
         let params = params(6, Style::Mixed, Some(Difficulty::Hard));
         let generated = generate_seeded(3, &params).unwrap();
         let attempts = generated.stats.attempts;
-        assert_eq!(attempts, 6);
+        assert_eq!(attempts, 7);
 
         // The same attempts by hand: each draws a board and removes its
         // clues, one after the other from one generator.

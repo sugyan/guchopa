@@ -11,8 +11,8 @@ use std::ops::ControlFlow;
 use guchopa_core::{Cell, Edge, Hand, Line};
 
 use super::LogicConfig;
-use super::state::{LineView, State};
-use super::step::{Action, Reason, Step, Technique};
+use super::state::{LineView, State, other};
+use super::step::{Action, Reason, Step, Technique, Witness};
 
 mod balanced_block;
 #[cfg(test)]
@@ -21,6 +21,7 @@ mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
 mod last_one;
+mod last_pair;
 mod line_enumeration;
 mod pair;
 mod quota_full;
@@ -36,7 +37,7 @@ mod testing;
 pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [Technique; 10] = [
+pub(crate) const IN_LINE: [Technique; 11] = [
     Technique::Pair,
     Technique::Sandwich,
     Technique::Sign,
@@ -45,6 +46,7 @@ pub(crate) const IN_LINE: [Technique; 10] = [
     Technique::EqualPairQuota,
     Technique::CrossPairCount,
     Technique::LastOne,
+    Technique::LastPair,
     Technique::BalancedBlock,
     Technique::LineEnumeration,
 ];
@@ -77,12 +79,12 @@ pub(crate) fn scan_line(
         Technique::EqualPairQuota => equal_pair_quota::scan(view, visit),
         Technique::CrossPairCount => cross_pair_count::scan(view, visit),
         Technique::LastOne => last_one::scan(view, visit),
+        Technique::LastPair => last_pair::scan(view, visit),
         Technique::BalancedBlock => balanced_block::scan(view, visit),
         Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
-        Technique::LastPair
-        | Technique::GroupCount
-        | Technique::WhatIfShort
-        | Technique::WhatIfLong => ControlFlow::Continue(()),
+        Technique::GroupCount | Technique::WhatIfShort | Technique::WhatIfLong => {
+            ControlFlow::Continue(())
+        }
     }
 }
 
@@ -147,6 +149,10 @@ enum Kind {
     CrossPairCount,
     /// The line lacks the hand once, and some cells cannot take it.
     LastOne,
+    /// The slot at `pos` carries `=` between two empty cells, and the line
+    /// lacks the hand twice. With the hand in both cells the line shows
+    /// `flaw`.
+    LastPair { pos: u8, flaw: Flaw },
     /// The blocks around `=`, the pairs of `x` and the cells that hold the
     /// hand fill its quota.
     BalancedBlock,
@@ -203,6 +209,7 @@ impl Instance {
             Kind::EqualPairQuota { .. } => Technique::EqualPairQuota,
             Kind::CrossPairCount => Technique::CrossPairCount,
             Kind::LastOne => Technique::LastOne,
+            Kind::LastPair { .. } => Technique::LastPair,
             Kind::BalancedBlock => Technique::BalancedBlock,
             Kind::LineEnumeration => Technique::LineEnumeration,
         }
@@ -236,6 +243,7 @@ impl Instance {
             Kind::EqualPairQuota { pos } => equal_pair_quota::reason(view, pos, hand),
             Kind::CrossPairCount => cross_pair_count::reason(view, hand),
             Kind::LastOne => last_one::reason(view, hand),
+            Kind::LastPair { pos, flaw } => last_pair::reason(view, pos, flaw, hand),
             Kind::BalancedBlock => balanced_block::reason(view, hand),
             Kind::LineEnumeration => line_enumeration::reason(view),
         }
@@ -250,6 +258,67 @@ impl Instance {
                 .map(|(cell, hand)| Action::Place { cell, hand })
                 .collect(),
             reason: self.reason(),
+        }
+    }
+}
+
+/// What breaks a rule in a line whose cells are all filled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Flaw {
+    /// The three cells from the position `start` on hold `hand`.
+    Triple { start: u8, hand: Hand },
+    /// The two ends of the slot at `pos` do not hold what its sign asks
+    /// for.
+    Sign { pos: u8 },
+}
+
+impl Flaw {
+    /// What breaks first when the cells of `view` at `with_a` hold the hand
+    /// `a` and every other cell of the line holds the other hand, or `None`
+    /// when the line then has no three equal hands in a row and keeps its
+    /// signs. The quota is not looked at.
+    ///
+    /// Three equal hands in a row come first, by their start, and then the
+    /// broken signs, by their position.
+    fn first(view: &LineView, a: Hand, with_a: u16) -> Option<Flaw> {
+        let with_b = view.all() & !with_a;
+        let triples = [with_a, with_b].map(|held| held & (held >> 1) & (held >> 2));
+        if let Some(start) = bits(triples[0] | triples[1]).next() {
+            let hand = if triples[0] >> start & 1 != 0 {
+                a
+            } else {
+                other(a)
+            };
+            return Some(Flaw::Triple { start, hand });
+        }
+        // The slots whose two ends hold different hands. The last position
+        // has no slot.
+        let unequal = (with_a ^ with_a >> 1) & (view.all() >> 1);
+        let broken = (view.same() & unequal) | (view.differ() & !unequal);
+        let pos = bits(broken).next()?;
+        Some(Flaw::Sign { pos })
+    }
+
+    /// The positions of the cells that show the flaw: the three cells, or
+    /// the two ends of the slot.
+    fn positions(self) -> u16 {
+        match self {
+            Flaw::Triple { start, .. } => 0b111 << start,
+            Flaw::Sign { pos } => 0b11 << pos,
+        }
+    }
+
+    /// The flaw as the witness of a reason in `line`.
+    fn witness(self, line: Line) -> Witness {
+        match self {
+            Flaw::Triple { start, hand } => {
+                let cells = [start, start + 1, start + 2].map(|at| line.cell(at));
+                Witness::Triple { cells, hand }
+            }
+            Flaw::Sign { pos } => {
+                let edge = line.edge(pos);
+                Witness::Sign { edge }
+            }
         }
     }
 }

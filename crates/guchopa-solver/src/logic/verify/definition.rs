@@ -22,7 +22,7 @@ use crate::logic::LogicConfig;
 use crate::logic::step::{Action, Blocked, Contradiction, Implication, Reason, Step, Technique};
 
 /// The techniques that look at a single line, in the order of the ladder.
-const IN_LINE: [Technique; 10] = [
+const IN_LINE: [Technique; 11] = [
     Technique::Pair,
     Technique::Sandwich,
     Technique::Sign,
@@ -31,6 +31,7 @@ const IN_LINE: [Technique; 10] = [
     Technique::EqualPairQuota,
     Technique::CrossPairCount,
     Technique::LastOne,
+    Technique::LastPair,
     Technique::BalancedBlock,
     Technique::LineEnumeration,
 ];
@@ -299,6 +300,29 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
+        Technique::LastPair => {
+            for (hand, rest) in HANDS {
+                let cells = held(hand);
+                if cells.len() + 2 != quota {
+                    continue;
+                }
+                for slot in 0..n - 1 {
+                    if !is_open(slot, Sign::Same) {
+                        continue;
+                    }
+                    let flaws = view.flaws(&view.with_pair(slot, hand, rest));
+                    if let Some(&witness) = flaws.first() {
+                        found.push(Reason::LastPair {
+                            line,
+                            edge: view.edge(slot),
+                            hand,
+                            cells: cells.clone(),
+                            witness,
+                        });
+                    }
+                }
+            }
+        }
         Technique::BalancedBlock => {
             let matching = Groups::walk(view, true);
             let covered = 2 * matching.blocks.len() + matching.pairs.len();
@@ -326,10 +350,7 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
-        Technique::LastPair
-        | Technique::GroupCount
-        | Technique::WhatIfShort
-        | Technique::WhatIfLong => {}
+        Technique::GroupCount | Technique::WhatIfShort | Technique::WhatIfLong => {}
     }
     found
 }

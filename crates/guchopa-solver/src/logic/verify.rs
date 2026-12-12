@@ -355,6 +355,21 @@ impl View {
             .collect()
     }
 
+    /// The line with `hand` at the empty positions `slot` and `slot + 1`
+    /// and `rest` in every other empty cell.
+    fn with_pair(&self, slot: usize, hand: Hand, rest: Hand) -> Vec<Hand> {
+        (0..self.len())
+            .map(|at| {
+                let taken = if at == slot || at == slot + 1 {
+                    hand
+                } else {
+                    rest
+                };
+                self.cells[at].unwrap_or(taken)
+            })
+            .collect()
+    }
+
     /// What is wrong with the full line `hands`, in the order in which a
     /// witness is chosen: three equal hands in a row by their start, then
     /// the broken signs by their position.
@@ -747,18 +762,7 @@ fn conclusions(
                     view.quota()
                 ));
             }
-            // The line with the hand in both ends of the pair and the other
-            // hand in every other empty cell.
-            let hands: Vec<Hand> = (0..view.len())
-                .map(|pos| {
-                    let filled = if pos == slot || pos == slot + 1 {
-                        *hand
-                    } else {
-                        rest
-                    };
-                    view.cells[pos].unwrap_or(filled)
-                })
-                .collect();
+            let hands = view.with_pair(slot, *hand, rest);
             view.is_broken(&hands, witness)
                 .map_err(|error| format!("the pair is not ruled out: {error}"))?;
             if view.flaws(&hands).first() != Some(witness) {
