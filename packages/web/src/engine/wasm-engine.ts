@@ -78,8 +78,14 @@ function eventText(event: EngineWorkerEvent): string {
  * calls that wait are rejected with the code `internal`, and every later
  * call as well. Nothing is retried here; whoever wants another try creates
  * another engine.
+ *
+ * `report` is told once why an engine ended that was not disposed of: it
+ * could not be started, it could not load the module, or its worker died.
  */
-export function createWorkerEngine(spawn: () => EngineWorker): WorkerEngine {
+export function createWorkerEngine(
+  spawn: () => EngineWorker,
+  report?: (failure: EngineFailure) => void,
+): WorkerEngine {
   let status: EngineStatus = "loading";
   /** Why the engine is `failed` or `stopped`. */
   let failure: EngineFailure | null = null;
@@ -96,7 +102,7 @@ export function createWorkerEngine(spawn: () => EngineWorker): WorkerEngine {
     return call;
   };
 
-  const end = (error: EngineFailure) => {
+  const end = (error: EngineFailure, disposed = false) => {
     if (failure !== null) return;
     status = status === "loading" ? "failed" : "stopped";
     failure = error;
@@ -105,6 +111,7 @@ export function createWorkerEngine(spawn: () => EngineWorker): WorkerEngine {
     waiting.clear();
     for (const call of calls) call.reject(error);
     worker?.terminate();
+    if (!disposed) report?.(error);
   };
 
   const send = (request: EngineRequest) => {
@@ -176,7 +183,7 @@ export function createWorkerEngine(spawn: () => EngineWorker): WorkerEngine {
     status: () => status,
     dispose: () => {
       // An engine that is disposed of before it was ready never worked either.
-      end(createEngineError("internal", "the engine was disposed of"));
+      end(createEngineError("internal", "the engine was disposed of"), true);
     },
   };
 }

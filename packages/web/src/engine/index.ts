@@ -3,6 +3,7 @@
  * through the `Engine` interface of the player, so this module is the one
  * place that knows about the worker and the WebAssembly module.
  */
+import type { EngineFailure } from "guchopa-player";
 import {
   createRestartableEngine,
   createWorkerEngine,
@@ -21,6 +22,14 @@ function spawn(): Worker {
 }
 
 /**
+ * Writes down why an engine ended. The page only says that the generator
+ * could not be started; the console keeps the reason for a bug report.
+ */
+function report(failure: EngineFailure): void {
+  console.error(`guchopa: the engine stopped (${failure.code}): ${failure.message}`);
+}
+
+/**
  * Creates the engine that generates the puzzles and the hints: the
  * WebAssembly module of the Rust engine in a Web Worker, so that a puzzle
  * that takes long does not hold up the page. The worker starts at once and
@@ -30,5 +39,5 @@ function spawn(): Worker {
  * starts a new worker.
  */
 export function createEngine(): RestartableEngine {
-  return createRestartableEngine(() => createWorkerEngine(spawn));
+  return createRestartableEngine(() => createWorkerEngine(spawn, report));
 }

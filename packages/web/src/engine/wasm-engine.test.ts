@@ -450,3 +450,48 @@ describe("an engine that can start over", () => {
     expect(workers).toHaveLength(3);
   });
 });
+
+describe("the report of an engine that ended", () => {
+  function reported() {
+    const worker = new FakeWorker();
+    const report = vi.fn();
+    const engine = createWorkerEngine(() => worker, report);
+    return { worker, engine, report };
+  }
+
+  it("tells why the module could not be loaded", () => {
+    const { worker, report } = reported();
+    worker.say({ ready: false, error: { code: "internal", message: "no module" } });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "internal", message: "no module" }),
+    );
+  });
+
+  it("tells that the worker died, once", () => {
+    const { worker, report } = reported();
+    worker.say({ ready: true });
+    worker.emit("error", { message: "gone" });
+    worker.emit("error", { message: "gone again" });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: "internal" }));
+  });
+
+  it("tells that the worker could not be started", () => {
+    const report = vi.fn();
+    createWorkerEngine(() => {
+      throw new Error("no workers here");
+    }, report);
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing about an engine that was disposed of or that works", async () => {
+    const { worker, engine, report } = reported();
+    worker.say({ ready: true });
+    const info = engine.info();
+    worker.say({ id: 1, ok: false, error: { code: "unsupported", message: "not offered" } });
+    await expect(info).rejects.toMatchObject({ code: "unsupported" });
+    engine.dispose();
+    expect(report).not.toHaveBeenCalled();
+  });
+});
