@@ -11,7 +11,9 @@ export default defineConfig(
     "target/",
     "**/node_modules/",
     "**/dist/",
+    "**/dist-subpath/",
     "**/pkg/",
+    "**/generated/",
     "**/coverage/",
     "**/test-results/",
     "**/playwright-report/",
@@ -48,8 +50,9 @@ export default defineConfig(
     },
   },
   {
-    // Tool configuration and end-to-end tests run in Node.
-    files: ["packages/*/*.config.ts", "packages/*/e2e/**/*.ts"],
+    // Tool configuration, the tests against the built engine and the
+    // end-to-end tests run in Node.
+    files: ["packages/*/*.config.ts", "packages/*/contract/**/*.ts", "packages/*/e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
 );

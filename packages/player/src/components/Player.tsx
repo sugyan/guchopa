@@ -549,9 +549,6 @@ function Game({
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
         </p>
-        {solved && (
-          <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
-        )}
         {engine !== undefined && (
           <HintPanel
             ref={panel}
@@ -588,12 +585,20 @@ function Game({
         canHint={canHint}
         hintBusy={searching}
       />
-      <p className="guchopa-status" role="status">
-        {solved ? (
-          <span className="guchopa-visually-hidden">{messages.solvedAnnouncement}</span>
-        ) : (
-          notice !== null && <span key={notice.id}>{notice.text}</span>
-        )}
+      {/*
+        The banner has the place of the line that reports a check, under the
+        controls: nothing above it moves when the board becomes solved.
+      */}
+      {solved && (
+        <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
+      )}
+      <p
+        className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
+        role="status"
+      >
+        {solved
+          ? messages.solvedAnnouncement
+          : notice !== null && <span key={notice.id}>{notice.text}</span>}
       </p>
       {resetting && (
         <ConfirmDialog

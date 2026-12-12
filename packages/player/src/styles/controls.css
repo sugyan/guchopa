@@ -158,31 +158,49 @@
     text-align: center;
   }
 
+  /* Beside the banner of a solved board the line is for assistive technology only and takes no room. */
+  .guchopa-player .guchopa-status.guchopa-visually-hidden {
+    min-height: 0;
+    margin: -1px;
+  }
+
+  /*
+   * The banner of a solved board, under the controls. It is exactly as wide
+   * as the column of the player, and low: the text on the left, the button
+   * on the right, or under the text where both do not fit into one row.
+   */
   .guchopa-player .guchopa-banner {
-    display: grid;
-    justify-items: center;
-    gap: 0.25rem;
-    padding: 0.875rem 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 0.75rem;
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
+    padding: 0.375rem 0.5rem 0.375rem 0.875rem;
     border: 1px solid color-mix(in srgb, var(--guchopa-color-success) 50%, transparent);
     border-radius: var(--guchopa-radius);
     background: color-mix(in srgb, var(--guchopa-color-success) 13%, var(--guchopa-color-surface));
-    text-align: center;
+  }
+
+  .guchopa-player .guchopa-banner-text {
+    display: grid;
+    align-content: center;
+    min-height: 2.75rem;
   }
 
   .guchopa-player .guchopa-banner-title {
     margin: 0;
     color: var(--guchopa-color-success);
-    font-size: 1.25rem;
+    font-size: 1.125rem;
     font-weight: 800;
     line-height: 1.2;
   }
 
   .guchopa-player .guchopa-banner-detail {
     margin: 0;
-    font-size: 0.9375rem;
-  }
-
-  .guchopa-player .guchopa-banner .guchopa-button {
-    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
   }
 }

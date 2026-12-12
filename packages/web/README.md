@@ -2,7 +2,9 @@
 
 The web app of [guchopa](../../README.md): a page around `PuzzleApp` of
 [guchopa-player](../player/README.md) that keeps the address bar in step with the puzzle on show.
-The package is private; it is built as a static site.
+The puzzles and the hints come from the Rust engine of the project, which the page runs as a
+WebAssembly module in a Web Worker; nothing is asked of a server. The package is private; it is
+built as a static site.
 
 ## Links
 
@@ -26,27 +28,147 @@ reload shows the puzzle as it was posed.
 
 A link is read strictly. When a parameter of the table is missing where it is required, repeated,
 or has a value that cannot be right, the page shows the form instead of a puzzle that was not
-meant. Other parameters are ignored. A link that reads well but asks for something the engine
-does not offer leads to the form with the reason.
+meant, with a line that says that the link does not lead to a puzzle. The address stays as it is,
+so that the mistake can be seen and corrected. Other parameters are ignored.
+
+A link that reads well but asks for something the engine does not offer leads to the nearest
+puzzle that it offers: the nearest size, mixed clues in place of a style that the size does not
+have, and any difficulty in place of one that the size and style do not offer, always with the
+seed of the link. The address is corrected in place, without a new entry of the history, so it
+says what is on show.
+
+A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
+be a rating that cannot be asked for with the size and style of the link: the engine lists the
+difficulties that it can aim at, and now and then a seed gives a puzzle above or below all of
+them. The badge and the title of the page show the rating; the address stays without one.
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
-of the address again; it starts fresh.
+of the address again; it starts fresh. The title of the page names the puzzle on show, for example
+`6 × 6 Hard, seed 123 · guchopa`, so the entries can be told apart in the history and in the tabs
+of the browser.
+
+## The engine
+
+The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine
+is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `generate` and `hint`.
+
+- `npm run build:wasm` builds the module with wasm-pack into `src/engine/pkg/`: a `.wasm` file
+  and the JavaScript that loads it. The directory is not kept in git.
+- `src/main.tsx` creates the engine once, before React renders. That starts a module worker,
+  which loads the module while the page is drawn. The bundler builds the worker as a file of its
+  own and gives the `.wasm` file an address next to it, so both are found under whatever path the
+  app is served from.
+- The worker posts one message that says whether the module could be loaded. From then on the
+  page sends every call as a message with a number, and the worker answers the calls in their
+  order with a message that carries the same number. Calls made before the module is ready wait
+  for it.
+- A call that the engine refuses rejects with an `Error` that carries the error code of the
+  engine, which `engineErrorCode` of the player reads.
+- When the module cannot be loaded, every call is rejected and the app says that the generator
+  could not be started. Its "Try again" button starts a new worker. The app offers the same
+  button when the module has not arrived after six seconds; the worker that still waits for it
+  is then replaced. The reason of a failure is written to the console.
+- A worker that dies after it has worked is replaced by the next call. When the replacement
+  cannot load the module, that call fails and the call after it starts another worker.
+- A module that throws anything but an error of the engine, the plain object with a code and a
+  message, has broken: a trap after a panic, for example, leaves it in a state that nobody knows.
+  The worker does not call such a module again. It marks the answer to that request as fatal and
+  answers every request that is already on its way in the same way. The page rejects the call
+  that met the failure and the calls that still wait, all with the code `internal`, stops the
+  worker and starts a new one with the next call.
+- The engine has no cancellation. A request that is no longer wanted is answered all the same,
+  and the answer is dropped. The request that follows it waits that long: nearly always a few
+  milliseconds, but the slowest requests that the engine offers, expert puzzles of 8 by 8 cells
+  with hands only, take about 0.14 seconds at the median and up to 1.5 seconds for one seed in
+  a few hundred, when the generator needs many attempts.
 
 ## Structure
 
 - `src/main.tsx` creates the engine and mounts the app.
-- `src/engine/index.ts` is the one place where the engine is made. It serves the fixture puzzles
-  of `guchopa-player/testing` for now; the WebAssembly engine will take their place here, and
-  nothing else in the app changes with it.
+- `src/engine/` is the engine of the app, behind the `Engine` interface of the player.
+  - `index.ts` is the one place where the engine is made, and the only module that the rest of
+    the app imports.
+  - `wasm-engine.ts` is the page's side: it sends every call to the worker and matches the
+    answers. An engine that could not be loaded rejects every call until it is started anew:
+    by the visitor, or by the next call once an engine has worked on this page.
+  - `worker.ts` loads the module, says once whether that worked, and answers the requests in
+    their order with `serve.ts`, which also keeps a module that broke from being called again.
+    `protocol.ts` holds the messages of both sides.
+  - `pkg/` is the built module.
+- `index.html` holds, inside the element that the app renders into, what the page shows until its
+  script has run: the header and the line of an app that waits, in the places where the app shows
+  them next, and a line for a browser without scripts. A test holds it to the header of the app.
+  `public/favicon.svg` is the icon of the page.
 - `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
-  pushes history entries and follows the back and forward buttons.
+  pushes history entries, follows the back and forward buttons and sets the title of the page.
 - `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.
 - `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server
   only. It shows the player and the app in states that are tedious to reach by hand: every
   fixture, both themes, a hint of every kind, and the form on engines that offer more than the
-  fixtures or that fail. Its query parameters are described at the top of the file.
-- `e2e/` holds the browser tests.
+  fixtures, that are slow or that fail. It uses the fixture engine of `guchopa-player/testing`
+  and needs no WebAssembly. Its query parameters are described at the top of the file.
+- `contract/` holds the tests that put the Rust engine and the TypeScript player side by side;
+  the next section describes them.
+- `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
+  reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
+  small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
+  history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
+  solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
+  see the app report it and recover. It also lets the module of the first worker throw like a
+  trap, to see that one hint fail and the next one come from a new worker. Two tests need a
+  puzzle that only some seeds give: a rating that cannot be asked for, and a board whose hint
+  is a chain of more than 12 moves. `contract.ts` names those seeds with the version of the
+  generator that they were found with.
+- `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
+  older than the Rust sources, which `scripts/wasm-state.js` finds out, and
+  `scripts/generate-contract.js` writes the contract file as a TypeScript module.
+
+## The engine and the player, held to each other
+
+The engine is written in Rust and the player in TypeScript, and the contract between them, the
+JSON shapes and the `Engine` interface, is written down twice. The file
+`crates/guchopa-wasm/tests/fixtures/contract.json` holds named calls of the engine with their
+answers; a test of the Rust side pins it against the native engine. The tests in `contract/` take
+it from there. They run in Node on the module that `build:wasm` built, as a part of `npm test`.
+
+- **The types.** `npm run generate:contract` writes the file as the TypeScript module
+  `contract/generated/entries.ts`, every entry as a literal that has to satisfy the types of the
+  player: the request of its call and its answer or its error. `npm run typecheck` compiles the
+  module, so a field that the two sides name or type differently is a compile error that names
+  the entry. The scripts `lint` and `typecheck` write the module anew before they run; it is not
+  kept in git. `types.test.ts` shows that the check bites: it compiles copies of the module with
+  one flaw each, such as a misspelt technique or a missing field, and expects each to be refused.
+- **The answers.** `replay.test.ts` makes every call of the file on the module and compares the
+  answer with the file, directly and through the function that answers the messages of the
+  worker. An error has to be a plain object with the code of the file. The message of an error
+  is compared as well, except where the request could not be read at all: that message comes
+  from the reader of the data and differs between JSON and JavaScript values.
+- **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
+  every difficulty that the engine says it offers, and plays each to the end by its hints, through the reducer of the
+  player. Every step has to pass `verifyStep` of the player, which checks a step by its own
+  reason without a solver; every list of a step has to be in the order that the contract fixes
+  (`order.ts`) and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
+  that point at cells of the board, and the reason of every move of a what-if has to hold on
+  the board that its frame shows; the game has to end in the solution of the engine, and the
+  hardest technique among the steps has to have the difficulty that the engine gave the puzzle.
+  Wrong entries have to come back as exactly the cells that `findMistakes` of the player finds.
+  One more test looks, on the smallest board, for a puzzle without a wanted difficulty whose
+  rating is not among the difficulties that the engine lists for its size and style, and plays
+  it like the others: the list says what can be asked for, not what a rating can be.
+  The hints of the contract file go through the same checks on the boards of their calls. One of
+  them is a what-if with a chain of more than 12 moves, which no rating follows and which the
+  engine gives where a right entry has left nothing shorter; its game is played on to the end.
+- **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
+  steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
+  of the real one, and every fixture has to be solved by the hints of the engine with the
+  difficulty that the fixture states. The two sample steps that are answers of the engine, the
+  chain that is longer than a rating follows and the chain with a line that cannot be
+  completed, have to be its hints for their boards to the letter.
+
+A change to a shape, to a technique or to an order of the contract has to be made on both sides,
+and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`
+again before them; the scripts refuse a module that is older than the sources.
 
 ## Development
 
@@ -54,22 +176,53 @@ Run these from the root of the repository:
 
 ```bash
 npm install
-npm run dev     # development server; reads the player from its sources
-npm run check   # lint, formatting, types and unit tests of every package
-npm run build   # the player library, then the app in packages/web/dist
-npm run e2e     # browser tests, against the production build
+npm run build:wasm   # the WebAssembly engine, into packages/web/src/engine/pkg
+npm run dev          # development server; reads the player from its sources
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the player library, then the app in packages/web/dist
+npm run e2e          # browser tests, against the production build
 ```
 
-The browser tests build the app and serve it on port 4173; they never use a server that is
-already running, which could serve an older build. Set `E2E_PORT` when that port is taken:
+`build:wasm` needs the Rust toolchain of the repository and
+[wasm-pack](https://github.com/drager/wasm-pack) 0.14.0. Run it once before the other scripts and
+again after a change to the Rust crates, also one that came with a merge or a change of the
+branch. A script that needs the module stops with one line that names `npm run build:wasm` when
+it does not find the module, and when a source of the engine was changed after the module was
+built: the manifests and the `src` directories of `crates/guchopa-wasm` and of the crates it
+depends on, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml`. The check compares the times of
+the last change, so a file that was only touched asks for a build as well.
+
+The package has these scripts of its own, which the scripts at the root call:
+
+| Script              | What it does                                                        |
+| ------------------- | ------------------------------------------------------------------- |
+| `dev`               | The development server.                                             |
+| `build`             | Checks the types of the sources and builds the app into `dist/`.    |
+| `preview`           | Serves a build.                                                     |
+| `typecheck`         | Checks the types of the sources, the tests and the contract module. |
+| `test`              | The unit tests and the tests of `contract/`.                        |
+| `e2e`               | The browser tests.                                                  |
+| `generate:contract` | Writes the contract file of the engine as `contract/generated/`.    |
+| `require:wasm`      | Fails with one line when the WebAssembly module is missing or old.  |
+
+The browser tests need Chromium as Playwright installs it (`npx playwright install chromium`).
+They build the app twice and serve both builds themselves: the build in `dist/` on port 4173,
+and a build for the path `/guchopa/` in `dist-subpath/` on port 4174, against which the smoke
+test runs once more, so that a host that does not serve the app from the root of its domain is
+covered. The tests never use a server that is already running, which could serve an older
+build. Set `E2E_PORT` when the ports are taken; the second server takes the next port:
 
 ```bash
 E2E_PORT=4273 npm run e2e
 ```
 
-The production build uses the built player package, as another app would. Set `BASE_PATH` for a
-host that does not serve the app from the root of its domain:
+The production build uses the built player package, as another app would. The bundler gives the
+worker and the `.wasm` file addresses of their own and writes them into the code that loads
+them. Set `BASE_PATH` for a host that does not serve the app from the root of its domain:
 
 ```bash
 BASE_PATH=/guchopa/ npm run build
 ```
+
+The workflow `web` in `.github/workflows/` runs `build:wasm`, `check`, `build` and `e2e` in this
+order for every push to `main` and every pull request.

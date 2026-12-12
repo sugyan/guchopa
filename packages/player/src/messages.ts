@@ -108,6 +108,14 @@ export interface HintMessages {
   }): string;
   /** The last `hand` cannot go into `cell`: the sign between `pair` would break. */
   blockedBySign(parts: { line: Line; cell: Cell; sign: "same" | "differ"; pair: CellPair }): string;
+  /**
+   * No empty cell of the line can take its last `hand`, which a move of a
+   * what-if can meet: the line cannot be completed. `others` tells whether
+   * the line has empty cells besides those that the frame has just listed
+   * with what stops the hand there. The sentence comes after what the frame
+   * arrives at, which holds for the listed cells by themselves.
+   */
+  lastOneNowhere(parts: { line: Line; hand: string; others: boolean }): string;
   /** The line can be completed in `total` ways only. */
   lineEnumeration(parts: { line: Line; total: number }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
@@ -117,6 +125,20 @@ export interface HintMessages {
   assumptionTitle: string;
   /** `current` counts the frames that tell the chain, from one. */
   implicationTitle(current: number, total: number): string;
+  /**
+   * Leads into a move of a what-if whose board is shown without hands that
+   * the frames before it placed: `cells` of the line are empty again,
+   * because this move follows from the same board as the moves that filled
+   * them.
+   */
+  sameBoard(parts: { line: Line; cells: readonly Cell[] }): string;
+  /**
+   * Leads into a move of a what-if that fills `cells` although a frame
+   * before it filled them: this move follows from the same board as the
+   * moves that filled them, and on that board the cells are empty. The
+   * board of the frame shows them with the hands of this move.
+   */
+  sameCell(parts: { line: Line; cells: readonly Cell[] }): string;
   contradictionTitle: string;
   conclusionTitle: string;
   /** Assumes `hand` in a cell. */
@@ -192,6 +214,19 @@ export interface HelpMessages {
 
 /** What `PuzzleApp` says around the player: the form that asks for a puzzle and its notices. */
 export interface AppMessages {
+  /** The accessible name of the app while no puzzle is on show. */
+  label: string;
+  /**
+   * The accessible name of the app while a puzzle is on show, which is
+   * announced when the puzzle arrives. `difficulty` is the name of the
+   * wanted difficulty, or `null` for any.
+   */
+  shownLabel(parts: {
+    size: number;
+    style: Style;
+    difficulty: string | null;
+    seed: string;
+  }): string;
   /** The heading of the form. */
   formTitle: string;
   /** The label of the choice between games. */
@@ -222,6 +257,8 @@ export interface AppMessages {
   preparing: string;
   /** The engine did not say what it offers. */
   infoFailed: string;
+  /** The engine has not said for a long time what it offers; follows `loading` or `preparing`. */
+  slow: string;
   retry: string;
   /** The engine offers no puzzles at all. */
   nothingOffered: string;
@@ -488,6 +525,11 @@ const hints: HintMessages = {
   blockedBySign: ({ line, cell, sign, pair }) =>
     `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]}\u00a0sign between ` +
     `${placesIn(line, pair)}.`,
+  lastOneNowhere: ({ line, hand, others }) =>
+    (others
+      ? `No other empty cell of the ${lineNoun(line)} can take the last ${hand} either, `
+      : `That leaves no cell for the last ${hand}, `) +
+    `so the ${lineNoun(line)} cannot be completed at all.`,
   lineEnumeration: ({ line, total }) =>
     total === 1
       ? `${capitalised(lineName(line))} can be completed in one way only.`
@@ -497,6 +539,18 @@ const hints: HintMessages = {
 
   assumptionTitle: "Suppose…",
   implicationTitle: (current, total) => `Then… (${current} of ${total})`,
+  sameBoard: ({ line, cells }) =>
+    cells.length === 1
+      ? `${capitalised(cellsIn(line, cells))} is shown empty again: this step follows from ` +
+        `the same board as the step that filled it.`
+      : `${capitalised(cellsIn(line, cells))} are shown empty again: this step follows from ` +
+        `the same board as the steps that filled them.`,
+  sameCell: ({ line, cells }) =>
+    cells.length === 1
+      ? `${capitalised(cellsIn(line, cells))} is still empty for this step, which follows from ` +
+        `the same board as the step that filled it.`
+      : `${capitalised(cellsIn(line, cells))} are still empty for this step, which follows from ` +
+        `the same board as the steps that filled them.`,
   contradictionTitle: "Contradiction",
   conclusionTitle: "Conclusion",
   assume: ({ cell, hand }) =>
@@ -577,6 +631,9 @@ function sizeName(size: number): string {
 }
 
 const app: AppMessages = {
+  label: "Puzzles",
+  shownLabel: ({ size, style, difficulty, seed }) =>
+    `Puzzle: ${sizeName(size)}, ${STYLES[style]}, ${difficulty ?? "Any difficulty"}, seed ${seed}`,
   formTitle: "New puzzle",
   game: "Game",
   gameName: (hands) => capitalised(listed(hands)),
@@ -595,6 +652,7 @@ const app: AppMessages = {
   loading: "Loading…",
   preparing: "Preparing the puzzle…",
   infoFailed: "The puzzle generator could not be started.",
+  slow: "This is taking longer than usual.",
   retry: "Try again",
   nothingOffered: "The puzzle generator offers no puzzles.",
   targetNotReached: ({ difficulty, seed, fixed }) =>

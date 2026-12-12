@@ -64,9 +64,29 @@ body {
 }
 
 /*
+ * The line of the page that waits for its script, which `index.html` holds.
+ * It stands where the app shows the same word while its engine loads.
+ */
+.app-wait {
+  margin: 3rem 0;
+  color: var(--app-muted);
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* A line above the form: about the link that led here, or about a browser without scripts. */
+.app-notice {
+  max-width: 26rem;
+  margin: 0 auto 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/*
  * The board may use the height that the page leaves, so that the whole
  * player stays in view on a desktop screen.
  */
 .app .guchopa-player {
-  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 19rem));
+  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 20rem));
 }

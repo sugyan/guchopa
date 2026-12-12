@@ -7,8 +7,8 @@ player that runs all of it in the browser through WebAssembly.
 
 The project is at an early stage. The core crate, the exact solver, the logic solver that rates
 a puzzle and gives hints, a generator of puzzles with a single solution and a chosen difficulty,
-a command-line tool, the WebAssembly module of the engine and the web player are in place; the
-web app does not run the module yet.
+a command-line tool, the WebAssembly module of the engine and the web player are in place, and
+the web app runs the engine as a WebAssembly module in a Web Worker.
 
 ## The two-hand game
 
@@ -55,7 +55,7 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
 | [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
-| `packages/web` | Web app around the player. It serves a fixed set of puzzles until the engine runs in a Web Worker. |
+| `packages/web` | Web app around the player. It runs the engine as a WebAssembly module in a Web Worker; its tests replay the contract file of the engine on the built module and play whole games with the player as judge. |
 | [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks the files and the history for content that must not be published. |
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
@@ -89,21 +89,25 @@ cargo test --workspace
 scripts/check-hygiene.sh
 ```
 
-The WebAssembly module is built with [wasm-pack](https://github.com/rustwasm/wasm-pack):
-
-```bash
-wasm-pack build crates/guchopa-wasm --target web --release
-```
+The WebAssembly module is built with [wasm-pack](https://github.com/rustwasm/wasm-pack) 0.14.0
+for the target `wasm32-unknown-unknown`: `npm run build:wasm` writes it to
+`packages/web/src/engine/pkg`. Run it once after `npm install` and again after every change to
+the crates; the scripts of the web app stop with one line when the module is missing or older
+than the Rust sources.
 
 The web packages form an npm workspace and need Node.js 22.13 or later:
 
 ```bash
 npm install
-npm run check   # lint, formatting, types and unit tests of every package
-npm run build   # the player library, then the web app
-npm run e2e     # browser tests of the web app, against the production build
-npm run dev     # development server of the web app
+npm run build:wasm   # the engine as a WebAssembly module, needed by everything below
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the player library, then the web app
+npm run e2e          # browser tests of the web app, against the production build
+npm run dev          # development server of the web app
 ```
+
+The workflows `rust` and `web` in `.github/workflows/` run these checks for every push to `main`
+and every pull request.
 
 Other projects install the built player from the branch `player-dist`; see
 [Installing](packages/player/README.md#installing) in the README of the player.

@@ -9,6 +9,11 @@ export default defineConfig(({ command, mode }) => ({
   // the root of their domain.
   base: process.env.BASE_PATH ?? "/",
   plugins: [react()],
+  worker: {
+    // The engine runs in a module worker, which imports the JavaScript of
+    // the WebAssembly module.
+    format: "es",
+  },
   resolve: {
     // The development server and the unit tests read the player from its
     // sources, so a change shows up without a build. The production build
@@ -28,6 +33,8 @@ export default defineConfig(({ command, mode }) => ({
   test: {
     environment: "happy-dom",
     setupFiles: ["src/test-setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    // The tests of `contract/` run the built engine in Node; each of them
+    // says so in its first line. Those of `scripts/` test the scripts.
+    include: ["src/**/*.test.{ts,tsx}", "contract/**/*.test.ts", "scripts/**/*.test.js"],
   },
 }));

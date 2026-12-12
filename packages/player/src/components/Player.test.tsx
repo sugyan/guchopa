@@ -309,6 +309,14 @@ describe("solving", () => {
     expect(screen.getByText("Without any checks or hints.")).toBeInTheDocument();
     expect(board).toHaveAttribute("data-solved");
     expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+    // The banner stands under the controls, so that it moves none of them.
+    const banner = screen.getByText("Solved!");
+    for (const name of ["Undo", "Reset", "Check"]) {
+      const control = screen.getByRole("button", { name });
+      expect(control.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+        0,
+      );
+    }
     expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
     for (let row = 0; row < 4; row++) {
       for (let col = 0; col < 4; col++) {

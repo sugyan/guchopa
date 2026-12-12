@@ -257,6 +257,38 @@ describe("hint texts", () => {
     );
   });
 
+  it("says which cells a move of a what-if is shown without", () => {
+    expect(hints.sameBoard({ line: col, cells: [at(3, 5)] })).toBe(
+      "The cell in row 4 is shown empty again: this step follows from the same board as " +
+        "the step that filled it.",
+    );
+    expect(hints.sameBoard({ line: row, cells: [at(0, 1), at(0, 4)] })).toBe(
+      "The cells in columns 2 and 5 are shown empty again: this step follows from the same " +
+        "board as the steps that filled them.",
+    );
+  });
+
+  it("says which cells a move of a what-if fills after another move of its round", () => {
+    expect(hints.sameCell({ line: col, cells: [at(3, 5)] })).toBe(
+      "The cell in row 4 is still empty for this step, which follows from the same board as " +
+        "the step that filled it.",
+    );
+    expect(hints.sameCell({ line: row, cells: [at(0, 1), at(0, 4)] })).toBe(
+      "The cells in columns 2 and 5 are still empty for this step, which follows from the same " +
+        "board as the steps that filled them.",
+    );
+  });
+
+  it("says that a line cannot be completed when its last hand fits no cell", () => {
+    expect(hints.lastOneNowhere({ line: row, hand: "paper", others: true })).toBe(
+      "No other empty cell of the row can take the last paper either, so the row cannot be " +
+        "completed at all.",
+    );
+    expect(hints.lastOneNowhere({ line: col, hand: "rock", others: false })).toBe(
+      "That leaves no cell for the last rock, so the column cannot be completed at all.",
+    );
+  });
+
   it("reports what happened to a request", () => {
     expect(hints.mistakes(1)).toBe("1 entry is incorrect. Correct it to get a hint.");
     expect(hints.mistakes(2)).toBe("2 entries are incorrect. Correct them to get a hint.");

@@ -98,9 +98,9 @@ function positionIn(line: Line, cell: Cell): number {
 }
 
 /**
- * Cells or edges of a line in the order of the line. The engine contract
- * leaves the order of most lists open, and the texts name cells from the
- * left or from the top.
+ * Cells or edges of a line in the order of the line. An engine gives them
+ * in this order already; the texts name cells from the left or from the
+ * top and do not rely on it.
  */
 function inOrder<T extends Cell>(line: Line, items: readonly T[]): T[] {
   return [...items].sort((a, b) => positionIn(line, a) - positionIn(line, b));
@@ -137,6 +137,37 @@ function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> 
       return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
     case "line-enumeration":
       return {};
+  }
+}
+
+/**
+ * Whether a reason reads wrongly on a board that holds `action` in its
+ * line although the reason was found without it. That is so when the hand
+ * lies in a cell that the reason calls empty, or when it is one more of the
+ * hand that the reason counts. A reason about filled cells and the cells
+ * that it fills itself reads the same with any other hand in the line.
+ */
+function disturbs(reason: SimpleReason, action: Action): boolean {
+  const key = cellKey(action.cell);
+  const onEdge = (edge: Edge) => edgeEnds(edge).some((cell) => cellKey(cell) === key);
+  switch (reason.kind) {
+    case "pair":
+    case "sandwich":
+    case "sign":
+      return false;
+    case "quota-full":
+      return action.hand === reason.hand;
+    case "equal-pair-capped":
+      return onEdge(reason.edge);
+    case "equal-pair-quota":
+      return action.hand === reason.hand || onEdge(reason.edge);
+    case "cross-pair-count":
+      return action.hand === reason.hand || reason.pairs.some(onEdge);
+    // These speak about every empty cell of the line.
+    case "last-one":
+    case "balanced-block":
+    case "line-enumeration":
+      return true;
   }
 }
 
@@ -287,6 +318,12 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
    * The last missing hand of a line: every blocked cell with what would
    * break there. Actions that only fill blocked cells need only the
    * witnesses of those cells; placing the hand itself needs all of them.
+   *
+   * Inside a what-if the hand can be blocked in every empty cell. Each
+   * blocked cell still takes the other hand for its own witness alone, so
+   * the conclusion stands; but a reader who looks for the cell that is left
+   * for the hand finds none, and the text says that the line is beyond
+   * help instead of leaving that open.
    */
   function explainLastOne(
     reason: ReasonOf<"last-one">,
@@ -321,7 +358,22 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       hand: name(reason.hand),
       other: name(other(reason.hand)),
     });
-    return [{ kind: "text", text: intro }, { kind: "list", items }, conclusion];
+    const pieces: HintPiece[] = [
+      { kind: "text", text: intro },
+      { kind: "list", items },
+      conclusion,
+    ];
+    if (reason.free.length === 0) {
+      pieces.push({
+        kind: "text",
+        text: hints.lastOneNowhere({
+          line,
+          hand: name(reason.hand),
+          others: items.length < blocked.length,
+        }),
+      });
+    }
+    return pieces;
   }
 
   /** The nudge and the explanation of a step that is not a what-if. */
@@ -436,20 +488,58 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       }
     }
 
+    // The moves of one round all start from the board at the end of the
+    // round before, and the reason of a move is true of that board: a cell
+    // that it calls empty may be filled by an earlier move of its round. A
+    // reason speaks about one line, so the frame of a move leaves out the
+    // hands that its own round has put into that line so far, as far as
+    // the reason would read wrongly with them, and says so. They are back
+    // with the next frame that they do not disturb. A cell that the move
+    // fills itself after an earlier move of its round, which is a conflict
+    // in the making, shows the hand of this move, and the frame says that
+    // the cell is empty on the board that the move follows from.
     const ghosts: Action[] = [assumption];
-    moves.forEach(({ reason: why, actions }, index) => {
-      ghosts.push(...actions);
+    /** The hands of the round that is being told. */
+    let found: Action[] = [];
+    moves.forEach(({ round, reason: why, actions }, index) => {
+      if (moves[index - 1]?.round !== round) found = [];
+      const line = lineOf(why);
+      const cellsOfLine = new Set(lineCells(line, puzzle.size).map(cellKey));
+      const own = new Set(actions.map((action) => cellKey(action.cell)));
+      const cellsOf = (wanted: (action: Action) => boolean) =>
+        new Map(
+          found
+            .filter((action) => cellsOfLine.has(cellKey(action.cell)) && wanted(action))
+            .map((action) => [cellKey(action.cell), action.cell]),
+        );
+      const refilled = cellsOf((action) => own.has(cellKey(action.cell)));
+      const hidden = cellsOf((action) => !own.has(cellKey(action.cell)) && disturbs(why, action));
+      const inLine = (cells: Map<string, Cell>) => inOrder(line, [...cells.values()]);
+      const leadIns: string[] = [
+        ...(hidden.size > 0 ? [hints.sameBoard({ line, cells: inLine(hidden) })] : []),
+        ...(refilled.size > 0 ? [hints.sameCell({ line, cells: inLine(refilled) })] : []),
+      ];
       frames.push({
         kind: "implication",
         title: hints.implicationTitle(index + 1, moves.length),
-        pieces: explain(why, actions),
+        pieces: [
+          ...leadIns.map((text): HintPiece => ({ kind: "text", text })),
+          ...explain(why, actions),
+        ],
         highlight: {
-          lines: [lineOf(why)],
+          lines: [line],
           ...premise(why),
           targets: actions.map((action) => action.cell),
-          ghosts: [...ghosts],
+          ghosts: [
+            ...ghosts.filter(
+              ({ cell: at }) => !hidden.has(cellKey(at)) && !refilled.has(cellKey(at)),
+            ),
+            ...actions,
+          ],
         },
       });
+      ghosts.push(...actions);
+      found.push(...actions);
     });
 
     // The board at the end of the chain. A cell with two demands stays empty.
@@ -509,8 +599,19 @@ export function hasHints(rules: Rules): boolean {
  * - a simple step then has one explanation: the reason, with the premise
  *   highlighted and the placements shown as ghost hands;
  * - a what-if shows its assumption, the forced moves in the order of the
- *   chain while the ghost hands accumulate, the contradiction and the
- *   conclusion. Moves of one round that have the same reason share a frame.
+ *   chain, the contradiction and the conclusion. Moves of one round that
+ *   have the same reason share a frame. The ghost hands accumulate along
+ *   the chain, with one exception: the moves of a round all follow from
+ *   the board before that round, so the frame of a move leaves out a hand
+ *   that an earlier move of its round put where its reason sees an empty
+ *   cell or counts the hands, and says so. What a frame says about its
+ *   line is then true of the board that is shown with it. Where a move
+ *   fills a cell that an earlier move of its round has filled, the frame
+ *   shows the hand of this move and says that the cell is empty on the
+ *   board that the move follows from; the contradiction comes next.
+ *   A move that follows from the last missing hand of a line is told with
+ *   what stops that hand in the cells that the move fills; when the hand
+ *   fits no cell at all, the frame says that the line cannot be completed.
  *
  * The texts name cells in the order of their line, whatever the order of
  * the lists in the step.

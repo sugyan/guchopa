@@ -6,11 +6,18 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "require:wasm": "node scripts/require-wasm.js",
+    "generate:contract": "node scripts/generate-contract.js",
+    "predev": "npm run --silent require:wasm",
     "dev": "vite",
+    "prebuild": "npm run --silent require:wasm",
     "build": "tsc -p tsconfig.dist.json && vite build",
     "preview": "vite preview",
+    "pretypecheck": "npm run --silent require:wasm && npm run --silent generate:contract",
     "typecheck": "tsc -b",
+    "pretest": "npm run --silent require:wasm",
     "test": "vitest run",
+    "pree2e": "npm run --silent require:wasm",
     "e2e": "playwright test"
   },
   "dependencies": {

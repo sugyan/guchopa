@@ -99,22 +99,52 @@ function Game({ engine }: { engine: Engine }) {
 `PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
 for the chosen size and style, and the choice of the game appears when the engine lists more than
-one. "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
+one. The difficulties of that list are those that can be asked for. A puzzle that is asked for
+without one, with the choice "Any", has whatever rating came up, and that can be a rating that
+the list does not hold: the badge above the board then shows it, and the form stays as it was.
+"Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
 "New puzzle" returns to the form with the settings kept and the seed field empty, so the next
-puzzle is another one. When the engine turns a request down, the form says why. An answer of the
-engine that arrives after the request was cancelled or replaced is dropped.
+puzzle is another one. When the engine turns a request down, the form says why, in the place of
+the help text under the seed field, so the button that sends the form stays where it is.
 
-| Property         | Type                              | Meaning                                                                                                             |
-| ---------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                   |
-| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate at once instead of showing the form, for example from a link. Read once, at mount.  |
-| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request holds the seed that was used, so the same request gives the same puzzle. |
-| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.            |
-| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                             |
-| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                          |
-| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                 |
-| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                          |
-| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                |
+While the engine works on a request, the button of the form is busy and a Cancel button stands
+next to it; the rest of the form stays usable. Cancel withdraws the request, and so does any
+change to the settings or the seed, because the form then asks for another puzzle. The engine is
+not interrupted: the answer to a withdrawn request is dropped when it arrives.
+
+While the engine has not said what it offers, the app shows a notice in place of the form. When
+the engine fails to say it, or has not said it after six seconds, the notice offers to try again;
+`onRetry` tells the host, whose engine may need a new start before the app asks again. The
+notice for an initial request offers to cancel once the wait has lasted half a second: most
+waits are shorter, and a button that appears where another one was just pressed must not catch
+the second press of a double click.
+
+The app is a group with a name for assistive technology: the puzzle on show with its settings
+and its seed, or else a general one. It takes the focus when a press of a button replaces the
+view under that button, for example when a puzzle arrives, so the puzzle is announced and the
+keyboard stays where the next step is. A request that is cancelled from the form leaves the
+focus on the button that sends the form, and the form announces that a puzzle is being generated
+when that takes more than a moment.
+
+| Property         | Type                              | Meaning                                                                                                                                                                    |
+| ---------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                                          |
+| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                                      |
+| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.                |
+| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                                   |
+| `onRetry`        | `() => void`                      | Optional. "Try again" was pressed: the engine could not say what it offers, or took too long. The app asks again right after the call; a host starts its engine anew here. |
+| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                                    |
+| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                                 |
+| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                                        |
+| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                                 |
+| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                                       |
+
+An initial request is generated as soon as the engine has said what it offers, and it is held to
+that list like the form: where the engine does not offer its game, its size, its style or its
+difficulty, the nearest request that the engine offers is generated in its place, with the same
+seed. The nearest size is taken, mixed clues or else the first style in place of a style that the
+size does not have, and any difficulty in place of one that the size and style do not offer.
+`onGenerated` reports the request that was generated.
 
 The app keeps nothing outside itself: it never reads or writes the address bar or the storage of
 the browser. A host that wants links to puzzles passes the request of a link as `initialRequest`
@@ -152,6 +182,9 @@ imported once by the host; the components themselves import no CSS.
 
 A new `puzzle` or `solution` object starts a new game, so keep both stable while a game is in
 progress.
+
+The completion banner appears under the controls, in the place of the line that reports a check,
+so the board and the buttons stay where they are when the last cell is filled.
 
 ### Properties of `Player`
 
@@ -209,12 +242,25 @@ acts on the answer:
   names the technique and points at the row, column or cell to look at; the next one explains the
   step, with its starting point highlighted and the hands it places drawn small on the board;
   the last frame offers to apply it. A what-if goes through its assumption, every move the
-  assumption forces, the contradiction and the conclusion. Applying a hint is one move for undo.
+  assumption forces, the contradiction and the conclusion, and the board collects the hands of
+  these moves. Moves that follow from the same board are told one after the other; where one
+  of them fills a cell that the next one reasons about as empty, the board of the next one
+  shows that cell empty again and the text says so, so that every frame is true of the board
+  it is shown with. Where the next one fills that very cell, which is a contradiction in the
+  making, its frame shows its own hand there and says that the cell is empty on the board that
+  the move follows from. A move that rests on the last missing hand of a row or column is told
+  with what stops that hand in the cells that the move fills; where no cell at all can take the
+  hand, the frame adds that the line cannot be completed. A chain has no greatest length: a
+  puzzle is rated with chains of 12 moves at most, but the hint for a board that right entries
+  have brought about can be a longer one, and the panel has a frame for every move of it.
+  Applying a hint is one move for undo.
   The texts name cells by row and column, so the empty cells of the row or column that a frame
   marks carry their number in a corner.
 - Wrong entries are flagged as by a check, and no hint is given until they are corrected.
-- When the engine finds no step, the player offers to reveal one cell from the solution: the
-  selected cell if it is empty, otherwise the first empty one.
+- When the engine is stuck, the player offers to reveal one cell from the solution: the
+  selected cell if it is empty, otherwise the first empty one. An engine is stuck when no
+  technique applies and no what-if of any length refutes a hand, which has not been seen on a
+  generated puzzle but is not ruled out.
 - When the engine fails, the player says so and the game goes on.
 
 Any change of the board closes an open hint, and an answer that arrives for a board that has
@@ -300,7 +346,9 @@ The player is assembled from parts that a host can also use on its own.
 - `handSymbols` and `letterSymbols` are the built-in symbol sets.
 - The engine contract: `Engine`, `Puzzle`, `GenerateRequest`, `GenerateResult`, `Hint`, `Step` and
   the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
-  `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings.
+  `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also
+  fixes the order of every list inside a step, which the documentation of the types states, so
+  an engine gives the same step as the same JSON every time.
 
 Every string of the user interface is part of `Messages`: those of the hints under `hints`, those
 of the description of the game under `help`, and those of the form of `PuzzleApp` under `app`.
@@ -315,9 +363,14 @@ names of hands, so a translation can reword them freely.
   step; it rejects a three-hand puzzle as unsupported. The options `steps` and `hint` script it;
 - `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
-  first step a solver would find on their board;
+  first step a solver would find on their board. Two what-ifs on the fixture `master6` are
+  answers of the engine, kept because no hand-built board shows the same: a chain of fourteen
+  moves, more than a rating follows, and a chain with a move that rests on a row whose last
+  missing hand fits no cell;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
-  solver;
+  solver. It judges what a step says: it accepts the lists of a step in any order, except that
+  the moves of a what-if have to come round by round. `verifyImplication` checks one move of a
+  what-if on the board that it starts from;
 - `parsePuzzle` and `parseSolution`, which read the text format of the project.
 
 ## Development
@@ -326,11 +379,28 @@ Run these from the root of the repository:
 
 ```bash
 npm install
-npm run check   # lint, formatting, types and unit tests of every package
-npm run build   # the library in packages/player/dist, then the web app
-npm run e2e     # browser tests of the web app, against the production build
-npm run dev     # development server of the web app; /gallery.html shows the player in many states
+npm run check:player            # lint, formatting, types and unit tests of this package
+npm run build -w guchopa-player # the library in packages/player/dist
 ```
+
+The package itself never needs WebAssembly: its tests and its build run on the fixture engine.
+The scripts that include the web app do, because the app runs the real engine. They need the
+module that `npm run build:wasm` builds, as the [README of the web app](../web/README.md)
+describes:
+
+```bash
+npm run build:wasm   # the WebAssembly engine for the web app
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the library, then the web app
+npm run e2e          # browser tests of the web app, against the production build
+npm run dev          # development server of the web app; /gallery.html shows the player in many states
+```
+
+The tests of the web app also hold this package to the real engine: they compile the answers that
+the Rust side pins against the types of the contract, and they play whole games on the
+WebAssembly module with `verifyStep`, `hintFrames` and the reducer as judges. A change to the
+contract, to the frames of a hint or to the fixtures of `guchopa-player/testing` is therefore
+checked with `npm run check`, not with `check:player` alone.
 
 The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `hint/` (the
 frames of a hint), `help/` (the rules of the game with their pictures), `app/` (what a form can

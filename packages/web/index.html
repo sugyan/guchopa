@@ -8,10 +8,38 @@
       name="description"
       content="guchopa: a logic puzzle played with the hands of rock-paper-scissors."
     />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>guchopa</title>
+    <noscript>
+      <style>
+        .app-wait {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!--
+        What the page shows until its script has run: the header of the app
+        and the line of an app that waits for its engine. The app replaces
+        it with the same header in the same place.
+      -->
+      <div class="app">
+        <header class="app-header">
+          <h1 class="app-title">guchopa</h1>
+          <p class="app-tagline">A logic puzzle played with rock and paper.</p>
+        </header>
+        <main class="app-main">
+          <p class="app-wait">Loading…</p>
+          <noscript>
+            <p class="app-notice">
+              This page needs JavaScript: it makes its puzzles in the browser.
+            </p>
+          </noscript>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

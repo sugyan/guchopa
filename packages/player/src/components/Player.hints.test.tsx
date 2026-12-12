@@ -364,6 +364,38 @@ describe("a step", () => {
     expect(content(3, 0)).toBe("paper");
   });
 
+  it("walks through a chain of more than twelve moves and applies its end", async () => {
+    const sample = sampleSteps.whatIfBeyond;
+    if (sample.step.reason.kind !== "what-if") throw new Error("not a what-if");
+    const moves = sample.step.reason.chain.length;
+    expect(moves).toBeGreaterThan(12);
+    const { user } = setupSample(sample);
+    await user.click(button("Hint"));
+    const region = await panel();
+    expect(within(region).getByText("What if? Long chain")).toBeInTheDocument();
+    expect(within(region).getByText(`Step 1 of ${moves + 4}`)).toBeInTheDocument();
+    await user.click(button("Next"));
+    expect(ghosts()).toEqual(["4,4"]);
+    for (let move = 1; move <= moves; move++) {
+      await user.click(button("Next"));
+      expect(within(region).getByText(`Then… (${move} of ${moves})`)).toBeInTheDocument();
+      // The board collects the hands; a frame can leave out one of its own round.
+      expect(ghosts()).toContain("4,4");
+      expect(ghosts().length).toBeGreaterThan(move / 2);
+      expect(ghosts().length).toBeLessThanOrEqual(move + 1);
+    }
+    expect(within(region).getByText(/is still empty for this step/)).toBeInTheDocument();
+    await user.click(button("Next"));
+    expect(within(region).getByText("Contradiction")).toBeInTheDocument();
+    expect(marked("data-conflict")).toEqual(["4,3"]);
+    expect(ghosts()).toHaveLength(moves - 1);
+    await user.click(button("Next"));
+    expect(within(region).getByText(`Step ${moves + 4} of ${moves + 4}`)).toBeInTheDocument();
+    await user.click(button("Apply"));
+    expect(closed()).toBe(true);
+    expect(content(4, 4)).toBe("rock");
+  });
+
   it("closes a step that changes nothing when it is applied", async () => {
     // The step fills a given cell, which the game never changes.
     const step: Step = {
