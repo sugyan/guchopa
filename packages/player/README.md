@@ -23,9 +23,20 @@ npm install github:<owner>/<repository>#player-dist
 ```
 
 The branch is rebuilt by every change to the player on `main` and holds a single commit, the
-latest build: there are no versions to choose from, and the lock file of the project records the
-commit that it installed. The modules are not minified and come without source maps.
-`scripts/build-player-dist.sh` assembles the same package locally.
+latest build. The lock file of the project records the commit that it installed, and
+`npm update guchopa-player` moves the project to the latest build.
+
+Every build also has a tag that never moves: `player-dist-` followed by the first eight characters
+of the commit of `main` that it was built from. The tag keeps a build in the repository after the
+branch has gone on, so `npm ci` still finds the commit of a lock file, and a project that wants to
+stay on one build names the tag in place of the branch:
+
+```bash
+npm install github:<owner>/<repository>#player-dist-<commit>
+```
+
+A build has no version number of its own; its tag names it. The modules are not minified and come
+without source maps. `scripts/build-player-dist.sh` assembles the same package locally.
 
 The host provides:
 
