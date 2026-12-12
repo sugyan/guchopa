@@ -3,6 +3,7 @@ import type {
   Cell,
   Edge,
   Hand,
+  Implication,
   Line,
   Puzzle,
   Reason,
@@ -345,13 +346,9 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
         const implications = reason.chain.filter((item) => item.round === round);
         demand(implications.length > 0, `round ${round} is empty`);
         const hands = new Map<string, { cell: Cell; hands: Hand[] }>();
-        for (const { action, reason: why } of implications) {
-          demand(action.kind === "place", "an implication does not place a hand");
-          demand(handAt(state, action.cell) === null, "an implication fills a cell that is filled");
-          demand(
-            follows(puzzle, state, why, true).some((item) => sameValue(item, action)),
-            `the ${why.kind} of round ${round} does not give its action`,
-          );
+        for (const implication of implications) {
+          const { action } = implication;
+          implied(puzzle, state, implication);
           const entry = hands.get(cellKey(action.cell)) ?? { cell: action.cell, hands: [] };
           demand(!entry.hands.includes(action.hand), "an implication is listed twice");
           entry.hands.push(action.hand);
@@ -393,6 +390,32 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
       return [{ kind: "place", cell: reason.cell, hand: other(reason.assumed) }];
     }
   }
+}
+
+/** One move of a chain on the board it starts from: the reason holds and gives the action. */
+function implied(puzzle: Puzzle, grid: Grid, { round, action, reason }: Implication): void {
+  demand(action.kind === "place", "an implication does not place a hand");
+  demand(handAt(grid, action.cell) === null, "an implication fills a cell that is filled");
+  demand(
+    follows(puzzle, grid, reason, true).some((item) => sameValue(item, action)),
+    `the ${reason.kind} of round ${round} does not give its action`,
+  );
+}
+
+/**
+ * Checks one move of a what-if chain on the board that it is said to start
+ * from: its reason has to hold on `cells` by its own fields, and its action
+ * has to fill an empty cell and be among what follows from the reason. The
+ * board of a move is the board of the hint with the assumed hand and the
+ * moves of the earlier rounds; the other moves of its own round are not on
+ * it. A reason may give further actions on that board: a chain lists only
+ * the moves that its contradiction rests on.
+ *
+ * Throws an error that names the first flaw it finds.
+ */
+export function verifyImplication(puzzle: Puzzle, cells: Grid, implication: Implication): void {
+  demand(puzzle.rules.hands === 2, "only the two-hand game has hint steps");
+  implied(puzzle, cells, implication);
 }
 
 /**

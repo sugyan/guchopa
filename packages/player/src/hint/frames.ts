@@ -140,6 +140,37 @@ function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> 
   }
 }
 
+/**
+ * Whether a reason reads wrongly on a board that holds `action` in its
+ * line although the reason was found without it. That is so when the hand
+ * lies in a cell that the reason calls empty, or when it is one more of the
+ * hand that the reason counts. A reason about filled cells and the cells
+ * that it fills itself reads the same with any other hand in the line.
+ */
+function disturbs(reason: SimpleReason, action: Action): boolean {
+  const key = cellKey(action.cell);
+  const onEdge = (edge: Edge) => edgeEnds(edge).some((cell) => cellKey(cell) === key);
+  switch (reason.kind) {
+    case "pair":
+    case "sandwich":
+    case "sign":
+      return false;
+    case "quota-full":
+      return action.hand === reason.hand;
+    case "equal-pair-capped":
+      return onEdge(reason.edge);
+    case "equal-pair-quota":
+      return action.hand === reason.hand || onEdge(reason.edge);
+    case "cross-pair-count":
+      return action.hand === reason.hand || reason.pairs.some(onEdge);
+    // These speak about every empty cell of the line.
+    case "last-one":
+    case "balanced-block":
+    case "line-enumeration":
+      return true;
+  }
+}
+
 /** The builders of the frames of one hint. */
 function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintContext) {
   const { hints } = messages;
@@ -436,20 +467,48 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       }
     }
 
+    // The moves of one round all start from the board at the end of the
+    // round before, and the reason of a move is true of that board: a cell
+    // that it calls empty may be filled by an earlier move of its round. A
+    // reason speaks about one line, so the frame of a move leaves out the
+    // hands that its own round has put into that line so far, as far as
+    // the reason would read wrongly with them, and says so. They are back
+    // with the next frame that they do not disturb.
     const ghosts: Action[] = [assumption];
-    moves.forEach(({ reason: why, actions }, index) => {
-      ghosts.push(...actions);
+    /** The hands of the round that is being told. */
+    let found: Action[] = [];
+    moves.forEach(({ round, reason: why, actions }, index) => {
+      if (moves[index - 1]?.round !== round) found = [];
+      const line = lineOf(why);
+      const cellsOfLine = new Set(lineCells(line, puzzle.size).map(cellKey));
+      const hidden = new Map(
+        found
+          .filter((action) => cellsOfLine.has(cellKey(action.cell)) && disturbs(why, action))
+          .map((action) => [cellKey(action.cell), action.cell]),
+      );
+      const pieces = explain(why, actions);
       frames.push({
         kind: "implication",
         title: hints.implicationTitle(index + 1, moves.length),
-        pieces: explain(why, actions),
+        pieces:
+          hidden.size > 0
+            ? [
+                {
+                  kind: "text",
+                  text: hints.sameBoard({ line, cells: inOrder(line, [...hidden.values()]) }),
+                },
+                ...pieces,
+              ]
+            : pieces,
         highlight: {
-          lines: [lineOf(why)],
+          lines: [line],
           ...premise(why),
           targets: actions.map((action) => action.cell),
-          ghosts: [...ghosts],
+          ghosts: [...ghosts.filter((ghost) => !hidden.has(cellKey(ghost.cell))), ...actions],
         },
       });
+      ghosts.push(...actions);
+      found.push(...actions);
     });
 
     // The board at the end of the chain. A cell with two demands stays empty.
@@ -509,8 +568,13 @@ export function hasHints(rules: Rules): boolean {
  * - a simple step then has one explanation: the reason, with the premise
  *   highlighted and the placements shown as ghost hands;
  * - a what-if shows its assumption, the forced moves in the order of the
- *   chain while the ghost hands accumulate, the contradiction and the
- *   conclusion. Moves of one round that have the same reason share a frame.
+ *   chain, the contradiction and the conclusion. Moves of one round that
+ *   have the same reason share a frame. The ghost hands accumulate along
+ *   the chain, with one exception: the moves of a round all follow from
+ *   the board before that round, so the frame of a move leaves out a hand
+ *   that an earlier move of its round put where its reason sees an empty
+ *   cell or counts the hands, and says so. What a frame says about its
+ *   line is then true of the board that is shown with it.
  *
  * The texts name cells in the order of their line, whatever the order of
  * the lists in the step.

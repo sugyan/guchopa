@@ -7,7 +7,8 @@
  *
  * - `verifyStep` reads the reason of the step as a certificate on the board
  *   of the game, without any code of a solver;
- * - `hintFrames` turns the step into what the hint panel shows;
+ * - `hintFrames` turns the step into what the hint panel shows, and what a
+ *   frame of a what-if says has to be true of the board that it shows;
  * - the game state of the player applies the step and compares the board
  *   with the solution.
  *
@@ -32,11 +33,13 @@ import {
   type GenerateRequest,
   type GenerateResult,
   type Hand,
+  type HintFrame,
+  type Implication,
   type Puzzle,
   type Step,
   type Technique,
 } from "guchopa-player";
-import { verifyStep } from "guchopa-player/testing";
+import { verifyImplication, verifyStep } from "guchopa-player/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
@@ -119,6 +122,58 @@ function wrongHand(game: GameState, cell: Cell): Hand {
   return handAt(game.solution, cell) === 0 ? 1 : 0;
 }
 
+/**
+ * The frames that tell the chain of a what-if. The moves of one round all
+ * follow from the board before that round, so a move can fill a cell that a
+ * later move of its round calls empty. Whatever a frame leaves out for
+ * that, the reason of each move that it tells has to hold on the board that
+ * it shows: the board of the game with the ghost hands, apart from the
+ * cells that the frame fills itself. The hands of the earlier rounds are
+ * always shown, and every move of the chain is told by one frame.
+ */
+function checkChainFrames(
+  puzzle: Puzzle,
+  game: GameState,
+  chain: readonly Implication[],
+  frames: readonly HintFrame[],
+  where: string,
+): void {
+  const key = ({ row, col }: Cell) => `${row},${col}`;
+  let told = 0;
+  for (const [index, frame] of frames.entries()) {
+    if (frame.kind !== "implication") continue;
+    const at = `${where}, frame ${index + 1}`;
+    const targets = new Set((frame.highlight.targets ?? []).map(key));
+    // The board draws one hand per cell: the last one that is listed for it.
+    const shown = new Map((frame.highlight.ghosts ?? []).map((ghost) => [key(ghost.cell), ghost]));
+    const board = game.cells.map((row) => [...row]);
+    for (const [place, { cell, hand }] of shown) {
+      const row = board[cell.row];
+      if (row !== undefined && !targets.has(place)) row[cell.col] = hand;
+    }
+    const moves = chain.filter(
+      ({ action }) =>
+        targets.has(key(action.cell)) && shown.get(key(action.cell))?.hand === action.hand,
+    );
+    expect(moves.length, at).toBeGreaterThan(0);
+    expect(new Set(moves.map(({ round }) => round)).size, at).toBe(1);
+    told += moves.length;
+    for (const move of moves) {
+      try {
+        verifyImplication(puzzle, board, move);
+      } catch (thrown) {
+        const reason = thrown instanceof Error ? thrown.message : String(thrown);
+        throw new Error(`${at}: ${reason}\n${JSON.stringify(move)}`, { cause: thrown });
+      }
+    }
+    const before = chain.filter(({ round }) => round < (moves[0]?.round ?? 0));
+    for (const { action } of before) {
+      expect(shown.get(key(action.cell))?.hand, at).toBe(action.hand);
+    }
+  }
+  expect(told, where).toBe(chain.length);
+}
+
 /** What a step shows in the hint panel, checked as far as it concerns the board. */
 function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string): void {
   const frames = hintFrames(step, {
@@ -157,6 +212,9 @@ function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string)
   }
   // The last frame is the one that offers the step: it shows what the step places.
   expect(frames.at(-1)?.highlight.ghosts, where).toEqual(step.actions);
+  if (step.reason.kind === "what-if") {
+    checkChainFrames(puzzle, game, step.reason.chain, frames, where);
+  }
 }
 
 /** One step of the engine on the board of a game, before it is applied. */

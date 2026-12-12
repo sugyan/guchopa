@@ -117,6 +117,13 @@ export interface HintMessages {
   assumptionTitle: string;
   /** `current` counts the frames that tell the chain, from one. */
   implicationTitle(current: number, total: number): string;
+  /**
+   * Leads into a move of a what-if whose board is shown without hands that
+   * the frames before it placed: `cells` of the line are empty again,
+   * because this move follows from the same board as the moves that filled
+   * them.
+   */
+  sameBoard(parts: { line: Line; cells: readonly Cell[] }): string;
   contradictionTitle: string;
   conclusionTitle: string;
   /** Assumes `hand` in a cell. */
@@ -497,6 +504,12 @@ const hints: HintMessages = {
 
   assumptionTitle: "Suppose…",
   implicationTitle: (current, total) => `Then… (${current} of ${total})`,
+  sameBoard: ({ line, cells }) =>
+    cells.length === 1
+      ? `${capitalised(cellsIn(line, cells))} is shown empty again: this step follows from ` +
+        `the same board as the step that filled it.`
+      : `${capitalised(cellsIn(line, cells))} are shown empty again: this step follows from ` +
+        `the same board as the steps that filled them.`,
   contradictionTitle: "Contradiction",
   conclusionTitle: "Conclusion",
   assume: ({ cell, hand }) =>

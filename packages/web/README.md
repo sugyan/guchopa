@@ -119,7 +119,8 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   player. Every step has to pass `verifyStep` of the player, which checks a step by its own
   reason without a solver; every list of a step has to be in the order that the contract fixes
   (`order.ts`) and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
-  that point at cells of the board; the game has to end in the solution of the engine, and the
+  that point at cells of the board, and the reason of every move of a what-if has to hold on
+  the board that its frame shows; the game has to end in the solution of the engine, and the
   hardest technique among the steps has to have the difficulty that the engine gave the puzzle.
   Wrong entries have to come back as exactly the cells that `findMistakes` of the player finds.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample

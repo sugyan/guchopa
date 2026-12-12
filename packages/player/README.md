@@ -225,7 +225,11 @@ acts on the answer:
   names the technique and points at the row, column or cell to look at; the next one explains the
   step, with its starting point highlighted and the hands it places drawn small on the board;
   the last frame offers to apply it. A what-if goes through its assumption, every move the
-  assumption forces, the contradiction and the conclusion. Applying a hint is one move for undo.
+  assumption forces, the contradiction and the conclusion, and the board collects the hands of
+  these moves. Moves that follow from the same board are told one after the other; where one
+  of them fills a cell that the next one reasons about as empty, the board of the next one
+  shows that cell empty again and the text says so, so that every frame is true of the board
+  it is shown with. Applying a hint is one move for undo.
   The texts name cells by row and column, so the empty cells of the row or column that a frame
   marks carry their number in a corner.
 - Wrong entries are flagged as by a check, and no hint is given until they are corrected.
@@ -336,7 +340,8 @@ names of hands, so a translation can reword them freely.
   first step a solver would find on their board;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
   solver. It judges what a step says: it accepts the lists of a step in any order, except that
-  the moves of a what-if have to come round by round;
+  the moves of a what-if have to come round by round. `verifyImplication` checks one move of a
+  what-if on the board that it starts from;
 - `parsePuzzle` and `parseSolution`, which read the text format of the project.
 
 ## Development
