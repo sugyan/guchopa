@@ -65,11 +65,14 @@ fn a_technique_is_its_name() {
         "equal-pair-quota",
         "cross-pair-count",
         "last-one",
+        "last-pair",
+        "group-count",
         "balanced-block",
         "line-enumeration",
         "what-if-short",
         "what-if-long",
     ];
+    assert_eq!(names.len(), Technique::LADDER.len());
     for (technique, name) in Technique::LADDER.into_iter().zip(names) {
         check(&technique, json!(name));
     }
@@ -373,6 +376,123 @@ fn a_last_one_with_witnesses_of_three_in_a_row() {
             }
         }),
     );
+}
+
+/// The first example of a `last-pair` in the engine contract: the fifth
+/// row of a board of six holds `. . . . P R` with `=` between its first
+/// two cells.
+const LAST_PAIR: &str = concat!(
+    r#"{"technique":"last-pair","actions":["#,
+    r#"{"kind":"place","cell":{"row":4,"col":0},"hand":1},"#,
+    r#"{"kind":"place","cell":{"row":4,"col":1},"hand":1}],"#,
+    r#""reason":{"kind":"last-pair","line":{"row":4},"#,
+    r#""edge":{"row":4,"col":0,"dir":"right"},"hand":0,"#,
+    r#""cells":[{"row":4,"col":5}],"#,
+    r#""witness":{"kind":"triple","cells":["#,
+    r#"{"row":4,"col":2},{"row":4,"col":3},{"row":4,"col":4}],"hand":1}}}"#,
+);
+
+/// The example of a `group-count` with a capped pair in the engine
+/// contract: the fourth column of a board of eight holds paper in its
+/// rows 4 and 8 and rock in its row 5, counted from 1, with `x` between
+/// its first two cells.
+const GROUP_COUNT_CAPPED: &str = concat!(
+    r#"{"technique":"group-count","actions":["#,
+    r#"{"kind":"place","cell":{"row":2,"col":3},"hand":0}],"#,
+    r#""reason":{"kind":"group-count","line":{"col":3},"hand":1,"#,
+    r#""cells":[{"row":3,"col":3},{"row":7,"col":3}],"#,
+    r#""pairs":[{"row":0,"col":3,"dir":"down"}],"#,
+    r#""capped":[{"cells":[{"row":5,"col":3},{"row":6,"col":3}],"cap":{"row":4,"col":3}}],"#,
+    r#""triples":[]}}"#,
+);
+
+/// The example of a `group-count` with a triple in the engine contract:
+/// the second row of a board of eight holds `P . . P . . . .` with `x`
+/// between its second and its third cell.
+const GROUP_COUNT_TRIPLE: &str = concat!(
+    r#"{"technique":"group-count","actions":["#,
+    r#"{"kind":"place","cell":{"row":1,"col":7},"hand":0}],"#,
+    r#""reason":{"kind":"group-count","line":{"row":1},"hand":1,"#,
+    r#""cells":[{"row":1,"col":0},{"row":1,"col":3}],"#,
+    r#""pairs":[{"row":1,"col":1,"dir":"right"}],"#,
+    r#""capped":[],"#,
+    r#""triples":[[{"row":1,"col":4},{"row":1,"col":5},{"row":1,"col":6}]]}}"#,
+);
+
+/// Checks that `step` is written as the text `json`, byte for byte, and
+/// read back from it.
+fn check_text(step: &Step, json: &str) {
+    assert_eq!(serde_json::to_string(step).unwrap(), json);
+    assert_eq!(&serde_json::from_str::<Step>(json).unwrap(), step);
+}
+
+#[test]
+fn a_last_pair() {
+    let line = Line::Row(4);
+    let step = Step {
+        technique: Technique::LastPair,
+        actions: vec![
+            Action::Place {
+                cell: Cell::new(4, 0),
+                hand: P,
+            },
+            Action::Place {
+                cell: Cell::new(4, 1),
+                hand: P,
+            },
+        ],
+        reason: Reason::LastPair {
+            line,
+            edge: Edge::new(Cell::new(4, 0), Dir::Right),
+            hand: R,
+            cells: vec![Cell::new(4, 5)],
+            witness: Witness::Triple {
+                cells: [Cell::new(4, 2), Cell::new(4, 3), Cell::new(4, 4)],
+                hand: P,
+            },
+        },
+    };
+    check_text(&step, LAST_PAIR);
+}
+
+#[test]
+fn a_count_of_groups() {
+    let capped = Step {
+        technique: Technique::GroupCount,
+        actions: vec![Action::Place {
+            cell: Cell::new(2, 3),
+            hand: R,
+        }],
+        reason: Reason::GroupCount {
+            line: Line::Col(3),
+            hand: P,
+            cells: vec![Cell::new(3, 3), Cell::new(7, 3)],
+            pairs: vec![Edge::new(Cell::new(0, 3), Dir::Down)],
+            capped: vec![CappedPair {
+                cells: [Cell::new(5, 3), Cell::new(6, 3)],
+                cap: Cell::new(4, 3),
+            }],
+            triples: vec![],
+        },
+    };
+    check_text(&capped, GROUP_COUNT_CAPPED);
+
+    let triple = Step {
+        technique: Technique::GroupCount,
+        actions: vec![Action::Place {
+            cell: Cell::new(1, 7),
+            hand: R,
+        }],
+        reason: Reason::GroupCount {
+            line: Line::Row(1),
+            hand: P,
+            cells: vec![Cell::new(1, 0), Cell::new(1, 3)],
+            pairs: vec![Edge::new(Cell::new(1, 1), Dir::Right)],
+            capped: vec![],
+            triples: vec![[Cell::new(1, 4), Cell::new(1, 5), Cell::new(1, 6)]],
+        },
+    };
+    check_text(&triple, GROUP_COUNT_TRIPLE);
 }
 
 #[test]
@@ -898,6 +1018,16 @@ fn the_parts_of_a_reason_have_their_own_shapes() {
         }),
     );
     check(
+        &CappedPair {
+            cells: [Cell::new(0, 1), Cell::new(0, 2)],
+            cap: cell,
+        },
+        json!({
+            "cells": [{ "row": 0, "col": 1 }, { "row": 0, "col": 2 }],
+            "cap": { "row": 0, "col": 3 }
+        }),
+    );
+    check(
         &Contradiction::Conflict { cell },
         json!({ "kind": "conflict", "cell": { "row": 0, "col": 3 } }),
     );
@@ -1101,6 +1231,18 @@ fn an_unknown_field_is_refused() {
         "free": false
     });
     assert!(refused::<Blocked>(blocked).contains("unknown field `free`"));
+    let capped = json!({
+        "cells": [{ "row": 0, "col": 0 }, { "row": 0, "col": 1 }],
+        "cap": { "row": 0, "col": 2 },
+        "hand": 0
+    });
+    assert!(refused::<CappedPair>(capped).contains("unknown field `hand`"));
+    let mut step: Value = serde_json::from_str(LAST_PAIR).unwrap();
+    step["reason"]["free"] = json!([]);
+    assert!(refused::<Step>(step).contains("unknown field `free`"));
+    let mut step: Value = serde_json::from_str(GROUP_COUNT_TRIPLE).unwrap();
+    step["reason"]["blocks"] = json!([]);
+    assert!(refused::<Step>(step).contains("unknown field `blocks`"));
     let contradiction = json!({ "kind": "conflict", "cell": { "row": 0, "col": 0 }, "round": 2 });
     assert!(refused::<Contradiction>(contradiction).contains("unknown field `round`"));
     let implication = json!({
@@ -1165,6 +1307,29 @@ fn a_missing_or_wrong_field_is_refused() {
     step["reason"]["hand"] = json!(3);
     assert!(refused::<Step>(step).contains("expected 0, 1 or 2"));
 
+    // A reason of the newer kinds lists all of its fields, also an empty
+    // list, and its parts have their sizes.
+    let mut step: Value = serde_json::from_str(LAST_PAIR).unwrap();
+    step["reason"].as_object_mut().unwrap().remove("witness");
+    assert!(refused::<Step>(step).contains("missing field `witness`"));
+    let mut step: Value = serde_json::from_str(GROUP_COUNT_TRIPLE).unwrap();
+    step["reason"].as_object_mut().unwrap().remove("capped");
+    assert!(refused::<Step>(step).contains("missing field `capped`"));
+    let mut step: Value = serde_json::from_str(GROUP_COUNT_TRIPLE).unwrap();
+    step["reason"]["triples"][0].as_array_mut().unwrap().pop();
+    assert!(refused::<Step>(step).contains("invalid length 2"));
+    let mut step: Value = serde_json::from_str(GROUP_COUNT_CAPPED).unwrap();
+    step["reason"]["capped"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("cap");
+    assert!(refused::<Step>(step).contains("missing field `cap`"));
+    let mut step: Value = serde_json::from_str(GROUP_COUNT_CAPPED).unwrap();
+    let third = json!({ "row": 7, "col": 3 });
+    let cells = &mut step["reason"]["capped"][0]["cells"];
+    cells.as_array_mut().unwrap().push(third);
+    assert!(refused::<Step>(step).contains("invalid length 3"));
+
     assert!(refused::<Hint>(json!({ "kind": "hint" })).contains("unknown variant `hint`"));
     assert!(refused::<Hint>(json!({ "kind": "mistakes" })).contains("missing field `cells`"));
     assert!(refused::<Hint>(json!({ "step": pair_json() })).contains("missing field `kind`"));
@@ -1191,6 +1356,8 @@ fn a_list_of_the_field_values_is_not_read() {
     assert!(refused::<Blocked>(listed).contains("a map with the fields of a blocked cell"));
     let listed = json!(["sign", edge]);
     assert!(refused::<Witness>(listed).contains("a map with the fields of a witness"));
+    let listed = json!([[cell, cell], cell]);
+    assert!(refused::<CappedPair>(listed).contains("a map with the fields of a capped pair"));
     let listed = json!([1, action, reason]);
     assert!(refused::<Implication>(listed).contains("a map with the fields of a move of a chain"));
     let listed = json!(["conflict", cell]);

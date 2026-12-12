@@ -326,7 +326,10 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
-        Technique::WhatIfShort | Technique::WhatIfLong => {}
+        Technique::LastPair
+        | Technique::GroupCount
+        | Technique::WhatIfShort
+        | Technique::WhatIfLong => {}
     }
     found
 }

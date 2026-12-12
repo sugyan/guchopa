@@ -79,7 +79,10 @@ pub(crate) fn scan_line(
         Technique::LastOne => last_one::scan(view, visit),
         Technique::BalancedBlock => balanced_block::scan(view, visit),
         Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
-        Technique::WhatIfShort | Technique::WhatIfLong => ControlFlow::Continue(()),
+        Technique::LastPair
+        | Technique::GroupCount
+        | Technique::WhatIfShort
+        | Technique::WhatIfLong => ControlFlow::Continue(()),
     }
 }
 

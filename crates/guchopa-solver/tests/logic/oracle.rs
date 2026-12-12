@@ -114,7 +114,7 @@ fn every_step_from_a_part_of_the_solution_is_forced() {
 /// the result against the solution and returns whether the puzzle was
 /// solved. Every step is counted in `uses` under its technique, in the
 /// order of the ladder.
-fn check_unique(puzzle: &Puzzle, solution: &Solution, uses: &mut [usize; 12]) -> bool {
+fn check_unique(puzzle: &Puzzle, solution: &Solution, uses: &mut [usize; 14]) -> bool {
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(puzzle).unwrap();
     for step in &result.steps {
@@ -166,7 +166,7 @@ fn check_unique(puzzle: &Puzzle, solution: &Solution, uses: &mut [usize; 12]) ->
 #[test]
 fn the_steps_of_a_puzzle_with_one_solution_agree_with_it() {
     let mut rng = Lcg::new(13);
-    let mut uses = [0; 12];
+    let mut uses = [0; 14];
     let (mut puzzles_seen, mut solved) = (0, 0);
     for (n, puzzles) in [(4, 60), (6, 80), (8, 12)] {
         for _ in 0..puzzles {
@@ -177,9 +177,11 @@ fn the_steps_of_a_puzzle_with_one_solution_agree_with_it() {
         puzzles_seen += puzzles;
     }
     // The solver solves most of the puzzles, and on the way it uses every
-    // technique of the ladder.
+    // technique of the ladder but `last-pair` and `group-count`, which
+    // make no step so far.
     assert!(2 * solved > puzzles_seen, "{solved} of {puzzles_seen}");
-    assert!(uses.iter().all(|&count| count > 0), "{uses:?}");
+    let made = uses[..8].iter().chain(&uses[10..]);
+    assert!(made.clone().all(|&count| count > 0), "{uses:?}");
 }
 
 #[test]
@@ -193,7 +195,7 @@ fn the_steps_of_a_puzzle_with_spare_clues_agree_with_its_solution() {
             let (givens, signs) = (20 + rng.below(30), 20 + rng.below(40));
             let puzzle = cut(&mut rng, &solution, givens, signs);
             if exact.count(&puzzle, 2) == 1 {
-                check_unique(&puzzle, &solution, &mut [0; 12]);
+                check_unique(&puzzle, &solution, &mut [0; 14]);
                 unique += 1;
             }
         }

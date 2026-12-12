@@ -10,7 +10,7 @@ use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 /// The tiers and the three limits below are the constants that a calibration
 /// of the difficulty tunes. They are provisional, and they are defined here
 /// and nowhere else.
-const TIERS: [(Technique, Difficulty); 12] = [
+const TIERS: [(Technique, Difficulty); 14] = [
     (Technique::Pair, Difficulty::Easy),
     (Technique::Sandwich, Difficulty::Easy),
     (Technique::Sign, Difficulty::Easy),
@@ -19,6 +19,8 @@ const TIERS: [(Technique, Difficulty); 12] = [
     (Technique::EqualPairQuota, Difficulty::Medium),
     (Technique::CrossPairCount, Difficulty::Medium),
     (Technique::LastOne, Difficulty::Medium),
+    (Technique::LastPair, Difficulty::Medium),
+    (Technique::GroupCount, Difficulty::Hard),
     (Technique::BalancedBlock, Difficulty::Hard),
     (Technique::LineEnumeration, Difficulty::Hard),
     (Technique::WhatIfShort, Difficulty::Expert),
@@ -133,6 +135,17 @@ pub enum Technique {
     /// B in every other empty cell of the line breaks a rule. Every blocked
     /// cell holds B, and if exactly one cell is not blocked, it holds A.
     LastOne,
+    /// A line lacks exactly two A, and both ends of an `=` are empty. If
+    /// the two A went into them, every other empty cell of the line would
+    /// hold B, and that breaks a rule. Both ends hold B.
+    LastPair,
+    /// *Groups* of empty cells that share no cell hold A at least once
+    /// each: the two ends of an `x`, two neighbouring cells next to a
+    /// placed B, and three cells in a row. When the groups and the placed
+    /// A add up to `h`, every other empty cell of the line holds B. At
+    /// least one group is not the two ends of an `x`: such pairs alone are
+    /// counted by [`Technique::CrossPairCount`].
+    GroupCount,
     /// An `=` with two empty ends whose two neighbours in the line are empty
     /// as well spans a block of four cells that hold two A and two B. When
     /// the blocks, the `x` pairs of [`Technique::CrossPairCount`] and the
@@ -154,8 +167,8 @@ pub enum Technique {
 impl Technique {
     /// Every technique in the order in which the solver tries them, the
     /// cheapest first.
-    pub const LADDER: [Technique; 12] = {
-        let mut ladder = [Technique::Pair; 12];
+    pub const LADDER: [Technique; 14] = {
+        let mut ladder = [Technique::Pair; 14];
         let mut rung = 0;
         while rung < TIERS.len() {
             ladder[rung] = TIERS[rung].0;
@@ -176,6 +189,8 @@ impl Technique {
             Technique::EqualPairQuota => "equal-pair-quota",
             Technique::CrossPairCount => "cross-pair-count",
             Technique::LastOne => "last-one",
+            Technique::LastPair => "last-pair",
+            Technique::GroupCount => "group-count",
             Technique::BalancedBlock => "balanced-block",
             Technique::LineEnumeration => "line-enumeration",
             Technique::WhatIfShort => "what-if-short",
@@ -256,7 +271,8 @@ pub struct Step {
 /// earlier links of the chain filled count as placed.
 ///
 /// Lists of cells are in the order of their positions in the line, and lists
-/// of edges in the order of their first cells.
+/// of edges, of capped pairs and of triples in the order of their first
+/// cells.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Reason {
     /// Two neighbouring placed cells hold A. The actions put B into every
@@ -358,6 +374,46 @@ pub enum Reason {
         /// The empty cells that are not blocked.
         free: Vec<Cell>,
     },
+    /// The line lacks exactly two A, and `edge` carries an `=` between two
+    /// empty cells. With A in both of them, every other empty cell of the
+    /// line would hold B, and the line would break a rule, which `witness`
+    /// names. The actions put B into both ends.
+    LastPair {
+        /// The line that lacks two A.
+        line: Line,
+        /// The edge with the `=`.
+        edge: Edge,
+        /// The hand A.
+        hand: Hand,
+        /// The cells of the line that hold A.
+        cells: Vec<Cell>,
+        /// What breaks when both ends hold A and every other empty cell of
+        /// the line holds B: the first flaw of that line, where three equal
+        /// hands in a row come before a broken sign and each kind is in the
+        /// order of the positions.
+        witness: Witness,
+    },
+    /// The groups in `pairs`, `capped` and `triples` are made of empty
+    /// cells of the line, share no cell and hold A at least once each.
+    /// Together with the placed A in `cells` they use up the A of the line,
+    /// so every group holds A exactly once. The actions put B into every
+    /// empty cell outside the groups.
+    GroupCount {
+        /// The line of the cells.
+        line: Line,
+        /// The hand A.
+        hand: Hand,
+        /// The cells of the line that hold A.
+        cells: Vec<Cell>,
+        /// The edges with an `x` and two empty ends, which hold one A each.
+        pairs: Vec<Edge>,
+        /// The pairs of empty neighbours next to a placed B. Both of them
+        /// B would make three in a row.
+        capped: Vec<CappedPair>,
+        /// The runs of three empty cells, which cannot all hold B. With
+        /// `capped`, the list has at least one entry.
+        triples: Vec<[Cell; 3]>,
+    },
     /// Every edge in `blocks` carries an `=`, has two empty ends and lies
     /// between two more empty cells of the line: the four cells hold two A
     /// and two B. The edges in `pairs` are those of
@@ -414,6 +470,16 @@ pub struct Blocked {
     /// What breaks when the cell holds A and every other empty cell of the
     /// line holds B.
     pub witness: Witness,
+}
+
+/// Two empty neighbours in a line and the placed cell next to them that
+/// keeps them from both holding its hand, in a [`Reason::GroupCount`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CappedPair {
+    /// The two empty cells, in the order of their positions.
+    pub cells: [Cell; 2],
+    /// The placed cell before or behind the two in the line. It holds B.
+    pub cap: Cell,
 }
 
 /// What breaks in a line that is completed in a certain way.
@@ -491,6 +557,8 @@ mod tests {
                 "equal-pair-quota",
                 "cross-pair-count",
                 "last-one",
+                "last-pair",
+                "group-count",
                 "balanced-block",
                 "line-enumeration",
                 "what-if-short",
@@ -513,7 +581,8 @@ mod tests {
         assert_eq!(
             tiers,
             [
-                Easy, Easy, Easy, Easy, Medium, Medium, Medium, Medium, Hard, Hard, Expert, Master
+                Easy, Easy, Easy, Easy, Medium, Medium, Medium, Medium, Medium, Hard, Hard, Hard,
+                Expert, Master
             ]
         );
         // A technique further up the ladder is never easier.

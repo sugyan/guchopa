@@ -23,8 +23,13 @@
 //! - what the definition of the solver fixes beyond that: the pairs and the
 //!   blocks are the ones that the walk from the first cell of the line picks,
 //!   the cap of an `=` pair is the cell before it when both neighbours hold
-//!   the hand, and the witness of a blocked cell is the first flaw of its
-//!   completion.
+//!   the hand, and the witness of a blocked cell or of a `last-pair` is the
+//!   first flaw of its completion.
+//!
+//! The groups of a `group-count` are the exception to the last point. Any
+//! groups that share no cell and hold the hand at least once each make a
+//! certificate, and the reader accepts them all; that the solver names the
+//! groups of its two walks shows in the comparison with [`first_step`].
 //!
 //! The chain of a [`Reason::WhatIf`] is replayed round by round. A move of
 //! round `r` is read on the board with the assumed hand and the moves of the
@@ -94,6 +99,8 @@ pub fn verify_step(
         Reason::EqualPairQuota { .. } => Technique::EqualPairQuota,
         Reason::CrossPairCount { .. } => Technique::CrossPairCount,
         Reason::LastOne { .. } => Technique::LastOne,
+        Reason::LastPair { .. } => Technique::LastPair,
+        Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { total, .. } => {
             if *total > u16::from(config.max_completions) {
@@ -718,6 +725,137 @@ fn conclusions(
                 .collect();
             Ok(follow)
         }
+        Reason::LastPair {
+            line,
+            edge,
+            hand,
+            cells,
+            witness,
+        } => {
+            if reading == Reading::Link {
+                return Err("a chain has no move of the technique last-pair".to_owned());
+            }
+            let view = View::read(puzzle, placed, *line)?;
+            let rest = other(*hand)?;
+            let slot = view.slot(*edge)?;
+            view.open_pair(slot, Sign::Same)?;
+            view.counted(*hand, cells)?;
+            if cells.len() + 2 != view.quota() {
+                return Err(format!(
+                    "the line holds {hand} {} times and does not lack exactly two of its {}",
+                    cells.len(),
+                    view.quota()
+                ));
+            }
+            // The line with the hand in both ends of the pair and the other
+            // hand in every other empty cell.
+            let hands: Vec<Hand> = (0..view.len())
+                .map(|pos| {
+                    let filled = if pos == slot || pos == slot + 1 {
+                        *hand
+                    } else {
+                        rest
+                    };
+                    view.cells[pos].unwrap_or(filled)
+                })
+                .collect();
+            view.is_broken(&hands, witness)
+                .map_err(|error| format!("the pair is not ruled out: {error}"))?;
+            if view.flaws(&hands).first() != Some(witness) {
+                return Err("the witness is not the first flaw of the completion".to_owned());
+            }
+            Ok(vec![
+                place(view.cell(slot), rest),
+                place(view.cell(slot + 1), rest),
+            ])
+        }
+        Reason::GroupCount {
+            line,
+            hand,
+            cells,
+            pairs,
+            capped,
+            triples,
+        } => {
+            if reading == Reading::Link {
+                return Err("a chain has no move of the technique group-count".to_owned());
+            }
+            let view = View::read(puzzle, placed, *line)?;
+            let rest = other(*hand)?;
+            view.counted(*hand, cells)?;
+            // The first position of every group and the number of its
+            // cells, kind by kind.
+            let mut groups: Vec<(usize, usize)> = Vec::new();
+            for &edge in pairs {
+                let slot = view.slot(edge)?;
+                view.open_pair(slot, Sign::Differ)?;
+                groups.push((slot, 2));
+            }
+            if !groups.is_sorted_by(|a, b| a < b) {
+                return Err("the pairs are not in the order of their positions".to_owned());
+            }
+            let kinds = groups.len();
+            for entry in capped {
+                let first = view.position(entry.cells[0])?;
+                if view.position(entry.cells[1])? != first + 1 {
+                    return Err(format!(
+                        "the cell {} of a capped pair is not followed by its neighbour",
+                        at(entry.cells[0])
+                    ));
+                }
+                view.is_open(first)?;
+                view.is_open(first + 1)?;
+                let cap = view.position(entry.cap)?;
+                if cap + 1 != first && cap != first + 2 {
+                    return Err(format!("the cap {} is not next to its pair", at(entry.cap)));
+                }
+                view.holds(cap, rest)?;
+                groups.push((first, 2));
+            }
+            if !groups[kinds..].is_sorted_by(|a, b| a < b) {
+                return Err("the capped pairs are not in the order of their positions".to_owned());
+            }
+            let kinds = groups.len();
+            for triple in triples {
+                let first = view.position(triple[0])?;
+                if view.position(triple[1])? != first + 1 || view.position(triple[2])? != first + 2
+                {
+                    return Err(format!(
+                        "the three cells of the triple from {} on are not consecutive",
+                        at(triple[0])
+                    ));
+                }
+                for pos in first..first + 3 {
+                    view.is_open(pos)?;
+                }
+                groups.push((first, 3));
+            }
+            if !groups[kinds..].is_sorted_by(|a, b| a < b) {
+                return Err("the triples are not in the order of their positions".to_owned());
+            }
+            if capped.is_empty() && triples.is_empty() {
+                return Err("the reason names no capped pair and no triple".to_owned());
+            }
+            let mut covered = vec![false; view.len()];
+            for &(first, length) in &groups {
+                if let Some(pos) = (first..first + length).find(|&pos| covered[pos]) {
+                    return Err(format!(
+                        "the cell {} belongs to two of the groups",
+                        at(view.cell(pos))
+                    ));
+                }
+                covered[first..first + length].fill(true);
+            }
+            if cells.len() + groups.len() != view.quota() {
+                return Err(format!(
+                    "{} placed cells and {} groups do not add up to the quota of {}",
+                    cells.len(),
+                    groups.len(),
+                    view.quota()
+                ));
+            }
+            Ok(view.fill_outside(&covered, rest))
+        }
         Reason::BalancedBlock {
             line,
             blocks,
@@ -1093,9 +1231,11 @@ fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
             .cells(puzzle.size())
             .filter(|&cell| state.get(cell).is_some())
             .collect(),
-        Reason::BalancedBlock { .. } | Reason::LineEnumeration { .. } | Reason::WhatIf { .. } => {
-            Vec::new()
-        }
+        Reason::LastPair { .. }
+        | Reason::GroupCount { .. }
+        | Reason::BalancedBlock { .. }
+        | Reason::LineEnumeration { .. }
+        | Reason::WhatIf { .. } => Vec::new(),
     }
 }
 
@@ -1129,9 +1269,10 @@ fn order(n: u8, link: &Implication) -> [usize; 5] {
         } => (5, *line, hand.index(), usize::from(edge.position())),
         Reason::CrossPairCount { line, hand, .. } => (6, *line, hand.index(), 0),
         Reason::LastOne { line, hand, .. } => (7, *line, hand.index(), 0),
-        Reason::BalancedBlock { line, .. } | Reason::LineEnumeration { line, .. } => {
-            (8, *line, 0, 0)
-        }
+        Reason::LastPair { line, .. }
+        | Reason::GroupCount { line, .. }
+        | Reason::BalancedBlock { line, .. }
+        | Reason::LineEnumeration { line, .. } => (8, *line, 0, 0),
         Reason::WhatIf { cell, .. } => (8, Line::Row(cell.row), 0, 0),
     };
     [

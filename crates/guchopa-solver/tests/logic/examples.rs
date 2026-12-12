@@ -70,7 +70,7 @@ fn the_example_with_two_hands_is_medium() {
         let steps = result.steps.iter();
         steps.filter(|step| step.technique == technique).count()
     });
-    assert_eq!(uses, [5, 5, 6, 7, 1, 0, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(uses, [5, 5, 6, 7, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn up_to(max_tier: Difficulty) -> LogicSolver {
 
 /// How often the steps of `result` use each technique, in the order of
 /// the ladder.
-fn uses(result: &SolveResult) -> [usize; 12] {
+fn uses(result: &SolveResult) -> [usize; 14] {
     Technique::LADDER.map(|technique| {
         let steps = result.steps.iter();
         steps.filter(|step| step.technique == technique).count()
@@ -188,7 +188,7 @@ fn a_puzzle_that_needs_a_short_what_if_is_expert() {
     let solution = result.solution.as_ref().expect("the techniques solve it");
     assert_eq!(solution.to_grid(), board(&EXPERT_SOLUTION));
     assert_eq!(result.difficulty, Some(Difficulty::Expert));
-    assert_eq!(uses(&result), [11, 1, 2, 8, 1, 0, 1, 1, 0, 1, 1, 0]);
+    assert_eq!(uses(&result), [11, 1, 2, 8, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0]);
     assert_eq!(chain_length(&result), 4);
 
     // Without the what-if the solver stops where it is needed.
@@ -211,7 +211,7 @@ fn a_puzzle_that_needs_a_long_what_if_is_master() {
     let solution = result.solution.as_ref().expect("the techniques solve it");
     assert_eq!(solution.to_grid(), board(&MASTER_SOLUTION));
     assert_eq!(result.difficulty, Some(Difficulty::Master));
-    assert_eq!(uses(&result), [9, 6, 3, 9, 1, 0, 0, 1, 0, 1, 0, 1]);
+    assert_eq!(uses(&result), [9, 6, 3, 9, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1]);
     assert_eq!(chain_length(&result), 5);
 
     // A chain of five moves is one too long for an expert.

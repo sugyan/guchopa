@@ -11,7 +11,7 @@
 use guchopa_core::{Cell, Grid, Hand, Line, Puzzle, Sign, Solution};
 use guchopa_generator::Style;
 use guchopa_solver::logic::verify::verify_step;
-use guchopa_solver::logic::{Action, LogicSolver, Reason, Step, Technique};
+use guchopa_solver::logic::{Action, LogicSolver, Reason, Step, Technique, Witness};
 
 use crate::common::{Lcg, styled_puzzle};
 
@@ -24,10 +24,10 @@ struct Seen {
     /// The boards that the solver was followed from, the givens included.
     boards: usize,
     /// The steps by their technique, in the order of the ladder.
-    steps: [usize; 12],
+    steps: [usize; 14],
     /// The moves inside the chains of the what-if steps by the technique
     /// of their reason, in the order of the ladder.
-    links: [usize; 12],
+    links: [usize; 14],
     /// The longest chain.
     longest: usize,
     /// The wrong copies of steps that the reader refused.
@@ -35,7 +35,7 @@ struct Seen {
 }
 
 impl Seen {
-    fn count(tally: &mut [usize; 12], technique: Technique) {
+    fn count(tally: &mut [usize; 14], technique: Technique) {
         let rung = Technique::LADDER.iter().position(|&t| t == technique);
         tally[rung.expect("the ladder holds every technique")] += 1;
     }
@@ -52,6 +52,8 @@ fn technique_of(reason: &Reason) -> Technique {
         Reason::EqualPairQuota { .. } => Technique::EqualPairQuota,
         Reason::CrossPairCount { .. } => Technique::CrossPairCount,
         Reason::LastOne { .. } => Technique::LastOne,
+        Reason::LastPair { .. } => Technique::LastPair,
+        Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
         Reason::WhatIf { .. } => Technique::WhatIfShort,
@@ -104,7 +106,7 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
     }
     spoil("another technique".to_owned(), &|copy| {
         let rung = Technique::LADDER.iter().position(|&t| t == copy.technique);
-        copy.technique = Technique::LADDER[(rung.unwrap_or(0) + 1) % 12];
+        copy.technique = Technique::LADDER[(rung.unwrap_or(0) + 1) % Technique::LADDER.len()];
         true
     });
 
@@ -119,6 +121,8 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             | Reason::EqualPairQuota { hand, .. }
             | Reason::CrossPairCount { hand, .. }
             | Reason::LastOne { hand, .. }
+            | Reason::LastPair { hand, .. }
+            | Reason::GroupCount { hand, .. }
             | Reason::BalancedBlock { hand, .. }
             | Reason::WhatIf { assumed: hand, .. } => *hand = other(*hand),
             Reason::LineEnumeration { .. } => return false,
@@ -133,6 +137,8 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             | Reason::EqualPairQuota { cells, .. }
             | Reason::CrossPairCount { cells, .. }
             | Reason::LastOne { cells, .. }
+            | Reason::LastPair { cells, .. }
+            | Reason::GroupCount { cells, .. }
             | Reason::BalancedBlock { cells, .. } => cells.pop().is_some(),
             _ => false,
         },
@@ -147,6 +153,10 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
                 }
             }
             Reason::EqualPairCapped { edge, cap, .. } => *cap = edge.first(),
+            Reason::GroupCount { capped, .. } => match capped.first_mut() {
+                Some(pair) => pair.cap = pair.cells[0],
+                None => return false,
+            },
             Reason::Sign { edge, from, .. } => {
                 *from = if *from == edge.first() {
                     edge.second()
@@ -172,11 +182,34 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
     spoil(
         "a pair or a block left out".to_owned(),
         &|copy| match &mut copy.reason {
-            Reason::CrossPairCount { pairs, .. } => pairs.pop().is_some(),
+            Reason::CrossPairCount { pairs, .. } | Reason::GroupCount { pairs, .. } => {
+                pairs.pop().is_some()
+            }
             Reason::BalancedBlock { blocks, .. } => blocks.pop().is_some(),
             _ => false,
         },
     );
+    spoil("a capped pair left out".to_owned(), &|copy| {
+        let Reason::GroupCount { capped, .. } = &mut copy.reason else {
+            return false;
+        };
+        capped.pop().is_some()
+    });
+    spoil("a triple left out".to_owned(), &|copy| {
+        let Reason::GroupCount { triples, .. } = &mut copy.reason else {
+            return false;
+        };
+        triples.pop().is_some()
+    });
+    spoil("a witness that is not broken".to_owned(), &|copy| {
+        let Reason::LastPair { edge, witness, .. } = &mut copy.reason else {
+            return false;
+        };
+        // Both ends of the pair hold the same hand, so its own sign is
+        // kept.
+        *witness = Witness::Sign { edge: *edge };
+        true
+    });
     spoil("a blocked cell listed as free".to_owned(), &|copy| {
         let Reason::LastOne { blocked, free, .. } = &mut copy.reason else {
             return false;
@@ -348,7 +381,7 @@ fn every_step_agrees_with_the_solution_and_passes_the_reader() {
     assert!(2 * seen.solved > seen.puzzles, "{seen:?}");
     assert!(seen.steps.iter().sum::<usize>() > 2_000, "{seen:?}");
     assert!(seen.steps[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.steps[10] > 0 && seen.steps[11] > 0, "{seen:?}");
+    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
     assert!(seen.links.iter().sum::<usize>() > 100, "{seen:?}");
 }
 
@@ -373,7 +406,9 @@ fn every_step_of_a_large_sample_agrees_with_the_solution_and_passes_the_reader()
     assert_eq!((seen.puzzles, seen.boards), (1_350, 6_750));
     // Every technique makes a step, and every technique that a chain may
     // use is used in one.
-    assert!(seen.steps.iter().all(|&count| count > 0), "{seen:?}");
+    // `last-pair` and `group-count` make no step so far.
+    let made = seen.steps[..8].iter().chain(&seen.steps[10..]);
+    assert!(made.clone().all(|&count| count > 0), "{seen:?}");
     assert!(seen.links[..8].iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.links[8..].iter().all(|&count| count == 0), "{seen:?}");
     assert!(seen.longest > 4, "{seen:?}");

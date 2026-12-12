@@ -114,7 +114,11 @@ fn named(reason: &Reason, puzzle: &Puzzle, cells: &Grid) -> Named {
                 .filter_map(|edge| Some((edge, puzzle.signs().get(edge)?)))
                 .collect(),
         },
-        Reason::BalancedBlock { .. } | Reason::LineEnumeration { .. } | Reason::WhatIf { .. } => {
+        Reason::LastPair { .. }
+        | Reason::GroupCount { .. }
+        | Reason::BalancedBlock { .. }
+        | Reason::LineEnumeration { .. }
+        | Reason::WhatIf { .. } => {
             panic!("no move of a chain has this reason: {reason:?}")
         }
     }

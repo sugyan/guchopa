@@ -81,5 +81,9 @@ fn every_conclusion_holds_in_every_completion_of_a_sampled_line() {
 
 #[test]
 fn the_techniques_are_listed_in_the_order_of_the_ladder() {
-    assert_eq!(IN_LINE, Technique::LADDER[..IN_LINE.len()]);
+    // `last-pair` and `group-count` have no scan so far.
+    let scanned = Technique::LADDER
+        .into_iter()
+        .filter(|technique| !matches!(technique, Technique::LastPair | Technique::GroupCount));
+    assert!(scanned.take(IN_LINE.len()).eq(IN_LINE));
 }

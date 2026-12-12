@@ -46,7 +46,8 @@ pub mod verify;
 
 pub use hint::{Hint, HintError, InvalidBoard};
 pub use step::{
-    Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
+    Witness,
 };
 
 use chain::{Refutation, Search};

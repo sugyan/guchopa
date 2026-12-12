@@ -8,7 +8,7 @@
 
 use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign, Violation};
 use guchopa_solver::logic::{
-    Action, Blocked, Contradiction, Hint, Implication, Reason, Step, Technique, Witness,
+    Action, Blocked, CappedPair, Contradiction, Hint, Implication, Reason, Step, Technique, Witness,
 };
 
 /// What `guchopa hint` prints for `hint`, a hint for a board of `puzzle`.
@@ -135,6 +135,8 @@ fn line_of(reason: &Reason) -> Line {
         | Reason::EqualPairQuota { line, .. }
         | Reason::CrossPairCount { line, .. }
         | Reason::LastOne { line, .. }
+        | Reason::LastPair { line, .. }
+        | Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
         | Reason::LineEnumeration { line, .. } => *line,
         Reason::Sign { edge, .. } => edge.line(),
@@ -231,6 +233,73 @@ fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
                 0 => String::from(" No cell is left for it."),
                 _ => format!(" That leaves {} for it.", places(*line, free)),
             };
+            text
+        }
+        Reason::LastPair {
+            line,
+            edge,
+            hand,
+            cells: _,
+            witness,
+        } => {
+            let rest = other(*hand);
+            let pair = places(*line, &ends(*edge));
+            let mut text = format!(
+                "{} needs exactly two more {hand}. An = sign joins the empty cells in {pair}: {}. \
+                 If both were {hand}, ",
+                line_name(*line),
+                meaning(Sign::Same)
+            );
+            text += &match *witness {
+                // Three of the hand itself: the pair and a cell beside it.
+                Witness::Triple { cells, hand: held } if held == *hand => format!(
+                    "{} would hold {held} three times in a row.",
+                    span(*line, cells[0], cells[2])
+                ),
+                Witness::Triple { cells, hand: held } => format!(
+                    "every other empty cell of the {} would be {rest}, \
+                     and {} would hold {held} three times in a row.",
+                    noun(*line),
+                    span(*line, cells[0], cells[2])
+                ),
+                Witness::Sign { edge } => format!(
+                    "every other empty cell of the {} would be {rest}, \
+                     and that would break the {} sign between {}.",
+                    noun(*line),
+                    symbol(puzzle.signs().get(edge)),
+                    places(*line, &ends(edge))
+                ),
+            };
+            text
+        }
+        Reason::GroupCount {
+            line,
+            hand,
+            cells,
+            pairs,
+            capped,
+            triples,
+        } => {
+            let mut sentences: Vec<String> = Vec::new();
+            if !pairs.is_empty() {
+                sentences.push(cross_pairs(*line, pairs, *hand));
+            }
+            if !capped.is_empty() {
+                sentences.push(capped_pairs(*line, capped, *hand));
+            }
+            if !triples.is_empty() {
+                sentences.push(triples_text(*line, triples, *hand));
+            }
+            let groups = pairs.len() + capped.len() + triples.len();
+            sentences.push(counted_groups(*line, *hand, groups, cells.len(), quota));
+            let mut text = format!("in {},", line_name(*line));
+            for (index, sentence) in sentences.iter().enumerate() {
+                text.push(' ');
+                text += &match index {
+                    0 => sentence.clone(),
+                    _ => capitalised(sentence),
+                };
+            }
             text
         }
         Reason::BalancedBlock {
@@ -381,6 +450,85 @@ fn cross_pairs(line: Line, pairs: &[Edge], hand: Hand) -> String {
             };
             format!("x signs join the empty cells in {all}: each pair holds {hand} exactly once.")
         }
+    }
+}
+
+/// What the capped pairs of a line say about `hand`, as a sentence that
+/// starts with a small letter: two empty neighbours beside a placed cell
+/// with the other hand cannot both hold that other hand.
+fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
+    let rest = other(hand);
+    let beside = |pair: &CappedPair| format!("the {rest} in {}", places(line, &[pair.cap]));
+    if let [pair] = capped {
+        return format!(
+            "the empty cells in {} lie next to {}: if both were {rest}, \
+             three {rest} would stand in a row, so at least one of them is {hand}.",
+            places(line, &pair.cells),
+            beside(pair)
+        );
+    }
+    let mut named: Vec<String> = Vec::new();
+    for (index, pair) in capped.iter().enumerate() {
+        let cells = places(line, &pair.cells);
+        named.push(
+            match index.checked_sub(1).map(|before| capped[before].cap) {
+                None => format!("the empty cells in {cells} lie next to {}", beside(pair)),
+                Some(cap) if cap == pair.cap => format!("so do those in {cells}"),
+                Some(_) => format!("those in {cells} next to {}", beside(pair)),
+            },
+        );
+    }
+    // The names of the pairs hold an "and" themselves.
+    format!(
+        "{}: two {rest} in such a pair would make three {rest} in a row, \
+         so each of these pairs holds at least one {hand}.",
+        named.join(", and ")
+    )
+}
+
+/// What the runs of three empty cells of a line say about `hand`, as a
+/// sentence that starts with a small letter: the three cannot all hold the
+/// other hand.
+fn triples_text(line: Line, triples: &[[Cell; 3]], hand: Hand) -> String {
+    let rest = other(hand);
+    let spans: Vec<String> = triples
+        .iter()
+        .map(|cells| span(line, cells[0], cells[2]))
+        .collect();
+    match spans.len() {
+        1 => format!(
+            "{} are empty: they cannot all three be {rest}, \
+             so at least one of them is {hand}.",
+            spans.concat()
+        ),
+        _ => format!(
+            "{} are empty: no three {rest} may stand in a row, \
+             so each of these runs of three holds at least one {hand}.",
+            listed(&spans)
+        ),
+    }
+}
+
+/// The sentences that count the `groups` groups named before them with
+/// the `count` cells that hold `hand`: together they are all that the line
+/// may hold. They start with a small letter.
+fn counted_groups(line: Line, hand: Hand, groups: usize, count: usize, quota: usize) -> String {
+    let cells = if count == 1 { "cell" } else { "cells" };
+    let room = format!(
+        "the {} already holds {hand} in {count} {cells} and may hold it in {quota}",
+        noun(line)
+    );
+    match groups {
+        1 => format!(
+            "{room}, so exactly one of them is {hand} \
+             and no {hand} is left for the other empty cells."
+        ),
+        groups => format!(
+            "together these {groups} groups hold at least {groups} {hand}. {}, \
+             so each group holds exactly one {hand} \
+             and no {hand} is left for the other empty cells.",
+            capitalised(&room)
+        ),
     }
 }
 
@@ -904,6 +1052,280 @@ mod tests {
         );
     }
 
+    /// The words for `step` as a hint on the board that `text` draws, line
+    /// by line.
+    fn told_of(text: &str, step: Step) -> Vec<String> {
+        let told = hint_text(&puzzle(text), &Hint::Step(step));
+        told.lines().map(String::from).collect()
+    }
+
+    fn place(row: u8, col: u8, hand: Hand) -> Action {
+        Action::Place {
+            cell: Cell::new(row, col),
+            hand,
+        }
+    }
+
+    /// The step of a `last-pair` for rock in the fifth row of a board of
+    /// six, with the `=` between the first two cells.
+    fn last_pair(cells: &[Cell], witness: Witness) -> Step {
+        Step {
+            technique: Technique::LastPair,
+            actions: vec![place(4, 0, P), place(4, 1, P)],
+            reason: Reason::LastPair {
+                line: Line::Row(4),
+                edge: Line::Row(4).edge(0),
+                hand: R,
+                cells: cells.to_vec(),
+                witness,
+            },
+        }
+    }
+
+    #[test]
+    fn a_last_pair_is_told_with_what_breaks() {
+        let row = |fifth: &str| {
+            format!(
+                "
+                +-------------+
+                | . . . . . . |
+                |             |
+                | . . . . . . |
+                |             |
+                | . . . . . . |
+                |             |
+                | . . . . . . |
+                |             |
+                | {fifth} |
+                |             |
+                | . . . . . . |
+                +-------------+"
+            )
+        };
+        let cells = |from: u8| {
+            [
+                Cell::new(4, from),
+                Cell::new(4, from + 1),
+                Cell::new(4, from + 2),
+            ]
+        };
+
+        // Three of the other hand behind the pair.
+        let behind = Witness::Triple {
+            cells: cells(2),
+            hand: P,
+        };
+        assert_eq!(
+            told_of(&row(".=. . . P R"), last_pair(&[Cell::new(4, 5)], behind)),
+            [
+                "last-pair (medium)",
+                "Row 5 needs exactly two more rock. An = sign joins the empty cells in \
+                 columns 1 and 2: they hold the same hand. If both were rock, every other \
+                 empty cell of the row would be paper, and columns 3 to 5 would hold paper \
+                 three times in a row.",
+                "So in row 5, columns 1 and 2 are paper.",
+            ]
+        );
+
+        // A sign between two of the other cells.
+        let sign = Witness::Sign {
+            edge: Line::Row(4).edge(4),
+        };
+        assert_eq!(
+            told_of(&row(".=. . R .x."), last_pair(&[Cell::new(4, 3)], sign))[1],
+            "Row 5 needs exactly two more rock. An = sign joins the empty cells in \
+             columns 1 and 2: they hold the same hand. If both were rock, every other \
+             empty cell of the row would be paper, and that would break the x sign between \
+             columns 5 and 6."
+        );
+
+        // Three of the hand itself: the pair and the cell beside it.
+        let beside = Witness::Triple {
+            cells: cells(0),
+            hand: R,
+        };
+        assert_eq!(
+            told_of(&row(".=. R . . P"), last_pair(&[Cell::new(4, 2)], beside))[1],
+            "Row 5 needs exactly two more rock. An = sign joins the empty cells in \
+             columns 1 and 2: they hold the same hand. If both were rock, columns 1 to 3 \
+             would hold rock three times in a row."
+        );
+    }
+
+    /// A step of a `group-count` for paper in `line`: the positions of the
+    /// cells that hold paper, of the `x` signs, of the first cell of every
+    /// capped pair with that of its cap, of the first cell of every run of
+    /// three, and of the cells that the step fills with rock.
+    fn group_count(
+        line: Line,
+        held: &[u8],
+        pairs: &[u8],
+        capped: &[(u8, u8)],
+        triples: &[u8],
+        filled: &[u8],
+    ) -> Step {
+        let actions = filled.iter().map(|&pos| Action::Place {
+            cell: line.cell(pos),
+            hand: R,
+        });
+        Step {
+            technique: Technique::GroupCount,
+            actions: actions.collect(),
+            reason: Reason::GroupCount {
+                line,
+                hand: P,
+                cells: held.iter().map(|&pos| line.cell(pos)).collect(),
+                pairs: pairs.iter().map(|&pos| line.edge(pos)).collect(),
+                capped: capped
+                    .iter()
+                    .map(|&(first, cap)| CappedPair {
+                        cells: [line.cell(first), line.cell(first + 1)],
+                        cap: line.cell(cap),
+                    })
+                    .collect(),
+                triples: triples
+                    .iter()
+                    .map(|&first| [line.cell(first), line.cell(first + 1), line.cell(first + 2)])
+                    .collect(),
+            },
+        }
+    }
+
+    /// An empty board of size `n`. The tests of the `group-count` tell
+    /// steps on it that they build by hand: the words of that reason need
+    /// the size of the board only.
+    fn empty(n: usize) -> String {
+        let frame = format!("+{}+", "-".repeat(2 * n + 1));
+        let cells = format!("| {} |", vec!["."; n].join(" "));
+        let between = format!("| {} |", " ".repeat(2 * n - 1));
+        let mut lines = vec![frame.clone()];
+        for row in 0..n {
+            if row > 0 {
+                lines.push(between.clone());
+            }
+            lines.push(cells.clone());
+        }
+        lines.push(frame);
+        lines.join("\n")
+    }
+
+    #[test]
+    fn a_group_count_names_every_kind_of_group_once() {
+        // The fourth column holds `. . . P R . . P` with an `x` between
+        // its first two cells.
+        let column = group_count(Line::Col(3), &[3, 7], &[0], &[(5, 4)], &[], &[2]);
+        assert_eq!(
+            told_of(&empty(8), column),
+            [
+                "group-count (hard)",
+                "In column 4, an x sign joins the empty cells in rows 1 and 2: exactly one \
+                 of them is paper. The empty cells in rows 6 and 7 lie next to the rock in \
+                 row 5: if both were rock, three rock would stand in a row, so at least one \
+                 of them is paper. Together these 2 groups hold at least 2 paper. The column \
+                 already holds paper in 2 cells and may hold it in 4, so each group holds \
+                 exactly one paper and no paper is left for the other empty cells.",
+                "So row 3, column 4 is rock.",
+            ]
+        );
+
+        // The second row holds `P . . P . . . .` with an `x` between its
+        // second and its third cell.
+        let row = group_count(Line::Row(1), &[0, 3], &[1], &[], &[4], &[7]);
+        assert_eq!(
+            told_of(&empty(8), row),
+            [
+                "group-count (hard)",
+                "In row 2, an x sign joins the empty cells in columns 2 and 3: exactly one \
+                 of them is paper. Columns 5 to 7 are empty: they cannot all three be rock, \
+                 so at least one of them is paper. Together these 2 groups hold at least 2 \
+                 paper. The row already holds paper in 2 cells and may hold it in 4, so each \
+                 group holds exactly one paper and no paper is left for the other empty \
+                 cells.",
+                "So row 2, column 8 is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_group_count_tells_several_groups_of_a_kind_in_one_sentence() {
+        // The first row holds `P . . R . . P .`: both pairs lie next to
+        // the same rock.
+        let shared = group_count(Line::Row(0), &[0, 6], &[], &[(1, 3), (4, 3)], &[], &[7]);
+        assert_eq!(
+            told_of(&empty(8), shared)[1],
+            "In row 1, the empty cells in columns 2 and 3 lie next to the rock in column 4, \
+             and so do those in columns 5 and 6: two rock in such a pair would make three \
+             rock in a row, so each of these pairs holds at least one paper. Together these \
+             2 groups hold at least 2 paper. The row already holds paper in 2 cells and may \
+             hold it in 4, so each group holds exactly one paper and no paper is left for \
+             the other empty cells."
+        );
+
+        // The first column holds `R . . P . . R .`: each pair has its own
+        // rock. The pairs fill the column alone.
+        let apart = group_count(Line::Col(0), &[3], &[], &[(1, 0), (4, 6)], &[], &[7]);
+        assert_eq!(
+            told_of(&empty(8), apart)[1],
+            "In column 1, the empty cells in rows 2 and 3 lie next to the rock in row 1, \
+             and those in rows 5 and 6 next to the rock in row 7: two rock in such a pair \
+             would make three rock in a row, so each of these pairs holds at least one \
+             paper. Together these 2 groups hold at least 2 paper. The column already holds \
+             paper in 1 cell and may hold it in 4, so each group holds exactly one paper \
+             and no paper is left for the other empty cells."
+        );
+
+        // The first row of a board of ten holds `. . . P . . . P P .`,
+        // and the second `P . . . . P . . . .` with an `x` behind its
+        // second and behind its fourth cell.
+        let runs = group_count(Line::Row(0), &[3, 7, 8], &[], &[], &[0, 4], &[9]);
+        assert_eq!(
+            told_of(&empty(10), runs)[1],
+            "In row 1, columns 1 to 3 and columns 5 to 7 are empty: no three rock may stand \
+             in a row, so each of these runs of three holds at least one paper. Together \
+             these 2 groups hold at least 2 paper. The row already holds paper in 3 cells \
+             and may hold it in 5, so each group holds exactly one paper and no paper is \
+             left for the other empty cells."
+        );
+        let mixed = group_count(Line::Row(1), &[0, 5], &[1, 3], &[], &[6], &[9]);
+        assert_eq!(
+            told_of(&empty(10), mixed)[1],
+            "In row 2, x signs join the empty cells in columns 2 and 3, and columns 4 and \
+             5: each pair holds paper exactly once. Columns 7 to 9 are empty: they cannot \
+             all three be rock, so at least one of them is paper. Together these 3 groups \
+             hold at least 3 paper. The row already holds paper in 2 cells and may hold it \
+             in 5, so each group holds exactly one paper and no paper is left for the other \
+             empty cells."
+        );
+    }
+
+    #[test]
+    fn a_group_count_with_one_group_speaks_of_its_cells() {
+        // The first row holds `R . . R P . P P`.
+        let pair = group_count(Line::Row(0), &[4, 6, 7], &[], &[(1, 0)], &[], &[5]);
+        assert_eq!(
+            told_of(&empty(8), pair),
+            [
+                "group-count (hard)",
+                "In row 1, the empty cells in columns 2 and 3 lie next to the rock in column \
+                 1: if both were rock, three rock would stand in a row, so at least one of \
+                 them is paper. The row already holds paper in 3 cells and may hold it in 4, \
+                 so exactly one of them is paper and no paper is left for the other empty \
+                 cells.",
+                "So row 1, column 6 is rock.",
+            ]
+        );
+
+        // The last column holds `. . . . P R P P`.
+        let run = group_count(Line::Col(7), &[4, 6, 7], &[], &[], &[0], &[3]);
+        assert_eq!(
+            told_of(&empty(8), run)[1],
+            "In column 8, rows 1 to 3 are empty: they cannot all three be rock, so at least \
+             one of them is paper. The column already holds paper in 3 cells and may hold it \
+             in 4, so exactly one of them is paper and no paper is left for the other empty \
+             cells."
+        );
+    }
+
     #[test]
     fn a_balanced_block_is_told_with_its_pairs() {
         let alone = told(
@@ -1320,6 +1742,16 @@ mod tests {
             +---------+",
         );
         assert_eq!(step_line(1, &pair), "  1  pair              r2c3=P");
+        let behind = Witness::Triple {
+            cells: [Cell::new(4, 2), Cell::new(4, 3), Cell::new(4, 4)],
+            hand: P,
+        };
+        assert_eq!(
+            step_line(7, &last_pair(&[Cell::new(4, 5)], behind)),
+            "  7  last-pair         r5c1=P r5c2=P"
+        );
+        let counted = group_count(Line::Col(3), &[3, 7], &[0], &[(5, 4)], &[], &[2]);
+        assert_eq!(step_line(31, &counted), " 31  group-count       r3c4=R");
         let capped = first_step(
             "
             +---------+
