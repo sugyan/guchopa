@@ -116,9 +116,10 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
   solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
   see the app report it and recover. It also lets the module of the first worker throw like a
-  trap, to see that one hint fail and the next one come from a new worker. One test needs a
-  puzzle that only some seeds give, a board whose hint is a chain of more than 12 moves;
-  `contract.ts` names its seed with the version of the generator that it was found with.
+  trap, to see that one hint fail and the next one come from a new worker. Two tests need a
+  puzzle that only some seeds give: a rating that cannot be asked for, and a board whose hint
+  is a chain of more than 12 moves. `contract.ts` names those seeds with the version of the
+  generator that they were found with.
 - `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
   older than the Rust sources, which `scripts/wasm-state.js` finds out, and
   `scripts/generate-contract.js` writes the contract file as a TypeScript module.

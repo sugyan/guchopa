@@ -4,8 +4,10 @@ import {
   boardNames,
   cellAt,
   cellName,
+  consoleProblems,
   emptyCells,
   first,
+  foundPuzzles,
   generated,
   handAt,
   HAND_NAMES,
@@ -311,6 +313,50 @@ test.describe("generating", () => {
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(new URL(page.url()).search).toBe(`?size=${gap.size}&style=${gap.style}&seed=1`);
     await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Any difficulty");
+  });
+
+  test("a link without a difficulty can lead to a rating that the form does not offer", async ({
+    page,
+  }) => {
+    // The difficulties of the engine are those that can be asked for. Without
+    // one, a seed gives whatever came up, now and then a rating outside them.
+    const { request, rating } = foundPuzzles().unlisted;
+    const { size, style } = request;
+    const offered = offeredDifficulties(size, style);
+    test.skip(offered.includes(rating), "the rating can be asked for with this size and style");
+
+    const link = queryOf(request);
+    const problems = consoleProblems(page);
+    await page.goto(`./${link}`);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${size} by ${size} cells`,
+    );
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[rating]}`)).toBeAttached();
+    await expect(page).toHaveTitle(new RegExp(TIER_NAMES[rating]));
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    // The address and the line under the board tell what was asked for.
+    expect(new URL(page.url()).search).toBe(link);
+    await expect(page.getByRole("list", { name: "This puzzle" }).getByRole("listitem")).toHaveText([
+      sizeName(size),
+      STYLE_NAMES[style],
+      "Any difficulty",
+      `Seed ${request.seed}`,
+    ]);
+    await page.reload();
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[rating]}`)).toBeAttached();
+    expect(new URL(page.url()).search).toBe(link);
+
+    // The form for the next puzzle starts from the request, not from the rating.
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await expect(form.getByRole("radio", { name: sizeName(size) })).toBeChecked();
+    await expect(form.getByRole("radio", { name: STYLE_NAMES[style] })).toBeChecked();
+    await expect(form.getByRole("radio", { name: "Any" })).toBeChecked();
+    await expect(
+      form.getByRole("group", { name: "Difficulty" }).locator(".guchopa-chip"),
+    ).toHaveText(["Any", ...offered.map((tier) => TIER_NAMES[tier])]);
+    await expect(form.getByRole("radio", { name: TIER_NAMES[rating] })).toHaveCount(0);
+    expect(problems).toEqual([]);
   });
 
   test("a link that makes no sense leads to the form, which says so", async ({ page }) => {

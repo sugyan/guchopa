@@ -90,14 +90,22 @@ export function allGenerated(): (Generated & { name: string })[] {
 }
 
 /**
- * A puzzle that the contract file does not hold. It shows something that
- * only some seeds show, so the tests name the seed; it was found with one
- * version of the generator, and `foundPuzzles` says so plainly when the
- * engine has another one, instead of letting a test fail on a board that is
- * no longer there.
+ * Two puzzles that the contract file does not hold. Each shows something
+ * that only some seeds show, so the tests name the seed; both were found
+ * with one version of the generator, and `foundPuzzles` says so plainly
+ * when the engine has another one, instead of letting a test fail on a
+ * board that is no longer there.
  */
 const FOUND = {
   generatorVersion: 2,
+  /**
+   * A puzzle that is made without a difficulty and rated with one that
+   * cannot be asked for with its size and style.
+   */
+  unlisted: {
+    request: { rules: { hands: 2 }, size: 4, style: "mixed", seed: "1025" },
+    rating: "master",
+  },
   /**
    * A puzzle and a right entry after which every what-if of the board is
    * longer than the chains that a rating follows: the hint is a chain of
@@ -111,6 +119,7 @@ const FOUND = {
   },
 } as const satisfies {
   generatorVersion: number;
+  unlisted: { request: GenerateRequest; rating: Difficulty };
   beyond: {
     request: GenerateRequest;
     entry: { cell: Cell; hand: Hand };
