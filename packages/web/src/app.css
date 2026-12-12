@@ -68,5 +68,5 @@ body {
  * player stays in view on a desktop screen.
  */
 .app .guchopa-player {
-  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 19rem));
+  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 20rem));
 }
