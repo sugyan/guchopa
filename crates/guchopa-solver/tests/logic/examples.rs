@@ -1,7 +1,10 @@
 //! The example puzzles of the documentation.
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Puzzle};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Technique, Unsupported};
+use guchopa_solver::logic::{
+    Difficulty, LogicConfig, LogicSolver, Reason, SolveResult, Technique, Unsupported,
+};
+use guchopa_solver::{ExactSolver, Uniqueness};
 
 /// The example of the two-hand game: 5 givens and 8 signs.
 const TWO_HANDS: &str = "
@@ -89,6 +92,155 @@ fn the_example_with_two_hands_is_too_hard_for_the_easy_techniques() {
     assert_eq!(shared, 3);
     assert_eq!(result.steps, all.steps[..shared]);
     assert_eq!(all.steps[shared].technique.difficulty(), Difficulty::Medium);
+}
+
+/// A minimal puzzle that needs one what-if with a short chain.
+const EXPERT: &str = "
+    +-------------+
+    | . .x. . . . |
+    |         =   |
+    | . . . . . . |
+    |             |
+    | . . . P . . |
+    |             |
+    | . . . . . . |
+    |       =     |
+    | R . . . . . |
+    |           = |
+    | . . .=. . . |
+    +-------------+";
+
+/// The rows of the solution of [`EXPERT`].
+const EXPERT_SOLUTION: [&str; 6] = ["PPRRPR", "PRRPPR", "RRPPRP", "PPRRPR", "RPPRRP", "RRPPRP"];
+
+/// A minimal puzzle that needs one what-if with a chain of five moves.
+const MASTER: &str = "
+    +-------------+
+    | . . R . .=. |
+    |             |
+    | . . . . . . |
+    |             |
+    | P . . . . . |
+    |             |
+    | . . . P . . |
+    |       x   = |
+    | . . . . .x. |
+    |             |
+    | . . . . .=. |
+    +-------------+";
+
+/// The rows of the solution of [`MASTER`].
+const MASTER_SOLUTION: [&str; 6] = ["PPRPRR", "RRPRPP", "PRRPRP", "PPRPRR", "RPPRPR", "RRPRPP"];
+
+/// A minimal puzzle on which the solver finds no step at all.
+const UNRATED: &str = "
+    +-------------+
+    | . . . . .=. |
+    |             |
+    | .x. . . . . |
+    |             |
+    | . . . .=. . |
+    |             |
+    | . P . . . . |
+    |           = |
+    | . . . . . . |
+    |     =       |
+    | R . . . P . |
+    +-------------+";
+
+/// The rows of the solution of [`UNRATED`].
+const UNRATED_SOLUTION: [&str; 6] = ["PPRPRR", "RPRRPP", "PRPRRP", "RPRPPR", "PRPPRR", "RRPRPP"];
+
+/// The solver that uses the techniques up to the tier `max_tier`.
+fn up_to(max_tier: Difficulty) -> LogicSolver {
+    LogicSolver::new(LogicConfig {
+        max_tier,
+        ..LogicConfig::default()
+    })
+}
+
+/// How often the steps of `result` use each technique, in the order of
+/// the ladder.
+fn uses(result: &SolveResult) -> [usize; 12] {
+    Technique::LADDER.map(|technique| {
+        let steps = result.steps.iter();
+        steps.filter(|step| step.technique == technique).count()
+    })
+}
+
+/// The number of moves in the chain of the only what-if of `result`.
+fn chain_length(result: &SolveResult) -> usize {
+    let mut chains = result.steps.iter().filter_map(|step| match &step.reason {
+        Reason::WhatIf { chain, .. } => Some(chain.len()),
+        _ => None,
+    });
+    let length = chains.next().expect("the steps hold a what-if");
+    assert_eq!(chains.next(), None);
+    length
+}
+
+#[test]
+fn a_puzzle_that_needs_a_short_what_if_is_expert() {
+    let puzzle: Puzzle = EXPERT.parse().unwrap();
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+    let solution = result.solution.as_ref().expect("the techniques solve it");
+    assert_eq!(solution.to_grid(), board(&EXPERT_SOLUTION));
+    assert_eq!(result.difficulty, Some(Difficulty::Expert));
+    assert_eq!(uses(&result), [11, 1, 2, 8, 1, 0, 1, 1, 0, 1, 1, 0]);
+    assert_eq!(chain_length(&result), 4);
+
+    // Without the what-if the solver stops where it is needed.
+    let hard = up_to(Difficulty::Hard);
+    let stuck = hard.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!((stuck.solution, stuck.difficulty), (None, None));
+    assert_eq!(hard.solvable(&puzzle), Ok(false));
+    let shared = stuck.steps.len();
+    assert_eq!(stuck.steps, result.steps[..shared]);
+    assert_eq!(result.steps[shared].technique, Technique::WhatIfShort);
+    assert_eq!(up_to(Difficulty::Expert).solvable(&puzzle), Ok(true));
+}
+
+#[test]
+fn a_puzzle_that_needs_a_long_what_if_is_master() {
+    let puzzle: Puzzle = MASTER.parse().unwrap();
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+    let solution = result.solution.as_ref().expect("the techniques solve it");
+    assert_eq!(solution.to_grid(), board(&MASTER_SOLUTION));
+    assert_eq!(result.difficulty, Some(Difficulty::Master));
+    assert_eq!(uses(&result), [9, 6, 3, 9, 1, 0, 0, 1, 0, 1, 0, 1]);
+    assert_eq!(chain_length(&result), 5);
+
+    // A chain of five moves is one too long for an expert.
+    assert_eq!(up_to(Difficulty::Expert).solvable(&puzzle), Ok(false));
+    let patient = LogicSolver::new(LogicConfig {
+        max_tier: Difficulty::Expert,
+        short_chain: 5,
+        ..LogicConfig::default()
+    });
+    let relaxed = patient.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!(relaxed.difficulty, Some(Difficulty::Expert));
+    assert_eq!(relaxed.solution, result.solution);
+}
+
+#[test]
+fn a_puzzle_beyond_the_techniques_is_unrated() {
+    let puzzle: Puzzle = UNRATED.parse().unwrap();
+    // The puzzle has one solution, but no technique finds a first step.
+    let Uniqueness::Unique(solution) = ExactSolver::new().uniqueness(&puzzle) else {
+        panic!("the puzzle has one solution");
+    };
+    assert_eq!(solution.to_grid(), board(&UNRATED_SOLUTION));
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+    assert_eq!((result.solution, result.difficulty), (None, None));
+    assert_eq!(result.steps, []);
+    assert_eq!(solver.solvable(&puzzle), Ok(false));
+    assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
 }
 
 #[test]

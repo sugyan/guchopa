@@ -3,7 +3,7 @@
 
 use guchopa_core::{Cell, Grid, Hand, Puzzle, Solution};
 use guchopa_solver::ExactSolver;
-use guchopa_solver::logic::{Action, Difficulty, LogicConfig, LogicSolver, Step};
+use guchopa_solver::logic::{Action, Difficulty, LogicConfig, LogicSolver, Step, Technique};
 
 use crate::common::{Lcg, cut, full_board, minimal_puzzle};
 
@@ -112,10 +112,15 @@ fn every_step_from_a_part_of_the_solution_is_forced() {
 
 /// What the solver makes of a puzzle with exactly one solution: checks
 /// the result against the solution and returns whether the puzzle was
-/// solved.
-fn check_unique(puzzle: &Puzzle, solution: &Solution) -> bool {
+/// solved. Every step is counted in `uses` under its technique, in the
+/// order of the ladder.
+fn check_unique(puzzle: &Puzzle, solution: &Solution, uses: &mut [usize; 12]) -> bool {
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(puzzle).unwrap();
+    for step in &result.steps {
+        let rung = Technique::LADDER.iter().position(|&t| t == step.technique);
+        uses[rung.expect("the ladder holds every technique")] += 1;
+    }
 
     // Every step agrees with the solution and is the next step of its
     // board.
@@ -161,19 +166,20 @@ fn check_unique(puzzle: &Puzzle, solution: &Solution) -> bool {
 #[test]
 fn the_steps_of_a_puzzle_with_one_solution_agree_with_it() {
     let mut rng = Lcg::new(13);
-    for (n, puzzles) in [(4, 60), (6, 60), (8, 12)] {
-        let mut solved = 0;
+    let mut uses = [0; 12];
+    let (mut puzzles_seen, mut solved) = (0, 0);
+    for (n, puzzles) in [(4, 60), (6, 80), (8, 12)] {
         for _ in 0..puzzles {
             let solution = full_board(&mut rng, n);
             let puzzle = minimal_puzzle(&mut rng, &solution);
-            solved += usize::from(check_unique(&puzzle, &solution));
+            solved += usize::from(check_unique(&puzzle, &solution, &mut uses));
         }
-        // Some of the puzzles need more than the solver knows, and some
-        // do not.
-        if n == 6 {
-            assert!(0 < solved && solved < puzzles, "{solved}");
-        }
+        puzzles_seen += puzzles;
     }
+    // The solver solves most of the puzzles, and on the way it uses every
+    // technique of the ladder.
+    assert!(2 * solved > puzzles_seen, "{solved} of {puzzles_seen}");
+    assert!(uses.iter().all(|&count| count > 0), "{uses:?}");
 }
 
 #[test]
@@ -187,7 +193,7 @@ fn the_steps_of_a_puzzle_with_spare_clues_agree_with_its_solution() {
             let (givens, signs) = (20 + rng.below(30), 20 + rng.below(40));
             let puzzle = cut(&mut rng, &solution, givens, signs);
             if exact.count(&puzzle, 2) == 1 {
-                check_unique(&puzzle, &solution);
+                check_unique(&puzzle, &solution, &mut [0; 12]);
                 unique += 1;
             }
         }

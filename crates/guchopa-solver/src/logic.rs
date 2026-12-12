@@ -340,7 +340,7 @@ fn check_rules(puzzle: &Puzzle) -> Result<(), Unsupported> {
 #[cfg(test)]
 mod tests {
     use guchopa_core::Hand::{Paper as P, Rock as R};
-    use guchopa_core::{Cell, Dir, Edge, Hand, Line, Sign, Signs};
+    use guchopa_core::{Cell, Dir, Edge, Hand, Line, Sign, Signs, Violation};
 
     use super::*;
 
@@ -818,6 +818,129 @@ mod tests {
             ..LogicConfig::default()
         });
         assert_eq!(medium.next_step(&puzzle, puzzle.givens()), Ok(None));
+    }
+
+    /// A board on which no technique of a single line has anything to say.
+    /// A paper in the fifth cell of the second row fills the row, the signs
+    /// copy its two rocks into the first row, and three rocks are in a row
+    /// there.
+    const NEEDS_A_WHAT_IF: &str = "
+        +-------------+
+        | . . . R . . |
+        |   = =       |
+        | P . . P . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+";
+
+    /// The what-if of [`NEEDS_A_WHAT_IF`] as a step of `technique`.
+    fn what_if(technique: Technique) -> Step {
+        let cell = Cell::new;
+        let implication = |round, action, reason| Implication {
+            round,
+            action,
+            reason,
+        };
+        let pair = Reason::Pair {
+            line: Line::Row(1),
+            cells: [cell(1, 3), cell(1, 4)],
+            hand: P,
+        };
+        let full = Reason::QuotaFull {
+            line: Line::Row(1),
+            hand: P,
+            cells: vec![cell(1, 0), cell(1, 3), cell(1, 4)],
+        };
+        let copy = |col| Reason::Sign {
+            edge: Edge::new(cell(0, col), Dir::Down),
+            sign: Sign::Same,
+            from: cell(1, col),
+            hand: R,
+        };
+        Step {
+            technique,
+            actions: vec![place(1, 4, R)],
+            reason: Reason::WhatIf {
+                cell: cell(1, 4),
+                assumed: P,
+                chain: vec![
+                    implication(1, place(1, 2, R), pair),
+                    implication(1, place(1, 1, R), full),
+                    implication(2, place(0, 1, R), copy(1)),
+                    implication(2, place(0, 2, R), copy(2)),
+                ],
+                contradiction: Contradiction::Rule {
+                    violation: Violation::Triple {
+                        line: Line::Row(0),
+                        start: 1,
+                        hand: R,
+                    },
+                },
+            },
+        }
+    }
+
+    /// The solver with the given limits.
+    fn limited(max_tier: Difficulty, short_chain: u8, long_chain: u8) -> LogicSolver {
+        LogicSolver::new(LogicConfig {
+            max_tier,
+            short_chain,
+            long_chain,
+            ..LogicConfig::default()
+        })
+    }
+
+    #[test]
+    fn a_what_if_is_expert_or_master_by_the_length_of_its_chain() {
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let next = |solver: LogicSolver| solver.next_step(&puzzle, puzzle.givens()).unwrap();
+        let short = what_if(Technique::WhatIfShort);
+        let long = what_if(Technique::WhatIfLong);
+        assert_eq!(Technique::WhatIfShort.difficulty(), Difficulty::Expert);
+        assert_eq!(Technique::WhatIfLong.difficulty(), Difficulty::Master);
+
+        // The chain has four moves, which is short by default.
+        assert_eq!(next(LogicSolver::default()), Some(short.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 4, 4)), Some(short.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 3, 12)), Some(long.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 0, 4)), Some(long));
+        // No chain of the board is shorter, so a lower limit leaves
+        // nothing.
+        assert_eq!(next(limited(Difficulty::Master, 3, 3)), None);
+        assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
+
+        // Up to expert only a short chain counts, whatever the limit of
+        // the long ones is.
+        assert_eq!(next(limited(Difficulty::Expert, 4, 12)), Some(short));
+        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), None);
+        assert_eq!(next(limited(Difficulty::Hard, 4, 12)), None);
+    }
+
+    #[test]
+    fn a_what_if_is_a_step_like_any_other() {
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        assert_eq!(result.steps.first(), Some(&what_if(Technique::WhatIfShort)));
+
+        // The steps after it start from the board with its hand.
+        let mut placed = puzzle.givens().clone();
+        for step in &result.steps {
+            assert_eq!(solver.next_step(&puzzle, &placed), Ok(Some(step.clone())));
+            apply(&mut placed, step);
+        }
+        assert_eq!(placed.get(Cell::new(1, 4)), Some(R));
+        assert_eq!(solver.next_step(&puzzle, &placed), Ok(None));
+        // The board has many solutions, so the solver stops short of one.
+        assert!(result.steps.len() > 1);
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
     }
 
     #[test]
