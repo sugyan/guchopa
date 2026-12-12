@@ -28,10 +28,11 @@ assembles the same package locally.
 The host provides:
 
 - React 19 and React DOM 19, the peer dependencies; the package bundles neither;
-- an `Engine`, the asynchronous interface of `src/engine/types.ts` that generates puzzles and
+- an `Engine`, the asynchronous interface exported by the package that generates puzzles and
   answers hints. The package ships no engine for real play; `createFixtureEngine` of
   `guchopa-player/testing` serves a few fixed puzzles, which is enough to try the components;
-- a bundler or a browser that loads ES modules and a CSS file, such as Vite.
+- a bundler that resolves the imports of ES modules and takes a CSS file as an import, such as
+  Vite.
 
 The package works with the TypeScript module resolutions `bundler` and `node16`. A minimal host:
 
