@@ -191,8 +191,9 @@ export function createWorkerEngine(
 /** An `Engine` that can start over after a failure. */
 export interface RestartableEngine extends Engine {
   /**
-   * Replaces an engine that failed to start by a new one. It does nothing
-   * for an engine that is loading or ready.
+   * Replaces an engine that is not ready by a new one: one that failed to
+   * start, one that stopped, and one that is still loading, whose calls are
+   * rejected. It does nothing for an engine that is ready.
    */
   restart(): void;
 }
@@ -230,8 +231,7 @@ export function createRestartableEngine(create: () => WorkerEngine): Restartable
     hint: (puzzle, board) => running().hint(puzzle, board),
     randomSeed,
     restart: () => {
-      const status = current.status();
-      if (status === "failed" || status === "stopped") replace();
+      if (current.status() !== "ready") replace();
     },
   };
 }

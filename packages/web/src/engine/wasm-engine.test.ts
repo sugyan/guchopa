@@ -390,10 +390,19 @@ describe("an engine that can start over", () => {
     await expect(again).resolves.toBe("info");
   });
 
-  it("does not start over while it is still loading", () => {
-    const { engine, workers } = restartable();
+  it("starts over while it is still loading, when it is told to", async () => {
+    const { engine, workers, worker } = restartable();
+    // The module never arrives: the worker says nothing.
+    const stalled = engine.info();
     engine.restart();
-    expect(workers).toHaveLength(1);
+    expect(workers).toHaveLength(2);
+    expect(worker(0).terminated).toBe(true);
+    await expect(stalled).rejects.toMatchObject({ code: "internal" });
+
+    const again = engine.info();
+    worker(1).say({ ready: true });
+    worker(1).say({ id: 1, ok: true, result: "info" });
+    await expect(again).resolves.toBe("info");
   });
 
   it("replaces a worker that died after it had worked, with the next call", async () => {
