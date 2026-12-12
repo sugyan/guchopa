@@ -1,0 +1,90 @@
+// @vitest-environment node
+/*
+ * The canned data of the player, shown to the built WebAssembly engine.
+ * `guchopa-player/testing` has puzzles, hint steps and an engine that
+ * serves them, all written by hand so that the player can be developed
+ * without the Rust side. Here the real engine says whether they are what
+ * they claim to be.
+ */
+import {
+  createGame,
+  gameReducer,
+  hasHints,
+  toBoard,
+  type Difficulty,
+  type Technique,
+} from "guchopa-player";
+import {
+  allFixtures,
+  allSampleSteps,
+  createFixtureEngine,
+  samplePuzzle,
+} from "guchopa-player/testing";
+import { describe, expect, it } from "vitest";
+import { loadEngine } from "./module.js";
+import { orderFlaws } from "./order.js";
+import { strays } from "./places.js";
+
+const engine = loadEngine();
+const info = engine.info();
+const ladder = info.techniques.map(({ technique }) => technique);
+
+/** The tier of the hardest technique among the steps of a game. */
+function hardest(used: readonly Technique[]): Difficulty | undefined {
+  const tiers = info.techniques.filter(({ technique }) => used.includes(technique));
+  return tiers.at(-1)?.difficulty;
+}
+
+describe("the fixture engine of the player", () => {
+  it("has the ladder of the real engine", async () => {
+    const canned = await createFixtureEngine().info();
+    expect(canned.techniques).toEqual(info.techniques);
+  });
+});
+
+describe.each(allFixtures.filter(({ puzzle }) => hasHints(puzzle.rules)))(
+  "the fixture $name",
+  ({ puzzle, solution, difficulty }) => {
+    it("has its one solution, which the hints of the engine reach", () => {
+      // The engine refuses a puzzle without exactly one solution.
+      let game = createGame(puzzle, solution);
+      const used: Technique[] = [];
+      for (let turns = puzzle.size ** 2; game.status !== "solved"; turns -= 1) {
+        const hint = engine.hint(puzzle, toBoard(game));
+        if (hint.kind !== "step" || turns === 0) {
+          throw new Error(`step ${used.length + 1}: the hint is ${JSON.stringify(hint)}`);
+        }
+        game = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
+        used.push(hint.step.technique);
+      }
+      expect(game.cells).toEqual(solution);
+      expect(engine.hint(puzzle, toBoard(game))).toEqual({ kind: "solved" });
+      // A fixture is presented with the difficulty that the engine rates it with.
+      if (difficulty !== undefined) expect(hardest(used)).toBe(difficulty);
+    });
+  },
+);
+
+describe.each(allFixtures.filter(({ puzzle }) => !hasHints(puzzle.rules)))(
+  "the fixture $name",
+  ({ puzzle }) => {
+    it("is of a game that the engine has no hints for either", () => {
+      expect(() => engine.hint(puzzle, { cells: puzzle.givens })).toThrow(
+        expect.objectContaining({ code: "unsupported" }),
+      );
+    });
+  },
+);
+
+describe.each(allSampleSteps)("the sample step $name", (sample) => {
+  const puzzle = samplePuzzle(sample);
+
+  it("stands on a board that the engine finds no mistake on", () => {
+    expect(engine.hint(puzzle, { cells: sample.cells }).kind).toBe("step");
+  });
+
+  it("keeps the order and the places of the engine contract", () => {
+    expect(orderFlaws(sample.step, ladder, puzzle.size)).toEqual([]);
+    expect(strays(puzzle.size, sample.step)).toEqual([]);
+  });
+});
