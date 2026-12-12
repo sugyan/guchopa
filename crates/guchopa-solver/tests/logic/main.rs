@@ -6,4 +6,5 @@ mod certificates;
 mod common;
 mod driver;
 mod examples;
+mod hints;
 mod oracle;
