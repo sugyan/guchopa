@@ -209,11 +209,11 @@
   }
 
   /*
-   * Cells that a hint takes together as one group share a frame, which lies
-   * over them from the outer border of the first to that of the last. Two
-   * groups side by side keep the space between two cells between their
-   * frames. `--guchopa-x` and `--guchopa-y` count cells from the top left
-   * corner of the board to that of the frame, `--guchopa-w` and
+   * Cells that a hint takes together as one group share an outline, which
+   * lies over them from the outer border of the first to that of the last.
+   * Two groups side by side keep the space between two cells between their
+   * outlines. `--guchopa-x` and `--guchopa-y` count cells from the top left
+   * corner of the board to that of the outline, `--guchopa-w` and
    * `--guchopa-h` are its width and height in cells, and the corners follow
    * those of a cell.
    */
