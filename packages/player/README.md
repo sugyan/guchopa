@@ -47,6 +47,12 @@ The host provides:
 - a bundler that resolves the imports of ES modules and takes a CSS file as an import, such as
   Vite.
 
+The components keep state and use the hooks of React, and no module of the package is marked
+`"use client"`. An application with React Server Components, such as the App Router of Next.js,
+imports the package in a module of its own that starts with `"use client"`, creates the engine
+there and lets its server components render what that module exports; the import fails in a server
+component itself. Rendering on the server and hydrating in the browser need nothing else.
+
 The package works with the TypeScript module resolutions `bundler` and `node16`. From version 6
 on, TypeScript checks the import of the style sheet by default; the declaration for CSS files that
 a bundler brings along, such as the types `vite/client`, satisfies it. A minimal host:
