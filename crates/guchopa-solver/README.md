@@ -1,7 +1,9 @@
 # guchopa-solver
 
-Line tables and solvers for the guchopa logic puzzles. The crate builds on `guchopa-core` and has
-no other dependency.
+Line tables and solvers for the guchopa logic puzzles: an exact solver, which finds every
+solution, and a logic solver, which solves a puzzle step by step the way a person does, rates its
+difficulty and gives hints. The crate builds on `guchopa-core` and has no other dependency; the
+feature `serde` adds `serde` for the JSON shapes of the steps and the hints.
 
 ## Example
 
@@ -49,6 +51,7 @@ assert_eq!(solver.count(&open, usize::MAX), 8);
 | `logic::LogicSolver`, `logic::LogicConfig`, `logic::SolveResult` | The solver that fills a board step by step with techniques that a person can follow, the limits it works within, and what it made of a puzzle. |
 | `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, the cells it fills and the reason, which is enough to check the step. |
 | `logic::Technique`, `logic::Difficulty` | The techniques in the order in which the solver tries them, and the five tiers of difficulty. |
+| `logic::Hint`, `logic::HintError`, `logic::InvalidBoard` | What the solver tells a player about a board in progress, and why it has no answer for a puzzle or a board. |
 
 ## Line tables
 
@@ -156,14 +159,15 @@ the letter and returns the step that a solver has to take first on a board; it i
 exists to be compared with. The tests of this crate hold every step of the solver on generated
 puzzles to both.
 
-The solver answers three questions:
+The solver answers four questions:
 
 - `solve_with_difficulty(puzzle)`: every step from the givens on, the solution if the steps
   reach it, and the `Difficulty`, which is the highest tier among the techniques of the steps. A
   puzzle that the techniques do not solve has no difficulty: it is unrated.
 - `solvable(puzzle)`: whether the techniques solve the puzzle. It builds no steps and no
   reasons and stops at the first board where no technique applies.
-- `next_step(puzzle, placed)`: the first step on a board in progress, for a hint.
+- `next_step(puzzle, placed)`: the first step on a board in progress.
+- `hint(puzzle, board)`: what a player should do next; see [Hints](#hints).
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
 whether a puzzle is at most that hard. The configuration also holds the two limits on the length
@@ -225,3 +229,86 @@ The search does not have to follow every assumption to its end. It asks the exac
 one solution of the board and skips the hands of that solution, which no chain of forced moves
 can refute, and it gives an assumption up once its rounds are as many as the best chain so far
 has moves, where that is known to be safe. Neither changes the step that is found.
+
+### Hints
+
+`LogicSolver::hint(puzzle, board)` takes a `guchopa_core::Board`, which holds the givens of the
+puzzle together with the entries of a player, and answers with a `Hint`:
+
+```rust
+use guchopa_core::{Board, Cell, Hand, Puzzle};
+use guchopa_solver::logic::{Hint, LogicSolver, Technique};
+
+let puzzle: Puzzle = "
+    +---------+
+    | .=. . . |
+    |         |
+    | .xR . . |
+    |         |
+    | . . . . |
+    |       x |
+    | P . . . |
+    +---------+"
+    .parse()
+    .expect("the text is a puzzle");
+let solver = LogicSolver::default();
+let mut board = Board::new(puzzle.givens().clone());
+
+// The sign beside the rock makes its other end a paper.
+let Ok(Hint::Step(step)) = solver.hint(&puzzle, &board) else {
+    panic!("the board has a step");
+};
+assert_eq!(step.technique, Technique::Sign);
+
+// The solution has a paper in the last cell of the first row.
+board.set(Cell::new(0, 3), Some(Hand::Rock));
+let cells = vec![Cell::new(0, 3)];
+assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Mistakes { cells }));
+```
+
+The answer is found in this order:
+
+1. The exact solver solves the puzzle. A puzzle without a solution or with several has no hint:
+   the errors `HintError::NoSolution` and `HintError::NotUnique`.
+2. If filled cells of the board differ from the solution, the hint is `Hint::Mistakes` with
+   these cells in row-major order. No step is looked for on such a board, since a step on a
+   wrong board can conclude anything. An entry can be wrong without breaking a rule.
+3. If the board is full, the hint is `Hint::Solved`.
+4. Otherwise the hint is `Hint::Step` with the step that the solver takes first when every
+   filled cell is known, as `next_step` returns it. If no technique of the configuration
+   applies, the hint is `Hint::Stuck`; this happens on the boards of an unrated puzzle and with
+   a solver that is limited to the lower tiers.
+
+The notes of the board are not read: they tell what the player thinks, and nothing is concluded
+from them. A board of another size, or one that does not hold every given of the puzzle, is
+refused with `HintError::InvalidBoard`, and a puzzle of the three-hand game with
+`HintError::Unsupported`. Both are checked before the puzzle is solved.
+
+The hints of a game that starts at the givens and follows every hint are the steps of
+`solve_with_difficulty`.
+
+### JSON
+
+With the feature `serde`, the steps and the hints implement `Serialize` and `Deserialize` in
+the shapes of the engine contract that the web player reads. The parts that come from
+`guchopa-core`, which are cells, lines, edges, hands, signs and violations, have the shapes of
+that crate.
+
+| Type | JSON |
+|---|---|
+| `Difficulty` | Its name: `"easy"`, `"medium"`, `"hard"`, `"expert"` or `"master"`. |
+| `Technique` | Its name, as in the table of the ladder: `"quota-full"`, `"what-if-short"`. |
+| `Action` | `{ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }`; the kind `eliminate` exists for the three-hand game. |
+| `Step` | `{ "technique": ..., "actions": [...], "reason": ... }` |
+| `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`. |
+| `Blocked` | `{ "cell": ..., "witness": ... }` |
+| `Witness` | `{ "kind": "triple", "cells": [..., ..., ...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
+| `Implication` | `{ "round": 1, "action": ..., "reason": ... }` |
+| `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
+| `Hint` | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
+
+Rows and columns are counted from zero, and every list is in the order that the documentation
+of its field gives, so a board always gives the same document. Reading is strict, as in
+`guchopa-core`: a value with named fields is read from a map of exactly these fields, and a tier
+or a technique from its name. Reading checks the shape only; whether a step that was read is
+right on a board is a question for the solver or for `logic::verify`.
