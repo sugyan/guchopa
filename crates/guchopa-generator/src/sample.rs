@@ -1,10 +1,11 @@
 //! Random full boards.
 
+use std::fmt;
+
 use guchopa_core::{Cell, Grid, Hands, MAX_SIZE, Rules, Solution};
 use guchopa_solver::LineTable;
 use rand_core::Rng;
 
-use crate::GenerateError;
 use crate::rng::Draw;
 
 /// The board sizes of the two-hand game that [`sample_solution`] draws.
@@ -26,6 +27,28 @@ pub const fn sampled_sizes(rules: Rules) -> &'static [u8] {
         Hands::Three => &THREE_HAND_SIZES,
     }
 }
+
+/// The error of [`sample_solution`]: it draws no boards of this size for
+/// these rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NotSampled {
+    /// The rules that were asked for.
+    pub rules: Rules,
+    /// The number of rows and columns that was asked for.
+    pub size: u8,
+}
+
+impl fmt::Display for NotSampled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "full boards of size {} with {} hands are not drawn",
+            self.size, self.rules.hands
+        )
+    }
+}
+
+impl std::error::Error for NotSampled {}
 
 /// Draws a full board of size `size` that keeps `rules`, every such board
 /// with the same probability.
@@ -53,7 +76,7 @@ pub const fn sampled_sizes(rules: Rules) -> &'static [u8] {
 ///
 /// # Errors
 ///
-/// Returns [`GenerateError::Unsupported`] when `size` is not one of
+/// Returns [`NotSampled`] when `size` is not one of
 /// [`sampled_sizes`], and so also when the rules do not allow the size.
 ///
 /// ```
@@ -70,9 +93,9 @@ pub fn sample_solution<R: Rng + ?Sized>(
     rng: &mut R,
     rules: Rules,
     size: u8,
-) -> Result<Solution, GenerateError> {
+) -> Result<Solution, NotSampled> {
     if !sampled_sizes(rules).contains(&size) {
-        return Err(GenerateError::Unsupported { rules, size });
+        return Err(NotSampled { rules, size });
     }
     let table = LineTable::get(rules, size).expect("the rules allow every sampled size");
     let patterns = u32::try_from(table.len()).expect("a table has fewer than 2^32 lines");
@@ -204,12 +227,20 @@ mod tests {
                 }
                 assert_eq!(
                     sample_solution(&mut rng, rules, size),
-                    Err(GenerateError::Unsupported { rules, size }),
+                    Err(NotSampled { rules, size }),
                 );
             }
         }
         // A refusal takes no random number.
         assert_eq!(rng, before);
+        let error = NotSampled {
+            rules: THREE,
+            size: 9,
+        };
+        assert_eq!(
+            error.to_string(),
+            "full boards of size 9 with 3 hands are not drawn"
+        );
     }
 
     #[test]

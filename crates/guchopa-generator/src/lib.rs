@@ -15,7 +15,7 @@ use rand_core::Rng;
 
 pub use reduce::{reduce, reduce_within};
 pub use rng::{Draw, GameRng};
-pub use sample::{sample_solution, sampled_sizes};
+pub use sample::{NotSampled, sample_solution, sampled_sizes};
 
 /// The version of the generator.
 ///
@@ -173,7 +173,8 @@ pub fn generate<R: Rng + ?Sized>(
     if !supported_sizes(rules).contains(&size) {
         return Err(GenerateError::Unsupported { rules, size });
     }
-    let solution = sample_solution(rng, rules, size)?;
+    let solution =
+        sample_solution(rng, rules, size).expect("the boards of every offered size are drawn");
     let puzzle = reduce(rng, &solution, style);
     let stats = Stats {
         givens: count(puzzle.givens().count()),
