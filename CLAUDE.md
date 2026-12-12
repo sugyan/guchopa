@@ -38,8 +38,8 @@ guchopa/
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
 │   ├── guchopa-solver/     line tables, exact solver, logic solver, hints
-│   ├── guchopa-generator/  seeded generator: random numbers, full boards, removal of clues
-│   ├── guchopa-wasm/       (planned) WebAssembly bindings
+│   ├── guchopa-generator/  seeded generator: full boards, removal of clues, difficulty
+│   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info
 │   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve, rate, hint
 │   └── guchopa-analysis/   (planned) development-only calibration tools
 ├── packages/
@@ -206,7 +206,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   `hints.rs` plays generated puzzles from the givens to the end by following the hints, with
   the solution and the reader as judges of every step, and shows every board of a game with
   wrong entries and with notes as well. The generator is a dev-dependency for these tests; it
-  depends on this crate itself, which a dev-dependency may do.
+  depends on this crate itself, which a dev-dependency may do. `common.rs` makes the puzzles
+  of a seed from the parts of the generator, `sample_solution` and `reduce`, and not with
+  `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
+  techniques, which the tests need and which `generate` never returns.
 - `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
@@ -232,30 +235,87 @@ never add `rand` or `getrandom` to it.
   tests pin the start of the stream of a few seeds.
 - `sample.rs`: `sample_solution` draws a uniformly random full board by rejection: rows from the
   line table, starting over at the first row that breaks a column. It serves two hands up to 8x8
-  and three hands at 6x6 (`sampled_sizes`) and refuses the other sizes; the sampler for larger
-  boards is planned.
-- `reduce.rs`: `reduce` gives every clue of a full board and tries to remove each one once, in
-  the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). A removal is kept when the exact
-  solver still counts one solution, so the result is minimal. It works for both games.
+  and three hands at 6x6 (`sampled_sizes`) and refuses the other sizes with `NotSampled`; the
+  sampler for larger boards is planned.
+- `reduce.rs`: the removal of clues. Both functions give every clue of a full board and try to
+  remove each one in the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). `reduce` keeps
+  a removal when the exact solver still counts one solution; it works for both games, and its
+  puzzles can be beyond the techniques. `reduce_within` also asks the logic solver with the
+  techniques up to a tier, the *cap*, whether it still solves the puzzle, after the cheaper
+  test of the uniqueness, and repeats its passes over the clues until one removes nothing.
+  The repetition is needed for a result that is minimal under the cap: a what-if counts the
+  moves up to the first contradiction, so one clue more can make a puzzle harder for the
+  solver, and a clue that could not go at first can sometimes go later. Both share `Removal`;
+  a further condition on a removal belongs into the test that `reduce_within` hands to it.
+- `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
+  every game, size and style. It is measured, not derived: a difficulty is listed where at
+  least five in a hundred attempts reach it, counted by the example `difficulty_stats`.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
-  `Generated`, `Stats`, `GenerateError` and `GENERATOR_VERSION`. `supported_sizes` lists what
-  `generate` offers: two hands at 4, 6 and 8. It refuses three hands until that game can be rated.
+  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
+  the table does not list is refused before a random number is drawn
+  (`GeneratorParams::is_offered`), which includes three hands until that game can be rated.
+  `generate` makes attempts, each from where the random numbers of the one before stopped: a
+  full board, the removal under the cap (the difficulty of the request, or `master` without
+  one) and the rating by the logic solver with its default limits. Without a difficulty the
+  first attempt is the puzzle; with one, the first attempt whose rating is that difficulty.
+  After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
+  `supported_sizes` lists the sizes of a game that the table has.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
-  read from the name only. Like the core crate, this crate lists itself as a dev-dependency with
-  the feature.
-- `tests/golden.rs`: the puzzles of a few seeds as text. A change that gives a seed another
-  puzzle raises `GENERATOR_VERSION` and replaces these texts; any other change must leave them
-  alone.
+  read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
+  crate, this crate lists itself as a dev-dependency with the feature.
+- `testing.rs`: random number generators for the unit tests, among them one that repeats its
+  first numbers, so that no attempt of `generate` differs from the first.
+- `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
+  with its rating and its number of attempts. A change that gives a seed another puzzle raises
+  `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
+  change to the ladder of the logic solver, to a technique or to a limit of `LogicConfig`
+  moves the puzzles as well, because the removal asks the solver.
 - `examples/generate_stats.rs`: the average numbers of givens and signs per size and style and
   the time per puzzle. Run it in release mode.
+- `examples/difficulty_stats.rs`: for every size, style and tier, how many first attempts
+  reach the tier, how the others are rated and how long an attempt takes; then the time and
+  the attempts of `generate` for everything that the table offers. Run it in release mode
+  after a change to the removal or to the logic solver and adjust the table to what it finds.
 
-Generating a puzzle of a chosen difficulty is planned; it will add a condition to the removal
-and a loop over attempts to `generate`.
+### WebAssembly module (`guchopa-wasm`)
+
+The engine for the web player: a `cdylib` that `wasm-pack build crates/guchopa-wasm --target web
+--release` turns into a module with the exports `generate`, `hint` and `info`. The values are
+those of the engine contract of the player. The crate depends on `wasm-bindgen`,
+`serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
+
+- `src/api.rs`: everything that can be tested natively. `GenerateRequest`, `GenerateResult`,
+  `HintRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the functions
+  `generate`, `hint` and `info` on these types; and `serve_generate`, `serve_hint` and
+  `serve_info`, which read the request from any `serde` deserializer and write the answer to
+  any serializer. Requests are read strictly with `from_map`, and an optional field is left
+  out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
+  puzzle itself before it calls the solver. Every failure maps to one code of the contract.
+- `src/bindings.rs` (`wasm32` only): the three exports, which pass JavaScript values through
+  the `serve_` functions with `Serializer::json_compatible()` and throw an error as a plain
+  object `{ code, message }`, and the panic hook. Keep it this thin: it has no tests of its
+  own.
+- `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
+  which the test compares with the file. The file is meant for the web side as well, which
+  can replay it on the built module. The calls cover every kind of hint, a step of every
+  technique and kind of reason, and every error code that a caller can provoke; a second test
+  holds the file to that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test
+  contract` writes the file anew after a change that is meant to move an answer, such as a
+  new `GENERATOR_VERSION`.
+
+After a change to this crate, build it for its target as well, which the tests do not do:
+
+```bash
+cargo build -p guchopa-wasm --target wasm32-unknown-unknown
+```
 
 ### Command-line tool (`guchopa-cli`)
 
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
-puzzle of a seed as text or JSON; `solve` reads a puzzle in the text format, prints its solution
+puzzle of a seed as text or JSON, with `--difficulty` one of a chosen rating; the rating goes
+to standard error in the text format, so that the output stays a puzzle for the other commands,
+and into the field `difficulty` in JSON. A request that the generator does not offer fails with
+the list of what it offers. `solve` reads a puzzle in the text format, prints its solution
 or, with `--count`, the number of its solutions. `rate` prints the difficulty that the logic
 solver gives a puzzle, the number of its steps and the count of each technique, and with
 `--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
@@ -290,7 +350,9 @@ An npm workspace with two packages; both have a README.
   in a Web Worker. Its browser tests are in `e2e/`.
 
 The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
-(feature `serde`), so a change to one side has to be made on the other as well.
+(feature `serde`), and hints in those of `guchopa-solver`, so a change to one side has to be
+made on the other as well. `crates/guchopa-wasm/tests/fixtures/contract.json` holds calls of the
+engine with their answers for both sides.
 
 ## Development
 

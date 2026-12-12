@@ -6,9 +6,9 @@ single solution, a logic solver that rates the difficulty and explains the next 
 player that runs all of it in the browser through WebAssembly.
 
 The project is at an early stage. The core crate, the exact solver, the logic solver that rates
-a puzzle, a generator of puzzles with a single solution, a command-line tool and the web player
-are in place; the hints, the generation for a chosen difficulty and the WebAssembly bindings
-that connect the two sides are being built.
+a puzzle and gives hints, a generator of puzzles with a single solution and a chosen difficulty,
+a command-line tool, the WebAssembly module of the engine and the web player are in place; the
+web app does not run the module yet.
 
 ## The two-hand game
 
@@ -49,10 +49,10 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | Path | Contents |
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
-| [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow. *Planned:* hints. |
-| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one. *Planned:* puzzles of a chosen difficulty and boards larger than 8x8. |
-| `crates/guchopa-wasm` | *Planned.* WebAssembly bindings. |
-| [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates and solves puzzles. |
+| [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow and gives hints. |
+| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty. *Planned:* boards larger than 8x8. |
+| [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint` and `info`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
+| [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
 | [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
 | `packages/web` | Web app around the player. It serves a fixed set of puzzles until the engine runs in a Web Worker. |
@@ -63,17 +63,19 @@ the WebAssembly bindings, the command-line tool and the analysis tools.
 
 ## Command line
 
-The tool `guchopa` generates a puzzle from a seed and solves a puzzle in the text format:
+The tool `guchopa` generates a puzzle from a seed, if wanted of a chosen difficulty, and solves
+and rates a puzzle in the text format:
 
 ```bash
 cargo run --release -p guchopa-cli -- generate --size 6 --seed 1
 cargo run --release -p guchopa-cli -- generate --size 8 --style sign-heavy --format json
-cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 > puzzle.txt
+cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 --difficulty hard > puzzle.txt
 cargo run --release -p guchopa-cli -- solve puzzle.txt
+cargo run --release -p guchopa-cli -- rate puzzle.txt
 ```
 
-The same seed, size and style always give the same puzzle. The
-[README of the tool](crates/guchopa-cli) lists the options.
+The same seed, size, style and difficulty always give the same puzzle. The
+[README of the tool](crates/guchopa-cli) lists the commands and their options.
 
 ## Development
 
@@ -85,6 +87,12 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/check-hygiene.sh
+```
+
+The WebAssembly module is built with [wasm-pack](https://github.com/rustwasm/wasm-pack):
+
+```bash
+wasm-pack build crates/guchopa-wasm --target web --release
 ```
 
 The web packages form an npm workspace and need Node.js 22.13 or later:
