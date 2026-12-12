@@ -10,14 +10,16 @@ use std::ops::ControlFlow;
 
 use guchopa_core::{Cell, Edge, Hand, Line};
 
+use super::LogicConfig;
 use super::state::{LineView, State};
-use super::step::{Action, Difficulty, Reason, Step, Technique};
+use super::step::{Action, Reason, Step, Technique};
 
 mod balanced_block;
 mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
 mod last_one;
+mod line_enumeration;
 mod pair;
 mod quota_full;
 mod sandwich;
@@ -31,33 +33,58 @@ mod testing;
 /// as the call returns [`ControlFlow::Break`].
 pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 
-/// A technique as a function: it visits the instances of the technique in
-/// one line, in the order that the technique defines, and returns
-/// [`ControlFlow::Break`] when the visitor ended the scan.
-pub(crate) type Scan = fn(&LineView, Visit<'_>) -> ControlFlow<()>;
-
 /// The techniques that look at one line, in the order of the ladder.
-pub(crate) const IN_LINE: [(Technique, Scan); 9] = [
-    (Technique::Pair, pair::scan),
-    (Technique::Sandwich, sandwich::scan),
-    (Technique::Sign, sign::scan),
-    (Technique::QuotaFull, quota_full::scan),
-    (Technique::EqualPairCapped, equal_pair_capped::scan),
-    (Technique::EqualPairQuota, equal_pair_quota::scan),
-    (Technique::CrossPairCount, cross_pair_count::scan),
-    (Technique::LastOne, last_one::scan),
-    (Technique::BalancedBlock, balanced_block::scan),
+pub(crate) const IN_LINE: [Technique; 10] = [
+    Technique::Pair,
+    Technique::Sandwich,
+    Technique::Sign,
+    Technique::QuotaFull,
+    Technique::EqualPairCapped,
+    Technique::EqualPairQuota,
+    Technique::CrossPairCount,
+    Technique::LastOne,
+    Technique::BalancedBlock,
+    Technique::LineEnumeration,
 ];
 
-/// Visits the instances of the techniques up to the tier `max_tier` on the
-/// whole board, in the order of the solver: by technique in the order of the
-/// ladder, then by line, the rows before the columns, then in the order of
-/// the scan of the technique.
-pub(crate) fn scan(state: &State, max_tier: Difficulty, visit: Visit<'_>) -> ControlFlow<()> {
-    for (technique, scan) in IN_LINE {
-        if technique.difficulty() <= max_tier {
+/// Visits the instances of `technique` in the line of `view`, in the order
+/// that the technique defines, and returns [`ControlFlow::Break`] when the
+/// visitor ended the scan.
+///
+/// `max_completions` is the largest number of completions of a line that
+/// `line-enumeration` lists; no other technique looks at it. A technique
+/// that is not in [`IN_LINE`] has no instance inside a line.
+pub(crate) fn scan_line(
+    technique: Technique,
+    view: &LineView,
+    max_completions: usize,
+    visit: Visit<'_>,
+) -> ControlFlow<()> {
+    match technique {
+        Technique::Pair => pair::scan(view, visit),
+        Technique::Sandwich => sandwich::scan(view, visit),
+        Technique::Sign => sign::scan(view, visit),
+        Technique::QuotaFull => quota_full::scan(view, visit),
+        Technique::EqualPairCapped => equal_pair_capped::scan(view, visit),
+        Technique::EqualPairQuota => equal_pair_quota::scan(view, visit),
+        Technique::CrossPairCount => cross_pair_count::scan(view, visit),
+        Technique::LastOne => last_one::scan(view, visit),
+        Technique::BalancedBlock => balanced_block::scan(view, visit),
+        Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
+        Technique::WhatIfShort | Technique::WhatIfLong => ControlFlow::Continue(()),
+    }
+}
+
+/// Visits the instances of the techniques of [`IN_LINE`] that `config`
+/// allows on the whole board, in the order of the solver: by technique in
+/// the order of the ladder, then by line, the rows before the columns, then
+/// in the order of the scan of the technique.
+pub(crate) fn scan(state: &State, config: &LogicConfig, visit: Visit<'_>) -> ControlFlow<()> {
+    let max_completions = usize::from(config.max_completions);
+    for technique in IN_LINE {
+        if technique.difficulty() <= config.max_tier {
             for view in state.lines() {
-                scan(&view, visit)?;
+                scan_line(technique, &view, max_completions, visit)?;
             }
         }
     }
@@ -74,7 +101,8 @@ pub(crate) fn scan(state: &State, max_tier: Difficulty, visit: Visit<'_>) -> Con
 pub(crate) struct Instance {
     /// The line at the time of the scan.
     view: LineView,
-    /// The hand A of the premise.
+    /// The hand A of the premise, or rock when the technique has no such
+    /// hand.
     hand: Hand,
     /// The technique, with what tells its instances in one line apart.
     kind: Kind,
@@ -111,6 +139,8 @@ enum Kind {
     /// The blocks around `=`, the pairs of `x` and the cells that hold the
     /// hand fill its quota.
     BalancedBlock,
+    /// Some cells hold the same hand in every completion of the line.
+    LineEnumeration,
 }
 
 impl Instance {
@@ -151,6 +181,7 @@ impl Instance {
             Kind::CrossPairCount => Technique::CrossPairCount,
             Kind::LastOne => Technique::LastOne,
             Kind::BalancedBlock => Technique::BalancedBlock,
+            Kind::LineEnumeration => Technique::LineEnumeration,
         }
     }
 
@@ -183,6 +214,7 @@ impl Instance {
             Kind::CrossPairCount => cross_pair_count::reason(view, hand),
             Kind::LastOne => last_one::reason(view, hand),
             Kind::BalancedBlock => balanced_block::reason(view, hand),
+            Kind::LineEnumeration => line_enumeration::reason(view),
         }
     }
 

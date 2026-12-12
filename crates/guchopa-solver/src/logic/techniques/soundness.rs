@@ -26,7 +26,7 @@ fn check(sketch: &Sketch, tally: &mut Tally) {
         return;
     }
     let view = sketch.view();
-    for (index, (technique, _)) in IN_LINE.into_iter().enumerate() {
+    for (index, technique) in IN_LINE.into_iter().enumerate() {
         for instance in instances(technique, &view) {
             assert_eq!(instance.technique(), technique);
             let position = |cell| sketch.line.position(cell).expect("a cell of the line");
@@ -62,7 +62,7 @@ fn every_conclusion_holds_in_every_completion_of_a_small_line() {
         every_line(n, &mut |sketch| check(sketch, &mut tally));
         // Every technique had something to say, except that a line of four
         // cells has no room for a cell beside a block.
-        for ((technique, _), checked) in IN_LINE.into_iter().zip(tally) {
+        for (technique, checked) in IN_LINE.into_iter().zip(tally) {
             let cramped = n == 4 && technique == Technique::BalancedBlock;
             assert_eq!(checked == 0, cramped, "{n}: {technique}");
         }
@@ -81,6 +81,5 @@ fn every_conclusion_holds_in_every_completion_of_a_sampled_line() {
 
 #[test]
 fn the_techniques_are_listed_in_the_order_of_the_ladder() {
-    let listed = IN_LINE.map(|(technique, _)| technique);
-    assert_eq!(listed, Technique::LADDER[..listed.len()]);
+    assert_eq!(IN_LINE, Technique::LADDER[..IN_LINE.len()]);
 }

@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 
 use guchopa_core::{Cell, Dir, Edge, Hand, HandSet, Hands, Line, Puzzle, Rules, Sign};
 
-use super::{IN_LINE, Instance, bits};
+use super::{IN_LINE, Instance, bits, scan_line};
 use crate::logic::state::{LineView, State};
 use crate::logic::step::{Action, Step, Technique};
 use crate::patterns::{LineTable, PatternSet};
@@ -36,24 +36,21 @@ pub(crate) fn place(row: u8, col: u8, hand: Hand) -> Action {
 }
 
 /// Every instance of `technique` in the line of `view`, in the order of its
-/// scan.
+/// scan, whatever the number of completions of the line.
 ///
 /// The scan runs twice, the second time with a visitor that stops at once,
 /// which has to see the first instance and no other.
 pub(crate) fn instances(technique: Technique, view: &LineView) -> Vec<Instance> {
-    let (_, scan) = IN_LINE
-        .into_iter()
-        .find(|&(listed, _)| listed == technique)
-        .expect("a technique that looks at one line");
+    assert!(IN_LINE.contains(&technique), "{technique}");
     let mut all = Vec::new();
-    let flow = scan(view, &mut |instance| {
+    let flow = scan_line(technique, view, usize::MAX, &mut |instance| {
         all.push(*instance);
         ControlFlow::Continue(())
     });
     assert_eq!(flow, ControlFlow::Continue(()));
 
     let mut seen = Vec::new();
-    let flow = scan(view, &mut |instance| {
+    let flow = scan_line(technique, view, usize::MAX, &mut |instance| {
         seen.push(*instance);
         ControlFlow::Break(())
     });

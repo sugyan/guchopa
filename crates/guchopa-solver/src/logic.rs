@@ -16,9 +16,10 @@
 //! the three-hand game with [`Unsupported`].
 //!
 //! The solver does not climb the whole ladder yet: it applies the
-//! techniques up to [`Technique::BalancedBlock`]. The three techniques
-//! above have their names, tiers and reasons, but a puzzle that needs one
-//! of them is left unfinished and unrated for now.
+//! techniques up to [`Technique::LineEnumeration`], the ones that look at
+//! a single line. The two what-if techniques have their names, tiers and
+//! reasons, but a puzzle that needs one of them is left unfinished and
+//! unrated for now.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -213,7 +214,7 @@ impl LogicSolver {
     /// the techniques that the configuration allows.
     fn first(&self, state: &State) -> Option<Instance> {
         let mut first = None;
-        let _ = techniques::scan(state, self.config.max_tier, &mut |instance| {
+        let _ = techniques::scan(state, &self.config, &mut |instance| {
             first = Some(*instance);
             ControlFlow::Break(())
         });
@@ -684,6 +685,68 @@ mod tests {
         });
         assert_eq!(medium.next_step(&puzzle, puzzle.givens()), Ok(None));
         assert_eq!(Technique::BalancedBlock.difficulty(), Difficulty::Hard);
+    }
+
+    #[test]
+    fn a_line_enumeration_is_hard_and_lists_no_more_than_the_cap() {
+        // The second row has eight completions, and the last cell holds a
+        // paper in all of them.
+        let puzzle = puzzle(
+            "
+            +---------------------+
+            | . . . . . . . . . . |
+            |                     |
+            | R . . . R . . . R . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            |                     |
+            | . . . . . . . . . . |
+            +---------------------+",
+        );
+        let hard = |max_completions| {
+            LogicSolver::new(LogicConfig {
+                max_tier: Difficulty::Hard,
+                max_completions,
+                ..LogicConfig::default()
+            })
+        };
+
+        let step = hard(8).next_step(&puzzle, puzzle.givens()).unwrap();
+        let step = step.expect("the row has few enough completions");
+        assert_eq!(step.technique, Technique::LineEnumeration);
+        assert_eq!(step.technique.difficulty(), Difficulty::Hard);
+        assert_eq!(step.actions, [place(1, 9, P)]);
+        let Reason::LineEnumeration {
+            line,
+            total,
+            completions,
+        } = &step.reason
+        else {
+            panic!("{step:?}");
+        };
+        assert_eq!((*line, *total, completions.len()), (Line::Row(1), 8, 8));
+        assert_eq!(LogicConfig::default().max_completions, 8);
+
+        // One completion less in the cap, and the row is too much to list.
+        assert_eq!(hard(7).next_step(&puzzle, puzzle.givens()), Ok(None));
+        // No cheaper technique has anything to say about the board.
+        let medium = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Medium,
+            ..LogicConfig::default()
+        });
+        assert_eq!(medium.next_step(&puzzle, puzzle.givens()), Ok(None));
     }
 
     #[test]
