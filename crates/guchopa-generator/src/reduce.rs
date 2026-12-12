@@ -2,6 +2,7 @@
 
 use guchopa_core::{Cell, Edge, Puzzle, Solution};
 use guchopa_solver::ExactSolver;
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Unsupported};
 use rand_core::Rng;
 
 use crate::Style;
@@ -12,6 +13,81 @@ use crate::rng::Draw;
 enum Clue {
     Given(Cell),
     Sign(Edge),
+}
+
+/// A removal in progress: a puzzle and the clues that it still holds and
+/// that can be tried, in the order of the style.
+struct Removal {
+    puzzle: Puzzle,
+    clues: Vec<Clue>,
+}
+
+impl Removal {
+    /// The puzzle that gives everything of `solution` away, with a hand in
+    /// every cell and the most informative sign on every edge, and its
+    /// clues in a random order that depends on the `style`:
+    ///
+    /// - [`Style::Mixed`]: the cells and the edges in one random order;
+    /// - [`Style::SignHeavy`]: the cells in random order and then the edges
+    ///   in random order;
+    /// - [`Style::Classic`]: the cells in random order. The signs are all
+    ///   gone already, whatever comes of it.
+    fn start<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -> Removal {
+        let n = solution.size();
+        let mut puzzle = Puzzle::from_solution(solution);
+        let mut clues: Vec<Clue> = Cell::all(n).map(Clue::Given).collect();
+        let cells = clues.len();
+        match style {
+            Style::Mixed => {
+                clues.extend(Edge::all(n).map(Clue::Sign));
+                rng.shuffle(&mut clues);
+            }
+            Style::SignHeavy => {
+                clues.extend(Edge::all(n).map(Clue::Sign));
+                let (givens, signs) = clues.split_at_mut(cells);
+                rng.shuffle(givens);
+                rng.shuffle(signs);
+            }
+            Style::Classic => {
+                for edge in Edge::all(n) {
+                    puzzle.remove_sign(edge);
+                }
+                rng.shuffle(&mut clues);
+            }
+        }
+        Removal { puzzle, clues }
+    }
+
+    /// Tries to take each remaining clue away once, in their order: a clue
+    /// stays away when the puzzle without it is `acceptable` and is put
+    /// back otherwise. Returns whether a clue went.
+    fn pass(&mut self, mut acceptable: impl FnMut(&Puzzle) -> bool) -> bool {
+        let puzzle = &mut self.puzzle;
+        let before = self.clues.len();
+        self.clues.retain(|&clue| match clue {
+            Clue::Given(cell) => {
+                let hand = puzzle.remove_given(cell);
+                let stays = !acceptable(puzzle);
+                if stays {
+                    puzzle
+                        .set_given(cell, hand)
+                        .expect("the hand was a given of the puzzle");
+                }
+                stays
+            }
+            Clue::Sign(edge) => {
+                let sign = puzzle.remove_sign(edge);
+                let stays = !acceptable(puzzle);
+                if stays {
+                    puzzle
+                        .set_sign(edge, sign)
+                        .expect("the sign was a sign of the puzzle");
+                }
+                stays
+            }
+        });
+        self.clues.len() < before
+    }
 }
 
 /// Turns a full board into a puzzle with as few clues as the order of the
@@ -37,6 +113,10 @@ enum Clue {
 /// even fewer clues. At least one given hand always remains, since renaming
 /// the hands turns a solution of a puzzle without givens into another one.
 ///
+/// Nothing here asks whether a person can solve the puzzle: some of these
+/// puzzles are beyond every technique of the logic solver. [`reduce_within`]
+/// keeps a puzzle within reach.
+///
 /// The function works for both games and every board size.
 ///
 /// ```
@@ -53,58 +133,95 @@ enum Clue {
 /// assert_eq!(ExactSolver::new().uniqueness(&puzzle), Uniqueness::Unique(solution));
 /// ```
 pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -> Puzzle {
-    let n = solution.size();
-    let mut puzzle = Puzzle::from_solution(solution);
-    let mut clues: Vec<Clue> = Cell::all(n).map(Clue::Given).collect();
-    let cells = clues.len();
-    match style {
-        Style::Mixed => {
-            clues.extend(Edge::all(n).map(Clue::Sign));
-            rng.shuffle(&mut clues);
-        }
-        Style::SignHeavy => {
-            clues.extend(Edge::all(n).map(Clue::Sign));
-            let (givens, signs) = clues.split_at_mut(cells);
-            rng.shuffle(givens);
-            rng.shuffle(signs);
-        }
-        Style::Classic => {
-            for edge in Edge::all(n) {
-                puzzle.remove_sign(edge);
-            }
-            rng.shuffle(&mut clues);
-        }
-    }
-
-    let solver = ExactSolver::new();
-    for clue in clues {
-        match clue {
-            Clue::Given(cell) => {
-                let hand = puzzle.remove_given(cell);
-                if !keeps_its_solution(&solver, &puzzle) {
-                    puzzle
-                        .set_given(cell, hand)
-                        .expect("the hand was a given of the puzzle");
-                }
-            }
-            Clue::Sign(edge) => {
-                let sign = puzzle.remove_sign(edge);
-                if !keeps_its_solution(&solver, &puzzle) {
-                    puzzle
-                        .set_sign(edge, sign)
-                        .expect("the sign was a sign of the puzzle");
-                }
-            }
-        }
-    }
-    puzzle
+    let mut removal = Removal::start(rng, solution, style);
+    let exact = ExactSolver::new();
+    removal.pass(|puzzle| has_one_solution(&exact, puzzle));
+    removal.puzzle
 }
 
-/// Whether a puzzle that lost a clue is still acceptable: it has exactly
-/// one solution. Every clue of the puzzle comes from one full board, so
-/// that board is the solution.
-fn keeps_its_solution(solver: &ExactSolver, puzzle: &Puzzle) -> bool {
-    solver.count(puzzle, 2) == 1
+/// Turns a full board into a puzzle with `solution` as its only solution
+/// that the logic solver solves with the techniques up to the tier
+/// `max_tier`, and with as few clues as the order of the removal allows.
+///
+/// The removal starts like [`reduce`], from every clue of the board in the
+/// order of the `style`, and takes the same random numbers. A clue stays
+/// away when the puzzle without it passes two tests, and is put back
+/// otherwise:
+///
+/// 1. the puzzle still has exactly one solution, which the [`ExactSolver`]
+///    decides. This test is the cheaper one and comes first;
+/// 2. the [`LogicSolver`] with the default limits and the techniques up to
+///    `max_tier` solves the puzzle ([`LogicSolver::solvable`]).
+///
+/// After the first pass over all clues, the clues that are left are tried
+/// again in the same order, pass after pass, until a pass takes none. The
+/// result is therefore *minimal under the cap*: without any one of its
+/// clues it has several solutions or is beyond the techniques up to
+/// `max_tier`. Its rating is at most `max_tier` and can be lower.
+///
+/// The second test is why one pass is not always enough. A clue more makes
+/// a puzzle easier nearly always, but not always: a what-if counts the
+/// moves up to the first contradiction, and one more sign can bring an
+/// earlier contradiction that rests on more moves than the solver follows.
+/// So a clue that could not go at first can sometimes go once others are
+/// gone. This is rare, and a later pass usually only confirms the result of
+/// the first.
+///
+/// # Errors
+///
+/// Returns [`Unsupported`] for a board of the three-hand game, which the
+/// logic solver does not know. No random number is taken then.
+///
+/// ```
+/// use guchopa_core::{Hands, Rules};
+/// use guchopa_generator::{GameRng, Style, reduce_within, sample_solution};
+/// use guchopa_solver::logic::{Difficulty, LogicSolver};
+///
+/// let rules = Rules { hands: Hands::Two };
+/// let mut rng = GameRng::new(1);
+/// let solution = sample_solution(&mut rng, rules, 6).expect("the size is sampled");
+/// let puzzle = reduce_within(&mut rng, &solution, Style::Mixed, Difficulty::Medium)
+///     .expect("a board of the two-hand game");
+/// let rated = LogicSolver::default().solve_with_difficulty(&puzzle).unwrap();
+/// assert_eq!(rated.solution, Some(solution));
+/// assert!(rated.difficulty <= Some(Difficulty::Medium));
+/// ```
+pub fn reduce_within<R: Rng + ?Sized>(
+    rng: &mut R,
+    solution: &Solution,
+    style: Style,
+    max_tier: Difficulty,
+) -> Result<Puzzle, Unsupported> {
+    let exact = ExactSolver::new();
+    let logic = LogicSolver::new(LogicConfig {
+        max_tier,
+        ..LogicConfig::default()
+    });
+    // The solver refuses a game that it does not know here, before a random
+    // number is drawn.
+    logic.solvable(&Puzzle::from_solution(solution))?;
+
+    let mut removal = Removal::start(rng, solution, style);
+    // A further condition on a removal joins the two tests here, after
+    // them if it costs more.
+    let acceptable =
+        |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
+    while removal.pass(acceptable) {}
+    Ok(removal.puzzle)
+}
+
+/// Whether a puzzle that lost a clue still has exactly one solution. Every
+/// clue of the puzzle comes from one full board, so that board is the
+/// solution.
+fn has_one_solution(exact: &ExactSolver, puzzle: &Puzzle) -> bool {
+    exact.count(puzzle, 2) == 1
+}
+
+/// Whether the techniques of `logic` solve a puzzle of the two-hand game.
+fn is_solved_by(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
+    logic
+        .solvable(puzzle)
+        .expect("the solver knows the game of the board")
 }
 
 #[cfg(test)]
@@ -120,6 +237,10 @@ mod tests {
     const THREE: Rules = Rules {
         hands: Hands::Three,
     };
+
+    /// A seed whose board of size 6 shows that one pass under a cap can
+    /// leave a clue that a later pass takes.
+    const ONE_PASS_SEED: u64 = 83;
 
     /// Whether `puzzle` has one solution and loses it with any of its
     /// clues.
@@ -165,6 +286,159 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The solver that stops after the techniques of `max_tier`.
+    fn capped(max_tier: Difficulty) -> LogicSolver {
+        LogicSolver::new(LogicConfig {
+            max_tier,
+            ..LogicConfig::default()
+        })
+    }
+
+    /// The first clue of `puzzle` without which it still has one solution
+    /// that `logic` finds, if there is one.
+    fn spare_clue(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> Option<Clue> {
+        let within =
+            |puzzle: &Puzzle| has_one_solution(exact, puzzle) && is_solved_by(logic, puzzle);
+        let givens = puzzle.givens().filled().map(|(cell, _)| Clue::Given(cell));
+        let signs = puzzle.signs().placed().map(|(edge, _)| Clue::Sign(edge));
+        givens.chain(signs).find(|&clue| {
+            let mut fewer = puzzle.clone();
+            match clue {
+                Clue::Given(cell) => drop(fewer.remove_given(cell)),
+                Clue::Sign(edge) => drop(fewer.remove_sign(edge)),
+            }
+            within(&fewer)
+        })
+    }
+
+    #[test]
+    fn a_puzzle_reduced_within_a_tier_is_solved_within_it_and_minimal_under_it() {
+        let exact = ExactSolver::new();
+        let rater = LogicSolver::default();
+        let mut ratings = [0; 5];
+        for (size, puzzles) in [(4, 8), (6, 8), (8, 1)] {
+            for style in Style::ALL {
+                for max_tier in Difficulty::ALL {
+                    let logic = capped(max_tier);
+                    let mut rng = GameRng::new(u64::from(size) + style as u64);
+                    for _ in 0..puzzles {
+                        let solution = sample_solution(&mut rng, TWO, size).unwrap();
+                        let puzzle = reduce_within(&mut rng, &solution, style, max_tier).unwrap();
+                        let context = format!("{style:?}, {max_tier}:\n{puzzle}");
+                        assert_eq!(
+                            exact.uniqueness(&puzzle),
+                            Uniqueness::Unique(solution.clone()),
+                            "{context}"
+                        );
+                        assert_eq!(logic.solvable(&puzzle), Ok(true), "{context}");
+                        let rated = rater.solve_with_difficulty(&puzzle).unwrap();
+                        assert_eq!(rated.solution, Some(solution), "{context}");
+                        let rating = rated.difficulty.expect("a solved puzzle is rated");
+                        assert!(rating <= max_tier, "{context}");
+                        ratings[rating as usize] += 1;
+
+                        // No clue can go: without it the puzzle has more
+                        // solutions or is beyond the tier.
+                        assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{context}");
+                        assert!(puzzle.givens().count() >= 1, "{context}");
+                        assert_eq!(puzzle.signs().count() == 0, style == Style::Classic);
+                    }
+                }
+            }
+        }
+        // The puzzles come in every rating.
+        assert!(ratings.iter().all(|&count| count > 0), "{ratings:?}");
+    }
+
+    #[test]
+    fn the_cap_of_the_highest_tier_keeps_what_the_techniques_cannot_solve_away() {
+        // Some puzzles that are only asked to have one solution are beyond
+        // the techniques. From the same boards and in the same order of
+        // the clues, the removal under the highest tier leaves none that
+        // is.
+        let rater = LogicSolver::default();
+        let rating = |puzzle: &Puzzle| rater.solve_with_difficulty(puzzle).unwrap().difficulty;
+        let mut unrated = 0;
+        for seed in 0..12 {
+            let mut rng = GameRng::new(seed);
+            let solution = sample_solution(&mut rng, TWO, 6).unwrap();
+            let after_the_board = rng.clone();
+            let free = reduce(&mut rng, &solution, Style::SignHeavy);
+            let mut rng = after_the_board;
+            let within =
+                reduce_within(&mut rng, &solution, Style::SignHeavy, Difficulty::Master).unwrap();
+            if rating(&free).is_none() {
+                unrated += 1;
+                assert_ne!(free, within);
+            }
+            assert!(rating(&within).is_some(), "seed {seed}:\n{within}");
+        }
+        assert!(unrated > 0);
+    }
+
+    #[test]
+    fn one_pass_under_a_cap_is_not_always_enough() {
+        // On this board the first pass keeps a sign that can go once
+        // other clues are gone: with all of them, the what-if that the
+        // puzzle needs without the sign reaches its contradiction a round
+        // earlier, on a chain of more moves than the solver follows.
+        let exact = ExactSolver::new();
+        let logic = capped(Difficulty::Master);
+        let acceptable =
+            |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
+        let board = |rng: &mut GameRng| sample_solution(rng, TWO, 6).unwrap();
+
+        let mut rng = GameRng::new(ONE_PASS_SEED);
+        let solution = board(&mut rng);
+        let mut removal = Removal::start(&mut rng, &solution, Style::SignHeavy);
+        assert!(removal.pass(acceptable));
+        let spare = spare_clue(&exact, &logic, &removal.puzzle);
+        assert!(matches!(spare, Some(Clue::Sign(_))), "{spare:?}");
+
+        // The passes after the first take it, and the last one takes
+        // nothing.
+        let mut rng = GameRng::new(ONE_PASS_SEED);
+        let solution = board(&mut rng);
+        let puzzle =
+            reduce_within(&mut rng, &solution, Style::SignHeavy, Difficulty::Master).unwrap();
+        assert_eq!(spare_clue(&exact, &logic, &puzzle), None);
+        let clues = |puzzle: &Puzzle| puzzle.givens().count() + puzzle.signs().count();
+        assert!(clues(&puzzle) < clues(&removal.puzzle));
+        while removal.pass(acceptable) {}
+        assert_eq!(removal.puzzle, puzzle);
+    }
+
+    #[test]
+    fn the_removal_within_a_tier_takes_the_numbers_of_the_plain_one() {
+        use crate::testing::Counting;
+
+        let solution = sample_solution(&mut GameRng::new(2), TWO, 6).unwrap();
+        for (style, expected) in [
+            (Style::Mixed, 95),
+            (Style::SignHeavy, 35 + 59),
+            (Style::Classic, 35),
+        ] {
+            for max_tier in Difficulty::ALL {
+                let mut rng = Counting::new(GameRng::new(5));
+                reduce_within(&mut rng, &solution, style, max_tier).unwrap();
+                assert_eq!(rng.taken(), expected, "{style:?}, {max_tier}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_removal_within_a_tier_refuses_three_hands_before_it_draws() {
+        use crate::testing::Counting;
+
+        let solution = sample_solution(&mut GameRng::new(2), THREE, 6).unwrap();
+        let mut rng = Counting::new(GameRng::new(5));
+        assert_eq!(
+            reduce_within(&mut rng, &solution, Style::Mixed, Difficulty::Master),
+            Err(Unsupported { rules: THREE })
+        );
+        assert_eq!(rng.taken(), 0);
     }
 
     #[test]

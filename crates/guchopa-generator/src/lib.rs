@@ -13,7 +13,7 @@ use std::fmt;
 use guchopa_core::{Hands, Puzzle, Rules, Solution};
 use rand_core::Rng;
 
-pub use reduce::reduce;
+pub use reduce::{reduce, reduce_within};
 pub use rng::{Draw, GameRng};
 pub use sample::{sample_solution, sampled_sizes};
 
@@ -37,8 +37,8 @@ pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     }
 }
 
-/// Which clues a puzzle keeps: the order in which [`reduce`] tries to take
-/// the clues of a full board away.
+/// Which clues a puzzle keeps: the order in which [`reduce`] and
+/// [`reduce_within`] try to take the clues of a full board away.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Style {
     /// Hands and signs are tried in one random order. A puzzle keeps some
