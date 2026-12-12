@@ -1,6 +1,7 @@
 import type { BoardHighlight } from "../components/Board.js";
 import type {
   Action,
+  Blocked,
   Cell,
   Contradiction,
   Edge,
@@ -127,6 +128,22 @@ function distinct<T>(items: readonly T[], key: (item: T) => string): T[] {
   });
 }
 
+/**
+ * A highlight in which no list names a cell, a sign, a line or a hand in a
+ * cell twice: two witnesses of a reason can share a sign, and each of them
+ * brings it along.
+ */
+function withoutRepeats(highlight: BoardHighlight): BoardHighlight {
+  const { lines, cells, edges, targets, ghosts } = highlight;
+  return {
+    ...(lines ? { lines: distinct(lines, (line) => JSON.stringify(line)) } : {}),
+    ...(cells ? { cells: distinct(cells, cellKey) } : {}),
+    ...(edges ? { edges: distinct(edges, edgeKey) } : {}),
+    ...(targets ? { targets: distinct(targets, cellKey) } : {}),
+    ...(ghosts ? { ghosts: distinct(ghosts, (ghost) => JSON.stringify(ghost)) } : {}),
+  };
+}
+
 /** The empty cells of the groups of a `group-count`, in the order of its lists. */
 function groupCells(reason: ReasonOf<"group-count">): Cell[] {
   return [
@@ -141,8 +158,28 @@ function lineOf(reason: SimpleReason): Line {
   return reason.kind === "sign" ? lineOfEdge(reason.edge) : reason.line;
 }
 
-/** The filled cells and the signs a reason starts from. */
-function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> {
+/**
+ * The blocked cells of a `last-one` that the frame of `actions` lists with
+ * what stops the hand there. A step that places the hand itself rests on
+ * every blocked cell, and so does a line in which the hand fits nowhere;
+ * a step that only fills blocked cells rests on those cells alone.
+ */
+function shownBlocked(reason: ReasonOf<"last-one">, actions: readonly Action[]): Blocked[] {
+  const targets = new Set(actions.map((action) => cellKey(action.cell)));
+  const all = reason.free.length === 0 || reason.free.some((cell) => targets.has(cellKey(cell)));
+  return [...reason.blocked]
+    .sort((a, b) => positionIn(reason.line, a.cell) - positionIn(reason.line, b.cell))
+    .filter(({ cell }) => all || targets.has(cellKey(cell)));
+}
+
+/**
+ * The filled cells and the signs that the explanation of a reason speaks
+ * of, for the step that fills the cells of `actions`.
+ */
+function premise(
+  reason: SimpleReason,
+  actions: readonly Action[],
+): Pick<BoardHighlight, "cells" | "edges"> {
   switch (reason.kind) {
     case "pair":
     case "sandwich":
@@ -159,7 +196,7 @@ function premise(reason: SimpleReason): Pick<BoardHighlight, "cells" | "edges"> 
     case "last-one":
       return {
         cells: reason.cells,
-        edges: reason.blocked.flatMap(({ witness }) =>
+        edges: shownBlocked(reason, actions).flatMap(({ witness }) =>
           witness.kind === "sign" ? [witness.edge] : [],
         ),
       };
@@ -501,27 +538,22 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     conclusion: HintPiece,
   ): HintPiece[] {
     const { line } = reason;
-    const targets = new Set(actions.map((action) => cellKey(action.cell)));
-    const placesTheHand = reason.free.some((cell) => targets.has(cellKey(cell)));
     const beyondHelp = reason.free.length === 0;
-    const items = [...reason.blocked]
-      .sort((a, b) => positionIn(line, a.cell) - positionIn(line, b.cell))
-      .filter(({ cell }) => placesTheHand || beyondHelp || targets.has(cellKey(cell)))
-      .map(({ cell, witness }) =>
-        witness.kind === "triple"
-          ? hints.blockedByTriple({
-              line,
-              cell,
-              cells: inOrder(line, witness.cells),
-              triple: name(witness.hand),
-            })
-          : hints.blockedBySign({
-              line,
-              cell,
-              sign: signOn(witness.edge),
-              pair: pairOf(witness.edge),
-            }),
-      );
+    const items = shownBlocked(reason, actions).map(({ cell, witness }) =>
+      witness.kind === "triple"
+        ? hints.blockedByTriple({
+            line,
+            cell,
+            cells: inOrder(line, witness.cells),
+            triple: name(witness.hand),
+          })
+        : hints.blockedBySign({
+            line,
+            cell,
+            sign: signOn(witness.edge),
+            pair: pairOf(witness.edge),
+          }),
+    );
     const intro = hints.lastOne({
       line,
       hand: name(reason.hand),
@@ -643,7 +675,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
               {
                 pieces: explain(reason, step.actions, boardCells),
                 highlight: {
-                  ...premise(reason),
+                  ...premise(reason, step.actions),
                   targets: step.actions.map((action) => action.cell),
                   ghosts: step.actions,
                 },
@@ -806,7 +838,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         ],
         highlight: {
           lines: [line],
-          ...premise(why),
+          ...premise(why, actions),
           targets: actions.map((action) => action.cell),
           ghosts: [
             ...ghosts.filter(
@@ -912,8 +944,8 @@ export function hintFrames(step: Step, context: HintContext): HintFrame[] {
   if (!hasHints(context.puzzle.rules)) unsupported("the three-hand game");
   const { simple, whatIf } = frameBuilders(context);
   const { reason } = step;
-  if (reason.kind === "what-if") return whatIf(step, reason);
-  return simple(step, reason);
+  const frames = reason.kind === "what-if" ? whatIf(step, reason) : simple(step, reason);
+  return frames.map((frame) => ({ ...frame, highlight: withoutRepeats(frame.highlight) }));
 }
 
 /**

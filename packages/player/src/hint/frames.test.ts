@@ -300,10 +300,8 @@ describe("simple steps", () => {
         text: "So the cells in rows 1, 4 and 6 must be rock, and the cell in row 2 must be paper.",
       },
     ]);
-    expect(frame.highlight.edges).toEqual([
-      { row: 1, col: 1, dir: "down" },
-      { row: 1, col: 1, dir: "down" },
-    ]);
+    // Rows 1 and 6 are blocked by the same sign, which is marked once.
+    expect(frame.highlight.edges).toEqual([{ row: 1, col: 1, dir: "down" }]);
 
     expect(texts(defined(framesOf(sampleSteps.lastOneOpen)[1]))).toEqual([
       "Row 4 needs exactly one more rock; its other empty cells will be paper.",
@@ -321,6 +319,17 @@ describe("simple steps", () => {
       "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
       "So the cell in row 4 must be rock.",
     ]);
+    // The sign that stops the hand in rows 1 and 6 is not spoken of.
+    expect(defined(framesOf(sampleSteps.lastOne, one)[1]).highlight.edges).toEqual([]);
+  });
+
+  test.each(allSampleSteps)("$name names nothing twice in a list of a highlight", (sample) => {
+    for (const frame of framesOf(sample)) {
+      for (const [list, entries] of Object.entries(frame.highlight)) {
+        const keys = (entries as readonly unknown[]).map((entry) => JSON.stringify(entry));
+        expect(new Set(keys).size, `${frame.title}, ${list}`).toBe(keys.length);
+      }
+    }
   });
 
   test("an enumeration shows every completion and marks where they agree", () => {
@@ -793,7 +802,56 @@ describe("what-if steps", () => {
       expect(listed).toHaveLength(placesTheHand || beyondHelp ? why.blocked.length : fills.length);
       expect(texts(frame).join(" ").includes("cannot be completed")).toBe(beyondHelp);
       expect(texts(frame).join(" ")).not.toMatch(/[Nn]o other empty cell/);
+      // The signs of the frame are those of the cells that it lists.
+      const signs = why.blocked.flatMap(({ cell, witness }) =>
+        witness.kind === "sign" &&
+        (placesTheHand || beyondHelp || fills.some((item) => sameValue(item, cell)))
+          ? [JSON.stringify(witness.edge)]
+          : [],
+      );
+      expect(new Set(frame.highlight.edges?.map((edge) => JSON.stringify(edge)))).toEqual(
+        new Set(signs),
+      );
     }
+  });
+
+  test("a last one in a chain marks only the signs of the cells that its move fills", () => {
+    // The last-one of the sample as a move of a chain that fills row 4 of
+    // its column alone: the hand is stopped there by three in a row, and the
+    // sign that stops it in rows 1 and 6 has no part in the frame. Only
+    // the frame of that move is read: the chain around it proves nothing.
+    const { fixture, cells, step } = sampleSteps.lastOne;
+    const [target] = step.actions.filter((action) => action.cell.row === 3);
+    const chained: Step = {
+      technique: "what-if-short",
+      difficulty: "hard",
+      actions: [{ kind: "place", cell: at(0, 0), hand: 0 }],
+      reason: {
+        kind: "what-if",
+        cell: at(0, 0),
+        assumed: 1,
+        chain: [{ round: 1, action: defined(target), reason: step.reason }],
+        contradiction: {
+          kind: "rule",
+          violation: { kind: "quota", line: { row: 0 }, hand: 1, count: 4 },
+        },
+      },
+    };
+    const whole = defined(framesOf(sampleSteps.lastOne)[1]);
+    expect(whole.highlight.edges).toEqual([{ row: 1, col: 1, dir: "down" }]);
+    const [frame] = hintFrames(chained, {
+      puzzle: fixture.puzzle,
+      cells,
+      symbols: handSymbols,
+      messages: defaultMessages,
+    }).filter((item) => item.kind === "implication");
+    expect(texts(defined(frame))).toEqual([
+      "Column 2 needs exactly one more paper; its other empty cells will be rock.",
+      "Not in row 4: rows 3 to 5 would then be paper three times in a row.",
+      "So the cell in row 4 must be rock.",
+    ]);
+    expect(defined(frame).highlight.edges).toEqual([]);
+    expect(defined(frame).highlight.cells).toEqual(whole.highlight.cells);
   });
 
   test("cells that two moves of a round filled are shown empty again as filled by steps", () => {
