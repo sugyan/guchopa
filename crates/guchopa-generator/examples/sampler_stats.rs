@@ -1284,6 +1284,11 @@ struct Decay<const POINTS: usize> {
     equal_squares: f64,
 }
 
+/// The first number of proposals after which the board of a chain from
+/// the diagonal board is closer than 0.001 to uniformly drawn, at 6x6 and
+/// at 8x8: what the sections `mixing` and `mixing8` print.
+const EXACT_NEED: [f64; 2] = [395.0, 2_419.0];
+
 fn decay_section() {
     const CHUNKS: usize = 100;
     const PER_CHUNK: usize = 1_000;
@@ -1317,7 +1322,9 @@ fn decay_section() {
         "size  accepted   30-3%  3-0.3%   30-3%  3-0.3%   10-1%  3-0.3%       30-3%  slowest  proposals  / slowest"
     );
     // The board of 4x4 forgets within a few proposals, too fast for this.
-    for size in [6, 8, 10, 12, 14, 16] {
+    let sizes = [6_u8, 8, 10, 12, 14, 16];
+    let mut slowest_times = Vec::new();
+    for size in sizes {
         let start = start_of(size);
         let start_lines = lines_of(&start);
         let n = u32::from(size);
@@ -1418,6 +1425,49 @@ fn decay_section() {
             " {slowest:>8.0} {proposals:>10} {:>10.0}",
             f64::from(proposals) / slowest
         );
+        slowest_times.push(slowest);
+    }
+    println!();
+
+    // What a larger board needs, carried on from the two exact numbers.
+    let multiples = [
+        EXACT_NEED[0] / slowest_times[0],
+        EXACT_NEED[1] / slowest_times[1],
+    ];
+    let step = multiples[1] - multiples[0];
+    let factor = multiples[1] / multiples[0];
+    let power = (EXACT_NEED[1] / EXACT_NEED[0]).ln() / (8.0_f64 / 6.0).ln();
+    println!("From the diagonal board the exact distance to the uniform distribution is below");
+    println!(
+        "0.001 after {} proposals at 6x6 and {} at 8x8 (sections `mixing` and `mixing8`):",
+        EXACT_NEED[0], EXACT_NEED[1]
+    );
+    println!(
+        "{:.2} and {:.2} times `slowest`. Nothing says how many times a larger board needs.",
+        multiples[0], multiples[1]
+    );
+    println!("Below, the two numbers are carried on in four ways, and each column is the");
+    println!("number of proposals of the sampler in units of what a board then needs:");
+    println!("  - `step`: the multiple grows by the same {step:.2} with every size;");
+    println!("  - `factor`: it grows by the same factor {factor:.2} with every size;");
+    println!("  - `cells`: it grows in proportion to the cells of the board;");
+    println!("  - `power`: the needed proposals grow as a power of the size, n^{power:.2}.");
+    println!();
+    println!("size    step  factor   cells   power");
+    for (&size, &slowest) in sizes.iter().zip(&slowest_times).skip(2) {
+        let n = f64::from(size);
+        let steps = (n - 8.0) / 2.0;
+        let needs = [
+            (multiples[1] + step * steps) * slowest,
+            multiples[1] * factor.powf(steps) * slowest,
+            (multiples[1] + step * (n * n - 64.0) / 28.0) * slowest,
+            EXACT_NEED[1] * (n / 8.0).powf(power),
+        ];
+        print!("{size:>4}");
+        for need in needs {
+            print!(" {:>7.1}", f64::from(chain_proposals(size)) / need);
+        }
+        println!();
     }
     println!();
 }
