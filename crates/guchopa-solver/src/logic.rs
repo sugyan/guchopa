@@ -32,6 +32,8 @@ mod chain;
 mod state;
 mod step;
 mod techniques;
+#[cfg(any(test, feature = "testing"))]
+pub mod verify;
 
 pub use step::{
     Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
