@@ -501,6 +501,75 @@ test.describe("an engine that cannot be loaded", () => {
   });
 });
 
+test.describe("an engine whose module breaks down", () => {
+  /**
+   * What the worker runs before its own code, in the first worker of the
+   * page only: the module is instantiated as always, but the first call of
+   * its `hint` ends like a trap of the WebAssembly code, with an error that
+   * is no refusal of the engine.
+   */
+  const TRAP = `{
+    const instantiate = WebAssembly.instantiateStreaming.bind(WebAssembly);
+    WebAssembly.instantiateStreaming = async (source, imports) => {
+      const { instance, module } = await instantiate(source, imports);
+      let calls = 0;
+      const hint = (...args) => {
+        calls += 1;
+        if (calls === 1) throw new WebAssembly.RuntimeError("unreachable");
+        return instance.exports.hint(...args);
+      };
+      return { instance: { exports: { ...instance.exports, hint } }, module };
+    };
+  }
+  `;
+
+  test("fails that one hint, says so once, and answers the next with a new worker", async ({
+    page,
+  }) => {
+    const scripts = { served: 0 };
+    await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => {
+      scripts.served += 1;
+      if (scripts.served > 1) {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      await route.fulfill({ response, body: TRAP + (await response.text()) });
+    });
+    const logged: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") logged.push(message.text());
+    });
+    await page.goto(small.link);
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(scripts.served).toBe(1);
+
+    const hint = page.getByRole("button", { name: "Hint" });
+    const panel = page.getByRole("region", { name: "Hint" });
+    const failure = "The hint could not be worked out. You can keep playing and try again.";
+    await hint.click();
+    await expect(page.getByRole("status")).toHaveText(failure);
+    await expect(panel).toHaveCount(0);
+    expect(logged).toEqual([
+      "guchopa: the engine stopped (internal): the engine broke down: unreachable",
+    ]);
+
+    // The worker whose module threw is not asked again: the next hint starts another one.
+    await hint.click();
+    await expect(panel).toBeVisible();
+    await expect(page.getByRole("status")).not.toHaveText(failure);
+    expect(scripts.served).toBe(2);
+    expect(logged).toHaveLength(1);
+
+    // The game goes on with the new worker, to its end.
+    await panel.getByRole("button", { name: "Close" }).click();
+    await followHints(page);
+    expect(await shownNames(page)).toEqual(solvedNames(small.puzzle, small.solution));
+    expect(scripts.served).toBe(2);
+    expect(logged).toHaveLength(1);
+  });
+});
+
 test.describe("a solved board", () => {
   const largest = first(
     [...puzzles].sort((a, b) => b.puzzle.size - a.puzzle.size),
