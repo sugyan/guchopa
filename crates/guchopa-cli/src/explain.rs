@@ -8,7 +8,8 @@
 
 use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign, Violation};
 use guchopa_solver::logic::{
-    Action, Blocked, CappedPair, Contradiction, Hint, Implication, Reason, Step, Technique, Witness,
+    Action, Blocked, CappedPair, Contradiction, Hint, Implication, Reason, Step, Technique,
+    Witness, deductions,
 };
 
 /// What `guchopa hint` prints for `hint`, a hint for a board of `puzzle`.
@@ -41,19 +42,33 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
             chain,
             contradiction,
         } => {
-            let moves = match chain.len() {
-                1 => String::from("1 move"),
-                count => format!("{count} moves"),
+            // A deduction is one instance of a technique in one round, and
+            // it is told once, with all the cells that the chain takes
+            // from it. The chain is as long as it has deductions.
+            let mut told: Vec<&[Implication]> = deductions(chain).collect();
+            let length = match told.len() {
+                1 => String::from("1 deduction"),
+                count => format!("{count} deductions"),
             };
-            let mut text = format!("{technique} ({tier}), a chain of {moves}\n");
+            let mut text = format!("{technique} ({tier}), a chain of {length}\n");
             text += &format!("Suppose {} holds {assumed}.", cell_name(*cell));
-            // The moves of a round are found together, on the board as
-            // the rounds before left it, so a move can speak of a cell as
-            // empty that the move above it fills. The heading of a round
-            // with several moves says that they stand side by side.
-            let groups = grouped(chain);
+            // The two deductions that give one cell both hands are no
+            // facts of their own: they are the two halves of the
+            // contradiction and are told with it.
+            let clash = match contradiction {
+                Contradiction::Conflict { cell } => clash(&told, *cell),
+                Contradiction::Rule { .. } => None,
+            };
+            if let Some((first, second)) = clash {
+                told.remove(second);
+                told.remove(first);
+            }
+            // The deductions of a round are found together, on the board
+            // as the rounds before left it, so one can speak of a cell as
+            // empty that the one above it fills. The heading of a round
+            // with several of them says that they stand side by side.
             let rounds: Vec<&[&[Implication]]> =
-                groups.chunk_by(|a, b| a[0].round == b[0].round).collect();
+                told.chunk_by(|a, b| a[0].round == b[0].round).collect();
             for (index, round) in rounds.iter().enumerate() {
                 text += match index {
                     0 => " That forces",
@@ -111,17 +126,23 @@ pub fn step_line(number: usize, step: &Step) -> String {
         text += &format!(" r{row}c{col}{relation}{letter}");
     }
     if let Reason::WhatIf { chain, .. } = &step.reason {
-        text += &format!("  (chain of {})", chain.len());
+        text += &format!("  (chain of {})", deductions(chain).count());
     }
     text
 }
 
-/// The moves of a chain, where neighbouring moves that one instance of a
-/// technique makes in one round stand together.
-fn grouped(chain: &[Implication]) -> Vec<&[Implication]> {
-    chain
-        .chunk_by(|a, b| a.round == b.round && a.reason == b.reason)
-        .collect()
+/// The positions in `told` of the two deductions that give `cell` both
+/// hands at the end of a chain: they are of the last round, and each of
+/// them is in the chain for that cell alone.
+fn clash(told: &[&[Implication]], cell: Cell) -> Option<(usize, usize)> {
+    let last = told.last()?[0].round;
+    let mut halves = (0..told.len()).filter(|&index| match told[index] {
+        [link] => link.round == last && link.action.cell() == cell,
+        _ => false,
+    });
+    let (first, second) = (halves.next()?, halves.next()?);
+    let disagree = told[first][0].action.hand() != told[second][0].action.hand();
+    (halves.next().is_none() && disagree).then_some((first, second))
 }
 
 /// The line that a reason is about. A what-if is about no line; its cell
@@ -579,7 +600,12 @@ fn blocked_text(puzzle: &Puzzle, line: Line, blocked: &Blocked) -> String {
     }
 }
 
-/// What goes wrong at the end of `chain`, as a sentence.
+/// What goes wrong at the end of `chain`, as one statement.
+///
+/// A broken rule is a sentence about the board. Two hands for one cell
+/// are a sentence with the two deductions that give them, each with what
+/// it rests on: neither hand is a fact of the board, so neither is told
+/// as one.
 fn contradiction_text(
     puzzle: &Puzzle,
     chain: &[Implication],
@@ -591,13 +617,30 @@ fn contradiction_text(
             // The two moves that disagree are in the last round.
             let last = chain.last().map_or(0, |link| link.round);
             let moves = chain.iter().filter(|link| link.round == last);
-            let moves = moves.filter(|link| link.action.cell() == cell);
-            let hands: Vec<String> = moves.map(|link| link.action.hand().to_string()).collect();
-            format!(
-                "Now {} would have to be {} at once.",
+            let moves: Vec<&Implication> =
+                moves.filter(|link| link.action.cell() == cell).collect();
+            let hands: Vec<String> = moves
+                .iter()
+                .map(|link| link.action.hand().to_string())
+                .collect();
+            let mut text = format!(
+                "Now {} would have to be {} at once",
                 cell_name(cell),
                 listed(&hands)
-            )
+            );
+            let told: Vec<&[Implication]> = deductions(chain).collect();
+            if clash(&told, cell).is_none() {
+                return text + ".";
+            }
+            text += ":";
+            for link in moves {
+                text += &format!(
+                    "\n  - {}, because {}",
+                    link.action.hand(),
+                    link_premise(puzzle, &link.reason, &[link.action])
+                );
+            }
+            text
         }
         Contradiction::Rule { violation } => match violation {
             Violation::Triple { line, start, hand } => format!(
@@ -1517,20 +1560,81 @@ mod tests {
         assert_eq!(
             conflict,
             [
-                "what-if-short (expert), a chain of 4 moves",
+                "what-if-short (expert), a chain of 4 deductions",
                 "Suppose row 3, column 1 holds paper. That forces at the same time:",
                 "  - Row 3, column 2 is rock: in row 3, an x sign joins the cells in columns \
                  1 and 2: they hold different hands. The cell in column 1 holds paper.",
                 "  - Row 4, column 1 is rock: in column 1, an x sign joins the empty cells \
                  in rows 1 and 2: exactly one of them is paper. With the 1 cell that already \
                  holds paper, that makes 2, as many as the column may hold.",
-                "Which in turn forces at the same time:",
-                "  - Row 4, column 2 is rock: in column 2, an = sign joins the cells in rows \
-                 3 and 4: they hold the same hand. The cell in row 3 holds rock.",
-                "  - Row 4, column 2 is paper: row 4 already holds rock in 2 cells, as many \
-                 as a row may hold.",
-                "Now row 4, column 2 would have to be rock and paper at once.",
+                "Now row 4, column 2 would have to be rock and paper at once:",
+                "  - rock, because in column 2, an = sign joins the cells in rows 3 and 4: \
+                 they hold the same hand. The cell in row 3 holds rock.",
+                "  - paper, because row 4 already holds rock in 2 cells, as many as a row \
+                 may hold.",
                 "So row 3, column 1 cannot hold paper: it is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn two_hands_for_a_cell_are_one_statement_in_the_first_round_too() {
+        // Both deductions rest on the assumed hand alone: nothing is
+        // forced before the cell would have to take two hands.
+        let board = "
+            +---------+
+            | .=. . R |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            +---------+";
+        let chain = vec![
+            Implication {
+                round: 1,
+                action: place(0, 1, R),
+                reason: Reason::Sign {
+                    edge: Line::Row(0).edge(0),
+                    sign: Sign::Same,
+                    from: Cell::new(0, 0),
+                    hand: R,
+                },
+            },
+            Implication {
+                round: 1,
+                action: place(0, 1, P),
+                reason: Reason::QuotaFull {
+                    line: Line::Row(0),
+                    hand: R,
+                    cells: vec![Cell::new(0, 0), Cell::new(0, 3)],
+                },
+            },
+        ];
+        let step = Step {
+            technique: Technique::WhatIfShort,
+            actions: vec![place(0, 0, P)],
+            reason: Reason::WhatIf {
+                cell: Cell::new(0, 0),
+                assumed: R,
+                chain,
+                contradiction: Contradiction::Conflict {
+                    cell: Cell::new(0, 1),
+                },
+            },
+        };
+        assert_eq!(
+            told_of(board, step),
+            [
+                "what-if-short (expert), a chain of 2 deductions",
+                "Suppose row 1, column 1 holds rock.",
+                "Now row 1, column 2 would have to be rock and paper at once:",
+                "  - rock, because in row 1, an = sign joins the cells in columns 1 and 2: \
+                 they hold the same hand. The cell in column 1 holds rock.",
+                "  - paper, because row 1 already holds rock in 2 cells, as many as a row \
+                 may hold.",
+                "So row 1, column 1 cannot hold rock: it is paper.",
             ]
         );
     }
@@ -1553,7 +1657,7 @@ mod tests {
         assert_eq!(
             triple,
             [
-                "what-if-short (expert), a chain of 4 moves",
+                "what-if-short (expert), a chain of 3 deductions",
                 "Suppose row 1, column 2 holds paper. That forces:",
                 "  - In column 2, rows 2 and 3 are rock: in column 2, an = sign joins the \
                  empty cells in rows 2 and 3: they hold the same hand. Next to them, the cell \
@@ -1643,7 +1747,8 @@ mod tests {
     fn a_witness_of_a_broken_sign_names_the_sign() {
         let long = told(LAST_ONES);
         assert_eq!(long.len(), 11);
-        assert_eq!(long[0], "what-if-long (master), a chain of 8 moves");
+        // Eight moves in five deductions.
+        assert_eq!(long[0], "what-if-long (master), a chain of 5 deductions");
         assert_eq!(
             long[1..3],
             [
@@ -1684,7 +1789,7 @@ mod tests {
         assert_eq!(
             pair,
             [
-                "what-if-short (expert), a chain of 4 moves",
+                "what-if-short (expert), a chain of 3 deductions",
                 "Suppose row 6, column 3 holds rock. That forces:",
                 "  - In row 6, columns 2 and 5 are paper: in row 6, the cells in columns 3 \
                  and 4 both hold rock. A third rock next to them would make three in a row.",
@@ -1749,7 +1854,7 @@ mod tests {
         assert_eq!(
             none,
             [
-                "what-if-short (expert), a chain of 5 moves",
+                "what-if-short (expert), a chain of 4 deductions",
                 "Suppose row 2, column 7 holds paper. That forces:",
                 "  - Row 4, column 7 is rock: column 7 already holds paper in 4 cells, as \
                  many as a column may hold.",
@@ -1871,7 +1976,7 @@ mod tests {
         );
         assert_eq!(
             step_line(100, &what_if),
-            "100  what-if-long      r2c2=P  (chain of 8)"
+            "100  what-if-long      r2c2=P  (chain of 5)"
         );
 
         let steps = [pair.clone(), capped, pair, what_if];

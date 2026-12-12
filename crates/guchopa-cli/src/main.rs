@@ -93,9 +93,9 @@ enum DifficultyArg {
     Medium,
     /// A whole line has to be thought through
     Hard,
-    /// A hand has to be tried and followed for a few moves
+    /// A hand has to be tried and followed for a few deductions
     Expert,
-    /// A hand has to be tried and followed for many moves
+    /// A hand has to be tried and followed for many deductions
     Master,
 }
 

@@ -666,7 +666,7 @@ difficulty: unrated
 steps: 1 (34 cells left empty)
   what-if-long        1
 
-  1  what-if-long      r4c5=P  (chain of 8)
+  1  what-if-long      r4c5=P  (chain of 6)
 "
     );
     // Without a step there is no list.
@@ -860,17 +860,24 @@ fn hint_says_when_no_technique_finds_a_step() {
         output(&["hint", "--format", "json"], STUCK),
         "{\"kind\":\"stuck\"}\n"
     );
-    // The one step of the other puzzle is a what-if, told move by move.
+    // The one step of the other puzzle is a what-if, told deduction by
+    // deduction: the first of them fills three cells, and the last two
+    // disagree about a cell.
     let hint = output(&["hint"], UNRATED);
     let lines: Vec<&str> = hint.lines().collect();
-    assert_eq!(lines.len(), 12, "{hint}");
-    assert_eq!(lines[0], "what-if-long (master), a chain of 8 moves");
+    assert_eq!(lines.len(), 11, "{hint}");
+    assert_eq!(lines[0], "what-if-long (master), a chain of 6 deductions");
     assert_eq!(lines[1], "Suppose row 4, column 5 holds rock. That forces:");
+    assert!(lines[2].starts_with("  - In row 4, columns 1 and 3 are paper and column 2 is rock: "));
     assert_eq!(lines[3], "Which in turn forces at the same time:");
     assert_eq!(
-        lines[10..],
+        lines[7..],
         [
-            "Now row 5, column 3 would have to be paper and rock at once.",
+            "Now row 5, column 3 would have to be paper and rock at once:",
+            "  - paper, because in row 5, the cells in columns 1 and 2 both hold rock. A third \
+             rock next to them would make three in a row.",
+            "  - rock, because in column 3, the cells in rows 3 and 4 both hold paper. A third \
+             paper next to them would make three in a row.",
             "So row 4, column 5 cannot hold rock: it is paper.",
         ]
     );
@@ -883,7 +890,7 @@ fn hint_says_when_no_technique_finds_a_step() {
     // them all the same.
     let hint = output(&[args[0], path, args[1], args[2]], &entered);
     let lines: Vec<&str> = hint.lines().collect();
-    assert_eq!(lines[0], "what-if-long (master), a chain of 18 moves");
+    assert_eq!(lines[0], "what-if-long (master), a chain of 15 deductions");
     assert_eq!(lines[1], "Suppose row 2, column 3 holds rock. That forces:");
     assert_eq!(
         lines.last(),

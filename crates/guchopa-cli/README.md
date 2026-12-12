@@ -148,30 +148,30 @@ steps: 24
 
 With `--steps`, a list of the steps follows after an empty line. Each line has the number of the
 step, its technique and the cells that the step fills: `r4c3=P` is a paper in row 4, column 3,
-counted from 1. A what-if, which tries a hand and follows the moves that it forces to a
-contradiction, also shows how many moves its chain has:
+counted from 1. A what-if, which tries a hand and follows what it forces to a contradiction,
+also shows how many deductions its chain has:
 
 ```text
 $ cat beyond.txt
 +-------------+
-| . . . . . . |
-|   =         |
-| . . . . P . |
-| x           |
-| . . . . . . |
-| x       x   |
-| . . . . .=. |
+| . . . .=. . |
 |             |
-| . . .=. . . |
-|       =     |
-| . .x.x. . P |
+| . . . .x. . |
+|             |
+| . . . . . . |
+|     =       |
+| . .x. R . . |
+|   =         |
+| . . . . . . |
+| =           |
+| . . . . . . |
 +-------------+
 $ guchopa rate --steps beyond.txt
 difficulty: unrated
-steps: 1 (33 cells left empty)
-  what-if-short       1
+steps: 1 (34 cells left empty)
+  what-if-long        1
 
-  1  what-if-short     r6c5=R  (chain of 4)
+  1  what-if-long      r4c5=P  (chain of 6)
 ```
 
 This puzzle is `unrated`: it has one solution, but the techniques do not find it. The steps are
@@ -200,23 +200,28 @@ So in row 4, columns 3 and 6 are paper.
 ```
 
 The first line names the technique and its tier, the lines after it tell what the step rests on
-and what follows. Rows and columns are counted from 1. A what-if is told round by round: the
-moves of a round follow from the assumed hand and from the rounds before it, so within a round
-no move relies on another. Each of them speaks of the board before the round, where a cell
-that the move above it fills is still empty; the heading of a round with several moves says
-that they are made at the same time.
+and what follows. Rows and columns are counted from 1. A what-if is told round by round and
+deduction by deduction. A deduction is one use of a technique, told once with all the cells that
+it fills, and the chain is as long as it has deductions. The deductions of a round follow from
+the assumed hand and from the rounds before it, so within a round none relies on another. Each
+of them speaks of the board before the round, where a cell that the one above it fills is still
+empty; the heading of a round with several of them says that they are made at the same time.
+Where the chain ends with two hands for one cell, neither hand is told as a fact: the last
+statement gives both with what each rests on.
 
 ```text
 $ guchopa hint beyond.txt
-what-if-short (expert), a chain of 4 moves
-Suppose row 6, column 5 holds paper. That forces at the same time:
-  - Row 6, column 4 is rock: in row 6, the cells in columns 5 and 6 both hold paper. A third paper next to them would make three in a row.
-  - Row 5, column 5 is rock: in column 5, an x sign joins the empty cells in rows 3 and 4: exactly one of them is paper. With the 2 cells that already hold paper, that makes 3, as many as the column may hold.
+what-if-long (master), a chain of 6 deductions
+Suppose row 4, column 5 holds rock. That forces:
+  - In row 4, columns 1 and 3 are paper and column 2 is rock: row 4 needs exactly one more rock; its other empty cells will be paper. The rock cannot go into column 1: that would break the x sign between columns 2 and 3. It cannot go into column 3: columns 3 to 5 would then hold rock three times in a row. It cannot go into column 6: columns 1 to 3 would then hold paper three times in a row. That leaves column 2 for it.
 Which in turn forces at the same time:
-  - Row 5, column 4 is rock: in column 4, an = sign joins the cells in rows 5 and 6: they hold the same hand. The cell in row 6 holds rock.
-  - Row 5, column 4 is paper: in row 5, an = sign joins the empty cells in columns 3 and 4: they hold the same hand. Next to them, the cell in column 5 holds rock, so rock in both would make three in a row.
-Now row 5, column 4 would have to be rock and paper at once.
-So row 6, column 5 cannot hold paper: it is rock.
+  - Row 5, column 2 is rock: in column 2, an = sign joins the cells in rows 4 and 5: they hold the same hand. The cell in row 4 holds rock.
+  - Row 3, column 3 is paper: in column 3, an = sign joins the cells in rows 3 and 4: they hold the same hand. The cell in row 4 holds paper.
+  - Row 5, column 1 is rock: in column 1, an = sign joins the empty cells in rows 5 and 6: they hold the same hand. Next to them, the cell in row 4 holds paper, so paper in both would make three in a row.
+Now row 5, column 3 would have to be paper and rock at once:
+  - paper, because in row 5, the cells in columns 1 and 2 both hold rock. A third rock next to them would make three in a row.
+  - rock, because in column 3, the cells in rows 3 and 4 both hold paper. A third paper next to them would make three in a row.
+So row 4, column 5 cannot hold rock: it is paper.
 ```
 
 A move of a chain is told with what that move itself rests on. Where a row or column lacks
@@ -225,7 +230,7 @@ that cell and leaves the other cells out; where no cell at all can take the hand
 the line cannot be completed.
 
 A hint can show a longer chain than `rate` ever counts. The solver follows a what-if for 12
-moves at most, and a puzzle is rated by what the solver does. On a board where every what-if is
+deductions at most, and a puzzle is rated by what the solver does. On a board where every what-if is
 longer, which right entries can bring about on a puzzle rated master, `hint` prints the
 shortest of them as a `what-if-long` all the same.
 
