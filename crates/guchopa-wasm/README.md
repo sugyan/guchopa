@@ -1,0 +1,165 @@
+# guchopa-wasm
+
+The guchopa puzzle engine as a WebAssembly module: the generator and the hints of the logic
+solver behind three functions that take and return plain JavaScript values. The web player calls
+them from a Web Worker.
+
+```bash
+wasm-pack build crates/guchopa-wasm --target web --release
+```
+
+builds the module together with the JavaScript that loads it and with TypeScript declarations.
+The module needs no source of entropy and no clock: a seed gives the same puzzle in a browser as
+natively.
+
+## The functions
+
+| Function | Answer |
+|---|---|
+| `generate(request)` | The puzzle of a seed with its solution and its rating. |
+| `hint({ puzzle, board })` | What a player should do next on a board. |
+| `info()` | The versions, the ladder of techniques and what `generate` offers. |
+
+The values are those of the engine contract, which the player package `guchopa-player` defines
+as TypeScript types. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
+hints and steps those of `guchopa-solver`; both crates list them in their README.
+
+### `generate`
+
+```json
+{ "rules": { "hands": 2 }, "size": 4, "seed": "0", "difficulty": "medium", "style": "mixed" }
+```
+
+- `seed` is a whole number from 0 to 18446744073709551615 as text, in decimal digits and in the
+  one way to write it: without a sign, a space or a leading zero. It is text because a number of
+  JavaScript cannot hold every seed.
+- `difficulty` is `easy`, `medium`, `hard`, `expert` or `master`; without it the puzzle may have
+  any rating.
+- `style` is `mixed`, `sign-heavy` or `classic`; without it the style is `mixed`.
+
+The answer:
+
+```json
+{
+  "puzzle": {
+    "rules": { "hands": 2 },
+    "size": 4,
+    "givens": [
+      [null, 1, null, null],
+      [null, null, null, null],
+      [0, null, null, null],
+      [null, null, 0, null]
+    ],
+    "signs": {
+      "right": [[null, null, "same"], [null, null, null], ["differ", null, null], [null, null, null]],
+      "down": [[null, null, null, null], [null, null, null, null], [null, null, null, null]]
+    }
+  },
+  "solution": [[1, 1, 0, 0], [0, 0, 1, 1], [0, 1, 1, 0], [1, 0, 0, 1]],
+  "difficulty": "medium",
+  "seed": "0",
+  "style": "mixed",
+  "stats": { "givens": 3, "signs": 2, "attempts": 1 },
+  "generatorVersion": 2
+}
+```
+
+`difficulty` is the rating of the puzzle, which is the difficulty of the request if there was
+one. `seed` and `style` repeat the request, with the style that was used if the request named
+none. `stats.attempts` counts the puzzles that the generator made until one had the difficulty.
+`generatorVersion` tells for how long the seed keeps its puzzle: a generator with another
+version may give another one.
+
+### `hint`
+
+The request holds a puzzle and a board of the player, which has the givens of the puzzle and
+any number of entries. The answer is one of
+
+- `{ "kind": "mistakes", "cells": [...] }`: the filled cells that do not hold the hand of the
+  solution;
+- `{ "kind": "step", "step": { "technique": ..., "actions": [...], "reason": ... } }`: the
+  step that the logic solver takes first on the board, with the reason that makes it right;
+- `{ "kind": "solved" }`;
+- `{ "kind": "stuck" }`: no technique applies. This happens only on a puzzle that the solver
+  does not rate, and so on none that `generate` made.
+
+The notes of a board are checked like its cells and have no part in the hint.
+
+### `info`
+
+```json
+{
+  "engineVersion": "0.1.0",
+  "generatorVersion": 2,
+  "techniques": [{ "technique": "pair", "difficulty": "easy" }],
+  "games": [
+    {
+      "rules": { "hands": 2 },
+      "sizes": [{ "size": 4, "styles": [{ "style": "classic", "difficulties": ["easy"] }] }]
+    }
+  ]
+}
+```
+
+`techniques` is the whole ladder of the logic solver, the cheapest technique first, and `games`
+is the capability table of the generator: `generate` serves a request if and only if its game,
+its size and its style are listed and its difficulty, if it has one, is among `difficulties`.
+
+## Errors
+
+A function that fails throws a plain object, not an `Error`:
+
+```json
+{ "code": "unsupported", "message": "puzzles of size 10 with 2 hands are not offered" }
+```
+
+| Code | Meaning |
+|---|---|
+| `invalid-request` | The request cannot be read or makes no sense: a field is missing, unknown or of another type, the seed is no number as described above, the game has no boards of the size, or the board is not one of the puzzle. |
+| `unsupported` | The request is well-formed, but `generate` does not offer the game, the size, the style or the difficulty, or `hint` got a puzzle of the three-hand game. |
+| `target-not-reached` | None of the attempts of the generator gave a puzzle of the difficulty. |
+| `no-solution`, `not-unique` | The puzzle of a hint does not have exactly one solution. |
+| `internal` | The engine failed without a fault of the request. |
+
+The code is for the program and the message for a person. The message of a request that could
+not be read comes from the reader of the data format and is not the same for JavaScript values
+as for JSON.
+
+`target-not-reached` is rare by design: a difficulty is offered only where the generator all
+but always reaches it, so no seed with this answer is known.
+
+Requests are read strictly. A request is an object with exactly its fields: a list of the field
+values, an unknown field such as a misspelt `difficulty`, and `null` or `undefined` in the
+place of an optional field are all refused with `invalid-request`. Leave an optional field out
+instead.
+
+## Layout
+
+- `src/api.rs`: the requests and the answers as Rust types, the functions `generate`, `hint`
+  and `info` on them, and `serve_generate`, `serve_hint` and `serve_info`, which read a request
+  from any data format of `serde` and write the answer to any. Nothing in it knows WebAssembly,
+  so the tests run natively.
+- `src/bindings.rs`, compiled for WebAssembly only: the three exports, which pass JavaScript
+  values to the `serve_` functions through `serde-wasm-bindgen`, and the panic hook that
+  reports a defect of the engine on the console.
+
+```rust
+use guchopa_core::{Hands, Rules};
+use guchopa_generator::Style;
+use guchopa_solver::logic::Difficulty;
+use guchopa_wasm::api::{ErrorCode, GenerateRequest, generate};
+
+let mut request = GenerateRequest {
+    rules: Rules { hands: Hands::Two },
+    size: 6,
+    seed: 1,
+    difficulty: Some(Difficulty::Hard),
+    style: Style::Mixed,
+};
+let result = generate(&request).expect("the request is offered");
+assert_eq!(result.difficulty, Difficulty::Hard);
+assert_eq!(result.stats.attempts, 3);
+
+request.size = 10;
+assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
+```
