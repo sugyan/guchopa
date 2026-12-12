@@ -47,6 +47,12 @@ export interface PuzzleAppProps {
    * request was cancelled.
    */
   onCleared?: (() => void) | undefined;
+  /**
+   * The engine could not say what it offers, and "Try again" was pressed.
+   * The app asks the engine again right after this call. A host whose
+   * engine does not recover by itself starts it anew here.
+   */
+  onRetry?: (() => void) | undefined;
   /** Where the hint panel of the player goes; see `Player`. Default: `below`. */
   hintPlacement?: PlayerProps["hintPlacement"];
   /** How the hands are drawn and named. Default: `handSymbols`. */
@@ -129,6 +135,7 @@ export function PuzzleApp({
   initialRequest,
   onGenerated,
   onCleared,
+  onRetry,
   hintPlacement,
   symbols = handSymbols,
   messages = defaultMessages,
@@ -332,6 +339,7 @@ export function PuzzleApp({
         <p role="alert">{app.infoFailed}</p>
         <Button
           onPress={() => {
+            onRetry?.();
             setOffer({ status: "loading" });
             loadOffer();
           }}

@@ -104,17 +104,22 @@ one. "Generate" shows the puzzle in a `Player`, with the seed and the settings i
 puzzle is another one. When the engine turns a request down, the form says why. An answer of the
 engine that arrives after the request was cancelled or replaced is dropped.
 
-| Property         | Type                              | Meaning                                                                                                                                                     |
-| ---------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                           |
-| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                       |
-| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle. |
-| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                    |
-| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                     |
-| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                  |
-| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                         |
-| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                  |
-| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                        |
+While the engine has not said what it offers, the app shows a notice in place of the form. When
+the engine fails to say it, the notice offers to try again; `onRetry` tells the host, whose
+engine may need a new start before the app asks again.
+
+| Property         | Type                              | Meaning                                                                                                                                                       |
+| ---------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                             |
+| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                         |
+| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.   |
+| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                      |
+| `onRetry`        | `() => void`                      | Optional. "Try again" was pressed after the engine could not say what it offers. The app asks again right after the call; a host starts its engine anew here. |
+| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                       |
+| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                    |
+| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                           |
+| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                    |
+| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                          |
 
 An initial request is generated as soon as the engine has said what it offers, and it is held to
 that list like the form: where the engine does not offer its game, its size, its style or its

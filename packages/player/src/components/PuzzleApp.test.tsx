@@ -218,6 +218,28 @@ describe("the form", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("tells the host before it asks again, so that the host can start the engine anew", async () => {
+    let started = false;
+    const served = engineWith();
+    const engine = engineWith({
+      info: () => (started ? served.info() : Promise.reject(new Error("no worker"))),
+    });
+    const info = vi.spyOn(engine, "info");
+    const onRetry = vi.fn(() => {
+      // The app has asked once and has not asked again yet.
+      expect(info).toHaveBeenCalledTimes(1);
+      started = true;
+    });
+    const { user } = setup({ engine, onRetry });
+    await screen.findByRole("alert");
+    expect(onRetry).not.toHaveBeenCalled();
+
+    await user.click(button("Try again"));
+    await form();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+
   it("survives an engine that throws instead of rejecting", async () => {
     const engine = engineWith({
       info: () => {
