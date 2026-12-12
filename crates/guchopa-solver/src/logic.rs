@@ -34,6 +34,8 @@ use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
 
 mod chain;
 mod hint;
+#[cfg(feature = "serde")]
+mod serde_impl;
 mod state;
 mod step;
 mod techniques;

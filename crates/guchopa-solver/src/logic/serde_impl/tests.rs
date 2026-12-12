@@ -1,0 +1,1259 @@
+//! The JSON shapes, one document per kind.
+//!
+//! Most documents are steps that the solver takes on a board that the test
+//! draws, so they pin what a player is really sent. Each was checked by
+//! hand against its board and against the engine contract of the player.
+
+use std::fmt::Debug;
+
+use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
+use guchopa_core::{Board, Dir, Puzzle};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use super::super::{LogicConfig, LogicSolver};
+use super::*;
+
+/// Checks that `value` is written as `json` and read back from it.
+fn check<T>(value: &T, json: Value)
+where
+    T: Serialize + DeserializeOwned + PartialEq + Debug,
+{
+    assert_eq!(serde_json::to_value(value).unwrap(), json);
+    assert_eq!(&serde_json::from_value::<T>(json).unwrap(), value);
+}
+
+/// The message with which `json` is refused as a `T`.
+fn refused<T: DeserializeOwned + Debug>(json: Value) -> String {
+    serde_json::from_value::<T>(json).unwrap_err().to_string()
+}
+
+fn puzzle(text: &str) -> Puzzle {
+    text.parse().expect("the text draws a puzzle")
+}
+
+/// The step that the solver takes first on the board that `text` draws,
+/// where every hand counts as placed.
+fn first_step(text: &str) -> Step {
+    let puzzle = puzzle(text);
+    let step = LogicSolver::default().next_step(&puzzle, puzzle.givens());
+    step.unwrap().expect("the board has a step")
+}
+
+#[test]
+fn a_tier_is_its_name() {
+    let names = ["easy", "medium", "hard", "expert", "master"];
+    for (tier, name) in Difficulty::ALL.into_iter().zip(names) {
+        check(&tier, json!(name));
+    }
+    assert_eq!(
+        refused::<Difficulty>(json!("Easy")),
+        "`Easy` is not the name of a tier; expected one of: easy, medium, hard, expert, master"
+    );
+    assert!(refused::<Difficulty>(json!(0)).contains("expected the name of a tier"));
+    assert!(refused::<Difficulty>(json!({ "easy": null })).contains("the name of a tier"));
+}
+
+#[test]
+fn a_technique_is_its_name() {
+    let names = [
+        "pair",
+        "sandwich",
+        "sign",
+        "quota-full",
+        "equal-pair-capped",
+        "equal-pair-quota",
+        "cross-pair-count",
+        "last-one",
+        "balanced-block",
+        "line-enumeration",
+        "what-if-short",
+        "what-if-long",
+    ];
+    for (technique, name) in Technique::LADDER.into_iter().zip(names) {
+        check(&technique, json!(name));
+    }
+    // The kind of the reason of both what-if techniques is no technique.
+    assert!(refused::<Technique>(json!("what-if")).starts_with(
+        "`what-if` is not the name of a technique; expected one of: pair, sandwich, sign, "
+    ));
+    assert!(refused::<Technique>(json!(3)).contains("expected the name of a technique"));
+    assert!(refused::<Technique>(json!({ "pair": null })).contains("the name of a technique"));
+}
+
+#[test]
+fn an_action_is_tagged_by_its_kind() {
+    let cell = Cell::new(1, 2);
+    check(
+        &Action::Place { cell, hand: P },
+        json!({ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }),
+    );
+    // No technique of the two-hand game rules a hand out, but the shape is
+    // there for the game with three.
+    check(
+        &Action::Eliminate { cell, hand: S },
+        json!({ "kind": "eliminate", "cell": { "row": 1, "col": 2 }, "hand": 2 }),
+    );
+}
+
+#[test]
+fn a_pair() {
+    let step = first_step(
+        "
+        +---------+
+        | P P R=R |
+        |         |
+        | R R . . |
+        |         |
+        | RxP . . |
+        |         |
+        | P R R P |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "pair",
+            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }],
+            "reason": {
+                "kind": "pair",
+                "line": { "row": 1 },
+                "cells": [{ "row": 1, "col": 0 }, { "row": 1, "col": 1 }],
+                "hand": 0
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_sandwich() {
+    let step = first_step(
+        "
+        +---------+
+        | . P .=. |
+        |         |
+        | . . . . |
+        |         |
+        | RxP . . |
+        |         |
+        | . . R . |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "sandwich",
+            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 0 }],
+            "reason": {
+                "kind": "sandwich",
+                "line": { "col": 1 },
+                "cells": [{ "row": 0, "col": 1 }, { "row": 2, "col": 1 }],
+                "hand": 1
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_sign() {
+    let step = first_step(
+        "
+        +---------+
+        | .x. P R |
+        |         |
+        | . . . P |
+        |         |
+        | . . . R |
+        |   =     |
+        | P R R P |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "sign",
+            "actions": [{ "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 }],
+            "reason": {
+                "kind": "sign",
+                "edge": { "row": 2, "col": 1, "dir": "down" },
+                "sign": "same",
+                "from": { "row": 3, "col": 1 },
+                "hand": 0
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_full_quota() {
+    let step = first_step(
+        "
+        +---------+
+        | . P .=. |
+        |         |
+        | . R . . |
+        |         |
+        | RxP . . |
+        |         |
+        | . . R . |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "quota-full",
+            "actions": [{ "kind": "place", "cell": { "row": 3, "col": 1 }, "hand": 0 }],
+            "reason": {
+                "kind": "quota-full",
+                "line": { "col": 1 },
+                "hand": 1,
+                "cells": [{ "row": 0, "col": 1 }, { "row": 2, "col": 1 }]
+            }
+        }),
+    );
+}
+
+#[test]
+fn an_equal_pair_with_a_cap() {
+    let step = first_step(
+        "
+        +---------+
+        | PxRxP R |
+        | =       |
+        | P . . . |
+        |       = |
+        | R . . . |
+        |         |
+        | R . . . |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "equal-pair-capped",
+            "actions": [
+                { "kind": "place", "cell": { "row": 1, "col": 3 }, "hand": 1 },
+                { "kind": "place", "cell": { "row": 2, "col": 3 }, "hand": 1 }
+            ],
+            "reason": {
+                "kind": "equal-pair-capped",
+                "line": { "col": 3 },
+                "edge": { "row": 1, "col": 3, "dir": "down" },
+                "cap": { "row": 0, "col": 3 },
+                "hand": 0
+            }
+        }),
+    );
+}
+
+#[test]
+fn an_equal_pair_without_room() {
+    let step = first_step(
+        "
+        +---------+
+        | R . . . |
+        |         |
+        | . . . . |
+        |         |
+        | .=. . . |
+        | = =     |
+        | . . . . |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "equal-pair-quota",
+            "actions": [
+                { "kind": "place", "cell": { "row": 2, "col": 0 }, "hand": 1 },
+                { "kind": "place", "cell": { "row": 3, "col": 0 }, "hand": 1 }
+            ],
+            "reason": {
+                "kind": "equal-pair-quota",
+                "line": { "col": 0 },
+                "edge": { "row": 2, "col": 0, "dir": "down" },
+                "hand": 0,
+                "cells": [{ "row": 0, "col": 0 }]
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_count_of_cross_pairs() {
+    let step = first_step(
+        "
+        +---------+
+        | P R .x. |
+        |       x |
+        | R P . . |
+        |       x |
+        | P R . . |
+        |         |
+        | R PxR P |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "cross-pair-count",
+            "actions": [{ "kind": "place", "cell": { "row": 2, "col": 3 }, "hand": 0 }],
+            "reason": {
+                "kind": "cross-pair-count",
+                "line": { "col": 3 },
+                "pairs": [{ "row": 0, "col": 3, "dir": "down" }],
+                "hand": 1,
+                "cells": [{ "row": 3, "col": 3 }]
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_last_one_with_witnesses_of_three_in_a_row() {
+    // The second column lacks one rock. In its second or fifth cell the
+    // rock would leave three papers in a row, so it goes into the third.
+    let step = first_step(
+        "
+        +-------------+
+        | P R R P P R |
+        |             |
+        | . . P R P . |
+        |             |
+        | . . R P R . |
+        |     = x     |
+        | P P R R P R |
+        |             |
+        | . . PxR R P |
+        |         =   |
+        | . R P P R . |
+        +-------------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "last-one",
+            "actions": [
+                { "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 1 },
+                { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
+                { "kind": "place", "cell": { "row": 4, "col": 1 }, "hand": 1 }
+            ],
+            "reason": {
+                "kind": "last-one",
+                "line": { "col": 1 },
+                "hand": 0,
+                "cells": [{ "row": 0, "col": 1 }, { "row": 5, "col": 1 }],
+                "blocked": [
+                    {
+                        "cell": { "row": 1, "col": 1 },
+                        "witness": {
+                            "kind": "triple",
+                            "cells": [
+                                { "row": 2, "col": 1 },
+                                { "row": 3, "col": 1 },
+                                { "row": 4, "col": 1 }
+                            ],
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "cell": { "row": 4, "col": 1 },
+                        "witness": {
+                            "kind": "triple",
+                            "cells": [
+                                { "row": 1, "col": 1 },
+                                { "row": 2, "col": 1 },
+                                { "row": 3, "col": 1 }
+                            ],
+                            "hand": 1
+                        }
+                    }
+                ],
+                "free": [{ "row": 2, "col": 1 }]
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_balanced_block() {
+    let step = first_step(
+        "
+        +-------------+
+        | . . R . PxR |
+        |         x   |
+        | . RxP . R . |
+        |     =       |
+        | . . P . .x. |
+        |           = |
+        | . . R . . . |
+        |             |
+        | . . .=. .=. |
+        |             |
+        | . . . P . . |
+        +-------------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "balanced-block",
+            "actions": [{ "kind": "place", "cell": { "row": 5, "col": 5 }, "hand": 1 }],
+            "reason": {
+                "kind": "balanced-block",
+                "line": { "col": 5 },
+                "blocks": [{ "row": 2, "col": 5, "dir": "down" }],
+                "pairs": [],
+                "hand": 0,
+                "cells": [{ "row": 0, "col": 5 }]
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_line_enumeration() {
+    let step = first_step(
+        "
+        +-------------+
+        | . . . . . . |
+        |       =     |
+        | . . . . . . |
+        |             |
+        | .=. . . . . |
+        |             |
+        | . . R P . . |
+        |             |
+        | . . .=. . . |
+        |   =         |
+        | . . . .x. . |
+        +-------------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "line-enumeration",
+            "actions": [{ "kind": "place", "cell": { "row": 4, "col": 3 }, "hand": 0 }],
+            "reason": {
+                "kind": "line-enumeration",
+                "line": { "col": 3 },
+                "total": 2,
+                "completions": [[0, 0, 1, 1, 0, 1], [1, 1, 0, 1, 0, 0]]
+            }
+        }),
+    );
+}
+
+/// A board on which a paper in the second cell of the second row would
+/// force two hands into one cell.
+const CONFLICT: &str = "
+    +---------+
+    | RxP R P |
+    | x       |
+    | P .x. R |
+    |   x     |
+    | . .=. . |
+    |       x |
+    | . R . . |
+    +---------+";
+
+#[test]
+fn a_what_if_that_ends_in_a_conflict() {
+    check(
+        &first_step(CONFLICT),
+        json!({
+            "technique": "what-if-short",
+            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 0 }],
+            "reason": {
+                "kind": "what-if",
+                "cell": { "row": 1, "col": 1 },
+                "assumed": 1,
+                "chain": [
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 0 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "row": 1 },
+                            "cells": [{ "row": 1, "col": 0 }, { "row": 1, "col": 1 }],
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "col": 1 },
+                            "cells": [{ "row": 0, "col": 1 }, { "row": 1, "col": 1 }],
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 1 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "col": 2 },
+                            "cells": [{ "row": 0, "col": 2 }, { "row": 1, "col": 2 }],
+                            "hand": 0
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 0 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 2, "col": 1, "dir": "right" },
+                            "sign": "same",
+                            "from": { "row": 2, "col": 1 },
+                            "hand": 0
+                        }
+                    }
+                ],
+                "contradiction": { "kind": "conflict", "cell": { "row": 2, "col": 2 } }
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_what_if_that_ends_in_three_equal_hands() {
+    let step = first_step(
+        "
+        +---------+
+        | . . . . |
+        |         |
+        | . .=. . |
+        |   =     |
+        | . .=. . |
+        |         |
+        | . . R . |
+        +---------+",
+    );
+    // Both ends of the pair under the assumed paper are moves of the
+    // chain, each with the reason that fills the two of them.
+    check(
+        &step,
+        json!({
+            "technique": "what-if-short",
+            "actions": [{ "kind": "place", "cell": { "row": 0, "col": 1 }, "hand": 0 }],
+            "reason": {
+                "kind": "what-if",
+                "cell": { "row": 0, "col": 1 },
+                "assumed": 1,
+                "chain": [
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 0 },
+                        "reason": {
+                            "kind": "equal-pair-capped",
+                            "line": { "col": 1 },
+                            "edge": { "row": 1, "col": 1, "dir": "down" },
+                            "cap": { "row": 0, "col": 1 },
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
+                        "reason": {
+                            "kind": "equal-pair-capped",
+                            "line": { "col": 1 },
+                            "edge": { "row": 1, "col": 1, "dir": "down" },
+                            "cap": { "row": 0, "col": 1 },
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 0 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 1, "col": 1, "dir": "right" },
+                            "sign": "same",
+                            "from": { "row": 1, "col": 1 },
+                            "hand": 0
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 0 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 2, "col": 1, "dir": "right" },
+                            "sign": "same",
+                            "from": { "row": 2, "col": 1 },
+                            "hand": 0
+                        }
+                    }
+                ],
+                "contradiction": {
+                    "kind": "rule",
+                    "violation": { "kind": "triple", "line": { "col": 2 }, "start": 1, "hand": 0 }
+                }
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_what_if_that_ends_in_a_hand_too_many() {
+    let step = first_step(
+        "
+        +---------+
+        | . . R . |
+        |         |
+        | . R . . |
+        |       = |
+        | P . . . |
+        |         |
+        | .x.x. . |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "what-if-short",
+            "actions": [{ "kind": "place", "cell": { "row": 0, "col": 1 }, "hand": 1 }],
+            "reason": {
+                "kind": "what-if",
+                "cell": { "row": 0, "col": 1 },
+                "assumed": 0,
+                "chain": [
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 0 }, "hand": 1 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "row": 0 },
+                            "cells": [{ "row": 0, "col": 1 }, { "row": 0, "col": 2 }],
+                            "hand": 0
+                        }
+                    },
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 3 }, "hand": 1 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "row": 0 },
+                            "cells": [{ "row": 0, "col": 1 }, { "row": 0, "col": 2 }],
+                            "hand": 0
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 0 }, "hand": 0 },
+                        "reason": {
+                            "kind": "sandwich",
+                            "line": { "col": 0 },
+                            "cells": [{ "row": 0, "col": 0 }, { "row": 2, "col": 0 }],
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 3 }, "hand": 0 },
+                        "reason": {
+                            "kind": "equal-pair-capped",
+                            "line": { "col": 3 },
+                            "edge": { "row": 1, "col": 3, "dir": "down" },
+                            "cap": { "row": 0, "col": 3 },
+                            "hand": 1
+                        }
+                    }
+                ],
+                "contradiction": {
+                    "kind": "rule",
+                    "violation": { "kind": "quota", "line": { "row": 1 }, "hand": 0, "count": 3 }
+                }
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_what_if_that_ends_in_a_broken_sign() {
+    let step = first_step(
+        "
+        +---------+
+        | . . .x. |
+        | x   =   |
+        | . .x.x. |
+        |   x     |
+        | P . . . |
+        |         |
+        | R . . . |
+        +---------+",
+    );
+    check(
+        &step,
+        json!({
+            "technique": "what-if-short",
+            "actions": [{ "kind": "place", "cell": { "row": 2, "col": 3 }, "hand": 0 }],
+            "reason": {
+                "kind": "what-if",
+                "cell": { "row": 2, "col": 3 },
+                "assumed": 1,
+                "chain": [
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
+                        "reason": {
+                            "kind": "quota-full",
+                            "line": { "row": 2 },
+                            "hand": 1,
+                            "cells": [{ "row": 2, "col": 0 }, { "row": 2, "col": 3 }]
+                        }
+                    },
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 0 },
+                        "reason": {
+                            "kind": "quota-full",
+                            "line": { "row": 2 },
+                            "hand": 1,
+                            "cells": [{ "row": 2, "col": 0 }, { "row": 2, "col": 3 }]
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 1 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 1, "col": 1, "dir": "down" },
+                            "sign": "differ",
+                            "from": { "row": 2, "col": 1 },
+                            "hand": 0
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 },
+                        "reason": {
+                            "kind": "equal-pair-capped",
+                            "line": { "col": 2 },
+                            "edge": { "row": 0, "col": 2, "dir": "down" },
+                            "cap": { "row": 2, "col": 2 },
+                            "hand": 0
+                        }
+                    }
+                ],
+                "contradiction": {
+                    "kind": "rule",
+                    "violation": {
+                        "kind": "sign",
+                        "edge": { "row": 1, "col": 1, "dir": "right" }
+                    }
+                }
+            }
+        }),
+    );
+}
+
+/// A board on which a paper in the last cell of the second row leads to a
+/// conflict over six moves.
+const LONG: &str = "
+    +---------+
+    | . .=. . |
+    | x       |
+    | . . P . |
+    |   =     |
+    | . . . . |
+    |         |
+    | .=. . . |
+    +---------+";
+
+#[test]
+fn a_long_what_if_with_witnesses_of_a_broken_sign() {
+    // The chain has six moves, more than a short what-if may have. One of
+    // them is a last-one whose blocked cells would break a sign. Outside
+    // a chain no step has such a witness: a cheaper technique always
+    // fills an empty cell at a sign that a last-one could run into.
+    assert!(LogicConfig::default().short_chain < 6);
+    check(
+        &first_step(LONG),
+        json!({
+            "technique": "what-if-long",
+            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 3 }, "hand": 0 }],
+            "reason": {
+                "kind": "what-if",
+                "cell": { "row": 1, "col": 3 },
+                "assumed": 1,
+                "chain": [
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 0 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "row": 1 },
+                            "cells": [{ "row": 1, "col": 2 }, { "row": 1, "col": 3 }],
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 1, "col": 0 }, "hand": 0 },
+                        "reason": {
+                            "kind": "quota-full",
+                            "line": { "row": 1 },
+                            "hand": 1,
+                            "cells": [{ "row": 1, "col": 2 }, { "row": 1, "col": 3 }]
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 0 }, "hand": 1 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 0, "col": 0, "dir": "down" },
+                            "sign": "differ",
+                            "from": { "row": 1, "col": 0 },
+                            "hand": 0
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 1 }, "hand": 1 },
+                        "reason": {
+                            "kind": "last-one",
+                            "line": { "col": 1 },
+                            "hand": 0,
+                            "cells": [{ "row": 1, "col": 1 }],
+                            "blocked": [
+                                {
+                                    "cell": { "row": 0, "col": 1 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                                    }
+                                },
+                                {
+                                    "cell": { "row": 3, "col": 1 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                                    }
+                                }
+                            ],
+                            "free": [{ "row": 2, "col": 1 }]
+                        }
+                    },
+                    {
+                        "round": 3,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 2 }, "hand": 0 },
+                        "reason": {
+                            "kind": "pair",
+                            "line": { "row": 0 },
+                            "cells": [{ "row": 0, "col": 0 }, { "row": 0, "col": 1 }],
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 3,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 2 }, "hand": 1 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 0, "col": 1, "dir": "right" },
+                            "sign": "same",
+                            "from": { "row": 0, "col": 1 },
+                            "hand": 1
+                        }
+                    }
+                ],
+                "contradiction": { "kind": "conflict", "cell": { "row": 0, "col": 2 } }
+            }
+        }),
+    );
+}
+
+#[test]
+fn the_parts_of_a_reason_have_their_own_shapes() {
+    let cell = Cell::new(0, 3);
+    let edge = Edge::new(Cell::new(0, 2), Dir::Right);
+    let sign = Witness::Sign { edge };
+    check(
+        &sign,
+        json!({ "kind": "sign", "edge": { "row": 0, "col": 2, "dir": "right" } }),
+    );
+    let triple = Witness::Triple {
+        cells: [Cell::new(0, 0), Cell::new(0, 1), Cell::new(0, 2)],
+        hand: P,
+    };
+    check(
+        &triple,
+        json!({
+            "kind": "triple",
+            "cells": [{ "row": 0, "col": 0 }, { "row": 0, "col": 1 }, { "row": 0, "col": 2 }],
+            "hand": 1
+        }),
+    );
+    check(
+        &Blocked {
+            cell,
+            witness: sign,
+        },
+        json!({
+            "cell": { "row": 0, "col": 3 },
+            "witness": { "kind": "sign", "edge": { "row": 0, "col": 2, "dir": "right" } }
+        }),
+    );
+    check(
+        &Contradiction::Conflict { cell },
+        json!({ "kind": "conflict", "cell": { "row": 0, "col": 3 } }),
+    );
+    check(
+        &Contradiction::Rule {
+            violation: Violation::Sign { edge },
+        },
+        json!({
+            "kind": "rule",
+            "violation": { "kind": "sign", "edge": { "row": 0, "col": 2, "dir": "right" } }
+        }),
+    );
+    // A move of a chain is its round, its action and its reason. The
+    // premises, by which the solver finds the chain, are not written.
+    let implication = Implication {
+        round: 2,
+        action: Action::Place { cell, hand: R },
+        reason: Reason::Sign {
+            edge,
+            sign: Sign::Differ,
+            from: Cell::new(0, 2),
+            hand: P,
+        },
+    };
+    check(
+        &implication,
+        json!({
+            "round": 2,
+            "action": { "kind": "place", "cell": { "row": 0, "col": 3 }, "hand": 0 },
+            "reason": {
+                "kind": "sign",
+                "edge": { "row": 0, "col": 2, "dir": "right" },
+                "sign": "differ",
+                "from": { "row": 0, "col": 2 },
+                "hand": 1
+            }
+        }),
+    );
+}
+
+/// A puzzle with one solution that the techniques of the lowest tier
+/// find.
+const SMALL: &str = "
+    +---------+
+    | .=. . . |
+    |         |
+    | .xR . . |
+    |         |
+    | . . . . |
+    |       x |
+    | P . . . |
+    +---------+";
+
+/// The solution of [`SMALL`].
+const SMALL_SOLUTION: [[Hand; 4]; 4] = [[R, R, P, P], [P, R, P, R], [R, P, R, P], [P, P, R, R]];
+
+#[test]
+fn a_hint_with_a_step() {
+    let puzzle = puzzle(SMALL);
+    let board = Board::new(puzzle.givens().clone());
+    let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
+    // The step is a field of its own and not spread out next to the kind.
+    check(
+        &hint,
+        json!({
+            "kind": "step",
+            "step": {
+                "technique": "sign",
+                "actions": [{ "kind": "place", "cell": { "row": 1, "col": 0 }, "hand": 1 }],
+                "reason": {
+                    "kind": "sign",
+                    "edge": { "row": 1, "col": 0, "dir": "right" },
+                    "sign": "differ",
+                    "from": { "row": 1, "col": 1 },
+                    "hand": 0
+                }
+            }
+        }),
+    );
+}
+
+#[test]
+fn a_hint_with_mistakes() {
+    let puzzle = puzzle(SMALL);
+    let mut board = Board::new(puzzle.givens().clone());
+    // Two wrong entries, the later one first, and a right one.
+    board.set(Cell::new(2, 3), Some(R));
+    board.set(Cell::new(0, 1), Some(P));
+    board.set(Cell::new(2, 0), Some(R));
+    let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
+    check(
+        &hint,
+        json!({
+            "kind": "mistakes",
+            "cells": [{ "row": 0, "col": 1 }, { "row": 2, "col": 3 }]
+        }),
+    );
+}
+
+#[test]
+fn a_hint_on_a_solved_board() {
+    let puzzle = puzzle(SMALL);
+    let mut board = Board::new(puzzle.givens().clone());
+    for cell in Cell::all(4) {
+        let hand = SMALL_SOLUTION[usize::from(cell.row)][usize::from(cell.col)];
+        board.set(cell, Some(hand));
+    }
+    let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
+    check(&hint, json!({ "kind": "solved" }));
+}
+
+#[test]
+fn a_hint_of_a_solver_that_is_stuck() {
+    // The equal pair of the first row needs its cap, and the solver may
+    // only use the techniques of the lowest tier.
+    let puzzle = puzzle(
+        "
+        +---------+
+        | R .=. . |
+        |         |
+        | P . . . |
+        |         |
+        | P R P R |
+        |         |
+        | R P R P |
+        +---------+",
+    );
+    let board = Board::new(puzzle.givens().clone());
+    let easy = LogicSolver::new(LogicConfig {
+        max_tier: Difficulty::Easy,
+        ..LogicConfig::default()
+    });
+    let hint = easy.hint(&puzzle, &board).unwrap();
+    check(&hint, json!({ "kind": "stuck" }));
+}
+
+#[test]
+fn the_fields_are_written_in_the_order_of_the_contract() {
+    // A reader of JSON does not care, but a person who compares two
+    // documents does.
+    let text = serde_json::to_string(&first_step(CONFLICT)).unwrap();
+    assert!(text.starts_with(concat!(
+        r#"{"technique":"what-if-short","#,
+        r#""actions":[{"kind":"place","cell":{"row":1,"col":1},"hand":0}],"#,
+        r#""reason":{"kind":"what-if","cell":{"row":1,"col":1},"assumed":1,"#,
+        r#""chain":[{"round":1,"action":{"kind":"place","cell":{"row":1,"col":2},"hand":0},"#,
+        r#""reason":{"kind":"pair","line":{"row":1},"#,
+        r#""cells":[{"row":1,"col":0},{"row":1,"col":1}],"hand":1}},"#,
+    )));
+    assert!(text.ends_with(r#"],"contradiction":{"kind":"conflict","cell":{"row":2,"col":2}}}}"#));
+
+    let hint = Hint::Mistakes {
+        cells: vec![Cell::new(0, 1)],
+    };
+    assert_eq!(
+        serde_json::to_string(&hint).unwrap(),
+        r#"{"kind":"mistakes","cells":[{"row":0,"col":1}]}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&Hint::Solved).unwrap(),
+        r#"{"kind":"solved"}"#
+    );
+}
+
+/// The JSON of a step with a pair, for the tests that change it.
+fn pair_json() -> Value {
+    json!({
+        "technique": "pair",
+        "actions": [{ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }],
+        "reason": {
+            "kind": "pair",
+            "line": { "row": 1 },
+            "cells": [{ "row": 1, "col": 0 }, { "row": 1, "col": 1 }],
+            "hand": 0
+        }
+    })
+}
+
+#[test]
+fn an_unknown_field_is_refused() {
+    assert!(serde_json::from_value::<Step>(pair_json()).is_ok());
+
+    let mut step = pair_json();
+    step["difficulty"] = json!("easy");
+    assert!(refused::<Step>(step).contains("unknown field `difficulty`"));
+
+    let mut step = pair_json();
+    step["reason"]["cap"] = json!({ "row": 1, "col": 3 });
+    assert!(refused::<Step>(step).contains("unknown field `cap`"));
+
+    let mut step = pair_json();
+    step["actions"][0]["note"] = json!(true);
+    assert!(refused::<Step>(step).contains("unknown field `note`"));
+
+    let witness =
+        json!({ "kind": "sign", "edge": { "row": 0, "col": 0, "dir": "down" }, "hand": 0 });
+    assert!(refused::<Witness>(witness).contains("unknown field `hand`"));
+    let blocked = json!({
+        "cell": { "row": 0, "col": 0 },
+        "witness": { "kind": "sign", "edge": { "row": 0, "col": 0, "dir": "down" } },
+        "free": false
+    });
+    assert!(refused::<Blocked>(blocked).contains("unknown field `free`"));
+    let contradiction = json!({ "kind": "conflict", "cell": { "row": 0, "col": 0 }, "round": 2 });
+    assert!(refused::<Contradiction>(contradiction).contains("unknown field `round`"));
+    let implication = json!({
+        "round": 1,
+        "action": pair_json()["actions"][0],
+        "reason": pair_json()["reason"],
+        "premises": []
+    });
+    assert!(refused::<Implication>(implication).contains("unknown field `premises`"));
+
+    // Also next to the kind of a hint that has no field.
+    for kind in ["solved", "stuck"] {
+        let hint = json!({ "kind": kind, "cells": [] });
+        assert!(
+            refused::<Hint>(hint).contains("unknown field `cells`"),
+            "{kind}"
+        );
+    }
+    let hint = json!({ "kind": "step", "step": pair_json(), "cells": [] });
+    assert!(refused::<Hint>(hint).contains("unknown field `cells`"));
+}
+
+#[test]
+fn a_missing_or_wrong_field_is_refused() {
+    let mut step = pair_json();
+    step.as_object_mut().unwrap().remove("actions");
+    assert!(refused::<Step>(step).contains("missing field `actions`"));
+
+    let mut step = pair_json();
+    step["reason"].as_object_mut().unwrap().remove("hand");
+    assert!(refused::<Step>(step).contains("missing field `hand`"));
+
+    let mut step = pair_json();
+    step["reason"].as_object_mut().unwrap().remove("kind");
+    assert!(refused::<Step>(step).contains("missing field `kind`"));
+
+    let mut step = pair_json();
+    step["reason"]["kind"] = json!("triple");
+    assert!(refused::<Step>(step).contains("unknown variant `triple`"));
+
+    // The kind of the reason of a what-if is not the name of a technique,
+    // and the other way round.
+    let mut step = pair_json();
+    step["technique"] = json!("what-if");
+    assert!(refused::<Step>(step).contains("`what-if` is not the name of a technique"));
+    let mut step = pair_json();
+    step["reason"]["kind"] = json!("what-if-short");
+    assert!(refused::<Step>(step).contains("unknown variant `what-if-short`"));
+
+    // A pair has two cells, and a field that is there holds its value.
+    let mut step = pair_json();
+    step["reason"]["cells"] = json!([{ "row": 1, "col": 0 }]);
+    assert!(refused::<Step>(step).contains("invalid length 1"));
+    let mut step = pair_json();
+    let third = json!({ "row": 1, "col": 2 });
+    step["reason"]["cells"].as_array_mut().unwrap().push(third);
+    assert!(refused::<Step>(step).contains("invalid length 3"));
+    let mut step = pair_json();
+    step["reason"]["hand"] = Value::Null;
+    assert!(refused::<Step>(step).contains("invalid type: null"));
+    let mut step = pair_json();
+    step["reason"]["hand"] = json!(3);
+    assert!(refused::<Step>(step).contains("expected 0, 1 or 2"));
+
+    assert!(refused::<Hint>(json!({ "kind": "hint" })).contains("unknown variant `hint`"));
+    assert!(refused::<Hint>(json!({ "kind": "mistakes" })).contains("missing field `cells`"));
+    assert!(refused::<Hint>(json!({ "step": pair_json() })).contains("missing field `kind`"));
+}
+
+#[test]
+fn a_list_of_the_field_values_is_not_read() {
+    // A list is the other way in which the derived code would read a
+    // value with named fields: the values in the order of the fields, or
+    // the kind and then the fields.
+    let action = pair_json()["actions"][0].clone();
+    let reason = pair_json()["reason"].clone();
+    let cell = json!({ "row": 0, "col": 0 });
+    let edge = json!({ "row": 0, "col": 0, "dir": "down" });
+    let line = json!({ "row": 1 });
+
+    let step = json!(["pair", [action], reason]);
+    assert!(refused::<Step>(step).contains("expected a map with the fields of a step"));
+    let listed = json!(["place", cell, 1]);
+    assert!(refused::<Action>(listed).contains("expected a map with the fields of an action"));
+    let listed = json!(["pair", line, [cell, cell], 0]);
+    assert!(refused::<Reason>(listed).contains("expected a map with the fields of a reason"));
+    let listed = json!([cell, { "kind": "sign", "edge": edge }]);
+    assert!(refused::<Blocked>(listed).contains("a map with the fields of a blocked cell"));
+    let listed = json!(["sign", edge]);
+    assert!(refused::<Witness>(listed).contains("a map with the fields of a witness"));
+    let listed = json!([1, action, reason]);
+    assert!(refused::<Implication>(listed).contains("a map with the fields of a move of a chain"));
+    let listed = json!(["conflict", cell]);
+    assert!(refused::<Contradiction>(listed).contains("a map with the fields of a contradiction"));
+    let listed = json!(["solved"]);
+    assert!(refused::<Hint>(listed).contains("expected a map with the fields of a hint"));
+    assert!(refused::<Hint>(json!("solved")).contains("expected a map with the fields of a hint"));
+
+    // Nor inside another value.
+    let mut step = pair_json();
+    step["reason"] = json!(["pair", line, [cell, cell], 0]);
+    assert!(refused::<Step>(step).contains("expected a map with the fields of a reason"));
+    let mut step = pair_json();
+    step["actions"] = json!([["place", cell, 1]]);
+    assert!(refused::<Step>(step).contains("expected a map with the fields of an action"));
+    let hint = json!({ "kind": "step", "step": ["pair", [action], reason] });
+    assert!(refused::<Hint>(hint).contains("expected a map with the fields of a step"));
+}
+
+#[test]
+fn every_step_of_a_solution_survives_json() {
+    // A puzzle that needs a line enumeration and the two boards with a
+    // what-if from above, each followed to its solution.
+    let enumeration = "
+        +-------------+
+        | . . . . . . |
+        |       =     |
+        | . . . . . . |
+        |             |
+        | .=. . . . . |
+        |             |
+        | . . R P . . |
+        |             |
+        | . . .=. . . |
+        |   =         |
+        | . . . .x. . |
+        +-------------+";
+    let mut techniques = Vec::new();
+    for text in [enumeration, CONFLICT, LONG] {
+        let result = LogicSolver::default().solve_with_difficulty(&puzzle(text));
+        let result = result.unwrap();
+        assert!(result.solution.is_some(), "{text}");
+        for step in &result.steps {
+            let json = serde_json::to_string(step).unwrap();
+            assert_eq!(&serde_json::from_str::<Step>(&json).unwrap(), step);
+            let hint = Hint::Step(step.clone());
+            let json = serde_json::to_string(&hint).unwrap();
+            assert_eq!(serde_json::from_str::<Hint>(&json).unwrap(), hint);
+            techniques.push(step.technique);
+        }
+    }
+    assert!(techniques.len() > 30);
+    for technique in [
+        Technique::Pair,
+        Technique::Sandwich,
+        Technique::Sign,
+        Technique::QuotaFull,
+        Technique::EqualPairCapped,
+        Technique::EqualPairQuota,
+        Technique::LineEnumeration,
+        Technique::WhatIfShort,
+        Technique::WhatIfLong,
+    ] {
+        assert!(techniques.contains(&technique), "{technique}");
+    }
+}

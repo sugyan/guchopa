@@ -139,6 +139,8 @@ dependencies = [
  "guchopa-core",
  "guchopa-generator",
  "guchopa-solver",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

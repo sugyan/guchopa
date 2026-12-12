@@ -8,19 +8,28 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+# Serialize and Deserialize for the steps and the hints of the logic solver,
+# in the JSON shapes that the WebAssembly bindings exchange with JavaScript.
+serde = ["dep:serde", "guchopa-core/serde"]
 # The reader of the certificates in `logic::verify`, which checks the reason
 # of a step without the solver. It exists for tests.
 testing = []
 
 [dependencies]
 guchopa-core = { workspace = true }
+serde = { workspace = true, optional = true }
 
 [dev-dependencies]
-# The tests of this crate always build the reader of the certificates.
-guchopa-solver = { path = ".", features = ["testing"] }
+# The tests of this crate always build the reader of the certificates and
+# the JSON shapes.
+guchopa-solver = { path = ".", features = ["serde", "testing"] }
+serde_json = { workspace = true }
 # Puzzles in every style of the generator, for the tests in `tests/logic`.
 # The generator depends on this crate, which is fine for a test.
 guchopa-generator = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
