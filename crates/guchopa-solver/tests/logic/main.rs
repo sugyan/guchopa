@@ -4,5 +4,6 @@
 
 mod certificates;
 mod common;
+mod driver;
 mod examples;
 mod oracle;
