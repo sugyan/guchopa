@@ -73,6 +73,8 @@ describe("the contract file on the WebAssembly module", () => {
       expect(response).toStrictEqual({ id: 7, ok: true, result: call.result });
     } else {
       expect(response).toMatchObject({ id: 7, ok: false, error: { code: call.error.code } });
+      // A request that the engine refuses leaves the module in use.
+      expect(response).not.toHaveProperty("fatal");
     }
   });
 

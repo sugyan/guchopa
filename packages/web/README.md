@@ -66,6 +66,12 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   is then replaced. The reason of a failure is written to the console.
 - A worker that dies after it has worked is replaced by the next call. When the replacement
   cannot load the module, that call fails and the call after it starts another worker.
+- A module that throws anything but an error of the engine, the plain object with a code and a
+  message, has broken: a trap after a panic, for example, leaves it in a state that nobody knows.
+  The worker does not call such a module again. It marks the answer to that request as fatal and
+  answers every request that is already on its way in the same way. The page rejects the call
+  that met the failure and the calls that still wait, all with the code `internal`, stops the
+  worker and starts a new one with the next call.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
   and the answer is dropped. The request that follows it waits that long: nearly always a few
   milliseconds, but the slowest requests that the engine offers, expert puzzles of 8 by 8 cells
@@ -82,7 +88,8 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
     answers. An engine that could not be loaded rejects every call until it is started anew:
     by the visitor, or by the next call once an engine has worked on this page.
   - `worker.ts` loads the module, says once whether that worked, and answers the requests in
-    their order with `serve.ts`. `protocol.ts` holds the messages of both sides.
+    their order with `serve.ts`, which also keeps a module that broke from being called again.
+    `protocol.ts` holds the messages of both sides.
   - `pkg/` is the built module.
 - `index.html` holds, inside the element that the app renders into, what the page shows until its
   script has run: the header and the line of an app that waits, in the places where the app shows

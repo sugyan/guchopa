@@ -6,6 +6,10 @@
  * The worker posts one `EngineReady` when it has loaded the module, or has
  * failed to. From then on every `EngineRequest` is answered by one
  * `EngineResponse` with the same `id`, in the order of the requests.
+ *
+ * A module that threw anything but an error of the engine contract is not
+ * called again: the worker marks the answer to that request, and to every
+ * later one, as `fatal`, and the page puts the worker aside.
  */
 import type {
   BoardState,
@@ -35,9 +39,18 @@ export interface EngineRequest {
   params: unknown;
 }
 
-/** The answer to the request with the same `id`, from the worker to the page. */
+/**
+ * The answer to the request with the same `id`, from the worker to the page.
+ *
+ * A failed call with `fatal` says more than that this call failed: the
+ * module threw something that is no error of the engine contract, such as
+ * the trap of a panic, so nothing is known about the state that it is left
+ * in. The worker does not call that module again, and the page starts
+ * another worker for its next call.
+ */
 export type EngineResponse =
-  { id: number; ok: true; result: unknown } | { id: number; ok: false; error: EngineError };
+  | { id: number; ok: true; result: unknown }
+  | { id: number; ok: false; error: EngineError; fatal?: true };
 
 /** The first message of the worker: whether the engine can be used. */
 export type EngineReady = { ready: true } | { ready: false; error: EngineError };
@@ -60,17 +73,31 @@ export function isEngineResponse(message: unknown): message is EngineResponse {
 }
 
 /**
- * What a call threw, as the error of a response. The functions of the
- * WebAssembly module throw a plain `{ code, message }`, which is passed on
- * as it is: the page checks the code when it reads the response. Anything
- * else, such as the trap of a module that panicked, is an internal failure.
+ * Whether what a call threw is a refusal of the engine: the plain
+ * `{ code, message }` that the functions of the WebAssembly module throw
+ * for a request that they cannot answer. The module is as good as before
+ * after it. Anything else that a call throws was not meant to be thrown:
+ * the trap of a module that panicked or ran out of memory, a
+ * `RuntimeError`, an exception of the glue code.
+ */
+export function isRefusal(thrown: unknown): thrown is { code: string; message: string } {
+  return (
+    isRecord(thrown) &&
+    !(thrown instanceof Error) &&
+    typeof thrown.code === "string" &&
+    typeof thrown.message === "string"
+  );
+}
+
+/**
+ * What a call threw, as the error of a response. A refusal of the engine is
+ * passed on as it is: the page checks the code when it reads the response.
+ * Anything else is an internal failure.
  */
 export function errorOf(thrown: unknown): EngineError {
-  if (isRecord(thrown) && !(thrown instanceof Error)) {
+  if (isRefusal(thrown)) {
     const { code, message } = thrown;
-    if (typeof code === "string" && typeof message === "string") {
-      return { code, message } as EngineError;
-    }
+    return { code, message } as EngineError;
   }
   const message = thrown instanceof Error ? thrown.message : String(thrown);
   return { code: "internal", message };

@@ -41,8 +41,8 @@ export interface EngineWorker {
  * - `loading`: the worker has not said yet whether it is ready; calls wait.
  * - `ready`: calls are passed on to the worker.
  * - `failed`: the engine never became ready. Every call is rejected.
- * - `stopped`: the engine was ready and is gone: its worker died, or the
- *   engine was disposed of. Every call is rejected.
+ * - `stopped`: the engine was ready and is gone: its worker died, its
+ *   module broke, or the engine was disposed of. Every call is rejected.
  */
 export type EngineStatus = "loading" | "ready" | "failed" | "stopped";
 
@@ -79,8 +79,16 @@ function eventText(event: EngineWorkerEvent): string {
  * call as well. Nothing is retried here; whoever wants another try creates
  * another engine.
  *
+ * The same holds for a worker whose module broke: it threw something that
+ * is no error of the engine contract, such as the trap of a panic, which
+ * the worker tells with a response marked `fatal`. Nothing is known about
+ * the state of such a module, so the engine stops the worker: the call that
+ * met the failure is rejected with the code `internal`, and so are the
+ * calls that still wait for an answer and every later one.
+ *
  * `report` is told once why an engine ended that was not disposed of: it
- * could not be started, it could not load the module, or its worker died.
+ * could not be started, it could not load the module, its worker died or
+ * its module broke.
  */
 export function createWorkerEngine(
   spawn: () => EngineWorker,
@@ -136,9 +144,21 @@ export function createWorkerEngine(
       for (const request of held.splice(0)) send(request);
     } else if (isEngineResponse(message)) {
       const call = settle(message.id);
-      if (call === undefined) return;
-      if (message.ok) call.resolve(message.result);
-      else call.reject(toEngineError(message.error));
+      if (message.ok) {
+        call?.resolve(message.result);
+      } else if (message.fatal === true) {
+        // The module threw something that is no error of the engine. The
+        // call that met it fails, and the worker goes with it, whoever
+        // waits for this answer or for another one.
+        const broken = createEngineError(
+          "internal",
+          `the engine broke down: ${toEngineError(message.error).message}`,
+        );
+        call?.reject(broken);
+        end(broken);
+      } else {
+        call?.reject(toEngineError(message.error));
+      }
     }
   };
 
@@ -206,7 +226,8 @@ export interface RestartableEngine extends Engine {
  *   its calls keep failing, until `restart` is called: the person decides
  *   whether to try again.
  * - An engine that stopped after it had worked is replaced by the next
- *   call, so that one dead worker does not end the session. When the
+ *   call, so that one dead worker or one broken module does not end the
+ *   session. When the
  *   replacement fails to start, the call fails, and the call after it
  *   starts another one: here the next press of a button is the new try.
  */

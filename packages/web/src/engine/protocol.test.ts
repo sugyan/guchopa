@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorOf, isEngineReady, isEngineResponse } from "./protocol.js";
+import { errorOf, isEngineReady, isEngineResponse, isRefusal } from "./protocol.js";
 
 describe("the messages of the worker", () => {
   it("are told apart by their fields", () => {
@@ -7,13 +7,15 @@ describe("the messages of the worker", () => {
     const failed = { ready: false, error: { code: "internal", message: "no module" } };
     const answer = { id: 1, ok: true, result: null };
     const refusal = { id: 2, ok: false, error: { code: "unsupported", message: "no" } };
-    expect([ready, failed, answer, refusal].map(isEngineReady)).toEqual([true, true, false, false]);
-    expect([ready, failed, answer, refusal].map(isEngineResponse)).toEqual([
-      false,
-      false,
-      true,
-      true,
-    ]);
+    const breakdown = {
+      id: 3,
+      ok: false,
+      error: { code: "internal", message: "trap" },
+      fatal: true,
+    };
+    const messages = [ready, failed, answer, refusal, breakdown];
+    expect(messages.map(isEngineReady)).toEqual([true, true, false, false, false]);
+    expect(messages.map(isEngineResponse)).toEqual([false, false, true, true, true]);
   });
 
   it.each([
@@ -47,5 +49,32 @@ describe("the error of a call", () => {
     ["nothing", undefined, "undefined"],
   ])("is an internal failure for %s", (_, thrown, message) => {
     expect(errorOf(thrown)).toEqual({ code: "internal", message });
+    expect(isRefusal(thrown)).toBe(false);
+  });
+});
+
+describe("a refusal of the engine", () => {
+  it.each([
+    { code: "unsupported", message: "not offered" },
+    { code: "internal", message: "the engine says so itself" },
+    { code: "a code of a later engine", message: "", more: 1 },
+  ])("is the plain object %j", (thrown) => {
+    expect(isRefusal(thrown)).toBe(true);
+  });
+
+  it.each([
+    ["the trap of a module", new WebAssembly.RuntimeError("unreachable")],
+    ["an Error with a code", Object.assign(new Error("trap"), { code: "unsupported" })],
+    ["a TypeError of the glue code", new TypeError("x is not a function")],
+    ["a text", "unsupported"],
+    ["a number", 7],
+    ["null", null],
+    ["nothing", undefined],
+    ["an object without a message", { code: "unsupported" }],
+    ["an object without a code", { message: "no" }],
+    ["an object with a code that is no text", { code: 7, message: "seven" }],
+    ["a list", ["unsupported", "no"]],
+  ])("is not %s", (_, thrown) => {
+    expect(isRefusal(thrown)).toBe(false);
   });
 });

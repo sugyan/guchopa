@@ -314,6 +314,83 @@ describe("a worker that dies", () => {
   });
 });
 
+describe("a module that broke", () => {
+  const breakdown = { code: "internal", message: "unreachable" } as const;
+
+  it("fails the call that met it, with the code internal", async () => {
+    const { worker, engine } = setup();
+    worker.say({ ready: true });
+    const call = engine.generate(request);
+    worker.say({ id: 1, ok: false, error: breakdown, fatal: true });
+    await expect(call).rejects.toMatchObject({
+      code: "internal",
+      message: "the engine broke down: unreachable",
+    });
+  });
+
+  it("takes the worker out of use", async () => {
+    const { worker, engine } = setup();
+    worker.say({ ready: true });
+    void engine.generate(request).catch(() => undefined);
+    worker.say({ id: 1, ok: false, error: breakdown, fatal: true });
+    expect(engine.status()).toBe("stopped");
+    expect(worker.terminated).toBe(true);
+    // Nothing is sent to it any more.
+    await expect(engine.info()).rejects.toMatchObject({ code: "internal" });
+    expect(worker.posted).toHaveLength(1);
+  });
+
+  it("rejects the calls that are on their way, without waiting for their answers", async () => {
+    const { worker, engine } = setup();
+    worker.say({ ready: true });
+    const first = engine.hint(fixtures.easy6.puzzle, { cells: fixtures.easy6.puzzle.givens });
+    const second = engine.generate(request);
+    const third = engine.info();
+    expect(worker.posted).toHaveLength(3);
+    worker.say({ id: 1, ok: false, error: breakdown, fatal: true });
+    for (const call of [first, second, third]) {
+      expect(await outcome(call)).toMatchObject({
+        error: { code: "internal", message: "the engine broke down: unreachable" },
+      });
+    }
+    // What the worker still says about them changes nothing.
+    worker.say({ id: 2, ok: true, result: result("7") });
+    worker.say({ id: 3, ok: false, error: breakdown, fatal: true });
+    await expect(second).rejects.toMatchObject({ code: "internal" });
+  });
+
+  it("ends the engine also when nobody waits for the answer that tells it", async () => {
+    const { worker, engine } = setup();
+    worker.say({ ready: true });
+    const call = engine.info();
+    worker.say({ id: 9, ok: false, error: breakdown, fatal: true });
+    expect(engine.status()).toBe("stopped");
+    await expect(call).rejects.toMatchObject({ code: "internal" });
+  });
+
+  it("has the code internal whatever code the answer carries", async () => {
+    const { worker, engine } = setup();
+    worker.say({ ready: true });
+    const call = engine.info();
+    worker.say({ id: 1, ok: false, error: { code: "unsupported", message: "odd" }, fatal: true });
+    await expect(call).rejects.toMatchObject({ code: "internal" });
+    expect(engine.status()).toBe("stopped");
+  });
+
+  it("is told apart from a call that the engine refused, which leaves the worker in use", async () => {
+    const { worker, engine } = setup();
+    worker.say({ ready: true });
+    const refused = engine.generate(request);
+    const waiting = engine.info();
+    worker.say({ id: 1, ok: false, error: { code: "internal", message: "refused" } });
+    await expect(refused).rejects.toMatchObject({ code: "internal", message: "refused" });
+    expect(engine.status()).toBe("ready");
+    expect(worker.terminated).toBe(false);
+    worker.say({ id: 2, ok: true, result: "info" });
+    await expect(waiting).resolves.toBe("info");
+  });
+});
+
 describe("disposing", () => {
   it("stops the worker and rejects every call", async () => {
     const { worker, engine } = setup();
@@ -420,6 +497,36 @@ describe("an engine that can start over", () => {
     await expect(next).resolves.toEqual(result("7"));
   });
 
+  it("replaces a worker whose module broke, with the next call", async () => {
+    const { engine, workers, worker } = restartable();
+    worker(0).say({ ready: true });
+    const broken = engine.hint(fixtures.easy6.puzzle, { cells: fixtures.easy6.puzzle.givens });
+    const waiting = engine.generate(request);
+    worker(0).say({
+      id: 1,
+      ok: false,
+      error: { code: "internal", message: "unreachable" },
+      fatal: true,
+    });
+    await expect(broken).rejects.toMatchObject({ code: "internal" });
+    await expect(waiting).rejects.toMatchObject({ code: "internal" });
+    expect(worker(0).terminated).toBe(true);
+    expect(workers).toHaveLength(1);
+
+    // The next call goes to a fresh worker and to no other.
+    const next = engine.generate(request);
+    expect(workers).toHaveLength(2);
+    expect(worker(0).posted).toHaveLength(2);
+    worker(1).say({ ready: true });
+    expect(worker(1).posted).toEqual([{ id: 1, method: "generate", params: request }]);
+    worker(1).say({ id: 1, ok: true, result: result("7") });
+    await expect(next).resolves.toEqual(result("7"));
+
+    // The new worker is kept.
+    void engine.info();
+    expect(workers).toHaveLength(2);
+  });
+
   it("tries again with every call after the replacement of a dead worker failed to start", async () => {
     const { engine, workers, worker } = restartable();
     worker(0).say({ ready: true });
@@ -484,6 +591,20 @@ describe("the report of an engine that ended", () => {
     worker.emit("error", { message: "gone again" });
     expect(report).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: "internal" }));
+  });
+
+  it("tells that the module broke, once", () => {
+    const { worker, engine, report } = reported();
+    worker.say({ ready: true });
+    void engine.info().catch(() => undefined);
+    void engine.info().catch(() => undefined);
+    const error = { code: "internal", message: "unreachable" } as const;
+    worker.say({ id: 1, ok: false, error, fatal: true });
+    worker.say({ id: 2, ok: false, error, fatal: true });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "internal", message: "the engine broke down: unreachable" }),
+    );
   });
 
   it("tells that the worker could not be started", () => {
