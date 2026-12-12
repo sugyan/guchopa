@@ -156,10 +156,19 @@ The example `sampler_stats` produces the numbers of this section.
   428 at 8x8, 1,621 at 10x10, 3,273 at 12x12, 7,165 at 14x14 and 14,308 at 16x16. The distance
   of 0.001 took 4.0 times tau at 6x6 and 5.7 times tau at 8x8, and n<sup>5</sup> proposals are
   between 62 and 79 times tau at every size, more than ten times what 8x8 took. The multiple
-  that a board needs grows with its size. If it grows from 8x8 on as it does from 6x6 to 8x8,
-  or if the exact numbers of 6x6 and 8x8 are carried on as a power of n, which is
-  n<sup>6.3</sup>, then n<sup>5</sup> proposals are eight to ten times what 10x10 needs and five
-  to six times what 16x16 needs.
+  that a board needs grows with its size, and two sizes do not say how. The example carries the
+  two numbers on in four ways; with each of them, the n<sup>5</sup> proposals of the sampler are
+  this many times what a board needs:
+
+  | From 6x6 and 8x8 on | 10x10 | 12x12 | 14x14 | 16x16 |
+  |---|---|---|---|---|
+  | the multiple of tau grows by the same 1.6 with every size | 8.5 | 8.5 | 7.1 | 6.0 |
+  | the needed proposals grow as a power of n, n<sup>6.3</sup> | 10.1 | 8.0 | 6.5 | 5.5 |
+  | the multiple of tau grows in proportion to the cells | 7.9 | 7.4 | 5.6 | 4.3 |
+  | the multiple of tau grows by the same factor 1.4 with every size | 7.7 | 6.8 | 4.7 | 3.3 |
+
+  So the margin is eight to ten at 10x10 and between three and six at 16x16, and it rests on
+  two sizes.
 - **The large boards.** Exchanging the hands, mirroring and transposing map boards to boards.
   So uniformly drawn boards agree with any fixed board in half their cells on average, and a
   line has the patterns of its mirror image equally often. In 20,000 boards of every size from
@@ -177,15 +186,19 @@ The example `sampler_stats` produces the numbers of this section.
   sizes. The sampler never returns a board that the chain cannot reach.
 - How far the boards of a large size are from uniformly distributed. There is no exact number to
   compare with. The properties above are necessary and not sufficient, and the number of
-  proposals rests on two assumptions: that nothing fades more slowly than what the example
-  follows, and that a large board does not need many more times tau than a small one.
+  proposals rests on two assumptions. The first is that a large board does not need more times
+  tau than the table above allows for. The second is about what fades more slowly than the two
+  numbers that the example follows. One such thing is known: the chain stays on a board without
+  a switch move far longer than tau, which the next point is about and which concerns 32 boards
+  of 12x12. The assumption is that nothing else fades more slowly, or only on as few boards.
 - How often the chain draws the boards that it seldom leaves. It reaches such a board as seldom
-  as it leaves it. A chain that starts on one of the 12x12 boards with 25 cycle moves is still
-  there after the proposals of a sample about once in 15 times, so the sampler is expected to
-  draw these 16 boards about 7 % less often than the others; this follows from the count of
-  their moves and was not measured. Whether 14x14 and 16x16 have boards without a switch move,
-  and with how few cycle moves, is not known. With 25 of them such a board would stay about
-  once in 8 times at 14x14 and once in 6 times at 16x16.
+  as it leaves it. Of 10,000 chains that start on one of the 12x12 boards with 25 cycle moves,
+  6.9 % are still there after the proposals of a sample, and 0.2 % of the chains that start on
+  one with 58 cycle moves; the counts of the moves say the same. So the sampler is expected to
+  draw 16 boards of 12x12 about 7 % less often than the others. That cannot be measured on the
+  sampler itself, which hardly ever draws any given board of this size. Whether 14x14 and
+  16x16 have boards without a switch move, and with how few cycle moves, is not known. With 25
+  of them such a board would stay about once in 8 times at 14x14 and once in 6 times at 16x16.
 
 ## Reproducibility
 
@@ -236,8 +249,9 @@ cargo run --release -p guchopa-generator --example sampler_stats -- mixing8
 | `mixing8` | The exact distribution at 8x8 from the diagonal board. Only when asked for: it takes several minutes. |
 | `starts` | The number of proposals that a chain needs from every first board of 4x4 and 6x6. Only when asked for: it takes several minutes. |
 | `compare` | Boards of the chain at 8x8 against the exact frequencies, for several numbers of proposals. |
-| `decay` | How fast a chain forgets an earlier board at every size from 6x6, next to the number of proposals of the sampler. |
+| `decay` | How fast a chain forgets an earlier board at every size from 6x6, next to the number of proposals of the sampler, and that number in units of what a board needs when 6x6 and 8x8 are carried on. |
 | `diagnostics` | The properties of uniformly drawn boards at 10x10 to 16x16, for the proposals of the sampler and for too few. |
 | `stuck` | A search for the boards with the fewest switch moves at 6x6, 8x8 and 10x10. |
 | `stuck12` | The boards of 12x12 without a switch move and their cycle moves. Only when asked for: it takes more than an hour. |
+| `stay` | How often a chain that starts on a board of 12x12 without a switch move is still there after the proposals of the sampler. |
 | `speed` | The time of `sample_solution` per board. |

@@ -352,10 +352,20 @@ impl SwitchChain {
 /// at 6x6 and 5.7 times `tau` at 8x8, and `size^5` proposals are between
 /// 62 and 79 times `tau` at every size from 6x6 to 16x16.
 ///
-/// What is not known is how many times `tau` a larger board needs, and
-/// whether something that these measurements do not see fades more slowly.
-/// The first grows with the board; if it grows from 8x8 on as it does from
-/// 6x6 to 8x8, `size^5` is still six times what 16x16 needs.
+/// What is not known is how many times `tau` a larger board needs. The
+/// multiple grows with the board, and two sizes do not say how. Carried on
+/// from 6x6 and 8x8 by the same step, by the same factor, in proportion to
+/// the cells of the board, or as a power of the size for the proposals
+/// themselves, `size^5` is eight to ten times what 10x10 needs and between
+/// three and six times what 16x16 needs. The README of the crate has these
+/// numbers.
+///
+/// One thing is known to fade more slowly than what these measurements
+/// follow. The chain seldom leaves the 32 boards of 12x12 that have no
+/// switch move, half of them once in about 93,000 proposals, and it reaches
+/// them as seldom: the sampler is expected to draw 16 boards about 7 % less
+/// often than the others. The number of proposals assumes that nothing else
+/// fades more slowly than the measurements show, or only on as few boards.
 ///
 /// # Panics
 ///

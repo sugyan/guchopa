@@ -28,7 +28,9 @@
 //!   the start, for several numbers of proposals, with boards of the exact
 //!   sampler and boards picked from the list of all boards as controls.
 //! - `decay`: how fast the board of a chain stops agreeing with an earlier
-//!   one at every size, next to the number of proposals of the sampler.
+//!   one at every size, next to the number of proposals of the sampler, and
+//!   that number in units of what a board needs when the exact numbers of
+//!   6x6 and 8x8 are carried on to the larger sizes.
 //! - `diagnostics`: at 10x10 to 16x16, where no exact numbers exist, the
 //!   properties that uniformly drawn boards must have, for the number of
 //!   proposals of the sampler and for too few.
