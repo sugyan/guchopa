@@ -77,8 +77,13 @@ pub const fn exact_sizes(rules: Rules) -> &'static [u8] {
 ///
 /// A [`SwitchChain`] starts at the [`diagonal_board`], makes
 /// [`chain_proposals`] proposals and returns the board it has reached.
-/// The number of proposals depends on the size alone, so a board takes the
-/// same work whatever the random numbers are.
+/// The number of proposals depends on the size alone, and a proposal draws
+/// three numbers with [`Draw::below`]. Each of them takes one random
+/// number, and another one when `below` has to replace it, which happens
+/// to fewer than one random number in a million. So a board takes three
+/// random numbers per proposal and hardly ever more, but the work is not
+/// the same whatever the generator returns: one that always returns zero
+/// keeps this part of the function busy for ever as well.
 ///
 /// # Errors
 ///
@@ -180,7 +185,7 @@ mod tests {
 
     use super::*;
     use crate::rng::GameRng;
-    use crate::testing::rows;
+    use crate::testing::{Counting, rows};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
@@ -371,6 +376,23 @@ mod tests {
         for (rules, size, seed, expected) in cases {
             let solution = sample_solution(&mut GameRng::new(seed), rules, size).unwrap();
             assert_eq!(rows(&solution), expected, "{rules:?}, {size}, seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_board_of_the_chain_takes_three_numbers_per_proposal() {
+        // `below` replaces at most 256 of the 2^32 random numbers for the
+        // bounds of a proposal at these sizes, and none of them comes up
+        // for these seeds.
+        for (seed, size) in [(0, 6), (1, 6), (0, 10)] {
+            let mut rng = Counting::new(GameRng::new(seed));
+            let board = if exact_sizes(TWO).contains(&size) {
+                by_chain(&mut rng, TWO, size)
+            } else {
+                sample_solution(&mut rng, TWO, size).unwrap()
+            };
+            assert_eq!(rng.taken(), 3 * chain_proposals(size), "{size}, {seed}");
+            assert_ne!(board, diagonal_board(TWO, size).unwrap());
         }
     }
 

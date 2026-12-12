@@ -683,6 +683,24 @@ mod tests {
     }
 
     #[test]
+    fn a_proposal_takes_another_number_for_one_that_is_replaced() {
+        // 2^32 is one more than a multiple of 15, so `below(15)` replaces
+        // the random number zero, and a proposal then takes four numbers.
+        let start = SwitchChain::new(&diagonal_board(TWO, 6).unwrap());
+        let mut rng = Scripted::new([word(1, 8), 0, word(0, 15), word(2, 15)]);
+        let mut chain = start.clone();
+        assert!(chain.propose(&mut rng));
+        assert_eq!(rng.taken(), 4);
+        let mut expected = start.clone();
+        assert!(expected.switch([0, 1], [1, 2]));
+        assert_eq!(chain, expected);
+        // The kind is never drawn twice: 2^32 is a multiple of 8.
+        let mut rng = Scripted::new([0, word(0, 20), word(0, 120)]);
+        chain.propose(&mut rng);
+        assert_eq!(rng.taken(), 3);
+    }
+
+    #[test]
     fn a_proposal_with_the_first_number_zero_draws_a_cycle() {
         // A board of size 12 has 220 sets of three lines. 207 is the set
         // of the rows 6, 9 and 11, and 896 = 6 * 149 + 2 is the set 149 of
