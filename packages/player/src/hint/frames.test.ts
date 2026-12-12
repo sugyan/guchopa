@@ -824,7 +824,6 @@ describe("what-if steps", () => {
     const [target] = step.actions.filter((action) => action.cell.row === 3);
     const chained: Step = {
       technique: "what-if-short",
-      difficulty: "hard",
       actions: [{ kind: "place", cell: at(0, 0), hand: 0 }],
       reason: {
         kind: "what-if",
