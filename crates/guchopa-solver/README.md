@@ -143,7 +143,7 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 4 | `quota-full` | easy | A line holds A `h` times: its empty cells hold B. |
 | 5 | `equal-pair-capped` | medium | Both ends of an `=` are empty and a cell next to them in the line holds A: both ends hold B. |
 | 6 | `equal-pair-quota` | medium | Both ends of an `=` are empty in a line that lacks a single A: both ends hold B. |
-| 7 | `cross-pair-count` | medium | Every `x` between two empty cells holds one A. When such pairs, none sharing a cell, and the placed A add up to `h`, every other empty cell of the line holds B. |
+| 7 | `cross-pair-count` | medium | Every `x` between two empty cells holds one A. When one or more such pairs, none sharing a cell, and the placed A add up to `h`, every other empty cell of the line holds B. |
 | 8 | `last-one` | medium | A line lacks a single A. A cell is *blocked* when A in it and B in every other empty cell of the line make three equal hands in a row or break a sign. Every blocked cell holds B, and a single cell that is not blocked holds A. |
 | 9 | `balanced-block` | hard | An `=` between two empty cells whose two neighbours in the line are empty as well makes a *block* of four cells, which holds A twice. When such blocks, the pairs of `cross-pair-count` and the placed A, none sharing a cell, add up to `h`, every other empty cell of the line holds B. The blocks and pairs are picked from the first cell of the line on, a block before a pair. |
 | 10 | `line-enumeration` | hard | The completions of a line are few enough to list, and a cell holds the same hand in all of them. |

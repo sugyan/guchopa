@@ -737,6 +737,40 @@ fn the_cross_pairs_of_a_step_are_the_ones_of_the_walk() {
 }
 
 #[test]
+fn counted_cross_pairs_need_a_pair() {
+    // The row holds its three rocks. Paper in the other cells follows, but
+    // from the full quota alone: that is the reason `quota-full`.
+    let (puzzle, placed) = board(&["R . R .x. R"]);
+    let held = vec![cell(0, 0), cell(0, 2), cell(0, 5)];
+    let actions = [put(0, 1, P), put(0, 3, P), put(0, 4, P)];
+    let full = Reason::QuotaFull {
+        line: ROW,
+        hand: R,
+        cells: held.clone(),
+    };
+    accept(verify_reason(&puzzle, &placed, &actions, &full));
+    let empty = Reason::CrossPairCount {
+        line: ROW,
+        pairs: vec![],
+        hand: R,
+        cells: held,
+    };
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &empty),
+        "the reason counts no pair",
+    );
+    // A move of a chain needs the pair as well.
+    for reading in [Reading::Step, Reading::Link] {
+        let read = conclusions(&puzzle, &placed, &empty, reading);
+        assert!(
+            read.as_ref()
+                .is_err_and(|cause| cause.contains("the reason counts no pair")),
+            "{read:?}"
+        );
+    }
+}
+
+#[test]
 fn a_last_one_is_checked() {
     let last = |hand, cells: &[Cell], blocked: &[Blocked], free: &[Cell]| Reason::LastOne {
         line: ROW,

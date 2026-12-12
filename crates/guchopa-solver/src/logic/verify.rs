@@ -613,6 +613,11 @@ fn conclusions(
             let view = View::read(puzzle, placed, *line)?;
             let rest = other(*hand)?;
             let groups = Groups::read(&view, &[], pairs)?;
+            if pairs.is_empty() {
+                return Err(
+                    "the reason counts no pair, and a full quota alone is `quota-full`".to_owned(),
+                );
+            }
             view.counted(*hand, cells)?;
             if cells.len() + pairs.len() != view.quota() {
                 return Err(format!(

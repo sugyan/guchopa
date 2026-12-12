@@ -111,7 +111,14 @@ fn the_scans_find_the_instances_of_the_definition_in_every_line_of_four_cells() 
     assert_eq!(lines, 81 * 27);
     // A block and a cell beside it need a longer line.
     assert_eq!(tally[8], 0);
-    let others = tally[..8].iter().chain(&tally[9..]);
+    // `cross-pair-count` needs a pair, one cell with the hand and one empty
+    // cell. With the hand at an end of the line, one of the two slots
+    // between the three empty cells carries `x`, which five of their nine
+    // signs do, whatever the third slot carries; with the hand in between,
+    // the slot between the two empty neighbours carries `x`. That makes
+    // 15 + 9 + 9 + 15 lines for each hand.
+    assert_eq!(tally[6], 96);
+    let others = tally[..6].iter().chain(&tally[7..8]).chain(&tally[9..]);
     assert!(others.clone().all(|&count| count > 100), "{tally:?}");
 }
 

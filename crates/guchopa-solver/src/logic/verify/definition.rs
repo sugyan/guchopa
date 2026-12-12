@@ -264,7 +264,7 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
             let matching = Groups::walk(view, false);
             for (hand, _) in HANDS {
                 let cells = held(hand);
-                if cells.len() + matching.pairs.len() == quota {
+                if !matching.pairs.is_empty() && cells.len() + matching.pairs.len() == quota {
                     found.push(Reason::CrossPairCount {
                         line,
                         pairs: edges(&matching.pairs),

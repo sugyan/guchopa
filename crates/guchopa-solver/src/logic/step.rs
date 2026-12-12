@@ -125,9 +125,9 @@ pub enum Technique {
     /// ends hold B, because the two of them would need two A.
     EqualPairQuota,
     /// The `x` signs of a line with two empty ends are paired off without
-    /// sharing a cell, and each pair holds exactly one A. When the pairs and
-    /// the placed A add up to `h`, every other empty cell of the line holds
-    /// B.
+    /// sharing a cell, and each pair holds exactly one A. When there is such
+    /// a pair and the pairs and the placed A add up to `h`, every other
+    /// empty cell of the line holds B.
     CrossPairCount,
     /// A line lacks a single A. An empty cell is *blocked* when A in it and
     /// B in every other empty cell of the line breaks a rule. Every blocked
@@ -333,7 +333,9 @@ pub enum Reason {
     CrossPairCount {
         /// The line of the cells.
         line: Line,
-        /// The edges with an `x` that hold one A each.
+        /// The edges with an `x` that hold one A each. There is at least
+        /// one: without a pair the reason would be a
+        /// [`Reason::QuotaFull`].
         pairs: Vec<Edge>,
         /// The hand A.
         hand: Hand,
