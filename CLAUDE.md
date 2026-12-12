@@ -5,7 +5,7 @@ Guidance for coding agents and contributors working in this repository.
 ## Project overview
 
 guchopa is a logic puzzle played with janken (rock-paper-scissors) hands. The repository holds the
-puzzle engine in Rust and a web player in TypeScript, which will run the engine through
+puzzle engine in Rust and a web player in TypeScript, which runs the engine through
 WebAssembly.
 
 Goals:
@@ -32,6 +32,7 @@ Two games share the engine:
 
 ```
 guchopa/
+├── .github/workflows/      rust, web (checks), player-dist (publishes the built player)
 ├── Cargo.toml              Cargo workspace: shared package fields, lints, release profile
 ├── rust-toolchain.toml     stable Rust, rustfmt, clippy, wasm32-unknown-unknown
 ├── package.json            npm workspace: scripts and shared development tools
@@ -283,10 +284,11 @@ never add `rand` or `getrandom` to it.
 
 ### WebAssembly module (`guchopa-wasm`)
 
-The engine for the web player: a `cdylib` that `wasm-pack build crates/guchopa-wasm --target web
---release` turns into a module with the exports `generate`, `hint` and `info`. The values are
-those of the engine contract of the player. The crate depends on `wasm-bindgen`,
-`js-sys`, `serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
+The engine for the web player: a `cdylib` that `npm run build:wasm` (wasm-pack, `--target web
+--release`, output in `packages/web/src/engine/pkg`) turns into a module with the exports
+`generate`, `hint` and `info`. The values are those of the engine contract of the player. The
+crate depends on `wasm-bindgen`, `js-sys`, `serde-wasm-bindgen` and `console_error_panic_hook`
+for the target `wasm32` only.
 
 - `src/api.rs`: everything that can be tested natively. `GenerateRequest`, `GenerateResult`,
   `HintRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the functions
@@ -303,14 +305,14 @@ those of the engine contract of the player. The crate depends on `wasm-bindgen`,
   a proxy comes back as a value: one that passes through the module leaves its stack where it
   was. Every export sets the panic hook first; a function marked `start` would be a fourth
   export. Keep the file this thin: it has no tests of its own, so after a change build the
-  module with `wasm-pack` and replay `contract.json` on it in Node.
+  module with `npm run build:wasm` and replay `contract.json` on it with `npm run check`.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
-  can replay it on the built module. The calls cover every kind of hint, a step of every
-  technique and kind of reason, and every error code that a caller can provoke; a second test
-  holds the file to that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test
-  contract` writes the file anew after a change that is meant to move an answer, such as a
-  new `GENERATOR_VERSION`.
+  replays it on the built module (`packages/web/contract/`). The calls cover every kind of
+  hint, a step of every technique and kind of reason, and every error code that a caller can
+  provoke; a second test holds the file to that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p
+  guchopa-wasm --test contract` writes the file anew after a change that is meant to move an
+  answer, such as a new `GENERATOR_VERSION`.
 
 After a change to this crate, build it for its target as well, which the tests do not do:
 
@@ -355,15 +357,20 @@ An npm workspace with two packages; both have a README.
   board, the controls and the `Player` that combines them, and the game state as a pure reducer.
   It also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
   that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles and an engine
-  that serves them without WebAssembly.
-- `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle of an `Engine` at a
-  time in the player. It serves the fixture puzzles for now and will run the WebAssembly engine
-  in a Web Worker. Its browser tests are in `e2e/`.
+  that serves them without WebAssembly. `guchopa-player/testing` also has `verifyStep` and
+  `verifyImplication`, which check a hint as a certificate.
+- `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
+  player and runs the WebAssembly engine in a Web Worker (`src/engine/`). `contract/` replays the
+  contract file on the built module and checks the hints of the engine against the player;
+  `scripts/require-wasm.js` stops a script when the module is missing or stale. Its browser
+  tests are in `e2e/`.
 
 The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
 (feature `serde`), and hints in those of `guchopa-solver`, so a change to one side has to be
 made on the other as well. `crates/guchopa-wasm/tests/fixtures/contract.json` holds calls of the
-engine with their answers for both sides.
+engine with their answers for both sides. After a change to a JSON shape, a technique or the
+order of a list, write the fixture anew, run `npm run build:wasm` and then `npm run check`, which
+fails until both sides agree.
 
 ## Development
 
@@ -391,10 +398,14 @@ After a change to the npm workspace, run these from the root of the repository (
 comes first in a fresh clone):
 
 ```bash
-npm run check   # lint, formatting, types and unit tests of every package
-npm run build   # the player library, then the web app
-npm run e2e     # browser tests of the web app, against the production build
+npm run build:wasm   # the engine as a WebAssembly module, needed by everything below
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the player library, then the web app
+npm run e2e          # browser tests of the web app, against the production build
 ```
+
+`npm run check:player` and the build of the player need no WebAssembly module. `npm run e2e`
+serves two builds on the ports 4173 and 4174; set `E2E_PORT` when they are taken.
 
 Run `scripts/check-hygiene.sh` before publishing commits.
 
