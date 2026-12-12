@@ -9,6 +9,11 @@ export default defineConfig(({ command, mode }) => ({
   // the root of their domain.
   base: process.env.BASE_PATH ?? "/",
   plugins: [react()],
+  worker: {
+    // The engine runs in a module worker, which imports the JavaScript of
+    // the WebAssembly module.
+    format: "es",
+  },
   resolve: {
     // The development server and the unit tests read the player from its
     // sources, so a change shows up without a build. The production build
