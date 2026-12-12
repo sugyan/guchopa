@@ -138,10 +138,19 @@ never add `rand` or `getrandom` to it.
   for every `rand_core::Rng`. `below` is unbiased (a multiplication with rejection) and both are
   defined on `next_u32` alone. Every random choice of the generator goes through these two;
   tests pin the start of the stream of a few seeds.
-- `sample.rs`: `sample_solution` draws a uniformly random full board by rejection: rows from the
-  line table, starting over at the first row that breaks a column. It serves two hands up to 8x8
-  and three hands at 6x6 (`sampled_sizes`) and refuses the other sizes; the sampler for larger
-  boards is planned.
+- `sample.rs`: `sample_solution` draws a random full board. At the `exact_sizes`, two hands up
+  to 8x8 and three hands at 6x6, it draws by rejection, rows from the line table and starting
+  over at the first row that breaks a column, and the boards are exactly uniformly distributed.
+  The other `sampled_sizes`, two hands from 10x10 to 16x16, come from the chain of `chain.rs`:
+  randomised, not proven uniform. Three hands at 9x9 and 12x12 are refused.
+- `chain.rs`: `SwitchChain`, a Markov chain on full boards. A switch move exchanges the two
+  hands of a checkerboard at the crossings of two rows and two columns unless a line would then
+  hold three equal hands. A sample is the board after `switch_proposals(n)` = n^5 proposals from
+  the `diagonal_board`. The start, the order of the two draws of a proposal and the number of
+  proposals are part of what a seed means; tests pin the draws and the boards of a few seeds.
+  The README of the crate has the evidence behind the chain and what is not known about it. The
+  chain is written for both games, but with three hands it is not connected (the diagonal board
+  has no move there) and nothing uses it.
 - `reduce.rs`: `reduce` gives every clue of a full board and tries to remove each one once, in
   the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). A removal is kept when the exact
   solver still counts one solution, so the result is minimal. It works for both games.
@@ -156,6 +165,10 @@ never add `rand` or `getrandom` to it.
   alone.
 - `examples/generate_stats.rs`: the average numbers of givens and signs per size and style and
   the time per puzzle. Run it in release mode.
+- `examples/sampler_stats.rs`: the measurements behind the chain: connectivity and exact mixing
+  on the small boards, comparisons with all boards of 8x8, diagnostics at 10x10 to 16x16 and the
+  time per board. Run it in release mode after a change to the chain, together with the ignored
+  tests of `sample.rs`, and bring the numbers in the README up to date.
 
 Generating a puzzle of a chosen difficulty is planned; it will add a condition to the removal
 and a loop over attempts to `generate`.
