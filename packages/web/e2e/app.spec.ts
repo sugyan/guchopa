@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import type { Cell, Difficulty, Hand } from "../../player/src/engine/types.js";
+import type { Cell, Difficulty, Hand, Style } from "../../player/src/engine/types.js";
 import {
   boardNames,
   cellAt,
@@ -15,6 +15,7 @@ import {
   shownNames,
   shownSigns,
   signMarks,
+  startSettings,
 } from "./contract.js";
 
 // Puzzles that the contract file pins, each with the link that leads to it.
@@ -24,6 +25,10 @@ const master = generated("generate-master");
 
 const sizes = offeredSizes().map(({ size }) => size);
 const largest = Math.max(...sizes);
+// What the form starts with. The tests take it from what the engine offers
+// and never name a size, a style or a difficulty of their own, so that they
+// hold for whatever the engine offers next.
+const start = startSettings();
 
 const TIER_NAMES: Record<Difficulty, string> = {
   easy: "Easy",
@@ -31,6 +36,12 @@ const TIER_NAMES: Record<Difficulty, string> = {
   hard: "Hard",
   expert: "Expert",
   master: "Master",
+};
+
+const STYLE_NAMES: Record<Style, string> = {
+  mixed: "Mixed",
+  "sign-heavy": "Mostly signs",
+  classic: "Hands only",
 };
 
 /** The name of a size in the form. */
@@ -96,10 +107,10 @@ test.describe("the start screen", () => {
     for (const size of sizes) {
       await expect(form.getByRole("radio", { name: sizeName(size) })).toBeVisible();
     }
-    await expect(form.getByRole("radio", { name: sizeName(6) })).toBeChecked();
-    await expect(form.getByRole("radio", { name: "Mixed" })).toBeChecked();
+    await expect(form.getByRole("radio", { name: sizeName(start.size) })).toBeChecked();
+    await expect(form.getByRole("radio", { name: STYLE_NAMES[start.style] })).toBeChecked();
     await expect(form.getByRole("radio", { name: "Any" })).toBeChecked();
-    const tiers = offeredDifficulties(6, "mixed").map((tier) => TIER_NAMES[tier]);
+    const tiers = start.difficulties.map((tier) => TIER_NAMES[tier]);
     await expect(
       form.getByRole("group", { name: "Difficulty" }).locator(".guchopa-chip"),
     ).toHaveText(["Any", ...tiers]);
@@ -110,8 +121,9 @@ test.describe("the start screen", () => {
 
   test("offers only the difficulties of the chosen size", async ({ page }) => {
     // A difficulty that the mixed puzzles of one size reach and those of another do not.
-    const pairs = sizes.flatMap((from) =>
-      sizes.flatMap((to) =>
+    const mixed = sizes.filter((size) => offeredDifficulties(size, "mixed").length > 0);
+    const pairs = mixed.flatMap((from) =>
+      mixed.flatMap((to) =>
         offeredDifficulties(from, "mixed")
           .filter((tier) => !offeredDifficulties(to, "mixed").includes(tier))
           .map((tier) => ({ from, to, tier })),
@@ -124,6 +136,7 @@ test.describe("the start screen", () => {
     await page.goto("./");
     const difficulties = page.getByRole("group", { name: "Difficulty" }).getByRole("radio");
     await page.getByRole("radio", { name: sizeName(pair.from) }).check();
+    await page.getByRole("radio", { name: STYLE_NAMES.mixed }).check();
     await expect(difficulties).toHaveCount(offeredDifficulties(pair.from, "mixed").length + 1);
     await page.getByRole("radio", { name: TIER_NAMES[pair.tier] }).check();
     await page.getByRole("radio", { name: sizeName(pair.to) }).check();
@@ -169,10 +182,13 @@ test.describe("the start screen", () => {
       await page.goto("./");
       await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
       expect(await overflow(page)).toBe(0);
-      await page.getByRole("radio", { name: "4 × 4" }).tap();
-      await expect(page.getByRole("radio", { name: "4 × 4" })).toBeChecked();
+      const smallest = Math.min(...sizes);
+      await page.getByRole("radio", { name: sizeName(smallest) }).tap();
+      await expect(page.getByRole("radio", { name: sizeName(smallest) })).toBeChecked();
       await page.getByRole("button", { name: "Generate" }).tap();
-      await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
+      await expect(page.getByRole("grid")).toHaveAccessibleName(
+        `Puzzle board, ${smallest} by ${smallest} cells`,
+      );
       expect(await overflow(page)).toBe(0);
     });
   });
@@ -180,27 +196,32 @@ test.describe("the start screen", () => {
 
 test.describe("generating", () => {
   test("shows the puzzle of the form, and the address carries the request", async ({ page }) => {
+    // A difficulty of the settings that the form starts with, not the first if there is another.
+    const { size, style, difficulties } = start;
+    const tier = difficulties[1] ?? first(difficulties, "difficulty for the first settings");
     await page.goto("./");
-    await page.getByRole("radio", { name: "Medium" }).check();
+    await page.getByRole("radio", { name: TIER_NAMES[tier] }).check();
     await page.getByRole("button", { name: "Generate" }).click();
 
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 6 by 6 cells");
-    await expect(page.getByText("Difficulty: Medium")).toBeAttached();
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${size} by ${size} cells`,
+    );
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[tier]}`)).toBeAttached();
     await expect(page.getByRole("form")).toHaveCount(0);
 
     // The seed was drawn at random; the address and the line under the board name it.
     const query = new URL(page.url()).searchParams;
     expect([...query.keys()]).toEqual(["size", "difficulty", "style", "seed"]);
-    expect(query.get("size")).toBe("6");
-    expect(query.get("difficulty")).toBe("medium");
-    expect(query.get("style")).toBe("mixed");
+    expect(query.get("size")).toBe(String(size));
+    expect(query.get("difficulty")).toBe(tier);
+    expect(query.get("style")).toBe(style);
     const seed = query.get("seed") ?? "";
     expect(seed).toMatch(/^(0|[1-9][0-9]{0,19})$/);
     const summary = page.getByRole("list", { name: "This puzzle" });
     await expect(summary.getByRole("listitem")).toHaveText([
-      "6 × 6",
-      "Mixed",
-      "Medium",
+      sizeName(size),
+      STYLE_NAMES[style],
+      TIER_NAMES[tier],
       `Seed ${seed}`,
     ]);
   });
@@ -210,9 +231,11 @@ test.describe("generating", () => {
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
     const address = page.url();
-    expect(new URL(address).search).toMatch(/^\?size=6&style=mixed&seed=\d+$/);
+    expect(new URL(address).search).toMatch(
+      new RegExp(`^\\?size=${start.size}&style=${start.style}&seed=\\d+$`),
+    );
     const before = await shownNames(page);
-    expect(before).toHaveLength(36);
+    expect(before).toHaveLength(start.size ** 2);
     const signs = await shownSigns(page);
 
     // An entry of the game is not part of the puzzle and does not survive.
@@ -336,10 +359,11 @@ test.describe("the history", () => {
     await page.getByRole("textbox", { name: "Seed" }).fill("0");
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
-    expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
+    const query = `?size=${start.size}&style=${start.style}&seed=0`;
+    expect(new URL(page.url()).search).toBe(query);
     const puzzle = await shownNames(page);
     // The title of the page tells the entries of the history apart.
-    const title = /^6\s×\s6 \w+, seed 0 · guchopa$/;
+    const title = new RegExp(`^${start.size}\\s×\\s${start.size} \\w+, seed 0 · guchopa$`);
     await expect(page).toHaveTitle(title);
 
     await page.goBack();
@@ -350,25 +374,28 @@ test.describe("the history", () => {
 
     await page.goForward();
     await expect(page.getByRole("grid")).toBeVisible();
-    expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
+    expect(new URL(page.url()).search).toBe(query);
     expect(await shownNames(page)).toEqual(puzzle);
     await expect(page).toHaveTitle(title);
   });
 
   test("a new puzzle is a step that can be taken back", async ({ page }) => {
-    await page.goto("./?size=4&seed=3");
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
+    // A link of the contract file, which the engine is sure to serve as it is.
+    const { size } = small.request;
+    const board = `Puzzle board, ${size} by ${size} cells`;
+    await page.goto(small.link);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(board);
 
     await page.getByRole("button", { name: "New puzzle" }).click();
     const form = page.getByRole("form", { name: "New puzzle" });
     await expect(form).toBeVisible();
     expect(new URL(page.url()).search).toBe("");
     // The form remembers the settings of the puzzle that was on show.
-    await expect(form.getByRole("radio", { name: "4 × 4" })).toBeChecked();
+    await expect(form.getByRole("radio", { name: sizeName(size) })).toBeChecked();
 
     await page.goBack();
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
-    expect(new URL(page.url()).search).toBe("?size=4&seed=3");
+    await expect(page.getByRole("grid")).toHaveAccessibleName(board);
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
   });
 });
 

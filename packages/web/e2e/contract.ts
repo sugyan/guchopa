@@ -114,6 +114,33 @@ export function offeredDifficulties(size: number, style: Style): Difficulty[] {
   return styles.find((item) => item.style === style)?.difficulties ?? [];
 }
 
+/** The size that the form starts with where the engine offers it. */
+const FAVOURITE_SIZE = 6;
+
+/**
+ * The settings that the form starts with, with the difficulties that go
+ * with them: the size nearest to the favourite one, of two that are equally
+ * near the one that the engine lists first, and its mixed puzzles or, where
+ * it has none, those of its first style. Sizes and styles without a
+ * difficulty do not count.
+ */
+export function startSettings(): { size: number; style: Style; difficulties: Difficulty[] } {
+  const playable = offeredSizes()
+    .map(({ size, styles }) => ({
+      size,
+      styles: styles.filter(({ difficulties }) => difficulties.length > 0),
+    }))
+    .filter(({ styles }) => styles.length > 0);
+  const near = (size: number) => Math.abs(size - FAVOURITE_SIZE);
+  const { size, styles } = first(
+    [...playable].sort((a, b) => near(a.size) - near(b.size)),
+    "size with a difficulty in what the engine offers",
+  );
+  const { style, difficulties } =
+    styles.find((item) => item.style === "mixed") ?? first(styles, "style");
+  return { size, style, difficulties };
+}
+
 /** The cell of the board on show at a place. */
 export function cellAt(page: Page, { row, col }: Cell): Locator {
   return page.getByRole("gridcell", { name: new RegExp(`^Row ${row + 1}, column ${col + 1},`) });
@@ -136,7 +163,7 @@ export function givenCells(puzzle: Puzzle): Cell[] {
 /** The first item of a list that the test cannot do without. */
 export function first<T>(items: readonly T[], what: string): T {
   const [item] = items;
-  if (item === undefined) throw new Error(`the puzzle has no ${what}`);
+  if (item === undefined) throw new Error(`there is no ${what}`);
   return item;
 }
 

@@ -20,6 +20,7 @@ import {
   shownSigns,
   signMarks,
   solvedNames,
+  startSettings,
   typeFromCorner,
   typeSolution,
   whatIfDifficulties,
@@ -210,8 +211,9 @@ test.describe("the address", () => {
         difficulties.map((difficulty) => ({ size, style, difficulty })),
       ),
     );
+    const start = startSettings();
     const apart = (choice: (typeof choices)[number]) =>
-      Number(choice.size !== 6) + Number(choice.style !== "mixed");
+      Number(choice.size !== start.size) + Number(choice.style !== start.style);
     const [choice] = [...choices].sort((a, b) => apart(b) - apart(a));
     if (choice === undefined) throw new Error("the engine offers no puzzle with a difficulty");
     const { size, style, difficulty } = choice;
