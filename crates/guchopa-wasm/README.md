@@ -162,9 +162,14 @@ and must not be called again: load a new one, which in a browser means a new wor
 The module runs the same code as the native engine, about two times slower. Measured with
 Node.js on a desktop machine over 20 seeds per request, `generate` takes less than 10
 milliseconds on average on boards of size 4 and 6, and about 15 to 40 milliseconds at size 8.
-One request stands out: a classic expert puzzle at size 8 needs about fifteen attempts and
-takes about 0.2 seconds on average and up to 0.6. The README of `guchopa-generator` tells
-where the time goes.
+One request stands out: a classic expert puzzle at size 8. Only one attempt in fourteen
+gives one, so the time varies widely: over 400 seeds it was 0.2 seconds on average and 0.13
+for half of the seeds, but more than 0.6 seconds for one seed in twenty and 1.6 seconds for
+the slowest, which took 105 attempts. A device that is a few times slower than a desktop
+machine takes seconds for such a seed, and a call cannot be cancelled, so a caller should show
+that it is working. Of the other requests the slowest was a mixed master puzzle at size 8, with
+at most 0.25 seconds over 200 seeds. The README of `guchopa-generator` tells where the time
+goes.
 
 ## Layout
 
