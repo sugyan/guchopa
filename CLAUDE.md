@@ -159,7 +159,7 @@ caller comes in as a callback, so the crate needs no random number generator.
   in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
   and placing a cell allocate nothing.
 - `logic/techniques.rs`: `IN_LINE`, the twelve techniques that look at one line, in the order
-  of the ladder, and `IN_CHAIN`, the first eight of them, which a what-if follows. `scan_line`
+  of the ladder, and `IN_CHAIN`, the first nine of them, which a what-if follows. `scan_line`
   visits the instances of one technique in one line, and `scan` those of a whole board in the
   order of the solver: by technique, then by line with the rows first, then in the order of the
   technique. An `Instance` is a small value without a pointer that holds the line, the cells to
@@ -175,23 +175,29 @@ caller comes in as a callback, so the crate needs no random number generator.
   `completeness.rs` checks the other direction, that the twelve techniques together find every
   cell that a line forces, and pins how many of these cells only `line-enumeration` finds.
 - `logic/chain.rs`: the what-if. The module documentation is the definition of the search:
-  the order of the assumptions, the rounds, the contradictions and their order, and the chain
-  as the moves that a contradiction rests on. `Search::shortest` finds the what-if of a board
+  the order of the assumptions, the rounds with every instance that they keep, the
+  contradictions and their order, and the chain, which is built from the contradiction
+  backwards and whose length is the number of its deductions: an instance counts once,
+  however many cells the chain takes from it. `Search::shortest` finds the what-if of a board
   and `Search::reason` its reason. The search rescans only the lines that changed, skips the
   assumptions that agree with a solution from the exact solver and gives an assumption up when
   it can no longer beat the best chain; the module documentation tells why each of these keeps
-  the result. They rely on the premises of the instances: a change to a technique of `IN_CHAIN`
-  or to its premises has to keep that argument true.
+  the result. They rely on the premises of the instances and on the length being counted in
+  deductions: a change to a technique of `IN_CHAIN`, to its premises or to the measure has to
+  keep that argument true.
 - `logic/chain/reference.rs` and `logic/chain/replay.rs` (tests): the definition written down
   plainly, with which the search has to agree for every assumption on many kinds of boards, and
   a reader who goes through the chain of every what-if round by round and accepts a move only
-  if its own reason forces it on the board that the chain has built so far.
+  if its own reason forces it on the board that the chain has built so far. The reader also
+  holds the length of a chain to the number of its deductions and the order of its moves to
+  the order of the solver.
 - `logic/verify.rs` (the public module `logic::verify`, which exists only with the feature
   `testing`; the tests of this crate always have it, through a dev-dependency of the crate on
   itself): `verify_reason` and `verify_step`, a reader who checks the reason of a step as a
   certificate on the board that the step was found on. The reader takes cells and signs from the
   puzzle and the grid, tries out the completions of a line one by one and replays a chain round
-  by round on the board with the assumed hand and the earlier moves of the chain only. It is
+  by round on the board with the assumed hand and the moves of the earlier rounds only; the
+  length of a chain is the number of its deductions, as `logic::deductions` splits it. It is
   the second opinion on the solver: it shares no code with the techniques, the search or the
   line tables, and has to stay that way. Its unit tests in `logic/verify/tests.rs` show it
   certificates of every kind, built by hand, and copies of them that are wrong in one detail.
@@ -200,11 +206,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   every assumption round by round on a board that is read anew. It is slow and exists to be
   compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
   on lines that break a rule, and `Search::explain` for every assumption on boards with and
-  without mistakes. `definition/lists.rs` pins the complete list of the instances of a few
-  boards in the order of the solver, each written out by hand, for the scans and for the
-  definition.
+  without mistakes and on boards full of signs. `definition/lists.rs` pins the complete list
+  of the instances of a few boards in the order of the solver, each written out by hand, for
+  the scans and for the definition.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
-  solver judge every step; `examples.rs` holds puzzles with a known rating. `certificates.rs`
+  solver judge every step; `examples.rs` holds the example puzzles of the documentation and
+  `ratings.rs` two puzzles of every tier with their rating and their steps. `certificates.rs`
   follows the solver on puzzles of the generator in every style, from the givens and from boards
   with a part of the solution: every action has to agree with the solution, every step has to
   pass the reader, and the reader has to refuse every copy of a step with one wrong detail.
@@ -221,9 +228,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
 
-The solver applies all fourteen techniques. The limits of `LogicConfig` (the lengths of a short
-and of a long chain and the number of completions that `line-enumeration` lists) are
-provisional until the tiers are calibrated.
+The solver applies all fourteen techniques. The limits of `LogicConfig` are a short chain of at
+most 4 deductions, a long chain of at most 12 and at most 3 completions in a
+`line-enumeration`.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
 `testing`, so `cargo test` and `cargo clippy --all-targets` always cover the JSON shapes and the
@@ -344,11 +351,13 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
 - `src/main.rs`: the command line, the commands and the error messages.
 - `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
   the line, what is there and what follows, with rows and columns counted from 1; a what-if is
-  told round by round, and the moves that one instance of a technique makes in a round stand
-  together; a move of a chain is told with what it rests on itself (`link_premise`), and a
-  round with several moves is headed as made at the same time, because each of them speaks
-  of the board before the round. `step_line` is the short form of a step for
-  `rate --steps`. The unit tests pin the text for every kind of reason.
+  headed with the number of its deductions and told round by round, each deduction once with
+  all the cells that it fills; a deduction is told with what it rests on itself
+  (`link_premise`), and a round with several deductions is headed as made at the same time,
+  because each of them speaks of the board before the round. Two hands for one cell are one
+  statement with the reason of each hand. `step_line` is the short form of a step for
+  `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
+  every kind of reason.
 - `tests/cli.rs` runs the built program.
 
 ### Web packages (`packages/`)

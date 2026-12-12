@@ -133,11 +133,12 @@ The result is *minimal under the cap*: without any one of its clues, the puzzle 
 solutions or the techniques up to the cap no longer solve it. The repeated passes are what
 guarantees this. For the first test one pass would do, because a clue that a puzzle needs for
 its single solution stays needed when even more clues are gone. The second test is different:
-a clue more nearly always makes a puzzle easier, but a what-if counts the moves up to the first
-contradiction, and one more sign can bring an earlier contradiction that rests on more moves
-than the solver follows. So a clue that could not go at first can sometimes go later. This is
-rare: among 300 attempts at sign-heavy puzzles of size 6 under the cap `master`, a later pass
-took another clue in two.
+a clue more nearly always makes a puzzle easier, but a what-if counts the deductions up to the
+first contradiction, and one more sign can bring an earlier contradiction, or let a cheaper
+technique make a move of the chain from more cells, so that the chain has more deductions than
+the solver follows. So a clue that could not go at first can sometimes go later. This is rare:
+among 300 attempts at sign-heavy puzzles of size 6 under the cap `master`, a later pass took
+another clue in two.
 
 `reduce` is the removal with the first test alone. Its puzzles lose their single solution with
 any clue, and some of them are beyond every technique, more of them on the larger boards.

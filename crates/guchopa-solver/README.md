@@ -130,8 +130,8 @@ cells that they find. The techniques that count a hand, which are `quota-full`,
 positions once for each hand. So "positions ascending, rock before paper" is not the order of
 every technique. It shows where an `=` pair has a cap on both sides with different hands, which
 only happens inside a what-if: the two caps make two moves for the same cells, and the one of
-the cap before the pair comes first, whatever it holds. The chain of a what-if lists the moves
-of a round in this order.
+the cap before the pair comes first, whatever it holds. The chain of a what-if lists the
+deductions of a round in this order.
 
 In the table, A is one of the two hands and B is the other one, a cell is *placed* when its hand
 is known and *empty* otherwise, and a line holds each hand `h` times.
@@ -150,7 +150,7 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 10 | `group-count` | hard | A *group* is a set of empty cells of which at least one holds A: the two ends of an `x`; two neighbouring empty cells with a B next to them in the line, a *capped pair*, where two more B would make three in a row; and three empty cells in a row, a *triple*. When groups that share no cell, at least one of them a capped pair or a triple, and the placed A add up to `h`, every other empty cell of the line holds B. |
 | 11 | `balanced-block` | hard | An `=` between two empty cells whose two neighbours in the line are empty as well makes a *block* of four cells, which holds A twice. When such blocks, the pairs of `cross-pair-count` and the placed A, none sharing a cell, add up to `h`, every other empty cell of the line holds B. The blocks and pairs are picked from the first cell of the line on, a block before a pair. |
 | 12 | `line-enumeration` | hard | The completions of a line are few enough to list, and a cell holds the same hand in all of them. |
-| 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of moves that ends in a contradiction: the cell holds the other hand. |
+| 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell holds the other hand. |
 | 14 | `what-if-long` | master | The same with a longer chain. |
 
 The techniques 1 to 12 look at a single row or column. A `line-enumeration` is a step only
@@ -215,13 +215,15 @@ this:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
-| 6x6 | 8 % | 42 % | 19 % | 16 % | 14 % | 2 % |
-| 8x8 | 1 % | 21 % | 22 % | 19 % | 30 % | 8 % |
+| 6x6 | 8 % | 54 % | 8 % | 20 % | 11 % | 1 % |
+| 8x8 | 1 % | 30 % | 12 % | 25 % | 30 % | 2 % |
 
-Six in ten what-if steps have a chain of four moves, and no chain was shorter. The limits on the
-chains and on the completions are provisional: they wait for the calibration of the tiers. A
-call takes a few microseconds for a puzzle that needs no what-if and some tens to hundreds of
-microseconds for one that does, up to about a millisecond at 8x8.
+At 6x6 no what-if step of these puzzles has a chain of fewer than three deductions, and seven
+in ten have three or four: 715, 670, 244, 137 and 81 steps have chains of 3 to 7 deductions. At
+8x8 one step in fifteen has a chain of two deductions, and six in ten have at most four. The
+limit of a short chain, 4 deductions, lies where the numbers fall off. A call takes a few
+microseconds for a puzzle that needs no what-if and some tens to hundreds of microseconds for
+one that does, up to about a millisecond at 8x8.
 
 ### What-if
 
@@ -233,8 +235,9 @@ another implementation of the definition finds the same one:
 1. The assumptions are tried in a fixed order: the empty cells in row-major order, and in each
    cell rock before paper.
 2. The moves are found in rounds. A round looks at the board as the round before left it and
-   collects every move that the techniques 1 to 8 force there, from every place where one of
-   them applies, in the search order of the solver. The moves of a round are made together.
+   keeps every *instance* of the techniques 1 to 9 there: every place where one of them
+   applies, with all the cells that it fills, in the search order of the solver. Two instances
+   can fill the same cell, and both are kept. The moves of a round are made together.
 3. A round ends in a contradiction when two of its moves put different hands into one cell,
    which then stays empty, or when the placed cells break a rule. The first round is the
    first that can end in one. An assumption whose moves run out without a contradiction
@@ -242,26 +245,44 @@ another implementation of the definition finds the same one:
    definition: every assumption "ends" in its first round there, with a violation that need
    not concern its cell. `hint` never looks for a step on such a board, because it reports
    the wrong entries first.
-4. The *chain* of a contradiction holds the moves that fill its cells, the moves that fill the
-   premises of those moves, and so on back to the assumption. A move that the contradiction
-   does not rest on is not part of it. The first round with a contradiction decides: of
-   several contradictions the one with the shortest chain counts, and of equal ones the first.
-   The cells that two moves disagree on come first, in row-major order, and then the broken
-   rules in the order of `guchopa_core::violations`.
-5. The step is the assumption with the shortest chain, and of equal ones the first. A chain of
-   at most `short_chain` moves, 4 by default, makes it a `what-if-short`, one of at most
-   `long_chain` moves, 12 by default, a `what-if-long`. A longer chain is no step of the
+4. The *chain* of a contradiction is what a reader has to follow to see it. It is built from
+   the contradiction backwards. Needed at first are the moves that fill the cells of the
+   contradiction: both hands of a cell that two moves disagree on, three equal hands in a row,
+   the two ends of a broken sign, or every cell with the hand that a line holds too often. The
+   rounds are gone through from the last to the first. While a move of the round is needed,
+   the instance of the round that makes the most needed moves is taken, and of several the
+   first in the search order. Its needed moves enter the chain with its reason, and the moves
+   that filled its premise are needed in their place. The premise of an instance is every
+   placed cell that its reason names, which for a `last-one` is every placed cell of the line.
+5. Every instance taken is one *deduction*, and the length of a chain is the number of its
+   deductions. A deduction counts once, however many cells of the chain it fills and also
+   where an earlier technique fills one of them. A move that the contradiction does not rest
+   on is not part of the chain.
+6. The first round with a contradiction decides: of several contradictions the one with the
+   shortest chain counts, and of equal ones the first. The cells that two moves disagree on
+   come first, in row-major order, and then the broken rules in the order of
+   `guchopa_core::violations`.
+7. The step is the assumption with the shortest chain, and of equal ones the first. A chain of
+   at most `short_chain` deductions, 4 by default, makes it a `what-if-short`, one of at most
+   `long_chain` deductions, 12 by default, a `what-if-long`. A longer chain is no step of the
    solver and never counts for a rating; only a hint shows one, as described below.
 
 The reason `Reason::WhatIf` names the cell and the assumed hand, lists the chain and ends with
-the contradiction. Every move of the chain has the number of its round and its own reason, so a
-reader can go through the rounds on the board with the assumed hand and check each move with
-the moves before it. A chain never contains a what-if, nor one of the techniques 9 to 12.
+the contradiction. The chain lists moves, not deductions: each `Implication` fills one cell and
+has the number of its round and the reason of its deduction, so a deduction that fills two
+cells of the chain is two moves with the same reason. The moves are sorted by their rounds,
+within a round by the search order of their deductions, and within a deduction by the order in
+which it fills its cells. The moves of a deduction therefore stand together, and
+`logic::deductions` splits a chain into them. A reader can go through the rounds on the board
+with the assumed hand and check each move with the moves of the rounds before it. A chain never
+contains a what-if, nor one of the techniques 10 to 12.
 
 The search does not have to follow every assumption to its end. It asks the exact solver for
 one solution of the board and skips the hands of that solution, which no chain of forced moves
 can refute, and it gives an assumption up once its rounds are as many as the best chain so far
-has moves, where that is known to be safe. Neither changes the step that is found.
+has deductions, where that is known to be safe: a contradiction of the second or a later round
+has at least as many deductions as rounds, unless a line of the board has three separate pairs
+of empty cells with an `x` between them. Neither changes the step that is found.
 
 ### Hints
 
@@ -311,22 +332,24 @@ The answer is found in this order:
    filled cell is known, as `next_step` returns it.
 5. If the solver has no step there and may use `what-if-long`, the hint is the what-if with the
    shortest chain of the board, however long, as a step of `what-if-long`. Its chain has more
-   than `long_chain` moves, which is how a caller can tell it from a step of the solver.
+   than `long_chain` deductions, which is how a caller can tell it from a step of the solver.
 6. Otherwise the hint is `Hint::Stuck`: no technique applies and no assumption leads to a
    contradiction by forced moves alone, or the solver is limited to the lower tiers.
 
-The fifth case exists because the length of a chain is not monotone in the board. The solver
-keeps, for every move of a round, the first reason in its search order, not the one that rests
-on the fewest moves. When the player has filled a cell that the solver would have come to
-later, a cheaper technique can give a move of the chain a reason that rests on more moves, and
-the chain grows. So a puzzle that is rated master by a chain of 11 or 12 moves can have boards
-on which every chain has 13 or more, although every entry on them is right. The limit
-`long_chain` says what a rating means; it is not meant to leave a player without a hint, so a
-hint ignores it where nothing else is left. Among the puzzles of `guchopa-generator`, a few
-in a hundred of those rated master at the sizes 6 and 8 have such a board, and in a sample of
-more than a million games that started with one to three right entries no puzzle with a lower
-rating had one. `Hint::Stuck` was not seen on any board of that sample, but nothing rules it
-out: a what-if could also stop leading to a contradiction. A caller should keep an answer for
+The fifth case exists because the length of a chain is not monotone in the board. A chain is not
+the shortest proof of its contradiction: the first round with a contradiction decides, and of
+the instances of a round that make as many of the needed moves the first in the search order is
+taken, not the one that rests on the fewest cells. When the player has filled a cell that the
+solver would have come to later, the rounds hold other instances, and the chain of an assumption
+can grow although the board shows more. So a puzzle that is rated master by a chain of 11 or 12
+deductions can have boards on which every chain has 13 or more, although every entry on them is
+right. The limit `long_chain` says what a rating means; it is not meant to leave a player
+without a hint, so a hint ignores it where nothing else is left. In a sample of more than a
+million games on puzzles of `guchopa-generator` that started with one to three right entries,
+twenty games per puzzle at 8x8 and forty at 6x6, about three in a hundred of the puzzles rated
+master at 8x8 and three in a thousand at 6x6 came to such a board. No puzzle with a lower rating
+did, and none at 4x4. `Hint::Stuck` was not seen on any board of that sample, but nothing rules
+it out: a what-if could also stop leading to a contradiction. A caller should keep an answer for
 it, such as revealing a cell.
 
 The notes of the board are not read: they tell what the player thinks, and nothing is concluded

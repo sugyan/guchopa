@@ -85,10 +85,12 @@ any number of entries. The answer is one of
   is known to have it, but nothing rules one out, so a caller needs an answer for it, such
   as revealing a cell.
 
-A step of `what-if-long` usually has a chain of 5 to 12 moves, which is as far as the solver
-goes when it rates a puzzle. Where every what-if of a board is longer, which right entries of
-a player can bring about on a puzzle rated master, the hint is the shortest of them all the
-same, with a chain of 13 moves or more.
+The length of a chain is the number of its deductions: the runs of moves with the same round
+and the same reason, which stand together in the chain. A step of `what-if-long` usually has a
+chain of 5 to 12 deductions, which is as far as the solver goes when it rates a puzzle. Where
+every what-if of a board is longer, which right entries of a player can bring about on a
+puzzle rated master, the hint is the shortest of them all the same, with a chain of 13
+deductions or more.
 
 The notes of a board are checked like its cells and have no part in the hint.
 

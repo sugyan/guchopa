@@ -8,8 +8,7 @@ use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 /// them: the ladder.
 ///
 /// The tiers and the three limits below are the constants that a calibration
-/// of the difficulty tunes. They are provisional, and they are defined here
-/// and nowhere else.
+/// of the difficulty sets. They are defined here and nowhere else.
 const TIERS: [(Technique, Difficulty); 14] = [
     (Technique::Pair, Difficulty::Easy),
     (Technique::Sandwich, Difficulty::Easy),
@@ -154,8 +153,8 @@ pub enum Technique {
     /// The ways to complete a line are few enough to list, and some empty
     /// cell holds the same hand in all of them.
     LineEnumeration,
-    /// Assuming a hand in an empty cell forces a short chain of moves that
-    /// ends in a contradiction. The cell holds the other hand.
+    /// Assuming a hand in an empty cell forces a short chain of deductions
+    /// that ends in a contradiction. The cell holds the other hand.
     WhatIfShort,
     /// Like [`Technique::WhatIfShort`], with a longer chain. The solver
     /// follows a chain up to a limit; a hint for a board on which the
