@@ -47,6 +47,8 @@ use super::techniques::{IN_CHAIN, Instance, bits, scan_line};
 
 #[cfg(test)]
 mod reference;
+#[cfg(test)]
+mod replay;
 
 /// The largest number of cells of a line.
 const MAX_CELLS: usize = MAX_SIZE as usize;
