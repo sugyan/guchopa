@@ -172,6 +172,20 @@ fn output(args: &[&str], input: &str) -> String {
     run.stdout
 }
 
+/// Runs `generate` with `args` for a puzzle in the text format, expects it
+/// to succeed and returns the puzzle and its rating, which is the one
+/// message of such a run.
+fn generated(args: &[&str]) -> (String, String) {
+    let run = run(args);
+    assert_eq!(run.code, 0, "{args:?}: {}", run.stderr);
+    let rating = run
+        .stderr
+        .strip_prefix("difficulty: ")
+        .and_then(|rest| rest.strip_suffix('\n'))
+        .unwrap_or_else(|| panic!("a line with the rating: {:?}", run.stderr));
+    (run.stdout, rating.to_owned())
+}
+
 /// Runs the program, expects it to fail with the exit code 1 and without
 /// output, and returns its message.
 fn failure(args: &[&str], input: &str) -> String {
@@ -191,17 +205,106 @@ fn file(name: &str, text: &str) -> PathBuf {
 #[test]
 fn generate_prints_the_puzzle_of_a_seed() {
     let args = ["generate", "--size", "6", "--seed", "1"];
-    assert_eq!(output(&args, ""), SEED_1);
+    let expected = (SEED_1.to_owned(), String::from("medium"));
+    assert_eq!(generated(&args), expected);
     // The default style and format, spelled out.
     let args = [
         "generate", "--size", "6", "--seed", "1", "--style", "mixed", "--format", "text",
     ];
-    assert_eq!(output(&args, ""), SEED_1);
+    assert_eq!(generated(&args), expected);
+}
+
+#[test]
+fn generate_makes_a_puzzle_of_the_difficulty_that_is_asked_for() {
+    let cases = [
+        ("4", "sign-heavy", "master"),
+        ("6", "mixed", "easy"),
+        ("6", "classic", "medium"),
+        ("6", "mixed", "hard"),
+        ("8", "mixed", "expert"),
+    ];
+    for (size, style, difficulty) in cases {
+        let args = [
+            "generate",
+            "--size",
+            size,
+            "--seed",
+            "1",
+            "--style",
+            style,
+            "--difficulty",
+            difficulty,
+        ];
+        let (puzzle, rating) = generated(&args);
+        assert_eq!(rating, difficulty, "{args:?}");
+        // The other commands agree: the rating is the one of `rate`.
+        let report = output(&["rate"], &puzzle);
+        let first = report.lines().next().expect("a first line");
+        assert_eq!(first, format!("difficulty: {difficulty}"), "{args:?}");
+        assert_eq!(output(&["solve", "--count", "2"], &puzzle), "1\n");
+
+        // The JSON names the rating and the attempts.
+        let json = output(&[&args[..], &["--format", "json"]].concat(), "");
+        let value: Value = serde_json::from_str(&json).expect("the output is JSON");
+        assert_eq!(value["difficulty"], json!(difficulty));
+        assert!(value["stats"]["attempts"].as_u64() >= Some(1));
+        let same: Puzzle = serde_json::from_value(value["puzzle"].clone()).expect("a puzzle");
+        assert_eq!(format!("{same}\n"), puzzle);
+    }
+    // The seed 1 needs three attempts for a hard puzzle of size 6.
+    let args = [
+        "generate",
+        "--size",
+        "6",
+        "--seed",
+        "1",
+        "--difficulty",
+        "hard",
+        "--format",
+        "json",
+    ];
+    let value: Value = serde_json::from_str(&output(&args, "")).expect("the output is JSON");
+    assert_eq!(
+        value["stats"],
+        json!({ "givens": 6, "signs": 5, "attempts": 3 })
+    );
+}
+
+#[test]
+fn generate_refuses_a_difficulty_that_is_not_offered() {
+    let cases = [
+        (
+            ["--size", "4", "--style", "mixed", "--difficulty", "hard"],
+            "puzzles of size 4 with 2 hands in the style mixed and of the difficulty hard",
+        ),
+        (
+            [
+                "--size",
+                "6",
+                "--style",
+                "classic",
+                "--difficulty",
+                "master",
+            ],
+            "puzzles of size 6 with 2 hands in the style classic and of the difficulty master",
+        ),
+        (
+            ["--size", "10", "--style", "classic", "--difficulty", "easy"],
+            "puzzles of size 10 with 2 hands",
+        ),
+    ];
+    for (args, request) in cases {
+        // No seed is announced for a puzzle that is not made.
+        assert_eq!(
+            failure(&[&["generate"], &args[..]].concat(), ""),
+            format!("guchopa: {request} are not offered\n{OFFERED}")
+        );
+    }
 }
 
 #[test]
 fn a_generated_puzzle_can_be_piped_into_solve() {
-    let puzzle = output(&["generate", "--size", "6", "--seed", "1"], "");
+    let (puzzle, _) = generated(&["generate", "--size", "6", "--seed", "1"]);
     assert_eq!(output(&["solve"], &puzzle), SEED_1_SOLUTION);
     assert_eq!(output(&["solve", "-"], &puzzle), SEED_1_SOLUTION);
     assert_eq!(output(&["solve", "--count", "2"], &puzzle), "1\n");
@@ -212,7 +315,7 @@ fn every_size_and_style_gives_a_puzzle_with_one_solution() {
     for size in ["4", "6", "8"] {
         for style in ["mixed", "sign-heavy", "classic"] {
             let args = ["generate", "--size", size, "--seed", "7", "--style", style];
-            let text = output(&args, "");
+            let (text, _) = generated(&args);
             let puzzle: Puzzle = text.parse().expect("the output is a puzzle");
             assert_eq!(puzzle.size().to_string(), size);
             assert_eq!(puzzle.signs().count() == 0, style == "classic", "{text}");
@@ -239,6 +342,7 @@ fn generate_prints_json_with_the_solution_and_the_seed() {
     let mut expected = [
         "puzzle",
         "solution",
+        "difficulty",
         "seed",
         "style",
         "stats",
@@ -252,6 +356,7 @@ fn generate_prints_json_with_the_solution_and_the_seed() {
     let grid: Grid = serde_json::from_value(value["solution"].clone()).expect("a board");
     let solution = Solution::new(puzzle.rules(), &grid).expect("a full board");
     assert_eq!(format!("{solution}\n"), SEED_1_SOLUTION);
+    assert_eq!(value["difficulty"], json!("medium"));
     assert_eq!(value["seed"], json!("1"));
     assert_eq!(value["style"], json!("mixed"));
     assert_eq!(
@@ -285,15 +390,17 @@ fn the_seed_in_json_is_text_so_that_no_digit_is_lost() {
 fn generate_without_a_seed_announces_the_seed_it_took() {
     let run = run(&["generate", "--size", "4"]);
     assert_eq!(run.code, 0);
-    let seed = run
+    // The seed comes first, then the rating of the puzzle.
+    let (seed, rating) = run
         .stderr
         .strip_prefix("seed: ")
         .and_then(|rest| rest.strip_suffix('\n'))
-        .unwrap_or_else(|| panic!("a line with the seed: {:?}", run.stderr));
+        .and_then(|rest| rest.split_once("\ndifficulty: "))
+        .unwrap_or_else(|| panic!("a line with the seed and one more: {:?}", run.stderr));
     assert!(seed.parse::<u64>().is_ok(), "{seed}");
     // The announced seed gives the same puzzle again.
-    let again = output(&["generate", "--size", "4", "--seed", seed], "");
-    assert_eq!(again, run.stdout);
+    let again = generated(&["generate", "--size", "4", "--seed", seed]);
+    assert_eq!(again, (run.stdout, rating.to_owned()));
 }
 
 /// What the program offers, as the message about a request that it does
@@ -320,7 +427,7 @@ fn generate_refuses_sizes_that_are_not_offered() {
 
 #[test]
 fn a_malformed_command_line_is_a_usage_error() {
-    let cases: [&[&str]; 14] = [
+    let cases: [&[&str]; 16] = [
         &[],
         &["generate"],
         &["generate", "--size", "six"],
@@ -328,6 +435,8 @@ fn a_malformed_command_line_is_a_usage_error() {
         &["generate", "--size", "6", "--seed", "-1"],
         &["generate", "--size", "6", "--seed", "18446744073709551616"],
         &["generate", "--size", "6", "--style", "easy"],
+        &["generate", "--size", "6", "--difficulty", "classic"],
+        &["generate", "--size", "6", "--difficulty", "Easy"],
         &["generate", "--size", "6", "--format", "xml"],
         &["solve", "--count", "0"],
         &["rate", "one.txt", "two.txt"],
@@ -535,12 +644,14 @@ fn rate_lists_every_step() {
 fn a_generated_puzzle_can_be_piped_into_rate() {
     for (size, style) in [("4", "classic"), ("6", "mixed"), ("8", "sign-heavy")] {
         let args = ["generate", "--size", size, "--seed", "3", "--style", style];
-        let puzzle = output(&args, "");
+        let (puzzle, announced) = generated(&args);
         let report = output(&["rate", "--steps"], &puzzle);
         let rating = report.lines().next().expect("a first line");
         let rating = rating.strip_prefix("difficulty: ").expect("the difficulty");
-        let tiers = ["easy", "medium", "hard", "expert", "master", "unrated"];
+        // A generated puzzle is never unrated.
+        let tiers = ["easy", "medium", "hard", "expert", "master"];
         assert!(tiers.contains(&rating), "{report}");
+        assert_eq!(rating, announced);
     }
 }
 

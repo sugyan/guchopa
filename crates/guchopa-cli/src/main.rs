@@ -12,7 +12,7 @@ use guchopa_core::{Board, Hands, ParseError, Puzzle, Rules, Solution};
 use guchopa_generator::{
     GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, capabilities, generate_seeded,
 };
-use guchopa_solver::logic::{HintError, InvalidBoard, LogicSolver};
+use guchopa_solver::logic::{Difficulty, HintError, InvalidBoard, LogicSolver};
 use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::Serialize;
 
@@ -53,6 +53,11 @@ struct GenerateArgs {
     #[arg(long, value_enum, default_value_t = StyleArg::Mixed)]
     style: StyleArg,
 
+    /// How hard the puzzle is: the tier of the hardest technique that it
+    /// needs [default: any; the rating is printed to standard error]
+    #[arg(long, value_enum)]
+    difficulty: Option<DifficultyArg>,
+
     /// How the puzzle is printed
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
@@ -79,11 +84,39 @@ impl From<StyleArg> for Style {
     }
 }
 
+/// The tiers of the logic solver as values of `--difficulty`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum DifficultyArg {
+    /// A look at two cells, a sign or a full line is enough
+    Easy,
+    /// Signs have to be combined with the count of a line
+    Medium,
+    /// A whole line has to be thought through
+    Hard,
+    /// A hand has to be tried and followed for a few moves
+    Expert,
+    /// A hand has to be tried and followed for many moves
+    Master,
+}
+
+impl From<DifficultyArg> for Difficulty {
+    fn from(difficulty: DifficultyArg) -> Difficulty {
+        match difficulty {
+            DifficultyArg::Easy => Difficulty::Easy,
+            DifficultyArg::Medium => Difficulty::Medium,
+            DifficultyArg::Hard => Difficulty::Hard,
+            DifficultyArg::Expert => Difficulty::Expert,
+            DifficultyArg::Master => Difficulty::Master,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
-    /// The puzzle in the text format
+    /// The puzzle in the text format; its rating goes to standard error
     Text,
-    /// The puzzle, its solution, the seed, the style and statistics as JSON
+    /// The puzzle, its solution, its rating, the seed, the style and
+    /// statistics as JSON
     Json,
 }
 
@@ -140,6 +173,8 @@ enum HintFormat {
 struct GenerateOutput<'a> {
     puzzle: &'a Puzzle,
     solution: &'a Solution,
+    /// The rating of the puzzle.
+    difficulty: Difficulty,
     /// The seed in decimal digits: JSON numbers cannot hold every `u64`.
     seed: String,
     style: Style,
@@ -232,6 +267,7 @@ fn generate(args: &GenerateArgs) -> Result<(), CliError> {
     let style = Style::from(args.style);
     let params = GeneratorParams {
         style,
+        difficulty: args.difficulty.map(Difficulty::from),
         ..GeneratorParams::new(Rules { hands: Hands::Two }, args.size)
     };
     // The request is checked before a seed is chosen and announced.
@@ -250,11 +286,17 @@ fn generate(args: &GenerateArgs) -> Result<(), CliError> {
     });
     let generated = generate_seeded(seed, &params).map_err(CliError::Generate)?;
     match args.format {
-        Format::Text => print(&generated.puzzle),
+        Format::Text => {
+            // Standard output holds the puzzle and nothing else, so that
+            // it can be piped into the other commands.
+            eprintln!("difficulty: {}", generated.difficulty);
+            print(&generated.puzzle)
+        }
         Format::Json => {
             let output = GenerateOutput {
                 puzzle: &generated.puzzle,
                 solution: &generated.solution,
+                difficulty: generated.difficulty,
                 seed: seed.to_string(),
                 style,
                 stats: generated.stats,
@@ -454,6 +496,17 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)";
 
     #[test]
+    fn the_values_of_the_difficulty_option_are_the_names_of_the_tiers() {
+        let variants = DifficultyArg::value_variants();
+        assert_eq!(variants.len(), Difficulty::ALL.len());
+        for (&variant, difficulty) in variants.iter().zip(Difficulty::ALL) {
+            assert_eq!(Difficulty::from(variant), difficulty);
+            let value = variant.to_possible_value().unwrap();
+            assert_eq!(value.get_name(), difficulty.name());
+        }
+    }
+
+    #[test]
     fn the_list_of_what_is_offered_has_a_line_for_every_size() {
         assert_eq!(offered(), OFFERED);
     }
@@ -470,6 +523,15 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)"
         assert_eq!(
             unsupported.to_string(),
             format!("puzzles of size 10 with 2 hands are not offered\n{OFFERED}")
+        );
+        let unreached = CliError::Generate(GenerateError::TargetNotReached {
+            target: Difficulty::Hard,
+            attempts: 300,
+            ratings: [20, 280, 0, 0, 0],
+        });
+        assert_eq!(
+            unreached.to_string(),
+            format!("none of 300 puzzles was rated hard (20 easy, 280 medium)\n{OFFERED}")
         );
         let parse = "+---+".parse::<Puzzle>().unwrap_err();
         let parse = CliError::Parse(String::from("puzzle.txt"), parse);
