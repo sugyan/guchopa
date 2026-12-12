@@ -126,8 +126,9 @@ needs no random number generator.
   with. Run it in release mode before and after a change to the search.
 - `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`
   and `next_step`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which refuses the
-  three-hand game. The driver takes the first instance of the cheapest technique, applies it and
-  starts over; the difficulty is the highest tier among the steps.
+  three-hand game. The driver takes the first instance of the cheapest technique that looks at
+  one line, or else the what-if with the shortest chain, applies it and starts over; the
+  difficulty is the highest tier among the steps.
 - `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
   `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
   types cover all twelve techniques and follow the engine contract of the player field by field.
@@ -136,26 +137,43 @@ needs no random number generator.
 - `logic/state.rs`: `State`, the placed cells and the signs of every row and column as bit sets
   in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
   and placing a cell allocate nothing.
-- `logic/techniques.rs`: `IN_LINE`, the techniques that look at one line, in the order of the
-  ladder, and `scan`, which visits their instances on a board in the order of the solver: by
-  technique, then by line with the rows first, then in the order of the technique. An `Instance`
-  is a small value without a pointer that holds the line, the cells to fill and the placed cells
-  that the conclusion relies on; the step and its reason are built from it on demand. A visitor
-  that does not stop the scan sees every instance.
+- `logic/techniques.rs`: `IN_LINE`, the ten techniques that look at one line, in the order of
+  the ladder, and `IN_CHAIN`, the first eight of them, which a what-if follows. `scan_line`
+  visits the instances of one technique in one line, and `scan` those of a whole board in the
+  order of the solver: by technique, then by line with the rows first, then in the order of the
+  technique. An `Instance` is a small value without a pointer that holds the line, the cells to
+  fill and its *premises*, the placed cells that the conclusion relies on; the step and its
+  reason are built from it on demand. A visitor that does not stop the scan sees every
+  instance.
 - `logic/techniques/*.rs`: one module per technique with `scan`, `reason` and its tests: boards
   in the text format with the exact expected steps, positions where the premise just fails, and
   a comparison of the scan, which works on bit sets, with the definition of the technique
   written out cell by cell on every line of the sizes 4 and 6 and on random larger lines.
   `soundness.rs` checks every instance of every technique of `IN_LINE` against all completions
   of the line from the line table; a new technique joins the check by joining `IN_LINE`.
+  `completeness.rs` checks the other direction, that the ten techniques together find every
+  cell that a line forces, and pins how many of these cells only `line-enumeration` finds.
+- `logic/chain.rs`: the what-if. The module documentation is the definition of the search:
+  the order of the assumptions, the rounds, the contradictions and their order, and the chain
+  as the moves that a contradiction rests on. `Search::shortest` finds the what-if of a board
+  and `Search::reason` its reason. The search rescans only the lines that changed, skips the
+  assumptions that agree with a solution from the exact solver and gives an assumption up when
+  it can no longer beat the best chain; the module documentation tells why each of these keeps
+  the result. They rely on the premises of the instances: a change to a technique of `IN_CHAIN`
+  or to its premises has to keep that argument true.
+- `logic/chain/reference.rs` and `logic/chain/replay.rs` (tests): the definition written down
+  plainly, with which the search has to agree for every assumption on many kinds of boards, and
+  a reader who goes through the chain of every what-if round by round and accepts a move only
+  if its own reason forces it on the board that the chain has built so far.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
-  solver judge every step.
-- `examples/logic_stats.rs`: how far the solver gets on minimal puzzles, how often each
-  technique makes a step, and the time per puzzle. Run it in release mode.
+  solver judge every step; `examples.rs` holds puzzles with a known rating.
+- `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
+  makes a step, how long the chains of the what-if steps are, and the time per puzzle by
+  rating. Run it in release mode before and after a change to the search or to a limit.
 
-The solver applies the techniques 1 to 8, up to `last-one`. The techniques `balanced-block`,
-`line-enumeration` and the two what-if techniques are declared with their tiers and reasons and
-are planned, as are the hints. A puzzle that needs one of them is unrated for now.
+The solver applies all twelve techniques. The limits of `LogicConfig` (the lengths of a short
+and of a long chain and the number of completions that `line-enumeration` lists) are
+provisional until the tiers are calibrated. The hints are planned.
 
 ### Generator (`guchopa-generator`)
 

@@ -132,28 +132,29 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 6 | `equal-pair-quota` | medium | Both ends of an `=` are empty in a line that lacks a single A: both ends hold B. |
 | 7 | `cross-pair-count` | medium | Every `x` between two empty cells holds one A. When such pairs, none sharing a cell, and the placed A add up to `h`, every other empty cell of the line holds B. |
 | 8 | `last-one` | medium | A line lacks a single A. A cell is *blocked* when A in it and B in every other empty cell of the line make three equal hands in a row or break a sign. Every blocked cell holds B, and a single cell that is not blocked holds A. |
-| 9 | `balanced-block` | hard | An `=` between two empty cells whose neighbours in the line are empty too spans four cells with two A and two B. Such blocks are counted together with the pairs of `cross-pair-count`. |
+| 9 | `balanced-block` | hard | An `=` between two empty cells whose two neighbours in the line are empty as well makes a *block* of four cells, which holds A twice. When such blocks, the pairs of `cross-pair-count` and the placed A, none sharing a cell, add up to `h`, every other empty cell of the line holds B. The blocks and pairs are picked from the first cell of the line on, a block before a pair. |
 | 10 | `line-enumeration` | hard | The completions of a line are few enough to list, and a cell holds the same hand in all of them. |
 | 11 | `what-if-short` | expert | A hand in an empty cell forces a short chain of moves that ends in a contradiction: the cell holds the other hand. |
 | 12 | `what-if-long` | master | The same with a longer chain. |
 
-The solver applies the techniques 1 to 8 so far. The four techniques above them have their
-names, their tiers and the types of their reasons, but a puzzle that needs one of them is left
-unfinished and unrated for now.
+The techniques 1 to 10 look at a single row or column. A `line-enumeration` is a step only
+while the line has at most `max_completions` completions, 8 unless the configuration says
+otherwise, and its reason lists them all. The two what-if techniques have a section of their
+own below.
 
 A `Step` names its technique, lists its `Action`s, which are the cells that it fills, and
 carries a `Reason`. The reason is a certificate: it names the line, the placed cells and the
 signs of the premise, so that the step can be checked against the board without running the
-solver. A step never states what the board already shows, and nothing in the solver looks at the
-solution of the puzzle.
+solver. A step never states what the board already shows, and no step relies on the solution of
+the puzzle.
 
 The solver answers three questions:
 
 - `solve_with_difficulty(puzzle)`: every step from the givens on, the solution if the steps
   reach it, and the `Difficulty`, which is the highest tier among the techniques of the steps. A
   puzzle that the techniques do not solve has no difficulty: it is unrated.
-- `solvable(puzzle)`: whether the techniques solve the puzzle. It builds no steps and stops at
-  the first board where no technique applies.
+- `solvable(puzzle)`: whether the techniques solve the puzzle. It builds no steps and no
+  reasons and stops at the first board where no technique applies.
 - `next_step(puzzle, placed)`: the first step on a board in progress, for a hint.
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
@@ -162,13 +163,57 @@ of a chain and the largest number of completions that a step lists. Puzzles of t
 game are refused with the error `logic::Unsupported`.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
-8x8, and prints how the solver rates them, how often each technique makes a step and how long a
-call takes:
+8x8, and prints how the solver rates them, how often each technique makes a step, how long the
+chains of the what-if steps are and how long a call takes:
 
 ```bash
 cargo run --release -p guchopa-solver --example logic_stats
 ```
 
-On larger samples of such puzzles the eight techniques solve about half of the 6x6 puzzles and
-about a fifth of the 8x8 puzzles; the four easy ones alone solve less than a tenth and almost
-none. A call takes a few microseconds.
+On larger samples of such puzzles, 3,000 at 6x6 and 400 at 8x8, the ratings are spread like
+this:
+
+| Size | easy | medium | hard | expert | master | unrated |
+|---|---|---|---|---|---|---|
+| 6x6 | 8 % | 42 % | 19 % | 16 % | 14 % | 2 % |
+| 8x8 | 1 % | 21 % | 22 % | 19 % | 30 % | 8 % |
+
+Six in ten what-if steps have a chain of four moves, and no chain was shorter. The limits on the
+chains and on the completions are provisional: they wait for the calibration of the tiers. A
+call takes a few microseconds for a puzzle that needs no what-if and some tens to hundreds of
+microseconds for one that does, up to about a millisecond at 8x8.
+
+### What-if
+
+Where no technique of a single line applies, the solver tries a hand in an empty cell and
+follows the moves that this forces. If they end in a contradiction, the cell holds the other
+hand. The search is defined step by step, so that a board always gives the same step and
+another implementation of the definition finds the same one:
+
+1. The assumptions are tried in a fixed order: the empty cells in row-major order, and in each
+   cell rock before paper.
+2. The moves are found in rounds. A round looks at the board as the round before left it and
+   collects every move that the techniques 1 to 8 force there, from every place where one of
+   them applies, in the search order of the solver. The moves of a round are made together.
+3. A round ends in a contradiction when two of its moves put different hands into one cell,
+   which then stays empty, or when the placed cells break a rule. An assumption whose moves
+   run out without a contradiction shows nothing.
+4. The *chain* of a contradiction holds the moves that fill its cells, the moves that fill the
+   premises of those moves, and so on back to the assumption. A move that the contradiction
+   does not rest on is not part of it. The first round with a contradiction decides: of
+   several contradictions the one with the shortest chain counts, and of equal ones the first.
+   The cells that two moves disagree on come first, in row-major order, and then the broken
+   rules in the order of `guchopa_core::violations`.
+5. The step is the assumption with the shortest chain, and of equal ones the first. A chain of
+   at most `short_chain` moves, 4 by default, makes it a `what-if-short`, one of at most
+   `long_chain` moves, 12 by default, a `what-if-long`. A longer chain is no step.
+
+The reason `Reason::WhatIf` names the cell and the assumed hand, lists the chain and ends with
+the contradiction. Every move of the chain has the number of its round and its own reason, so a
+reader can go through the rounds on the board with the assumed hand and check each move with
+the moves before it. A chain never contains a what-if, nor one of the techniques 9 and 10.
+
+The search does not have to follow every assumption to its end. It asks the exact solver for
+one solution of the board and skips the hands of that solution, which no chain of forced moves
+can refute, and it gives an assumption up once its rounds are as many as the best chain so far
+has moves, where that is known to be safe. Neither changes the step that is found.
