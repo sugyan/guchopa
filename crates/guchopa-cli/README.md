@@ -202,20 +202,27 @@ So in row 4, columns 3 and 6 are paper.
 The first line names the technique and its tier, the lines after it tell what the step rests on
 and what follows. Rows and columns are counted from 1. A what-if is told round by round: the
 moves of a round follow from the assumed hand and from the rounds before it, so within a round
-no move relies on another.
+no move relies on another. Each of them speaks of the board before the round, where a cell
+that the move above it fills is still empty; the heading of a round with several moves says
+that they are made at the same time.
 
 ```text
 $ guchopa hint beyond.txt
 what-if-short (expert), a chain of 4 moves
-Suppose row 6, column 5 holds paper. That forces:
+Suppose row 6, column 5 holds paper. That forces at the same time:
   - Row 6, column 4 is rock: in row 6, the cells in columns 5 and 6 both hold paper. A third paper next to them would make three in a row.
   - Row 5, column 5 is rock: in column 5, an x sign joins the empty cells in rows 3 and 4: exactly one of them is paper. With the 2 cells that already hold paper, that makes 3, as many as the column may hold.
-Which in turn forces:
+Which in turn forces at the same time:
   - Row 5, column 4 is rock: in column 4, an = sign joins the cells in rows 5 and 6: they hold the same hand. The cell in row 6 holds rock.
   - Row 5, column 4 is paper: in row 5, an = sign joins the empty cells in columns 3 and 4: they hold the same hand. Next to them, the cell in column 5 holds rock, so rock in both would make three in a row.
 Now row 5, column 4 would have to be rock and paper at once.
 So row 6, column 5 cannot hold paper: it is rock.
 ```
+
+A move of a chain is told with what that move itself rests on. Where a row or column lacks
+one hand and the chain fills a cell that cannot take it, the text names what stops the hand in
+that cell and leaves the other cells out; where no cell at all can take the hand, it says that
+the line cannot be completed.
 
 A hint can show a longer chain than `rate` ever counts. The solver follows a what-if for 12
 moves at most, and a puzzle is rated by what the solver does. On a board where every what-if is

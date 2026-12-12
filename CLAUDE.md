@@ -341,8 +341,10 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
 - `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
   the line, what is there and what follows, with rows and columns counted from 1; a what-if is
   told round by round, and the moves that one instance of a technique makes in a round stand
-  together. `step_line` is the short form of a step for `rate --steps`. The unit tests pin the
-  text for every kind of reason.
+  together; a move of a chain is told with what it rests on itself (`link_premise`), and a
+  round with several moves is headed as made at the same time, because each of them speaks
+  of the board before the round. `step_line` is the short form of a step for
+  `rate --steps`. The unit tests pin the text for every kind of reason.
 - `tests/cli.rs` runs the built program.
 
 ### Web packages (`packages/`)

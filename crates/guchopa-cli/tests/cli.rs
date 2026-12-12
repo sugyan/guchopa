@@ -867,8 +867,9 @@ fn hint_says_when_no_technique_finds_a_step() {
     assert_eq!(lines[0], "what-if-short (expert), a chain of 4 moves");
     assert_eq!(
         lines[1],
-        "Suppose row 6, column 5 holds paper. That forces:"
+        "Suppose row 6, column 5 holds paper. That forces at the same time:"
     );
+    assert_eq!(lines[4], "Which in turn forces at the same time:");
     assert_eq!(
         lines[7..],
         [
@@ -888,7 +889,7 @@ fn hint_says_when_no_technique_finds_a_step() {
     assert_eq!(lines[0], "what-if-long (master), a chain of 13 moves");
     assert_eq!(
         lines[1],
-        "Suppose row 5, column 6 holds paper. That forces:"
+        "Suppose row 5, column 6 holds paper. That forces at the same time:"
     );
     assert_eq!(
         lines.last(),
