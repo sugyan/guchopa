@@ -218,8 +218,12 @@ another implementation of the definition finds the same one:
    collects every move that the techniques 1 to 8 force there, from every place where one of
    them applies, in the search order of the solver. The moves of a round are made together.
 3. A round ends in a contradiction when two of its moves put different hands into one cell,
-   which then stays empty, or when the placed cells break a rule. An assumption whose moves
-   run out without a contradiction shows nothing.
+   which then stays empty, or when the placed cells break a rule. The first round is the
+   first that can end in one. An assumption whose moves run out without a contradiction
+   shows nothing. A board that breaks a rule before anything is assumed is outside of this
+   definition: every assumption "ends" in its first round there, with a violation that need
+   not concern its cell. `hint` never looks for a step on such a board, because it reports
+   the wrong entries first.
 4. The *chain* of a contradiction holds the moves that fill its cells, the moves that fill the
    premises of those moves, and so on back to the assumption. A move that the contradiction
    does not rest on is not part of it. The first round with a contradiction decides: of

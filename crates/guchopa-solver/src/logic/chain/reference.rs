@@ -348,6 +348,96 @@ fn one_search_serves_boards_that_have_nothing_in_common() {
 }
 
 #[test]
+fn a_chain_can_be_shorter_than_its_rounds_on_a_board_that_is_not_steady() {
+    // The third row holds three papers and three `x` between empty cells,
+    // which makes six papers, and the last column three rocks and three
+    // such pairs. No rule is broken yet and no technique says anything,
+    // but the board has no solution: it is one with wrong entries. A paper
+    // in the ninth cell of the first row makes the cell below it a paper,
+    // and that one puts a rock into a pair of the row and a paper into a
+    // pair of the column. Now both lines count their pairs anew and want
+    // different hands in the cell where they cross.
+    let puzzle: Puzzle = "
+        +---------------------+
+        | . . . . . . . . . . |
+        |                 = x |
+        | . . . . . . . . .=. |
+        |                 x   |
+        | P .x. P .x. P .x. . |
+        |                     |
+        | . . . . . . . . . R |
+        |                     |
+        | . . . . . . . . . . |
+        |                   x |
+        | . . . . . . . . . . |
+        |                     |
+        | . . . . . . . . . R |
+        |                     |
+        | . . . . . . . . . . |
+        |                   x |
+        | . . . . . . . . . . |
+        |                     |
+        | . . . . . . . . . R |
+        +---------------------+"
+        .parse()
+        .expect("the text draws a board");
+    let placed = puzzle.givens();
+    let state = State::new(&puzzle, placed);
+    assert!(!is_steady(&state));
+    assert_eq!(LogicSolver::default().next_step(&puzzle, placed), {
+        // No technique of a line applies, so the step is the what-if.
+        let step = shortest(&puzzle, placed, 12).map(|reason| Step {
+            technique: Technique::WhatIfShort,
+            actions: vec![Action::Place {
+                cell: Cell::new(0, 8),
+                hand: Hand::Rock,
+            }],
+            reason,
+        });
+        Ok(step)
+    });
+
+    // The two moves of the conflict rest on cells of the board alone, so
+    // the chain has two links, both of the third round. On a steady board
+    // a contradiction of the third round has a chain of three links at
+    // least, and the search may stop following an assumption after as
+    // many rounds as the best chain so far has links. Here it must not:
+    // among the chains of at most two links this is the first one.
+    let mut search = Search::new(&puzzle);
+    let refutation = search.shortest(&state, 2).expect("the board has a what-if");
+    assert_eq!(
+        (refutation.cell, refutation.assumed, refutation.length),
+        (Cell::new(0, 8), Hand::Paper, 2)
+    );
+    let Reason::WhatIf {
+        chain,
+        contradiction,
+        ..
+    } = search.reason(&state, &refutation)
+    else {
+        panic!("the reason of a what-if");
+    };
+    let cell = Cell::new(2, 9);
+    assert_eq!(contradiction, Contradiction::Conflict { cell });
+    let links: Vec<(u16, Cell, Hand)> = chain
+        .iter()
+        .map(|link| (link.round, link.action.cell(), link.action.hand()))
+        .collect();
+    assert_eq!(links, [(3, cell, Hand::Rock), (3, cell, Hand::Paper)]);
+    for link in &chain {
+        assert!(
+            matches!(link.reason, Reason::CrossPairCount { .. }),
+            "{link:?}"
+        );
+    }
+
+    // The definition says the same for every assumption and every limit.
+    let mut seen = Seen::default();
+    compare(&puzzle, placed, &mut seen);
+    assert_eq!((seen.boards, seen.steady), (1, 0));
+}
+
+#[test]
 fn the_search_agrees_with_the_definition_on_boards_with_mistakes() {
     let mut rng = Lcg(23);
     let mut seen = Seen::default();
