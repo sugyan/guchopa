@@ -110,12 +110,12 @@ export interface HintMessages {
   blockedBySign(parts: { line: Line; cell: Cell; sign: "same" | "differ"; pair: CellPair }): string;
   /**
    * No empty cell of the line can take its last `hand`, which a move of a
-   * what-if can meet: the line cannot be completed. `others` tells whether
-   * the line has empty cells besides those that the frame has just listed
-   * with what stops the hand there. The sentence comes after what the frame
-   * arrives at, which holds for the listed cells by themselves.
+   * what-if can meet: the line cannot be completed. The frame has listed
+   * every empty cell of the line with what stops the hand there. The
+   * sentence comes after what the frame arrives at, which holds for each
+   * cell by what stops the hand in that cell alone.
    */
-  lastOneNowhere(parts: { line: Line; hand: string; others: boolean }): string;
+  lastOneNowhere(parts: { line: Line; hand: string }): string;
   /** The line can be completed in `total` ways only. */
   lineEnumeration(parts: { line: Line; total: number }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
@@ -129,16 +129,17 @@ export interface HintMessages {
    * Leads into a move of a what-if whose board is shown without hands that
    * the frames before it placed: `cells` of the line are empty again,
    * because this move follows from the same board as the moves that filled
-   * them.
+   * them. There were `steps` of those moves, which is not the number of the
+   * cells: one move can fill several cells.
    */
-  sameBoard(parts: { line: Line; cells: readonly Cell[] }): string;
+  sameBoard(parts: { line: Line; cells: readonly Cell[]; steps: number }): string;
   /**
    * Leads into a move of a what-if that fills `cells` although a frame
    * before it filled them: this move follows from the same board as the
-   * moves that filled them, and on that board the cells are empty. The
-   * board of the frame shows them with the hands of this move.
+   * `steps` moves that filled them, and on that board the cells are empty.
+   * The board of the frame shows them with the hands of this move.
    */
-  sameCell(parts: { line: Line; cells: readonly Cell[] }): string;
+  sameCell(parts: { line: Line; cells: readonly Cell[]; steps: number }): string;
   contradictionTitle: string;
   conclusionTitle: string;
   /** Assumes `hand` in a cell. */
@@ -398,6 +399,14 @@ function cellsIn(line: Line, cells: readonly Cell[]): string {
   return `the cell${cells.length === 1 ? "" : "s"} in ${placesIn(line, cells)}`;
 }
 
+/** The board before the `steps` moves of a what-if that filled `cells`, as a move after them calls it. */
+function boardBefore(cells: readonly Cell[], steps: number): string {
+  return (
+    `the same board as the ${steps === 1 ? "step" : "steps"} that filled ` +
+    (cells.length === 1 ? "it" : "them")
+  );
+}
+
 /** A sign and the word after it stay on one line, hence the no-break spaces around here. */
 const SIGNS = { same: "=", differ: "×" } as const;
 
@@ -525,11 +534,8 @@ const hints: HintMessages = {
   blockedBySign: ({ line, cell, sign, pair }) =>
     `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]}\u00a0sign between ` +
     `${placesIn(line, pair)}.`,
-  lastOneNowhere: ({ line, hand, others }) =>
-    (others
-      ? `No other empty cell of the ${lineNoun(line)} can take the last ${hand} either, `
-      : `That leaves no cell for the last ${hand}, `) +
-    `so the ${lineNoun(line)} cannot be completed at all.`,
+  lastOneNowhere: ({ line, hand }) =>
+    `That leaves no cell for the last ${hand}, so the ${lineNoun(line)} cannot be completed at all.`,
   lineEnumeration: ({ line, total }) =>
     total === 1
       ? `${capitalised(lineName(line))} can be completed in one way only.`
@@ -539,18 +545,12 @@ const hints: HintMessages = {
 
   assumptionTitle: "Suppose…",
   implicationTitle: (current, total) => `Then… (${current} of ${total})`,
-  sameBoard: ({ line, cells }) =>
-    cells.length === 1
-      ? `${capitalised(cellsIn(line, cells))} is shown empty again: this step follows from ` +
-        `the same board as the step that filled it.`
-      : `${capitalised(cellsIn(line, cells))} are shown empty again: this step follows from ` +
-        `the same board as the steps that filled them.`,
-  sameCell: ({ line, cells }) =>
-    cells.length === 1
-      ? `${capitalised(cellsIn(line, cells))} is still empty for this step, which follows from ` +
-        `the same board as the step that filled it.`
-      : `${capitalised(cellsIn(line, cells))} are still empty for this step, which follows from ` +
-        `the same board as the steps that filled them.`,
+  sameBoard: ({ line, cells, steps }) =>
+    `${capitalised(cellsIn(line, cells))} ${cells.length === 1 ? "is" : "are"} shown empty ` +
+    `again: this step follows from ${boardBefore(cells, steps)}.`,
+  sameCell: ({ line, cells, steps }) =>
+    `${capitalised(cellsIn(line, cells))} ${cells.length === 1 ? "is" : "are"} still empty ` +
+    `for this step, which follows from ${boardBefore(cells, steps)}.`,
   contradictionTitle: "Contradiction",
   conclusionTitle: "Conclusion",
   assume: ({ cell, hand }) =>

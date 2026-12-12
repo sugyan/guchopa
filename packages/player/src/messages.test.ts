@@ -258,33 +258,52 @@ describe("hint texts", () => {
   });
 
   it("says which cells a move of a what-if is shown without", () => {
-    expect(hints.sameBoard({ line: col, cells: [at(3, 5)] })).toBe(
+    expect(hints.sameBoard({ line: col, cells: [at(3, 5)], steps: 1 })).toBe(
       "The cell in row 4 is shown empty again: this step follows from the same board as " +
         "the step that filled it.",
     );
-    expect(hints.sameBoard({ line: row, cells: [at(0, 1), at(0, 4)] })).toBe(
+    expect(hints.sameBoard({ line: row, cells: [at(0, 1), at(0, 4)], steps: 2 })).toBe(
       "The cells in columns 2 and 5 are shown empty again: this step follows from the same " +
         "board as the steps that filled them.",
     );
   });
 
   it("says which cells a move of a what-if fills after another move of its round", () => {
-    expect(hints.sameCell({ line: col, cells: [at(3, 5)] })).toBe(
+    expect(hints.sameCell({ line: col, cells: [at(3, 5)], steps: 1 })).toBe(
       "The cell in row 4 is still empty for this step, which follows from the same board as " +
         "the step that filled it.",
     );
-    expect(hints.sameCell({ line: row, cells: [at(0, 1), at(0, 4)] })).toBe(
+    expect(hints.sameCell({ line: row, cells: [at(0, 1), at(0, 4)], steps: 2 })).toBe(
       "The cells in columns 2 and 5 are still empty for this step, which follows from the same " +
         "board as the steps that filled them.",
     );
   });
 
-  it("says that a line cannot be completed when its last hand fits no cell", () => {
-    expect(hints.lastOneNowhere({ line: row, hand: "paper", others: true })).toBe(
-      "No other empty cell of the row can take the last paper either, so the row cannot be " +
-        "completed at all.",
+  it("counts the moves that filled such cells apart from the cells", () => {
+    // One move can fill two cells, and two moves can fill one.
+    expect(hints.sameBoard({ line: row, cells: [at(0, 1), at(0, 2)], steps: 1 })).toBe(
+      "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
+        "board as the step that filled them.",
     );
-    expect(hints.lastOneNowhere({ line: col, hand: "rock", others: false })).toBe(
+    expect(hints.sameBoard({ line: col, cells: [at(3, 5)], steps: 2 })).toBe(
+      "The cell in row 4 is shown empty again: this step follows from the same board as " +
+        "the steps that filled it.",
+    );
+    expect(hints.sameCell({ line: row, cells: [at(0, 1), at(0, 2)], steps: 1 })).toBe(
+      "The cells in columns 2 and 3 are still empty for this step, which follows from the same " +
+        "board as the step that filled them.",
+    );
+    expect(hints.sameCell({ line: col, cells: [at(3, 5)], steps: 2 })).toBe(
+      "The cell in row 4 is still empty for this step, which follows from the same board as " +
+        "the steps that filled it.",
+    );
+  });
+
+  it("says that a line cannot be completed when its last hand fits no cell", () => {
+    expect(hints.lastOneNowhere({ line: row, hand: "paper" })).toBe(
+      "That leaves no cell for the last paper, so the row cannot be completed at all.",
+    );
+    expect(hints.lastOneNowhere({ line: col, hand: "rock" })).toBe(
       "That leaves no cell for the last rock, so the column cannot be completed at all.",
     );
   });

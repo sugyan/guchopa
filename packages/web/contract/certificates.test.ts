@@ -130,7 +130,9 @@ function wrongHand(game: GameState, cell: Cell): Hand {
  * that, the reason of each move that it tells has to hold on the board that
  * it shows: the board of the game with the ghost hands, apart from the
  * cells that the frame fills itself. The hands of the earlier rounds are
- * always shown, and every move of the chain is told by one frame.
+ * always shown, and every move of the chain is told by one frame. A frame
+ * says that a line cannot be completed exactly when the last hand of its
+ * move fits no cell, and then it names what stops the hand in every one.
  */
 function checkChainFrames(
   puzzle: Puzzle,
@@ -166,6 +168,17 @@ function checkChainFrames(
         const reason = thrown instanceof Error ? thrown.message : String(thrown);
         throw new Error(`${at}: ${reason}\n${JSON.stringify(move)}`, { cause: thrown });
       }
+    }
+    // A frame that calls a line beyond help speaks of every empty cell of
+    // it, and has to show for each of them what stops the hand there.
+    const listed = frame.pieces.flatMap((piece) => (piece.kind === "list" ? piece.items : []));
+    const said = frame.pieces.some(
+      (piece) => piece.kind === "text" && piece.text.includes("cannot be completed"),
+    );
+    for (const { reason } of moves) {
+      const beyondHelp = reason.kind === "last-one" && reason.free.length === 0;
+      expect(said, at).toBe(beyondHelp);
+      if (beyondHelp) expect(listed, at).toHaveLength(reason.blocked.length);
     }
     const before = chain.filter(({ round }) => round < (moves[0]?.round ?? 0));
     for (const { action } of before) {

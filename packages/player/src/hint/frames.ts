@@ -323,7 +323,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
    * blocked cell still takes the other hand for its own witness alone, so
    * the conclusion stands; but a reader who looks for the cell that is left
    * for the hand finds none, and the text says that the line is beyond
-   * help instead of leaving that open.
+   * help instead of leaving that open. That is a claim about every empty
+   * cell of the line, so the frame then lists all of them with what stops
+   * the hand there, as it does when the hand is placed.
    */
   function explainLastOne(
     reason: ReasonOf<"last-one">,
@@ -333,11 +335,10 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const { line } = reason;
     const targets = new Set(actions.map((action) => cellKey(action.cell)));
     const placesTheHand = reason.free.some((cell) => targets.has(cellKey(cell)));
-    const blocked = [...reason.blocked].sort(
-      (a, b) => positionIn(line, a.cell) - positionIn(line, b.cell),
-    );
-    const items = blocked
-      .filter(({ cell }) => placesTheHand || targets.has(cellKey(cell)))
+    const beyondHelp = reason.free.length === 0;
+    const items = [...reason.blocked]
+      .sort((a, b) => positionIn(line, a.cell) - positionIn(line, b.cell))
+      .filter(({ cell }) => placesTheHand || beyondHelp || targets.has(cellKey(cell)))
       .map(({ cell, witness }) =>
         witness.kind === "triple"
           ? hints.blockedByTriple({
@@ -363,14 +364,10 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       { kind: "list", items },
       conclusion,
     ];
-    if (reason.free.length === 0) {
+    if (beyondHelp) {
       pieces.push({
         kind: "text",
-        text: hints.lastOneNowhere({
-          line,
-          hand: name(reason.hand),
-          others: items.length < blocked.length,
-        }),
+        text: hints.lastOneNowhere({ line, hand: name(reason.hand) }),
       });
     }
     return pieces;
@@ -499,25 +496,37 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     // in the making, shows the hand of this move, and the frame says that
     // the cell is empty on the board that the move follows from.
     const ghosts: Action[] = [assumption];
-    /** The hands of the round that is being told. */
-    let found: Action[] = [];
+    /** The hands of the round that is being told, each with the number of its move. */
+    let found: { action: Action; move: number }[] = [];
     moves.forEach(({ round, reason: why, actions }, index) => {
       if (moves[index - 1]?.round !== round) found = [];
       const line = lineOf(why);
       const cellsOfLine = new Set(lineCells(line, puzzle.size).map(cellKey));
       const own = new Set(actions.map((action) => cellKey(action.cell)));
-      const cellsOf = (wanted: (action: Action) => boolean) =>
-        new Map(
-          found
-            .filter((action) => cellsOfLine.has(cellKey(action.cell)) && wanted(action))
-            .map((action) => [cellKey(action.cell), action.cell]),
+      // Cells of the line that the round has filled so far, and the number
+      // of moves that did so: one move can fill several of them.
+      const filledBefore = (wanted: (action: Action) => boolean) => {
+        const fills = found.filter(
+          ({ action }) => cellsOfLine.has(cellKey(action.cell)) && wanted(action),
         );
-      const refilled = cellsOf((action) => own.has(cellKey(action.cell)));
-      const hidden = cellsOf((action) => !own.has(cellKey(action.cell)) && disturbs(why, action));
-      const inLine = (cells: Map<string, Cell>) => inOrder(line, [...cells.values()]);
+        const cells = new Map(fills.map(({ action }) => [cellKey(action.cell), action.cell]));
+        return {
+          keys: new Set(cells.keys()),
+          cells: inOrder(line, [...cells.values()]),
+          steps: new Set(fills.map(({ move }) => move)).size,
+        };
+      };
+      const refilled = filledBefore((action) => own.has(cellKey(action.cell)));
+      const hidden = filledBefore(
+        (action) => !own.has(cellKey(action.cell)) && disturbs(why, action),
+      );
       const leadIns: string[] = [
-        ...(hidden.size > 0 ? [hints.sameBoard({ line, cells: inLine(hidden) })] : []),
-        ...(refilled.size > 0 ? [hints.sameCell({ line, cells: inLine(refilled) })] : []),
+        ...(hidden.steps > 0
+          ? [hints.sameBoard({ line, cells: hidden.cells, steps: hidden.steps })]
+          : []),
+        ...(refilled.steps > 0
+          ? [hints.sameCell({ line, cells: refilled.cells, steps: refilled.steps })]
+          : []),
       ];
       frames.push({
         kind: "implication",
@@ -532,14 +541,14 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           targets: actions.map((action) => action.cell),
           ghosts: [
             ...ghosts.filter(
-              ({ cell: at }) => !hidden.has(cellKey(at)) && !refilled.has(cellKey(at)),
+              ({ cell: at }) => !hidden.keys.has(cellKey(at)) && !refilled.keys.has(cellKey(at)),
             ),
             ...actions,
           ],
         },
       });
       ghosts.push(...actions);
-      found.push(...actions);
+      found.push(...actions.map((action) => ({ action, move: index })));
     });
 
     // The board at the end of the chain. A cell with two demands stays empty.
@@ -611,7 +620,8 @@ export function hasHints(rules: Rules): boolean {
  *   board that the move follows from; the contradiction comes next.
  *   A move that follows from the last missing hand of a line is told with
  *   what stops that hand in the cells that the move fills; when the hand
- *   fits no cell at all, the frame says that the line cannot be completed.
+ *   fits no cell at all, the frame shows that for every empty cell of the
+ *   line and says that the line cannot be completed.
  *
  * The texts name cells in the order of their line, whatever the order of
  * the lists in the step.

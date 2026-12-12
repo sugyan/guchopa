@@ -55,7 +55,8 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
 | [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
-| `packages/web` | Web app around the player. It runs the engine as a WebAssembly module in a Web Worker; its tests replay the contract file of the engine on the built module and play whole games with the player as judge. |
+| [`packages/web`](packages/web) | Web app around the player. It runs the engine as a WebAssembly module in a Web Worker, and starts a new worker when the module threw anything but a refusal of the engine, such as the trap of a panic; its tests replay the contract file of the engine on the built module and play whole games with the player as judge. |
+| [`scripts/build-player-dist.sh`](scripts/build-player-dist.sh) | Builds the player and assembles the package that the branch `player-dist` holds, from which other projects install it. |
 | [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks the files and the history for content that must not be published. |
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
@@ -63,8 +64,8 @@ the WebAssembly bindings, the command-line tool and the analysis tools.
 
 ## Command line
 
-The tool `guchopa` generates a puzzle from a seed, if wanted of a chosen difficulty, and solves
-and rates a puzzle in the text format:
+The tool `guchopa` generates a puzzle from a seed, if wanted of a chosen difficulty, solves and
+rates a puzzle in the text format, and explains the next step on it:
 
 ```bash
 cargo run --release -p guchopa-cli -- generate --size 6 --seed 1
@@ -72,6 +73,7 @@ cargo run --release -p guchopa-cli -- generate --size 8 --style sign-heavy --for
 cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 --difficulty hard > puzzle.txt
 cargo run --release -p guchopa-cli -- solve puzzle.txt
 cargo run --release -p guchopa-cli -- rate puzzle.txt
+cargo run --release -p guchopa-cli -- hint puzzle.txt
 ```
 
 The same seed, size, style and difficulty always give the same puzzle. The
@@ -111,6 +113,7 @@ and every pull request.
 
 Other projects install the built player from the branch `player-dist`; see
 [Installing](packages/player/README.md#installing) in the README of the player.
+`scripts/build-player-dist.sh` assembles the same package locally.
 
 ## About the rules
 

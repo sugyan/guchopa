@@ -47,7 +47,8 @@ guchopa/
 │   ├── player/             guchopa-player: React player components and the engine contract
 │   └── web/                guchopa-web: web app around the player
 └── scripts/
-    └── check-hygiene.sh    checks the files and the history before publishing
+    ├── build-player-dist.sh  assembles the built player as the branch player-dist holds it
+    └── check-hygiene.sh      checks the files and the history before publishing
 ```
 
 ### Dependency direction
@@ -353,17 +354,27 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
 
 An npm workspace with two packages; both have a README.
 
-- `packages/player` (`guchopa-player`): the React components for playing a puzzle, which are the
-  board, the controls and the `Player` that combines them, and the game state as a pure reducer.
-  It also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
-  that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles and an engine
-  that serves them without WebAssembly. `guchopa-player/testing` also has `verifyStep` and
-  `verifyImplication`, which check a hint as a certificate.
+- `packages/player` (`guchopa-player`): the React components for playing a puzzle and the game
+  state as a pure reducer. `Player` combines the board, the controls, the hint panel and the
+  dialog that describes the rules (`HowToPlay`); `PuzzleApp` puts the form that asks an engine
+  for a new puzzle around it. `hintFrames` (`src/hint/frames.ts`) turns a step of the engine
+  into the frames that the hint panel walks through, and `src/messages.ts` holds every text of
+  the user interface and of the hints, so that a host can replace them. The package also
+  defines the engine contract: the JSON shapes and the asynchronous `Engine` interface that a
+  puzzle generator implements. `guchopa-player/testing` has fixture puzzles, an engine that
+  serves them without WebAssembly, and `verifyStep` and `verifyImplication`, which check a
+  hint as a certificate.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
-  player and runs the WebAssembly engine in a Web Worker (`src/engine/`). `contract/` replays the
-  contract file on the built module and checks the hints of the engine against the player;
-  `scripts/require-wasm.js` stops a script when the module is missing or stale. Its browser
-  tests are in `e2e/`.
+  player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
+  module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
+  as the trap of a panic, is fatal for that instance of the module: the worker does not call
+  it again and marks its answer as `fatal`, and the page stops the worker and starts a new one
+  with the next call. `contract/` replays the contract file on the built module and checks the
+  hints of the engine against the player; `scripts/require-wasm.js` stops a script when the
+  module is missing or stale. Its browser tests are in `e2e/`.
+
+`scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
+`player-dist` publishes on the branch of that name, from which other projects install it.
 
 The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
 (feature `serde`), and hints in those of `guchopa-solver`, so a change to one side has to be

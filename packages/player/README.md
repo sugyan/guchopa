@@ -250,9 +250,10 @@ acts on the answer:
   making, its frame shows its own hand there and says that the cell is empty on the board that
   the move follows from. A move that rests on the last missing hand of a row or column is told
   with what stops that hand in the cells that the move fills; where no cell at all can take the
-  hand, the frame adds that the line cannot be completed. A chain has no greatest length: a
-  puzzle is rated with chains of 12 moves at most, but the hint for a board that right entries
-  have brought about can be a longer one, and the panel has a frame for every move of it.
+  hand, the frame shows what stops it in every empty cell of the line and adds that the line
+  cannot be completed. A chain has no greatest length: a puzzle is rated with chains of 12
+  moves at most, but the hint for a board that right entries have brought about can be a longer
+  one, and the panel has a frame for every move of it.
   Applying a hint is one move for undo.
   The texts name cells by row and column, so the empty cells of the row or column that a frame
   marks carry their number in a corner.
