@@ -36,6 +36,9 @@ defaults:
 
 jobs:
   publish:
+    # A run that is started by hand from another branch must not replace the
+    # build of main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -47,7 +50,8 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
-          # The version range of `engines.node` in package.json.
+          # The range of `engines.node` in package.json, which the action
+          # reads from the file; the runner takes its newest Node inside it.
           node-version-file: package.json
           cache: npm
 
@@ -67,13 +71,14 @@ jobs:
           echo "PLAYER_DIST=$dist" >>"$GITHUB_ENV"
 
       # The commit carries the time of the source commit, so that the same
-      # source gives the same commit.
+      # source gives the same commit and a second run changes nothing. Every
+      # file of the package is added, whatever the runner is set to ignore.
       - name: Push the branch player-dist
         run: |
           source_date=$(git log -1 --format=%cI "$GITHUB_SHA")
           export GIT_AUTHOR_DATE="$source_date" GIT_COMMITTER_DATE="$source_date"
           git -C "$PLAYER_DIST" init -q -b player-dist
-          git -C "$PLAYER_DIST" add --all
+          git -C "$PLAYER_DIST" add --all --force
           git -C "$PLAYER_DIST" \
             -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
