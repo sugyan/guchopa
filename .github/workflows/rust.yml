@@ -1,0 +1,73 @@
+# Checks the Rust workspace: the formatting, the lints and the tests of every
+# crate, and the build of the WebAssembly crate for its own target, which the
+# tests do not make. A second job searches the files and the history for what
+# must not be published.
+name: rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit on the same branch or pull request replaces the run of the
+# one before it.
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # The channel, the components and the targets of rust-toolchain.toml:
+      # without a name, rustup installs the toolchain that the directory asks
+      # for.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - name: Cache the builds
+        uses: swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0 # v2.8.1
+
+      - name: Check the formatting
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build the WebAssembly crate for its target
+        run: cargo build -p guchopa-wasm --target wasm32-unknown-unknown
+
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The whole history: the script reads the message and the added lines
+      # of every commit.
+      - name: Check out
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Search the files and the history
+        run: scripts/check-hygiene.sh
