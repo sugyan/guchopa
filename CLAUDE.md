@@ -144,13 +144,14 @@ never add `rand` or `getrandom` to it.
   The other `sampled_sizes`, two hands from 10x10 to 16x16, come from the chain of `chain.rs`:
   randomised, not proven uniform. Three hands at 9x9 and 12x12 are refused.
 - `chain.rs`: `SwitchChain`, a Markov chain on full boards. A switch move exchanges the two
-  hands of a checkerboard at the crossings of two rows and two columns unless a line would then
-  hold three equal hands. A sample is the board after `switch_proposals(n)` = n^5 proposals from
-  the `diagonal_board`. The start, the order of the two draws of a proposal and the number of
-  proposals are part of what a seed means; tests pin the draws and the boards of a few seeds.
-  The README of the crate has the evidence behind the chain and what is not known about it. The
-  chain is written for both games, but with three hands it is not connected (the diagonal board
-  has no move there) and nothing uses it.
+  hands of a checkerboard at the crossings of two rows and two columns, and a cycle move those
+  of six cells that alternate along three rows and three columns, unless a line would then hold
+  three equal hands. One proposal in eight is a cycle move. A sample is the board after
+  `chain_proposals(n)` = n^5 proposals from the `diagonal_board`. The start, the order of the
+  three draws of a proposal and the number of proposals are part of what a seed means; tests pin
+  the draws and the boards of a few seeds. The README of the crate has the evidence behind the
+  chain and what is not known about it. The chain is written for both games, but nothing is
+  known about it with three hands and nothing uses it there.
 - `reduce.rs`: `reduce` gives every clue of a full board and tries to remove each one once, in
   the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). A removal is kept when the exact
   solver still counts one solution, so the result is minimal. It works for both games.
@@ -166,8 +167,9 @@ never add `rand` or `getrandom` to it.
 - `examples/generate_stats.rs`: the average numbers of givens and signs per size and style and
   the time per puzzle. Run it in release mode.
 - `examples/sampler_stats.rs`: the measurements behind the chain: connectivity and exact mixing
-  on the small boards, comparisons with all boards of 8x8, diagnostics at 10x10 to 16x16 and the
-  time per board. Run it in release mode after a change to the chain, together with the ignored
+  on the small boards, comparisons with all boards of 8x8, the decay of the agreement with an
+  earlier board, diagnostics at 10x10 to 16x16, the boards without a switch move and the time
+  per board. Run it in release mode after a change to the chain, together with the ignored
   tests of `sample.rs`, and bring the numbers in the README up to date.
 
 Generating a puzzle of a chosen difficulty is planned; it will add a condition to the removal
