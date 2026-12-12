@@ -4,8 +4,12 @@ import { formatRequest, parseRequest, sameRequest } from "./url.js";
 
 /** The properties of `App`. */
 export interface AppProps {
-  /** Where the puzzles and the hints come from. Keep it stable. */
-  engine: Engine;
+  /**
+   * Where the puzzles and the hints come from. Keep it stable. An engine
+   * with `restart` is started anew when it could not be started and the
+   * visitor asks to try again.
+   */
+  engine: Engine & { restart?: () => void };
 }
 
 /** What the address bar asks for: a request, or `null` for the form. */
@@ -82,6 +86,9 @@ export function App({ engine }: AppProps) {
           initialRequest={visit.request}
           onGenerated={handleGenerated}
           onCleared={handleCleared}
+          onRetry={() => {
+            engine.restart?.();
+          }}
           hintPlacement="beside"
         />
       </main>

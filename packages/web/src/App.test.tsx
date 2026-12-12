@@ -180,6 +180,61 @@ describe("the start", () => {
   });
 });
 
+describe("an engine that does not start", () => {
+  /** An engine that fails until it is started anew, as the engine behind a worker does. */
+  function stubborn() {
+    const served = engineWithSeeds();
+    let working = false;
+    const refuse = () => Promise.reject(new Error("the module could not be loaded"));
+    const engine = {
+      ...served,
+      info: () => (working ? served.info() : refuse()),
+      generate: (...args: Parameters<Engine["generate"]>) =>
+        working ? served.generate(...args) : refuse(),
+      restart: vi.fn(() => {
+        working = true;
+      }),
+    };
+    return engine;
+  }
+
+  it("is started anew when the visitor tries again", async () => {
+    const engine = stubborn();
+    const { user } = visit("/", engine);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The puzzle generator could not be started.",
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "guchopa" })).toBeInTheDocument();
+    expect(engine.restart).not.toHaveBeenCalled();
+
+    await user.click(button("Try again"));
+    await form();
+    expect(engine.restart).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the puzzle of the link once it has started", async () => {
+    const engine = stubborn();
+    const { user, added } = visit("/?size=4&seed=9", engine);
+    await screen.findByRole("alert");
+    expect(address()).toBe("/?size=4&seed=9");
+
+    await user.click(button("Try again"));
+    await board(4);
+    expect(address()).toBe("/?size=4&seed=9");
+    expect(added()).toBe(0);
+  });
+
+  it("is asked again as it is when it cannot be started anew", async () => {
+    const engine = engineWithSeeds();
+    const info = vi.spyOn(engine, "info").mockRejectedValueOnce(new Error("not yet"));
+    const { user } = visit("/", engine);
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await form();
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the address", () => {
   it("carries the request of a generated puzzle with the seed that was drawn", async () => {
     const { user, added } = visit("/", engineWithSeeds("41"));

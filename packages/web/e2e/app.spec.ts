@@ -1,19 +1,47 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fixtures } from "../../player/src/testing/fixtures.js";
+import { expect, test, type Page } from "@playwright/test";
+import type { Cell, Difficulty, Hand } from "../../player/src/engine/types.js";
+import {
+  boardNames,
+  cellAt,
+  cellName,
+  emptyCells,
+  first,
+  generated,
+  handAt,
+  HAND_NAMES,
+  offeredDifficulties,
+  offeredSizes,
+  queryOf,
+  shownNames,
+  shownSigns,
+  signMarks,
+} from "./contract.js";
 
-function cell(page: Page, row: number, col: number): Locator {
-  return page.getByRole("gridcell", { name: new RegExp(`^Row ${row + 1}, column ${col + 1},`) });
+// Puzzles that the contract file pins, each with the link that leads to it.
+const small = generated("generate-with-defaults");
+const easy = generated("generate-easy");
+const master = generated("generate-master");
+
+const sizes = offeredSizes().map(({ size }) => size);
+const largest = Math.max(...sizes);
+
+const TIER_NAMES: Record<Difficulty, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+  expert: "Expert",
+  master: "Master",
+};
+
+/** The name of a size in the form. */
+function sizeName(size: number): string {
+  return `${size} × ${size}`;
 }
 
-function count(grid: readonly (readonly unknown[])[]): number {
-  return grid.flat().filter((item) => item !== null).length;
-}
-
-/** The labels of all cells: the hands, the givens and the signs of the board on show. */
-function boardLabels(page: Page): Promise<(string | null)[]> {
-  return page
-    .getByRole("gridcell")
-    .evaluateAll((cells) => cells.map((item) => item.getAttribute("aria-label")));
+/** The start of the name of a cell: its place and what it holds. */
+function holding(cell: Cell, hand: Hand | null): RegExp {
+  const held = hand === null ? "empty" : HAND_NAMES[hand];
+  return new RegExp(`^Row ${cell.row + 1}, column ${cell.col + 1}, ${held}`);
 }
 
 function overflow(page: Page): Promise<number> {
@@ -28,22 +56,45 @@ test.describe("the start screen", () => {
     await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
     const form = page.getByRole("form", { name: "New puzzle" });
     await expect(form).toBeVisible();
-    await expect(form.getByRole("group", { name: "Size" }).getByRole("radio")).toHaveCount(4);
-    await expect(form.getByRole("radio", { name: "6 × 6" })).toBeChecked();
+    // The sizes are those of the engine, and so are the difficulties of the size and style.
+    const offered = form.getByRole("group", { name: "Size" }).getByRole("radio");
+    await expect(offered).toHaveCount(sizes.length);
+    for (const size of sizes) {
+      await expect(form.getByRole("radio", { name: sizeName(size) })).toBeVisible();
+    }
+    await expect(form.getByRole("radio", { name: sizeName(6) })).toBeChecked();
     await expect(form.getByRole("radio", { name: "Mixed" })).toBeChecked();
     await expect(form.getByRole("radio", { name: "Any" })).toBeChecked();
+    const tiers = offeredDifficulties(6, "mixed").map((tier) => TIER_NAMES[tier]);
+    await expect(
+      form.getByRole("group", { name: "Difficulty" }).locator(".guchopa-chip"),
+    ).toHaveText(["Any", ...tiers]);
     await expect(form.getByRole("textbox", { name: "Seed" })).toHaveValue("");
     await expect(page.getByRole("grid")).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
   });
 
   test("offers only the difficulties of the chosen size", async ({ page }) => {
+    // A difficulty that the mixed puzzles of one size reach and those of another do not.
+    const pairs = sizes.flatMap((from) =>
+      sizes.flatMap((to) =>
+        offeredDifficulties(from, "mixed")
+          .filter((tier) => !offeredDifficulties(to, "mixed").includes(tier))
+          .map((tier) => ({ from, to, tier })),
+      ),
+    );
+    const [pair] = pairs;
+    test.skip(pair === undefined, "every size reaches the same difficulties");
+    if (pair === undefined) return;
+
     await page.goto("/");
     const difficulties = page.getByRole("group", { name: "Difficulty" }).getByRole("radio");
-    await expect(difficulties).toHaveCount(3);
-    await page.getByRole("radio", { name: "Medium" }).check();
-    await page.getByRole("radio", { name: "4 × 4" }).check();
-    await expect(difficulties).toHaveCount(2);
+    await page.getByRole("radio", { name: sizeName(pair.from) }).check();
+    await expect(difficulties).toHaveCount(offeredDifficulties(pair.from, "mixed").length + 1);
+    await page.getByRole("radio", { name: TIER_NAMES[pair.tier] }).check();
+    await page.getByRole("radio", { name: sizeName(pair.to) }).check();
+    await expect(difficulties).toHaveCount(offeredDifficulties(pair.to, "mixed").length + 1);
+    await expect(page.getByRole("radio", { name: TIER_NAMES[pair.tier] })).toHaveCount(0);
     await expect(page.getByRole("radio", { name: "Any" })).toBeChecked();
   });
 
@@ -83,9 +134,6 @@ test.describe("generating", () => {
 
     await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 6 by 6 cells");
     await expect(page.getByText("Difficulty: Medium")).toBeAttached();
-    await expect(page.getByRole("gridcell", { name: /, given/ })).toHaveCount(
-      count(fixtures.medium6.puzzle.givens),
-    );
     await expect(page.getByRole("form")).toHaveCount(0);
 
     // The seed was drawn at random; the address and the line under the board name it.
@@ -111,38 +159,51 @@ test.describe("generating", () => {
     await expect(page.getByRole("grid")).toBeVisible();
     const address = page.url();
     expect(new URL(address).search).toMatch(/^\?size=6&style=mixed&seed=\d+$/);
-    const before = await boardLabels(page);
+    const before = await shownNames(page);
     expect(before).toHaveLength(36);
-    const signs = await page.locator(".guchopa-sign").count();
+    const signs = await shownSigns(page);
 
     // An entry of the game is not part of the puzzle and does not survive.
-    await cell(page, 0, 2).click();
+    await page
+      .getByRole("gridcell", { name: /, empty/ })
+      .first()
+      .click();
+    await expect(page.getByRole("gridcell", { name: /, rock$|, rock;/ })).not.toHaveCount(0);
     await page.reload();
     await expect(page.getByRole("grid")).toBeVisible();
     expect(page.url()).toBe(address);
-    expect(await boardLabels(page)).toEqual(before);
-    await expect(page.locator(".guchopa-sign")).toHaveCount(signs);
+    expect(await shownNames(page)).toEqual(before);
+    expect(await shownSigns(page)).toEqual(signs);
   });
 
   test("a link with a seed always leads to the same puzzle", async ({ page }) => {
-    // Among the 6x6 fixtures, an odd seed selects the medium one.
-    await page.goto("/?size=6&seed=1");
-    await expect(page.getByRole("gridcell", { name: /, given/ })).toHaveCount(
-      count(fixtures.medium6.puzzle.givens),
+    // The puzzle that the engine makes for this request natively, from the contract file.
+    await page.goto(small.link);
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(await shownNames(page)).toEqual(boardNames(small.puzzle));
+    expect(await shownSigns(page)).toEqual(signMarks(small.puzzle));
+    await expect(
+      page.getByText(`Difficulty: ${TIER_NAMES[small.result.difficulty]}`),
+    ).toBeAttached();
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText(
+      `Seed ${small.request.seed}`,
     );
-    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock, given");
-    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Seed 1");
-    expect(new URL(page.url()).search).toBe("?size=6&seed=1");
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
   });
 
-  test("a link that cannot be served leads to the nearest puzzle and a corrected address", async ({
+  test("a link to a size that is not offered leads to the nearest one and a corrected address", async ({
     page,
   }) => {
-    // No size reaches this difficulty, and no board is that large.
-    await page.goto("/?size=12&difficulty=master&seed=1");
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 10 by 10 cells");
+    const style = offeredDifficulties(largest, "mixed").length > 0 ? "mixed" : null;
+    test.skip(style === null, "the largest size has no mixed puzzles");
+    const corrected = `?size=${largest}&style=mixed&seed=1`;
+
+    await page.goto(`/?size=${largest + 4}&seed=1`);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${largest} by ${largest} cells`,
+    );
     await expect(page.getByRole("alert")).toHaveCount(0);
-    expect(new URL(page.url()).search).toBe("?size=10&style=mixed&seed=1");
+    expect(new URL(page.url()).search).toBe(corrected);
     await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Seed 1");
 
     // The corrected address took the place of the link: there is no way back to it.
@@ -150,7 +211,31 @@ test.describe("generating", () => {
     await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole("grid")).toBeVisible();
-    expect(new URL(page.url()).search).toBe("?size=10&style=mixed&seed=1");
+    expect(new URL(page.url()).search).toBe(corrected);
+  });
+
+  test("a link to a difficulty that is not offered leads to a puzzle of any difficulty", async ({
+    page,
+  }) => {
+    // A size, a style and a difficulty that the engine does not offer together.
+    const gaps = offeredSizes().flatMap(({ size, styles }) =>
+      styles.flatMap(({ style, difficulties }) =>
+        (Object.keys(TIER_NAMES) as Difficulty[])
+          .filter((tier) => difficulties.length > 0 && !difficulties.includes(tier))
+          .map((tier) => ({ size, style, tier })),
+      ),
+    );
+    const [gap] = gaps;
+    test.skip(gap === undefined, "every size and style reaches every difficulty");
+    if (gap === undefined) return;
+
+    await page.goto(`/?size=${gap.size}&difficulty=${gap.tier}&style=${gap.style}&seed=1`);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${gap.size} by ${gap.size} cells`,
+    );
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe(`?size=${gap.size}&style=${gap.style}&seed=1`);
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Any difficulty");
   });
 
   test("a link that makes no sense leads to the form", async ({ page }) => {
@@ -164,7 +249,8 @@ test.describe("the buttons of a game on the narrowest phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
 
   test("share one row under a board that fills the window", async ({ page }) => {
-    await page.goto("/?size=10&seed=0");
+    // The largest board that the engine offers.
+    await page.goto(`/?size=${largest}&seed=0`);
     const buttons = page.getByRole("group", { name: "Game controls" }).getByRole("button");
     await expect(buttons).toHaveCount(5);
     const tops = await buttons.evaluateAll((all) =>
@@ -182,7 +268,7 @@ test.describe("the history", () => {
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
     expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
-    const puzzle = await boardLabels(page);
+    const puzzle = await shownNames(page);
 
     await page.goBack();
     await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
@@ -192,7 +278,7 @@ test.describe("the history", () => {
     await page.goForward();
     await expect(page.getByRole("grid")).toBeVisible();
     expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
-    expect(await boardLabels(page)).toEqual(puzzle);
+    expect(await shownNames(page)).toEqual(puzzle);
   });
 
   test("a new puzzle is a step that can be taken back", async ({ page }) => {
@@ -214,17 +300,18 @@ test.describe("the history", () => {
 
 test.describe("a game in progress", () => {
   test("is left for a new puzzle only after a question", async ({ page }) => {
-    await page.goto("/?size=4&seed=3");
-    await cell(page, 0, 2).click();
-    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
+    const place = first(emptyCells(small.puzzle), "empty cell");
+    await page.goto(small.link);
+    await cellAt(page, place).click();
+    await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
 
     await page.getByRole("button", { name: "New puzzle" }).click();
     const dialog = page.getByRole("dialog", { name: "Leave this puzzle?" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
-    expect(new URL(page.url()).search).toBe("?size=4&seed=3");
+    await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
 
     await page.getByRole("button", { name: "New puzzle" }).click();
     await dialog.getByRole("button", { name: "New puzzle" }).click();
@@ -255,8 +342,9 @@ test.describe("the rules of the game", () => {
   });
 
   test("open from the player and close with Escape, and the game goes on", async ({ page }) => {
-    await page.goto("/?size=6&seed=0");
-    await cell(page, 0, 2).click();
+    const place = first(emptyCells(easy.puzzle), "empty cell");
+    await page.goto(easy.link);
+    await cellAt(page, place).click();
     await page.getByRole("button", { name: "How to play" }).click();
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
@@ -268,7 +356,7 @@ test.describe("the rules of the game", () => {
     await page.keyboard.press("2");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
+    await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
   });
 
   test.describe("on a phone", () => {
@@ -296,7 +384,7 @@ test.describe("the rules of the game on a tablet", () => {
 
   test("stay open after the tap on their button", async ({ page }) => {
     // The board is wide enough for the button to lie beside the dialog.
-    await page.goto("/?size=10&seed=0");
+    await page.goto(`/?size=${largest}&seed=0`);
     await expect(page.getByRole("grid")).toBeVisible();
     await page.getByRole("button", { name: "How to play" }).tap();
     const dialog = page.getByRole("dialog", { name: "How to play" });
@@ -308,59 +396,106 @@ test.describe("the rules of the game on a tablet", () => {
   });
 });
 
+/** The cells that the hint on show is about to fill, from the marks of the board. */
+function targets(page: Page): Promise<Cell[]> {
+  return page.locator('.guchopa-cell[data-highlight="target"]').evaluateAll((cells) =>
+    cells.map((cell) => ({
+      row: Number(cell.getAttribute("data-row")),
+      col: Number(cell.getAttribute("data-col")),
+    })),
+  );
+}
+
+/** How many frames the hint on show has, from its "Step 1 of n". */
+async function frameCount(page: Page): Promise<number> {
+  const progress = await page
+    .getByRole("region", { name: "Hint" })
+    .getByText(/^Step 1 of \d+$/)
+    .innerText();
+  return Number(progress.replace("Step 1 of ", ""));
+}
+
 test.describe("a hint", () => {
   test("is stepped through and applied", async ({ page }) => {
-    // On the first board of this puzzle the engine answers with a prepared step.
-    await page.goto("/?size=6&seed=0");
-    await expect(cell(page, 2, 2)).toHaveAccessibleName(/^Row 3, column 3, empty/);
+    // An easy puzzle: each of its steps looks at one row or column.
+    const { puzzle, solution, link } = easy;
+    await page.goto(link);
+    await expect(page.getByRole("grid")).toBeVisible();
     await page.getByRole("button", { name: "Hint" }).click();
 
     const panel = page.getByRole("region", { name: "Hint" });
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText("Pair");
-    await expect(panel).toContainText("Step 1 of 2");
-    await expect(panel).toContainText("Look at row 3.");
-    // The first frame points at the row and gives nothing away.
-    await expect(page.locator('.guchopa-cell[data-highlight="line"]')).toHaveCount(6);
+    const frames = await frameCount(page);
+    expect(frames).toBeGreaterThan(1);
+    // The first frame points at the row or column and gives nothing away.
+    await expect(panel).toContainText(/Look at (row|column) \d+\./);
+    await expect(page.locator('.guchopa-cell[data-highlight="line"]')).toHaveCount(puzzle.size);
     await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(0);
 
-    await panel.getByRole("button", { name: "Next" }).click();
-    await expect(panel).toContainText("Step 2 of 2");
-    await expect(panel).toContainText("So the cells in columns 3 and 6 must be rock.");
-    await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(2);
-    await expect(page.locator('.guchopa-cell[data-highlight="target"]')).toHaveCount(2);
+    for (let frame = 2; frame <= frames; frame += 1) {
+      await panel.getByRole("button", { name: "Next" }).click();
+      await expect(panel).toContainText(`Step ${frame} of ${frames}`);
+    }
+    // The last frame shows what the step places, and only there can it be applied.
+    const filled = await targets(page);
+    expect(filled.length).toBeGreaterThan(0);
+    await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(filled.length);
+    for (const place of filled) {
+      await expect(cellAt(page, place)).toHaveAccessibleName(cellName(puzzle, place));
+    }
 
     await panel.getByRole("button", { name: "Back" }).click();
-    await expect(panel).toContainText("Step 1 of 2");
+    await expect(panel).toContainText(`Step ${frames - 1} of ${frames}`);
     await panel.getByRole("button", { name: "Next" }).click();
     await panel.getByRole("button", { name: "Apply" }).click();
 
+    // The step filled its cells with the hands of the solution.
     await expect(panel).toBeHidden();
-    await expect(cell(page, 2, 2)).toHaveAccessibleName(/^Row 3, column 3, rock/);
-    await expect(cell(page, 2, 5)).toHaveAccessibleName(/^Row 3, column 6, rock/);
+    for (const place of filled) {
+      await expect(cellAt(page, place)).toHaveAccessibleName(
+        holding(place, handAt(solution, place)),
+      );
+    }
     await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(0);
 
-    // The step is one move, and the hint was counted.
+    // The step is one move.
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(cell(page, 2, 2)).toHaveAccessibleName(/^Row 3, column 3, empty/);
-    await expect(cell(page, 2, 5)).toHaveAccessibleName(/^Row 3, column 6, empty/);
+    expect(await shownNames(page)).toEqual(boardNames(puzzle));
   });
 
   test.describe("that is longer than a short phone leaves room for", () => {
     test.use({ viewport: { width: 360, height: 640 }, hasTouch: true });
 
     test("stays in view together with the cells it explains", async ({ page }) => {
-      // One entry leads to a board for which the engine has a step with a long explanation.
-      await page.goto("/?size=6&seed=1");
-      await cell(page, 2, 1).tap();
-      await cell(page, 2, 1).tap();
-      await expect(cell(page, 2, 1)).toHaveAccessibleName(/^Row 3, column 2, paper/);
-      await page.getByRole("button", { name: "Hint" }).tap();
+      // The hardest puzzle of the contract file: some step of it needs a long explanation.
+      await page.goto(master.link);
+      await expect(page.getByRole("grid")).toBeVisible();
       const panel = page.getByRole("region", { name: "Hint" });
-      await panel.getByRole("button", { name: "Next" }).tap();
-      await expect(panel).toContainText("Step 2 of 2");
-      await expect(page.locator('.guchopa-cell[data-highlight="target"]')).toHaveCount(4);
+      const text = panel.locator(".guchopa-hint-text");
+      const scrolls = () => text.evaluate((element) => element.scrollHeight > element.clientHeight);
+
+      // Follows the hints until one has a frame whose text is longer than its room.
+      const longFrame = async (): Promise<boolean> => {
+        for (let frame = 1, frames = await frameCount(page); ; frame += 1) {
+          if (await scrolls()) return true;
+          if (frame === frames) return false;
+          await panel.getByRole("button", { name: "Next" }).tap();
+          await expect(panel).toContainText(`Step ${frame + 1} of ${frames}`);
+        }
+      };
+      const cells = emptyCells(master.puzzle).length;
+      let found = false;
+      for (let step = 0; step < cells && !found; step += 1) {
+        await page.getByRole("button", { name: "Hint" }).tap();
+        await expect(panel).toBeVisible();
+        found = await longFrame();
+        if (!found) {
+          await panel.getByRole("button", { name: "Apply" }).tap();
+          await expect(panel).toBeHidden();
+        }
+      }
+      expect(found, "a hint of the puzzle has a text that is longer than its room").toBe(true);
 
       // What is cut off by the window, once the page has settled.
       const cutOff = () =>
@@ -377,25 +512,27 @@ test.describe("a hint", () => {
         });
       await expect.poll(cutOff).toEqual([]);
 
-      // The text is longer than its room: it scrolls inside the panel, also by keyboard.
-      const text = panel.locator(".guchopa-hint-text");
+      // The text scrolls inside the panel, also by keyboard, down to its last line.
       await expect(text).toHaveAttribute("tabindex", "0");
-      await expect(
-        panel.getByText(/^So the cells in rows 1, 4 and 6 must be rock/),
-      ).not.toBeInViewport();
+      // How far the end of the text lies under the edge of its room, in pixels.
+      const hidden = () =>
+        text.evaluate((element) => {
+          const end = element.querySelector(".guchopa-hint-frame > :last-child");
+          if (end === null) throw new Error("the hint has no text");
+          return end.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom;
+        });
+      expect(await hidden()).toBeGreaterThan(1);
       await text.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
-      await expect(
-        panel.getByText(/^So the cells in rows 1, 4 and 6 must be rock/),
-      ).toBeInViewport();
+      await expect.poll(hidden).toBeLessThanOrEqual(1);
       expect(await cutOff()).toEqual([]);
       expect(await overflow(page)).toBe(0);
     });
   });
 
   test("lies beside the board on a wide window and under it on a phone", async ({ page }) => {
-    await page.goto("/?size=6&seed=0");
+    await page.goto(easy.link);
     await page.getByRole("button", { name: "Hint" }).click();
     const panel = page.getByRole("region", { name: "Hint" });
     await expect(panel).toBeVisible();

@@ -1,0 +1,214 @@
+/*
+ * What the browser tests know about the engine: the calls of the contract
+ * file with their answers, which the Rust side pins, and what follows from
+ * them for the page. A test opens the link of a call and finds its puzzle
+ * and its solution here, so no test carries a board of its own, and the
+ * tests keep passing when the Rust side writes the file anew.
+ */
+import { expect, type Locator, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import type {
+  Cell,
+  Difficulty,
+  EngineInfo,
+  GenerateRequest,
+  GenerateResult,
+  Hand,
+  Puzzle,
+  SizeInfo,
+  Style,
+} from "../../player/src/engine/types.js";
+import { defaultMessages, type SignRelation } from "../../player/src/messages.js";
+
+interface Entry {
+  method: string;
+  params: unknown;
+  result?: unknown;
+}
+
+const FILE = new URL("../../../crates/guchopa-wasm/tests/fixtures/contract.json", import.meta.url);
+
+const entries = JSON.parse(readFileSync(FILE, "utf8")) as Record<string, Entry | undefined>;
+
+function answered(name: string, method: string): Required<Entry> {
+  const entry = entries[name];
+  if (entry?.method !== method || entry.result === undefined) {
+    throw new Error(`the contract file has no call "${name}" of ${method} with a result`);
+  }
+  return { ...entry, result: entry.result };
+}
+
+/** The names of the hands as the board reads them out. */
+export const HAND_NAMES = ["rock", "paper", "scissors"] as const;
+
+/** A puzzle of the contract file. */
+export interface Generated {
+  request: GenerateRequest;
+  result: GenerateResult;
+  puzzle: Puzzle;
+  solution: Hand[][];
+  /** The path and the query that open the puzzle in the app. */
+  link: string;
+}
+
+/** The query of the link to a request, as the app writes it. */
+export function queryOf(request: GenerateRequest): string {
+  const query = new URLSearchParams();
+  if (request.rules.hands !== 2) query.set("hands", String(request.rules.hands));
+  query.set("size", String(request.size));
+  if (request.difficulty !== undefined) query.set("difficulty", request.difficulty);
+  if (request.style !== undefined) query.set("style", request.style);
+  query.set("seed", request.seed);
+  return `?${query.toString()}`;
+}
+
+/** The call of `generate` with the given name in the contract file. */
+export function generated(name: string): Generated {
+  const entry = answered(name, "generate");
+  const request = entry.params as GenerateRequest;
+  const result = entry.result as GenerateResult;
+  return {
+    request,
+    result,
+    puzzle: result.puzzle,
+    solution: result.solution,
+    link: `/${queryOf(request)}`,
+  };
+}
+
+/** What the engine offers, from the call of `info` in the contract file. */
+export function engineInfo(): EngineInfo {
+  return answered("info", "info").result as EngineInfo;
+}
+
+/** The sizes of the two-hand game that the engine offers, in its order. */
+export function offeredSizes(): SizeInfo[] {
+  const game = engineInfo().games.find(({ rules }) => rules.hands === 2);
+  if (game === undefined) throw new Error("the engine offers no two-hand game");
+  return game.sizes;
+}
+
+/** The difficulties that the engine offers for a size and a style; none where it has no such puzzles. */
+export function offeredDifficulties(size: number, style: Style): Difficulty[] {
+  const styles = offeredSizes().find((item) => item.size === size)?.styles ?? [];
+  return styles.find((item) => item.style === style)?.difficulties ?? [];
+}
+
+/** The cell of the board on show at a place. */
+export function cellAt(page: Page, { row, col }: Cell): Locator {
+  return page.getByRole("gridcell", { name: new RegExp(`^Row ${row + 1}, column ${col + 1},`) });
+}
+
+function cellsOf(puzzle: Puzzle): Cell[] {
+  return puzzle.givens.flatMap((cells, row) => cells.map((_, col) => ({ row, col })));
+}
+
+/** The cells without a given, in row-major order. */
+export function emptyCells(puzzle: Puzzle): Cell[] {
+  return cellsOf(puzzle).filter(({ row, col }) => puzzle.givens[row]?.[col] == null);
+}
+
+/** The cells with a given, in row-major order. */
+export function givenCells(puzzle: Puzzle): Cell[] {
+  return cellsOf(puzzle).filter(({ row, col }) => puzzle.givens[row]?.[col] != null);
+}
+
+/** The first item of a list that the test cannot do without. */
+export function first<T>(items: readonly T[], what: string): T {
+  const [item] = items;
+  if (item === undefined) throw new Error(`the puzzle has no ${what}`);
+  return item;
+}
+
+/** The hand of a cell in a full board. */
+export function handAt(solution: readonly (readonly Hand[])[], { row, col }: Cell): Hand {
+  const hand = solution[row]?.[col];
+  if (hand === undefined) throw new Error(`the solution has no cell in row ${row}, column ${col}`);
+  return hand;
+}
+
+/** The signs around a cell from its own point of view: left, right, above, below. */
+function signsAround(puzzle: Puzzle, { row, col }: Cell): SignRelation[] {
+  const { right, down } = puzzle.signs;
+  const around: [SignRelation["neighbour"], string | null | undefined][] = [
+    ["left", right[row]?.[col - 1]],
+    ["right", right[row]?.[col]],
+    ["above", down[row - 1]?.[col]],
+    ["below", down[row]?.[col]],
+  ];
+  return around.flatMap(([neighbour, sign]) =>
+    sign === "same" || sign === "differ" ? [{ relation: sign, neighbour }] : [],
+  );
+}
+
+/**
+ * The accessible name of a cell of the two-hand game that holds `hand`,
+ * which is the given of the puzzle unless the test says what was entered.
+ */
+export function cellName(puzzle: Puzzle, cell: Cell, entered?: Hand | null): string {
+  const given = puzzle.givens[cell.row]?.[cell.col] ?? null;
+  const hand = given ?? entered ?? null;
+  return defaultMessages.cellLabel({
+    ...cell,
+    hand: hand === null ? null : HAND_NAMES[hand],
+    given: given !== null,
+    flagged: false,
+    conflict: false,
+    signs: signsAround(puzzle, cell),
+  });
+}
+
+/** The accessible names of all cells of a puzzle without entries, in row-major order. */
+export function boardNames(puzzle: Puzzle): string[] {
+  return cellsOf(puzzle).map((cell) => cellName(puzzle, cell));
+}
+
+/** The accessible names of all cells of the board on show, in row-major order. */
+export function shownNames(page: Page): Promise<(string | null)[]> {
+  return page
+    .getByRole("gridcell")
+    .evaluateAll((cells) => cells.map((item) => item.getAttribute("aria-label")));
+}
+
+/** The signs of a puzzle as the board marks them: "row,col,dir,sign", sorted. */
+export function signMarks(puzzle: Puzzle): string[] {
+  const marks = (grid: readonly (readonly (string | null)[])[], dir: string) =>
+    grid.flatMap((signs, row) =>
+      signs.flatMap((sign, col) => (sign === null ? [] : [`${row},${col},${dir},${sign}`])),
+    );
+  return [...marks(puzzle.signs.right, "right"), ...marks(puzzle.signs.down, "down")].sort();
+}
+
+/** The signs of the board on show, in the form of `signMarks`. */
+export async function shownSigns(page: Page): Promise<string[]> {
+  const marks = await page
+    .locator(".guchopa-sign")
+    .evaluateAll((signs) =>
+      signs.map((sign) =>
+        ["row", "col", "dir", "sign"].map((name) => sign.getAttribute(`data-${name}`)).join(","),
+      ),
+    );
+  return marks.sort();
+}
+
+/**
+ * Types the whole solution into the board with the keyboard alone: the
+ * selection walks the rows like a snake, and every cell gets the key of
+ * its hand. Givens ignore the keys.
+ */
+export async function typeSolution(page: Page, solution: readonly (readonly Hand[])[]) {
+  await cellAt(page, { row: 0, col: 0 }).focus();
+  for (const [row, hands] of solution.entries()) {
+    const leftToRight = row % 2 === 0;
+    const columns = hands.map((_, col) => (leftToRight ? col : hands.length - 1 - col));
+    for (const [step, col] of columns.entries()) {
+      if (step > 0) await page.keyboard.press(leftToRight ? "ArrowRight" : "ArrowLeft");
+      const hand = handAt(solution, { row, col });
+      await page.keyboard.press(String(hand + 1));
+      await expect(cellAt(page, { row, col })).toHaveAccessibleName(
+        new RegExp(`^Row ${row + 1}, column ${col + 1}, ${HAND_NAMES[hand]}`),
+      );
+    }
+    await page.keyboard.press("ArrowDown");
+  }
+}
