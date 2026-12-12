@@ -43,6 +43,16 @@
 //! to be needed: it fills a cell of the contradiction or a premise of a later
 //! move that is needed.
 //!
+//! The moves of a round stand in the order in which the solver finds their
+//! deductions, and the moves of one deduction, which share its reason, by
+//! the positions of their cells. So the moves of a deduction stand
+//! together, and the length of a chain, which the limits of a configuration
+//! are about, is the number of its runs of moves with one round and one
+//! reason. The reader counts them itself. It cannot see whether the chain
+//! takes the deductions that the definition asks for, the ones that give
+//! the most of what is needed: that takes every instance of a round, and
+//! [`first_step`] has them.
+//!
 //! The solver looks for a contradiction at the end of a round, and so never
 //! before the first one. The board with nothing but the assumed hand may
 //! therefore break a rule already, and the chain then ends with its first
@@ -112,14 +122,14 @@ pub fn verify_step(
             Technique::LineEnumeration
         }
         Reason::WhatIf { chain, .. } => {
-            if chain.len() <= usize::from(config.short_chain) {
+            let length = length(chain);
+            if length <= usize::from(config.short_chain) {
                 Technique::WhatIfShort
-            } else if chain.len() <= usize::from(config.long_chain) {
+            } else if length <= usize::from(config.long_chain) {
                 Technique::WhatIfLong
             } else {
                 return Err(format!(
-                    "the chain has {} moves, more than the {} that a step may have",
-                    chain.len(),
+                    "the chain has {length} deductions, more than the {} that a step may have",
                     config.long_chain
                 ));
             }
@@ -747,9 +757,6 @@ fn conclusions(
             cells,
             witness,
         } => {
-            if reading == Reading::Link {
-                return Err("a chain has no move of the technique last-pair".to_owned());
-            }
             let view = View::read(puzzle, placed, *line)?;
             let rest = other(*hand)?;
             let slot = view.slot(*edge)?;
@@ -1047,6 +1054,18 @@ impl Groups {
     }
 }
 
+/// The length of a chain: the number of its deductions, which are its runs
+/// of moves with one round and one reason.
+fn length(chain: &[Implication]) -> usize {
+    let starts_a_run = |index: &usize| {
+        let Some(before) = index.checked_sub(1) else {
+            return true;
+        };
+        chain[before].round != chain[*index].round || chain[before].reason != chain[*index].reason
+    };
+    (0..chain.len()).filter(starts_a_run).count()
+}
+
 /// Replays the chain of a what-if on the board `placed` with `assumed` in
 /// `cell` and checks that it ends in `contradiction` and holds no move that
 /// the contradiction does not rest on.
@@ -1114,6 +1133,9 @@ fn replay(
                 ));
             }
             premises.push(relied_on(puzzle, &state, &link.reason));
+            // Two moves with one reason differ in the last part of their
+            // places only, the positions of their cells, so the moves of
+            // one deduction stand together in a chain that is in order.
             let place = order(n, link);
             if last_place.is_some_and(|last| last >= place) {
                 return Err(context(
@@ -1220,7 +1242,10 @@ fn replay(
 
 /// The placed cells that the reason of a move of a chain relies on, on the
 /// board `state` that the move was read on: every placed cell that the
-/// reason names and, for a `last-one`, every placed cell of the line.
+/// reason names and, for a `last-one`, every placed cell of the line. A
+/// `last-pair` names the cells that hold its hand and, with its witness,
+/// the three cells or the two ends of the sign that show what breaks; of
+/// those it relies on the placed ones.
 ///
 /// The reason has passed [`conclusions`] on that board.
 fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
@@ -1235,8 +1260,20 @@ fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
             .cells(puzzle.size())
             .filter(|&cell| state.get(cell).is_some())
             .collect(),
-        Reason::LastPair { .. }
-        | Reason::GroupCount { .. }
+        Reason::LastPair { cells, witness, .. } => {
+            let shown = match *witness {
+                Witness::Triple { cells, .. } => cells.to_vec(),
+                Witness::Sign { edge } => vec![edge.first(), edge.second()],
+            };
+            let mut relied = cells.clone();
+            for cell in shown {
+                if state.get(cell).is_some() && !relied.contains(&cell) {
+                    relied.push(cell);
+                }
+            }
+            relied
+        }
+        Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
         | Reason::WhatIf { .. } => Vec::new(),
@@ -1250,8 +1287,9 @@ fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
 /// The techniques `pair`, `sandwich`, `sign` and `equal-pair-capped` scan
 /// the positions of a line; the last one meets the cap before the pair ahead
 /// of the cap behind it. `quota-full`, `cross-pair-count` and `last-one` try
-/// rock and then paper, and `equal-pair-quota` scans the positions for each
-/// hand. A sign belongs to the line that its edge lies in.
+/// rock and then paper, and `equal-pair-quota` and `last-pair` scan the
+/// positions for each hand. A sign belongs to the line that its edge lies
+/// in.
 ///
 /// The reason and the action have passed [`conclusions`].
 fn order(n: u8, link: &Implication) -> [usize; 5] {
@@ -1273,11 +1311,13 @@ fn order(n: u8, link: &Implication) -> [usize; 5] {
         } => (5, *line, hand.index(), usize::from(edge.position())),
         Reason::CrossPairCount { line, hand, .. } => (6, *line, hand.index(), 0),
         Reason::LastOne { line, hand, .. } => (7, *line, hand.index(), 0),
-        Reason::LastPair { line, .. }
-        | Reason::GroupCount { line, .. }
+        Reason::LastPair {
+            line, edge, hand, ..
+        } => (8, *line, hand.index(), usize::from(edge.position())),
+        Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
-        | Reason::LineEnumeration { line, .. } => (8, *line, 0, 0),
-        Reason::WhatIf { cell, .. } => (8, Line::Row(cell.row), 0, 0),
+        | Reason::LineEnumeration { line, .. } => (9, *line, 0, 0),
+        Reason::WhatIf { cell, .. } => (9, Line::Row(cell.row), 0, 0),
     };
     [
         rung,

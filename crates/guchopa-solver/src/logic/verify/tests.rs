@@ -2118,7 +2118,7 @@ fn a_what_if_that_breaks_a_rule_is_checked() {
 }
 
 #[test]
-fn a_chain_holds_no_technique_beyond_the_eighth() {
+fn a_chain_holds_no_technique_beyond_the_ninth() {
     let (puzzle, placed, reason) = pair_into_triple();
     let actions = [put(0, 0, P)];
     let inner = [
@@ -2134,13 +2134,6 @@ fn a_chain_holds_no_technique_beyond_the_eighth() {
             total: 2,
             completions: vec![vec![R, R, P, R, P, P], vec![R, R, P, P, R, P]],
         },
-        Reason::LastPair {
-            line: ROW,
-            edge: right(0, 3),
-            hand: P,
-            cells: Vec::new(),
-            witness: triple(0, 0, R),
-        },
         Reason::GroupCount {
             line: ROW,
             hand: R,
@@ -2154,7 +2147,6 @@ fn a_chain_holds_no_technique_beyond_the_eighth() {
     for (inner, cause) in inner.into_iter().zip([
         "a chain has no move of the technique balanced-block",
         "a chain has no move of the technique line-enumeration",
-        "a chain has no move of the technique last-pair",
         "a chain has no move of the technique group-count",
         "a chain has no what-if inside",
     ]) {
@@ -2757,6 +2749,198 @@ fn a_last_one_in_a_chain_rests_on_every_placed_cell_of_its_line() {
     );
 }
 
+/// A board on which rock in (1, 5) is copied into (0, 5) and fills the
+/// second row with rocks, whose empty cells take paper. The first row
+/// then lacks two rocks, and its `=` cannot take them: (0, 2) to (0, 4)
+/// would be papers, the last of which the `=` under it has put there. So
+/// (0, 1) is paper, and rock as well, by the `x` over the paper of (1, 1).
+fn last_pair_into_conflict() -> (Puzzle, Grid, Reason) {
+    let (puzzle, placed) = board(&[".=. . . . .", "  x     = =", "R . . R P ."]);
+    let copy = |col, hand| Reason::Sign {
+        edge: down(0, col),
+        sign: Sign::Same,
+        from: cell(1, col),
+        hand,
+    };
+    let full = Reason::QuotaFull {
+        line: Line::Row(1),
+        hand: R,
+        cells: vec![cell(1, 0), cell(1, 3), cell(1, 5)],
+    };
+    let cross = Reason::Sign {
+        edge: down(0, 1),
+        sign: Sign::Differ,
+        from: cell(1, 1),
+        hand: P,
+    };
+    let last_pair = Reason::LastPair {
+        line: ROW,
+        edge: right(0, 0),
+        hand: R,
+        cells: vec![cell(0, 5)],
+        witness: triple(0, 2, P),
+    };
+    let reason = Reason::WhatIf {
+        cell: cell(1, 5),
+        assumed: R,
+        chain: vec![
+            link(1, put(0, 4, P), copy(4, P)),
+            link(1, put(0, 5, R), copy(5, R)),
+            link(1, put(1, 1, P), full.clone()),
+            link(1, put(1, 2, P), full),
+            link(2, put(0, 1, R), cross),
+            link(2, put(0, 0, P), last_pair.clone()),
+            link(2, put(0, 1, P), last_pair),
+        ],
+        contradiction: Contradiction::Conflict { cell: cell(0, 1) },
+    };
+    (puzzle, placed, reason)
+}
+
+#[test]
+fn a_last_pair_in_a_chain_rests_on_the_placed_cells_of_its_witness() {
+    let (puzzle, placed, reason) = last_pair_into_conflict();
+    let actions = [put(1, 5, P)];
+    let check = |reason: &Reason| verify_reason(&puzzle, &placed, &actions, reason);
+    // The chain of the solver leaves out what the conflict does not rest
+    // on: the paper of (1, 2) and the paper of (0, 0).
+    refuse(
+        check(&reason),
+        "the contradiction does not rest on the move paper in (1, 2) of round 1",
+    );
+    let reason = what_if(&reason, |_, _, chain, _| {
+        chain.remove(5);
+        chain.remove(3);
+    });
+    accept(check(&reason));
+    // The paper of (0, 4) is in the chain for the witness alone: the last
+    // pair relies on the placed cells among the three that it shows.
+    // Without that paper the three cells would be papers all the same,
+    // so the shorter chain is a proof as well, though not the one that
+    // shows a reader every hand that the reason names.
+    let without = what_if(&reason, |_, _, chain, _| {
+        chain.remove(0);
+    });
+    accept(check(&without));
+    // The witness has to be the first flaw of the line with the rocks.
+    let wrong = what_if(&reason, |_, _, chain, _| {
+        let Reason::LastPair { witness, .. } = &mut chain[4].reason else {
+            panic!("the last move is the one of the last pair");
+        };
+        *witness = triple(0, 1, P);
+    });
+    refuse(check(&wrong), "round 2, paper in (0, 1)");
+    // The rock that the row holds has to be there when the pair is read.
+    let early = what_if(&reason, |_, _, chain, _| chain[4].round = 1);
+    refuse(check(&early), "not sorted by its rounds");
+    let early = what_if(&reason, |_, _, chain, _| {
+        let last = chain.remove(4);
+        chain.insert(3, Implication { round: 1, ..last });
+    });
+    refuse(
+        check(&early),
+        "round 1, paper in (0, 1): the cell (0, 5) is empty and does not hold rock",
+    );
+}
+
+#[test]
+fn the_length_of_a_chain_is_the_number_of_its_deductions() {
+    // The chain of the last pair with all that its reasons give: seven
+    // moves in five deductions, since the full row and the last pair fill
+    // two cells each. The reader of a reason refuses the two moves that
+    // the conflict does not rest on, so the step is checked without them:
+    // five moves, five deductions.
+    let (puzzle, placed, reason) = last_pair_into_conflict();
+    let needed = what_if(&reason, |_, _, chain, _| {
+        chain.remove(5);
+        chain.remove(3);
+    });
+    let step = |technique, reason: &Reason| Step {
+        technique,
+        actions: vec![put(1, 5, P)],
+        reason: reason.clone(),
+    };
+    let limits = |short_chain, long_chain| LogicConfig {
+        short_chain,
+        long_chain,
+        ..LogicConfig::default()
+    };
+    let (short, long) = (Technique::WhatIfShort, Technique::WhatIfLong);
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(long, &needed),
+        &limits(4, 12),
+    ));
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(short, &needed),
+        &limits(5, 12),
+    ));
+    refuse(
+        verify_step(&puzzle, &placed, &step(long, &needed), &limits(4, 4)),
+        "the chain has 5 deductions, more than the 4",
+    );
+
+    // Three rocks in a row behind a paper: the `=` next to the paper gives
+    // two of them in one deduction, and the `=` under (0, 3) the third.
+    // Three moves, two deductions.
+    let (puzzle, placed) = board(&[". .=. . R .", "      =    ", ". . . R . ."]);
+    let capped = Reason::EqualPairCapped {
+        line: ROW,
+        edge: right(0, 1),
+        cap: cell(0, 0),
+        hand: P,
+    };
+    let copy = Reason::Sign {
+        edge: down(0, 3),
+        sign: Sign::Same,
+        from: cell(1, 3),
+        hand: R,
+    };
+    let reason = Reason::WhatIf {
+        cell: cell(0, 0),
+        assumed: P,
+        chain: vec![
+            link(1, put(0, 3, R), copy),
+            link(1, put(0, 1, R), capped.clone()),
+            link(1, put(0, 2, R), capped),
+        ],
+        contradiction: Contradiction::Rule {
+            violation: Violation::Triple {
+                line: ROW,
+                start: 1,
+                hand: R,
+            },
+        },
+    };
+    let step = |technique| Step {
+        technique,
+        actions: vec![put(0, 0, R)],
+        reason: reason.clone(),
+    };
+    accept(verify_step(&puzzle, &placed, &step(short), &limits(2, 12)));
+    refuse(
+        verify_step(&puzzle, &placed, &step(long), &limits(2, 12)),
+        "its reason is one of what-if-short",
+    );
+    accept(verify_step(&puzzle, &placed, &step(long), &limits(1, 2)));
+    for technique in [short, long] {
+        refuse(
+            verify_step(&puzzle, &placed, &step(technique), &limits(1, 1)),
+            "the chain has 2 deductions, more than the 1",
+        );
+    }
+    // The moves of a deduction stand together: with the sign between the
+    // two rocks of the pair the chain is out of order.
+    let apart = what_if(&reason, |_, _, chain, _| chain.swap(0, 1));
+    refuse(
+        verify_reason(&puzzle, &placed, &[put(0, 0, R)], &apart),
+        "round 1, rock in (0, 3): the move is not in the order",
+    );
+}
+
 #[test]
 fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
     let config = LogicConfig::default();
@@ -2823,7 +3007,7 @@ fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
     for technique in [short, long] {
         refuse(
             verify_step(&puzzle, &placed, &what_if(technique), &limits(2, 3)),
-            "the chain has 4 moves, more than the 3",
+            "the chain has 4 deductions, more than the 3",
         );
     }
     // A solver that stops below the tier of a technique does not use it.

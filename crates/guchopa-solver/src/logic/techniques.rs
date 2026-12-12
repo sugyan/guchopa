@@ -54,10 +54,10 @@ pub(crate) const IN_LINE: [Technique; 12] = [
 ];
 
 /// The techniques that a what-if follows after its assumption: those of
-/// [`IN_LINE`] up to `last-one`. Each of them concludes from a few placed
+/// [`IN_LINE`] up to `last-pair`. Each of them concludes from a few placed
 /// cells and signs that a reader can check at a glance, which is what a
-/// link of a chain has to be.
-pub(crate) const IN_CHAIN: &[Technique] = IN_LINE.split_at(8).0;
+/// deduction of a chain has to be.
+pub(crate) const IN_CHAIN: &[Technique] = IN_LINE.split_at(9).0;
 
 /// Visits the instances of `technique` in the line of `view`, in the order
 /// that the technique defines, and returns [`ControlFlow::Break`] when the
@@ -200,6 +200,12 @@ impl Instance {
     /// line.
     pub(crate) fn premises(&self) -> u16 {
         self.premises
+    }
+
+    /// The positions that the instance fills with rock and those that it
+    /// fills with paper.
+    pub(crate) fn places(&self) -> [u16; 2] {
+        self.place
     }
 
     /// The technique that the instance belongs to.

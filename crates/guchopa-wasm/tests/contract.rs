@@ -25,7 +25,7 @@ use std::{env, fs};
 
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
-use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique};
+use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique, deductions};
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
     serve_info,
@@ -136,12 +136,7 @@ const STEPS: [StepCase; 21] = [
         12,
         Technique::Sandwich,
     ),
-    StepCase::new(
-        "sign",
-        (4, Style::SignHeavy, Some(Difficulty::Master), 12),
-        12,
-        Technique::Sign,
-    ),
+    StepCase::new("sign", (4, Style::Mixed, None, 1), 4, Technique::Sign),
     StepCase::new(
         "quota-full",
         (4, Style::Mixed, None, 0),
@@ -186,7 +181,7 @@ const STEPS: [StepCase; 21] = [
     StepCase::new(
         "last-pair",
         (6, Style::Mixed, None, 25),
-        22,
+        19,
         Technique::LastPair,
     ),
     // The witness is a broken sign.
@@ -226,8 +221,8 @@ const STEPS: [StepCase; 21] = [
     // The chain ends with two hands for one cell.
     StepCase::new(
         "what-if-with-a-conflict",
-        (4, Style::SignHeavy, None, 120),
-        6,
+        (4, Style::Mixed, Some(Difficulty::Expert), 59),
+        2,
         Technique::WhatIfShort,
     ),
     // The chains of the next three end with a broken rule of each kind.
@@ -245,7 +240,7 @@ const STEPS: [StepCase; 21] = [
     ),
     StepCase::new(
         "what-if-with-a-broken-sign",
-        (4, Style::Mixed, Some(Difficulty::Expert), 52),
+        (4, Style::Mixed, Some(Difficulty::Expert), 128),
         0,
         Technique::WhatIfShort,
     ),
@@ -424,15 +419,15 @@ fn hint_calls() -> Vec<Call> {
     ));
 
     // An entry of the player can put every what-if of a board beyond the
-    // number of moves that the solver follows. The hint is then the
+    // number of deductions that the solver follows. The hint is then the
     // what-if with the shortest chain all the same. Here the player has
-    // filled one cell of a puzzle whose first step is a chain of twelve
-    // moves.
+    // filled one cell of a puzzle whose first step is a chain of eleven
+    // deductions.
     let GenerateResult {
         puzzle, solution, ..
-    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 99);
+    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 351);
     let mut board = Board::new(puzzle.givens().clone());
-    let entry = Cell::new(5, 3);
+    let entry = Cell::new(2, 4);
     assert_eq!(board.get(entry), None);
     board.set(entry, Some(solution.get(entry)));
     let Hint::Step(step) = hint(&puzzle, &board) else {
@@ -442,7 +437,8 @@ fn hint_calls() -> Vec<Call> {
         panic!("the hint is a what-if: {step:?}");
     };
     let limit = usize::from(LogicConfig::default().long_chain);
-    assert!(chain.len() > limit, "{}", chain.len());
+    let length = deductions(chain).count();
+    assert!(length > limit, "{length}");
     assert_eq!(step.technique, Technique::WhatIfLong);
     calls.push(Call::new(
         "hint-what-if-beyond-the-limit-of-the-solver",

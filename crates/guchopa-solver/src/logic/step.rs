@@ -27,12 +27,12 @@ const TIERS: [(Technique, Difficulty); 14] = [
     (Technique::WhatIfLong, Difficulty::Master),
 ];
 
-/// The longest chain of a step of [`Technique::WhatIfShort`], unless a
-/// configuration says otherwise.
+/// The longest chain of a step of [`Technique::WhatIfShort`], in
+/// [`deductions`], unless a configuration says otherwise.
 pub(crate) const SHORT_CHAIN: u8 = 4;
 
-/// The longest chain of a step of [`Technique::WhatIfLong`], unless a
-/// configuration says otherwise.
+/// The longest chain of a step of [`Technique::WhatIfLong`], in
+/// [`deductions`], unless a configuration says otherwise.
 pub(crate) const LONG_CHAIN: u8 = 12;
 
 /// The largest number of completions of a line that
@@ -61,9 +61,9 @@ pub enum Difficulty {
     Medium,
     /// A whole line has to be thought through.
     Hard,
-    /// A hand has to be tried and followed for a few moves.
+    /// A hand has to be tried and followed for a few deductions.
     Expert,
-    /// A hand has to be tried and followed for many moves.
+    /// A hand has to be tried and followed for many deductions.
     Master,
 }
 
@@ -452,9 +452,13 @@ pub enum Reason {
         cell: Cell,
         /// The hand that the cell cannot hold.
         assumed: Hand,
-        /// The forced moves that lead to the contradiction, by their rounds
-        /// and, within a round, in the order in which the solver finds
-        /// them.
+        /// The forced moves that lead to the contradiction: one for every
+        /// cell that the chain fills, or two for the cell of a
+        /// [`Contradiction::Conflict`]. They are sorted by their rounds,
+        /// within a round by the order in which the solver finds the
+        /// deductions that give them, and the moves of one deduction by
+        /// their positions in its line. The length of the chain is the
+        /// number of its [`deductions`], not of its moves.
         chain: Vec<Implication>,
         /// What goes wrong at the end of the chain.
         contradiction: Contradiction,
@@ -508,8 +512,58 @@ pub struct Implication {
     pub round: u16,
     /// The move.
     pub action: Action,
-    /// Why the move is forced. It is never a [`Reason::WhatIf`].
+    /// Why the move is forced: what the deduction that gives the move
+    /// found, which is the same for every move of that deduction. The
+    /// chain takes one deduction for as many of its cells as it can, so
+    /// this need not be the cheapest technique that fills the cell. It is
+    /// never a [`Reason::WhatIf`].
     pub reason: Reason,
+}
+
+/// The deductions of the chain of a [`Reason::WhatIf`]: each is one look at
+/// one line by one technique, with every move that the chain takes from it.
+///
+/// A deduction is a run of consecutive moves of the chain with the same
+/// round and the same reason. The length of a chain, which the limits of a
+/// [`LogicConfig`](crate::logic::LogicConfig) are about and which decides
+/// between [`Technique::WhatIfShort`] and [`Technique::WhatIfLong`], is the
+/// number of its deductions.
+///
+/// # Examples
+///
+/// ```
+/// use guchopa_solver::logic::{LogicSolver, Reason, deductions};
+///
+/// let puzzle: guchopa_core::Puzzle = "
+///     +-------------+
+///     | . . . R . . |
+///     |   = =       |
+///     | P . . P . . |
+///     |             |
+///     | . . . . . . |
+///     |             |
+///     | . . . . . . |
+///     |             |
+///     | . . . . . . |
+///     |             |
+///     | . . . . . . |
+///     +-------------+"
+///     .parse()?;
+/// let step = LogicSolver::default()
+///     .next_step(&puzzle, puzzle.givens())?
+///     .expect("a paper in the fifth cell of the second row fails");
+/// let Reason::WhatIf { chain, .. } = &step.reason else {
+///     panic!("the puzzle starts with a what-if");
+/// };
+/// // The second row is full of paper then, which makes its second and
+/// // third cell rock in one deduction. Each of the two signs passes a
+/// // rock on to the first row, where three rocks meet.
+/// assert_eq!(chain.len(), 4);
+/// assert_eq!(deductions(chain).count(), 3);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn deductions(chain: &[Implication]) -> impl Iterator<Item = &[Implication]> {
+    chain.chunk_by(|a, b| a.round == b.round && a.reason == b.reason)
 }
 
 /// The dead end of the chain of a [`Reason::WhatIf`].

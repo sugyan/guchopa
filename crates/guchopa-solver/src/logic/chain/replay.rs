@@ -6,6 +6,10 @@
 //! follow from what its own reason names, on the board, the assumption and
 //! the moves of the earlier rounds of the chain alone. After the last round
 //! the contradiction has to be there.
+//!
+//! The reader also counts the chain as the solver does, in deductions: the
+//! moves of one round with one reason are one look at one line, they stand
+//! together in the chain, and their number decides nothing.
 
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
@@ -13,7 +17,7 @@ use std::ops::ControlFlow;
 use guchopa_core::{Cell, Edge, Grid, Hand, Line, Puzzle, Sign, Violation, violations};
 
 use crate::logic::state::{LineView, other};
-use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique};
+use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique, Witness};
 use crate::logic::techniques::{IN_CHAIN, scan_line};
 use crate::logic::{Difficulty, LogicConfig, LogicSolver};
 use crate::testing::{Lcg, full_board, minimal_puzzle};
@@ -35,7 +39,9 @@ struct Named {
 ///
 /// A reason names the placed cells and the signs that it relies on. Only
 /// `last-one` relies on more than it names: what it says about the cells
-/// that can still take the hand holds for the whole line as it is.
+/// that can still take the hand holds for the whole line as it is. A
+/// `last-pair` names the cells of its witness whether they are placed or
+/// not; it relies on the placed ones.
 fn named(reason: &Reason, puzzle: &Puzzle, cells: &Grid) -> Named {
     let n = puzzle.size();
     let holding = |hand: Hand, named: &[Cell]| named.iter().map(|&cell| (cell, hand)).collect();
@@ -114,8 +120,35 @@ fn named(reason: &Reason, puzzle: &Puzzle, cells: &Grid) -> Named {
                 .filter_map(|edge| Some((edge, puzzle.signs().get(edge)?)))
                 .collect(),
         },
-        Reason::LastPair { .. }
-        | Reason::GroupCount { .. }
+        Reason::LastPair {
+            line,
+            edge,
+            hand,
+            cells: held,
+            witness,
+        } => {
+            // What shows the flaw: three cells, or a sign with its two
+            // ends. The placed ones among these cells count.
+            let (shown, broken) = match *witness {
+                Witness::Triple { cells, .. } => (cells.to_vec(), None),
+                Witness::Sign { edge } => (vec![edge.first(), edge.second()], Some(edge)),
+            };
+            let mut relied: Vec<(Cell, Hand)> = holding(*hand, held);
+            for cell in shown {
+                if let (Some(hand), false) = (cells.get(cell), held.contains(&cell)) {
+                    relied.push((cell, hand));
+                }
+            }
+            let mut signs = vec![(*edge, Sign::Same)];
+            signs.extend(broken.and_then(|edge| Some((edge, puzzle.signs().get(edge)?))));
+            Named {
+                technique: Technique::LastPair,
+                line: *line,
+                cells: relied,
+                signs,
+            }
+        }
+        Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
         | Reason::WhatIf { .. } => {
@@ -204,9 +237,27 @@ fn cells_of(violation: &Violation, puzzle: &Puzzle, cells: &Grid) -> Vec<Cell> {
     }
 }
 
+/// The deductions of `chain`: for each run of moves with one round and one
+/// reason, the place of its first move and the number of its moves.
+fn runs(chain: &[Implication]) -> Vec<(usize, usize)> {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for (at, implication) in chain.iter().enumerate() {
+        match runs.last_mut() {
+            Some((start, moves))
+                if chain[*start].round == implication.round
+                    && chain[*start].reason == implication.reason =>
+            {
+                *moves += 1;
+            }
+            _ => runs.push((at, 1)),
+        }
+    }
+    runs
+}
+
 /// Replays the what-if `step`, which the solver with the limits of
 /// `config` takes on the board of `puzzle` with the cells `placed`, and
-/// returns the number of moves of its chain.
+/// returns the length of its chain: the number of its deductions.
 fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> usize {
     let Reason::WhatIf {
         cell,
@@ -220,20 +271,42 @@ fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> 
     let context = || format!("{step:?}\n{puzzle}\n{placed:?}");
 
     // The step puts the other hand into the cell of the assumption, and
-    // the length of its chain decides which technique it is.
+    // the length of its chain decides which technique it is. The length
+    // is the number of the deductions, whatever number of cells they
+    // fill.
     assert_eq!(placed.get(*cell), None, "{}", context());
     let place = Action::Place {
         cell: *cell,
         hand: other(*assumed),
     };
     assert_eq!(step.actions, [place], "{}", context());
-    let technique = if chain.len() <= usize::from(config.short_chain) {
+    let runs = runs(chain);
+    let length = runs.len();
+    let technique = if length <= usize::from(config.short_chain) {
         Technique::WhatIfShort
     } else {
-        assert!(chain.len() <= usize::from(config.long_chain));
+        assert!(length <= usize::from(config.long_chain));
         Technique::WhatIfLong
     };
     assert_eq!(step.technique, technique, "{}", context());
+
+    // The moves of one deduction stand together: no two runs have the
+    // same round and the same reason. And they are sorted by the
+    // positions of their cells in the line of the reason.
+    for (at, &(start, moves)) in runs.iter().enumerate() {
+        let (first, deduction) = (&chain[start], &chain[start..start + moves]);
+        for &(earlier, _) in &runs[..at] {
+            let same = chain[earlier].round == first.round && chain[earlier].reason == first.reason;
+            assert!(!same, "{}", context());
+        }
+        let line = named(&first.reason, puzzle, placed).line;
+        let positions: Vec<Option<u8>> = deduction
+            .iter()
+            .map(|implication| line.position(implication.action.cell()))
+            .collect();
+        assert!(positions.iter().all(Option::is_some), "{}", context());
+        assert!(positions.is_sorted_by(|a, b| a < b), "{}", context());
+    }
 
     // The chain is sorted by round and, as far as the reasons show it, in
     // the order of the solver: by technique and then by line.
@@ -319,12 +392,12 @@ fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> 
         }
     }
     assert_eq!(needed.len(), chain.len(), "{}", context());
-    chain.len()
+    length
 }
 
 /// Solves minimal puzzles of size `n` with the limits of `config` and
 /// replays every what-if on the way. Returns the number of what-ifs for
-/// every length of the chain.
+/// every length of the chain, in deductions.
 fn replay_all(rng: &mut Lcg, n: u8, puzzles: usize, config: LogicConfig) -> Vec<usize> {
     let solver = LogicSolver::new(config);
     let mut lengths = vec![0; usize::from(config.long_chain) + 1];
@@ -365,8 +438,8 @@ fn every_what_if_of_the_solver_replays() {
 #[test]
 fn every_what_if_replays_without_the_techniques_of_whole_lines() {
     // Without line-enumeration a what-if takes over where the completions
-    // of one line gave the step, also with a chain of fewer than four
-    // moves, and a longer limit lets long chains through.
+    // of one line gave the step, also with a chain of one deduction or of
+    // two, and a longer limit lets long chains through.
     let mut rng = Lcg(32);
     let config = LogicConfig {
         max_tier: Difficulty::Master,
@@ -377,7 +450,7 @@ fn every_what_if_replays_without_the_techniques_of_whole_lines() {
     for (n, puzzles) in [(6, 80), (8, 10)] {
         let lengths = replay_all(&mut rng, n, puzzles, config);
         println!("size {n}: what-ifs by the length of the chain {lengths:?}");
-        assert!(lengths[..4].iter().sum::<usize>() > 0, "{lengths:?}");
+        assert!(lengths[1] + lengths[2] > 0, "{lengths:?}");
         assert!(lengths[13..].iter().sum::<usize>() > 0, "{lengths:?}");
     }
 }

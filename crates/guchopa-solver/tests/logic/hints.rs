@@ -18,6 +18,7 @@ use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
 use guchopa_solver::logic::verify::{first_step, verify_reason, verify_step};
 use guchopa_solver::logic::{
     Action, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Reason, Step, Technique,
+    deductions,
 };
 
 use crate::common::{Lcg, TWO, styled_puzzle};
@@ -114,7 +115,10 @@ fn check_step(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid, step: &Step)
     let context = || format!("{step:#?}\non {placed:?}\nof\n{puzzle}");
     let own = solver.next_step(puzzle, placed).expect("two hands");
     let limit = usize::from(config.short_chain.max(config.long_chain));
-    let beyond = matches!(&step.reason, Reason::WhatIf { chain, .. } if chain.len() > limit);
+    let beyond = matches!(
+        &step.reason,
+        Reason::WhatIf { chain, .. } if deductions(chain).count() > limit
+    );
     if !beyond {
         assert_eq!(own.as_ref(), Some(step), "{}", context());
         if let Err(error) = verify_step(puzzle, placed, step, &config) {
@@ -323,7 +327,13 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
                         style: entry.style,
                         difficulty,
                     };
-                    let made = generate_seeded(seed, &params).expect("an offered request");
+                    // The generator gives a rare difficulty up after a
+                    // number of attempts: the game then starts from the
+                    // next seed that reaches it.
+                    let mut seeds = (seed..).step_by(1_000);
+                    let made = seeds
+                        .find_map(|seed| generate_seeded(seed, &params).ok())
+                        .expect("an offered request");
                     let open: Vec<Cell> = Cell::all(size)
                         .filter(|&cell| made.puzzle.givens().get(cell).is_none())
                         .collect();

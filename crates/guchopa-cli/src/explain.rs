@@ -1505,31 +1505,32 @@ mod tests {
         let conflict = told(
             "
             +---------+
-            | RxP R P |
-            | x       |
-            | P .x. R |
-            |   x     |
-            | . .=. . |
-            |       x |
-            | . R . . |
+            | . . . . |
+            | x   x   |
+            | . . .x. |
+            |         |
+            | .x. . . |
+            |   =     |
+            | . . . R |
             +---------+",
         );
         assert_eq!(
             conflict,
             [
                 "what-if-short (expert), a chain of 4 moves",
-                "Suppose row 2, column 2 holds paper. That forces at the same time:",
-                "  - Row 2, column 3 is rock: in row 2, the cells in columns 1 and 2 both \
-                 hold paper. A third paper next to them would make three in a row.",
-                "  - Row 3, column 2 is rock: in column 2, the cells in rows 1 and 2 both \
-                 hold paper. A third paper next to them would make three in a row.",
+                "Suppose row 3, column 1 holds paper. That forces at the same time:",
+                "  - Row 3, column 2 is rock: in row 3, an x sign joins the cells in columns \
+                 1 and 2: they hold different hands. The cell in column 1 holds paper.",
+                "  - Row 4, column 1 is rock: in column 1, an x sign joins the empty cells \
+                 in rows 1 and 2: exactly one of them is paper. With the 1 cell that already \
+                 holds paper, that makes 2, as many as the column may hold.",
                 "Which in turn forces at the same time:",
-                "  - Row 3, column 3 is paper: in column 3, the cells in rows 1 and 2 both \
-                 hold rock. A third rock next to them would make three in a row.",
-                "  - Row 3, column 3 is rock: in row 3, an = sign joins the cells in columns \
-                 2 and 3: they hold the same hand. The cell in column 2 holds rock.",
-                "Now row 3, column 3 would have to be paper and rock at once.",
-                "So row 2, column 2 cannot hold paper: it is rock.",
+                "  - Row 4, column 2 is rock: in column 2, an = sign joins the cells in rows \
+                 3 and 4: they hold the same hand. The cell in row 3 holds rock.",
+                "  - Row 4, column 2 is paper: row 4 already holds rock in 2 cells, as many \
+                 as a row may hold.",
+                "Now row 4, column 2 would have to be rock and paper at once.",
+                "So row 3, column 1 cannot hold paper: it is rock.",
             ]
         );
     }
@@ -1625,38 +1626,46 @@ mod tests {
         );
     }
 
+    /// A puzzle whose first step is a what-if with two `last-one` of
+    /// three cells, one of two and one of a single cell.
+    const LAST_ONES: &str = "
+        +---------+
+        | . .=. . |
+        | x       |
+        | . . P . |
+        |   =     |
+        | . . . . |
+        |         |
+        | .=. . . |
+        +---------+";
+
     #[test]
     fn a_witness_of_a_broken_sign_names_the_sign() {
-        let long = told(
-            "
-            +---------+
-            | . .=. . |
-            | x       |
-            | . . P . |
-            |   =     |
-            | . . . . |
-            |         |
-            | .=. . . |
-            +---------+",
-        );
-        assert_eq!(long[0], "what-if-long (master), a chain of 6 moves");
+        let long = told(LAST_ONES);
+        assert_eq!(long.len(), 11);
+        assert_eq!(long[0], "what-if-long (master), a chain of 8 moves");
         assert_eq!(
-            long[6],
-            "  - Row 1, column 2 is paper: column 2 needs exactly one more rock; its other \
-             empty cells will be paper. The rock cannot go into row 1: that would break the \
-             = sign between rows 2 and 3."
+            long[1..3],
+            [
+                "Suppose row 2, column 2 holds rock. That forces:",
+                "  - In column 2, rows 1 and 4 are paper and row 3 is rock: column 2 needs \
+                 exactly one more rock; its other empty cells will be paper. The rock cannot \
+                 go into row 1: that would break the = sign between rows 2 and 3. It cannot \
+                 go into row 4: that would break the = sign between rows 2 and 3. That \
+                 leaves row 3 for it.",
+            ]
         );
         assert_eq!(
-            long[10],
-            "Now row 1, column 3 would have to be rock and paper at once."
+            long[9],
+            "Now row 3 holds rock three times in a row, in columns 1 to 3."
         );
     }
 
     #[test]
-    fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
-        // The chain fills the one cell that is left for the paper of row 6,
-        // which rests on what stops the paper in every other cell.
-        let left = told(
+    fn a_last_pair_in_a_chain_is_told_with_its_whole_reason() {
+        // The chain needs one of the two cells of the equal pair: what
+        // stops the paper in both is the reason for that cell too.
+        let pair = told(
             "
             +-------------+
             | R . . P R P |
@@ -1673,23 +1682,50 @@ mod tests {
             +-------------+",
         );
         assert_eq!(
-            left[..2],
+            pair,
             [
                 "what-if-short (expert), a chain of 4 moves",
-                "Suppose row 1, column 2 holds rock. That forces at the same time:",
+                "Suppose row 6, column 3 holds rock. That forces:",
+                "  - In row 6, columns 2 and 5 are paper: in row 6, the cells in columns 3 \
+                 and 4 both hold rock. A third rock next to them would make three in a row.",
+                "Which in turn forces at the same time:",
+                "  - Row 2, column 5 is rock: column 5 already holds paper in 3 cells, as \
+                 many as a column may hold.",
+                "  - Row 2, column 2 is rock: column 2 needs exactly two more paper. An = \
+                 sign joins the empty cells in rows 1 and 2: they hold the same hand. If \
+                 both were paper, every other empty cell of the column would be rock, and \
+                 rows 3 to 5 would hold rock three times in a row.",
+                "Now row 2 holds rock in 4 cells, but it may hold it in 3 only.",
+                "So row 6, column 3 cannot hold rock: it is paper.",
             ]
         );
+    }
+
+    #[test]
+    fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
+        // The last move of this chain fills the one cell that is left for
+        // the rock of column 1, which rests on what stops the rock in
+        // every other cell.
+        let left = told(LAST_ONES);
         assert_eq!(
-            left[6],
-            "  - Row 6, column 5 is paper: row 6 needs exactly one more paper; its other \
-             empty cells will be rock. The paper cannot go into column 3: columns 1 to 3 \
-             would then hold paper three times in a row. It cannot go into column 6: \
-             columns 3 to 5 would then hold rock three times in a row. That leaves column 5 \
-             for it."
+            left[8],
+            "  - Row 3, column 1 is rock: column 1 needs exactly one more rock; its other \
+             empty cells will be paper. The rock cannot go into row 2: that would break the \
+             x sign between rows 1 and 2. That leaves row 3 for it."
+        );
+        // Of the three cells that the `last-one` of row 1 fills, the
+        // chain needs two.
+        assert_eq!(
+            left[5],
+            "  - In row 1, column 1 is rock and column 3 is paper: row 1 needs exactly one \
+             more paper; its other empty cells will be rock. The paper cannot go into \
+             column 1: that would break the = sign between columns 2 and 3. It cannot go \
+             into column 4: that would break the = sign between columns 2 and 3. That \
+             leaves column 3 for it."
         );
 
         // No cell of row 2 can take its last paper. The chain needs the
-        // rock in column 3 only, which rests on that cell alone.
+        // rock in columns 3 and 4, which rests on these two cells alone.
         let none = told(
             "
             +-----------------+
@@ -1710,10 +1746,10 @@ mod tests {
             | . .=. . PxR P R |
             +-----------------+",
         );
-        assert_eq!(none[0], "what-if-long (master), a chain of 5 moves");
         assert_eq!(
-            none[1..8],
+            none,
             [
+                "what-if-short (expert), a chain of 5 moves",
                 "Suppose row 2, column 7 holds paper. That forces:",
                 "  - Row 4, column 7 is rock: column 7 already holds paper in 4 cells, as \
                  many as a column may hold.",
@@ -1723,16 +1759,13 @@ mod tests {
                 "Which in turn forces:",
                 "  - Row 2, column 8 is paper: column 8 already holds rock in 4 cells, as \
                  many as a column may hold.",
-                "Which in turn forces at the same time:",
-            ]
-        );
-        assert_eq!(
-            none[9..],
-            [
-                "  - Row 2, column 3 is rock: row 2 needs exactly one more paper; its other \
-                 empty cells will be rock. The paper cannot go into column 3: columns 4 to 6 \
-                 would then hold rock three times in a row. No other empty cell of the row \
-                 can take it either, so the row cannot be completed at all.",
+                "Which in turn forces:",
+                "  - In row 2, columns 3 and 4 are rock: row 2 needs exactly one more paper; \
+                 its other empty cells will be rock. The paper cannot go into column 3: \
+                 columns 4 to 6 would then hold rock three times in a row. It cannot go \
+                 into column 4: that would break the = sign between columns 4 and 5. No \
+                 other empty cell of the row can take it either, so the row cannot be \
+                 completed at all.",
                 "Now row 2 holds rock three times in a row, in columns 2 to 4.",
                 "So row 2, column 7 cannot hold paper: it is rock.",
             ]
@@ -1838,7 +1871,7 @@ mod tests {
         );
         assert_eq!(
             step_line(100, &what_if),
-            "100  what-if-long      r2c4=R  (chain of 6)"
+            "100  what-if-long      r2c2=P  (chain of 8)"
         );
 
         let steps = [pair.clone(), capped, pair, what_if];

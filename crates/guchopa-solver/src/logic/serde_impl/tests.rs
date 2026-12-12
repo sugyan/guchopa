@@ -563,17 +563,19 @@ fn a_line_enumeration() {
     );
 }
 
-/// A board on which a paper in the second cell of the second row would
-/// force two hands into one cell.
+/// A board on which a paper in the first cell of the third row would force
+/// two hands into one cell: the cell behind it is a rock and passes the
+/// rock down, while the first column, with its `x` and the paper, leaves a
+/// rock for its last cell, which fills the last row with rocks.
 const CONFLICT: &str = "
     +---------+
-    | RxP R P |
-    | x       |
-    | P .x. R |
-    |   x     |
-    | . .=. . |
-    |       x |
-    | . R . . |
+    | . . . . |
+    | x   x   |
+    | . . .x. |
+    |         |
+    | .x. . . |
+    |   =     |
+    | . . . R |
     +---------+";
 
 #[test]
@@ -582,55 +584,57 @@ fn a_what_if_that_ends_in_a_conflict() {
         &first_step(CONFLICT),
         json!({
             "technique": "what-if-short",
-            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 0 }],
+            "actions": [{ "kind": "place", "cell": { "row": 2, "col": 0 }, "hand": 0 }],
             "reason": {
                 "kind": "what-if",
-                "cell": { "row": 1, "col": 1 },
+                "cell": { "row": 2, "col": 0 },
                 "assumed": 1,
                 "chain": [
                     {
                         "round": 1,
-                        "action": { "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 0 },
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
                         "reason": {
-                            "kind": "pair",
-                            "line": { "row": 1 },
-                            "cells": [{ "row": 1, "col": 0 }, { "row": 1, "col": 1 }],
+                            "kind": "sign",
+                            "edge": { "row": 2, "col": 0, "dir": "right" },
+                            "sign": "differ",
+                            "from": { "row": 2, "col": 0 },
                             "hand": 1
                         }
                     },
                     {
                         "round": 1,
-                        "action": { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
+                        "action": { "kind": "place", "cell": { "row": 3, "col": 0 }, "hand": 0 },
                         "reason": {
-                            "kind": "pair",
-                            "line": { "col": 1 },
-                            "cells": [{ "row": 0, "col": 1 }, { "row": 1, "col": 1 }],
-                            "hand": 1
+                            "kind": "cross-pair-count",
+                            "line": { "col": 0 },
+                            "pairs": [{ "row": 0, "col": 0, "dir": "down" }],
+                            "hand": 1,
+                            "cells": [{ "row": 2, "col": 0 }]
                         }
                     },
                     {
                         "round": 2,
-                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 1 },
-                        "reason": {
-                            "kind": "pair",
-                            "line": { "col": 2 },
-                            "cells": [{ "row": 0, "col": 2 }, { "row": 1, "col": 2 }],
-                            "hand": 0
-                        }
-                    },
-                    {
-                        "round": 2,
-                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 0 },
+                        "action": { "kind": "place", "cell": { "row": 3, "col": 1 }, "hand": 0 },
                         "reason": {
                             "kind": "sign",
-                            "edge": { "row": 2, "col": 1, "dir": "right" },
+                            "edge": { "row": 2, "col": 1, "dir": "down" },
                             "sign": "same",
                             "from": { "row": 2, "col": 1 },
                             "hand": 0
                         }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 3, "col": 1 }, "hand": 1 },
+                        "reason": {
+                            "kind": "quota-full",
+                            "line": { "row": 3 },
+                            "hand": 0,
+                            "cells": [{ "row": 3, "col": 0 }, { "row": 3, "col": 3 }]
+                        }
                     }
                 ],
-                "contradiction": { "kind": "conflict", "cell": { "row": 2, "col": 2 } }
+                "contradiction": { "kind": "conflict", "cell": { "row": 3, "col": 1 } }
             }
         }),
     );
@@ -870,8 +874,8 @@ fn a_what_if_that_ends_in_a_broken_sign() {
     );
 }
 
-/// A board on which a paper in the last cell of the second row leads to a
-/// conflict over six moves.
+/// A board on which a rock in the second cell of the second row leads to
+/// three rocks in a row over five deductions.
 const LONG: &str = "
     +---------+
     | . .=. . |
@@ -885,54 +889,24 @@ const LONG: &str = "
 
 #[test]
 fn a_long_what_if_with_witnesses_of_a_broken_sign() {
-    // The chain has six moves, more than a short what-if may have. One of
-    // them is a last-one whose blocked cells would break a sign. Outside
-    // a chain no step has such a witness: a cheaper technique always
-    // fills an empty cell at a sign that a last-one could run into.
-    assert!(LogicConfig::default().short_chain < 6);
+    // The chain has five deductions, more than a short what-if may have,
+    // and they fill eight cells. Three of them are a last-one whose
+    // blocked cells would break a sign. Outside a chain no step has such
+    // a witness: a cheaper technique always fills an empty cell at a sign
+    // that a last-one could run into.
+    assert!(LogicConfig::default().short_chain < 5);
     check(
         &first_step(LONG),
         json!({
             "technique": "what-if-long",
-            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 3 }, "hand": 0 }],
+            "actions": [{ "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 1 }],
             "reason": {
                 "kind": "what-if",
-                "cell": { "row": 1, "col": 3 },
-                "assumed": 1,
+                "cell": { "row": 1, "col": 1 },
+                "assumed": 0,
                 "chain": [
                     {
                         "round": 1,
-                        "action": { "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 0 },
-                        "reason": {
-                            "kind": "pair",
-                            "line": { "row": 1 },
-                            "cells": [{ "row": 1, "col": 2 }, { "row": 1, "col": 3 }],
-                            "hand": 1
-                        }
-                    },
-                    {
-                        "round": 1,
-                        "action": { "kind": "place", "cell": { "row": 1, "col": 0 }, "hand": 0 },
-                        "reason": {
-                            "kind": "quota-full",
-                            "line": { "row": 1 },
-                            "hand": 1,
-                            "cells": [{ "row": 1, "col": 2 }, { "row": 1, "col": 3 }]
-                        }
-                    },
-                    {
-                        "round": 2,
-                        "action": { "kind": "place", "cell": { "row": 0, "col": 0 }, "hand": 1 },
-                        "reason": {
-                            "kind": "sign",
-                            "edge": { "row": 0, "col": 0, "dir": "down" },
-                            "sign": "differ",
-                            "from": { "row": 1, "col": 0 },
-                            "hand": 0
-                        }
-                    },
-                    {
-                        "round": 2,
                         "action": { "kind": "place", "cell": { "row": 0, "col": 1 }, "hand": 1 },
                         "reason": {
                             "kind": "last-one",
@@ -959,28 +933,159 @@ fn a_long_what_if_with_witnesses_of_a_broken_sign() {
                         }
                     },
                     {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 1 }, "hand": 0 },
+                        "reason": {
+                            "kind": "last-one",
+                            "line": { "col": 1 },
+                            "hand": 0,
+                            "cells": [{ "row": 1, "col": 1 }],
+                            "blocked": [
+                                {
+                                    "cell": { "row": 0, "col": 1 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                                    }
+                                },
+                                {
+                                    "cell": { "row": 3, "col": 1 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                                    }
+                                }
+                            ],
+                            "free": [{ "row": 2, "col": 1 }]
+                        }
+                    },
+                    {
+                        "round": 1,
+                        "action": { "kind": "place", "cell": { "row": 3, "col": 1 }, "hand": 1 },
+                        "reason": {
+                            "kind": "last-one",
+                            "line": { "col": 1 },
+                            "hand": 0,
+                            "cells": [{ "row": 1, "col": 1 }],
+                            "blocked": [
+                                {
+                                    "cell": { "row": 0, "col": 1 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                                    }
+                                },
+                                {
+                                    "cell": { "row": 3, "col": 1 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                                    }
+                                }
+                            ],
+                            "free": [{ "row": 2, "col": 1 }]
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 3, "col": 0 }, "hand": 1 },
+                        "reason": {
+                            "kind": "sign",
+                            "edge": { "row": 3, "col": 0, "dir": "right" },
+                            "sign": "same",
+                            "from": { "row": 3, "col": 1 },
+                            "hand": 1
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 0 }, "hand": 0 },
+                        "reason": {
+                            "kind": "last-one",
+                            "line": { "row": 0 },
+                            "hand": 1,
+                            "cells": [{ "row": 0, "col": 1 }],
+                            "blocked": [
+                                {
+                                    "cell": { "row": 0, "col": 0 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 0, "col": 1, "dir": "right" }
+                                    }
+                                },
+                                {
+                                    "cell": { "row": 0, "col": 3 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 0, "col": 1, "dir": "right" }
+                                    }
+                                }
+                            ],
+                            "free": [{ "row": 0, "col": 2 }]
+                        }
+                    },
+                    {
+                        "round": 2,
+                        "action": { "kind": "place", "cell": { "row": 0, "col": 2 }, "hand": 1 },
+                        "reason": {
+                            "kind": "last-one",
+                            "line": { "row": 0 },
+                            "hand": 1,
+                            "cells": [{ "row": 0, "col": 1 }],
+                            "blocked": [
+                                {
+                                    "cell": { "row": 0, "col": 0 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 0, "col": 1, "dir": "right" }
+                                    }
+                                },
+                                {
+                                    "cell": { "row": 0, "col": 3 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 0, "col": 1, "dir": "right" }
+                                    }
+                                }
+                            ],
+                            "free": [{ "row": 0, "col": 2 }]
+                        }
+                    },
+                    {
                         "round": 3,
-                        "action": { "kind": "place", "cell": { "row": 0, "col": 2 }, "hand": 0 },
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 2 }, "hand": 0 },
                         "reason": {
                             "kind": "pair",
-                            "line": { "row": 0 },
-                            "cells": [{ "row": 0, "col": 0 }, { "row": 0, "col": 1 }],
+                            "line": { "col": 2 },
+                            "cells": [{ "row": 0, "col": 2 }, { "row": 1, "col": 2 }],
                             "hand": 1
                         }
                     },
                     {
                         "round": 3,
-                        "action": { "kind": "place", "cell": { "row": 0, "col": 2 }, "hand": 1 },
+                        "action": { "kind": "place", "cell": { "row": 2, "col": 0 }, "hand": 0 },
                         "reason": {
-                            "kind": "sign",
-                            "edge": { "row": 0, "col": 1, "dir": "right" },
-                            "sign": "same",
-                            "from": { "row": 0, "col": 1 },
-                            "hand": 1
+                            "kind": "last-one",
+                            "line": { "col": 0 },
+                            "hand": 0,
+                            "cells": [{ "row": 0, "col": 0 }],
+                            "blocked": [
+                                {
+                                    "cell": { "row": 1, "col": 0 },
+                                    "witness": {
+                                        "kind": "sign",
+                                        "edge": { "row": 0, "col": 0, "dir": "down" }
+                                    }
+                                }
+                            ],
+                            "free": [{ "row": 2, "col": 0 }]
                         }
                     }
                 ],
-                "contradiction": { "kind": "conflict", "cell": { "row": 0, "col": 2 } }
+                "contradiction": {
+                    "kind": "rule",
+                    "violation": { "kind": "triple", "line": { "row": 2 }, "start": 0, "hand": 0 }
+                }
             }
         }),
     );
@@ -1171,13 +1276,13 @@ fn the_fields_are_written_in_the_order_of_the_contract() {
     let text = serde_json::to_string(&first_step(CONFLICT)).unwrap();
     assert!(text.starts_with(concat!(
         r#"{"technique":"what-if-short","#,
-        r#""actions":[{"kind":"place","cell":{"row":1,"col":1},"hand":0}],"#,
-        r#""reason":{"kind":"what-if","cell":{"row":1,"col":1},"assumed":1,"#,
-        r#""chain":[{"round":1,"action":{"kind":"place","cell":{"row":1,"col":2},"hand":0},"#,
-        r#""reason":{"kind":"pair","line":{"row":1},"#,
-        r#""cells":[{"row":1,"col":0},{"row":1,"col":1}],"hand":1}},"#,
+        r#""actions":[{"kind":"place","cell":{"row":2,"col":0},"hand":0}],"#,
+        r#""reason":{"kind":"what-if","cell":{"row":2,"col":0},"assumed":1,"#,
+        r#""chain":[{"round":1,"action":{"kind":"place","cell":{"row":2,"col":1},"hand":0},"#,
+        r#""reason":{"kind":"sign","edge":{"row":2,"col":0,"dir":"right"},"#,
+        r#""sign":"differ","from":{"row":2,"col":0},"hand":1}},"#,
     )));
-    assert!(text.ends_with(r#"],"contradiction":{"kind":"conflict","cell":{"row":2,"col":2}}}}"#));
+    assert!(text.ends_with(r#"],"contradiction":{"kind":"conflict","cell":{"row":3,"col":1}}}}"#));
 
     let hint = Hint::Mistakes {
         cells: vec![Cell::new(0, 1)],

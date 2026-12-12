@@ -241,7 +241,7 @@ mod tests {
 
     /// A seed whose board of size 6 shows that one pass under a cap can
     /// leave a clue that a later pass takes.
-    const ONE_PASS_SEED: u64 = 83;
+    const ONE_PASS_SEED: u64 = 10;
 
     /// Whether `puzzle` has one solution and loses it with any of its
     /// clues.
@@ -384,9 +384,11 @@ mod tests {
     #[test]
     fn one_pass_under_a_cap_is_not_always_enough() {
         // On this board the first pass keeps a sign that can go once
-        // other clues are gone: with all of them, the what-if that the
-        // puzzle needs without the sign reaches its contradiction a round
-        // earlier, on a chain of more moves than the solver follows.
+        // another sign is gone. With that other sign, a cheaper technique
+        // gives two cells that the chain of the first what-if needs, and
+        // it rests on one cell more than the technique that gives them
+        // without it: the chain has thirteen deductions, one more than
+        // the solver follows.
         let exact = ExactSolver::new();
         let logic = capped(Difficulty::Master);
         let acceptable =

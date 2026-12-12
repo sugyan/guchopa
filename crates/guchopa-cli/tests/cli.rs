@@ -92,17 +92,17 @@ hands=3
 /// solver finds one step on it and then no other.
 const UNRATED: &str = "\
 +-------------+
-| . . . . . . |
-|   =         |
-| . . . . P . |
-| x           |
-| . . . . . . |
-| x       x   |
-| . . . . .=. |
+| . . . .=. . |
 |             |
-| . . .=. . . |
-|       =     |
-| . .x.x. . P |
+| . . . .x. . |
+|             |
+| . . . . . . |
+|     =       |
+| . .x. R . . |
+|   =         |
+| . . . . . . |
+| =           |
+| . . . . . . |
 +-------------+
 ";
 
@@ -663,10 +663,10 @@ fn rate_calls_a_puzzle_beyond_the_techniques_unrated() {
         output(&["rate", "--steps"], UNRATED),
         "\
 difficulty: unrated
-steps: 1 (33 cells left empty)
-  what-if-short       1
+steps: 1 (34 cells left empty)
+  what-if-long        1
 
-  1  what-if-short     r6c5=R  (chain of 4)
+  1  what-if-long      r4c5=P  (chain of 8)
 "
     );
     // Without a step there is no list.
@@ -863,37 +863,31 @@ fn hint_says_when_no_technique_finds_a_step() {
     // The one step of the other puzzle is a what-if, told move by move.
     let hint = output(&["hint"], UNRATED);
     let lines: Vec<&str> = hint.lines().collect();
-    assert_eq!(lines.len(), 9, "{hint}");
-    assert_eq!(lines[0], "what-if-short (expert), a chain of 4 moves");
+    assert_eq!(lines.len(), 12, "{hint}");
+    assert_eq!(lines[0], "what-if-long (master), a chain of 8 moves");
+    assert_eq!(lines[1], "Suppose row 4, column 5 holds rock. That forces:");
+    assert_eq!(lines[3], "Which in turn forces at the same time:");
     assert_eq!(
-        lines[1],
-        "Suppose row 6, column 5 holds paper. That forces at the same time:"
-    );
-    assert_eq!(lines[4], "Which in turn forces at the same time:");
-    assert_eq!(
-        lines[7..],
+        lines[10..],
         [
-            "Now row 5, column 4 would have to be rock and paper at once.",
-            "So row 6, column 5 cannot hold paper: it is rock.",
+            "Now row 5, column 3 would have to be paper and rock at once.",
+            "So row 4, column 5 cannot hold rock: it is paper.",
         ]
     );
-    let entered = enter(UNRATED, ["r6c5=R"].into_iter());
+    let entered = enter(UNRATED, ["r4c5=P"].into_iter());
     let args = ["hint", "--board", "-"];
     let path = file("unrated.txt", UNRATED);
     let path = path.to_str().expect("the path is text");
     // The solver stops after that step, because every what-if of the board
-    // has more moves than it follows. A hint shows the shortest of them
-    // all the same.
+    // has a longer chain than it follows. A hint shows the shortest of
+    // them all the same.
     let hint = output(&[args[0], path, args[1], args[2]], &entered);
     let lines: Vec<&str> = hint.lines().collect();
-    assert_eq!(lines[0], "what-if-long (master), a chain of 13 moves");
-    assert_eq!(
-        lines[1],
-        "Suppose row 5, column 6 holds paper. That forces at the same time:"
-    );
+    assert_eq!(lines[0], "what-if-long (master), a chain of 18 moves");
+    assert_eq!(lines[1], "Suppose row 2, column 3 holds rock. That forces:");
     assert_eq!(
         lines.last(),
-        Some(&"So row 5, column 6 cannot hold paper: it is rock.")
+        Some(&"So row 2, column 3 cannot hold rock: it is paper.")
     );
 }
 

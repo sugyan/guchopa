@@ -11,7 +11,9 @@
 use guchopa_core::{Cell, Grid, Hand, Line, Puzzle, Sign, Solution};
 use guchopa_generator::Style;
 use guchopa_solver::logic::verify::verify_step;
-use guchopa_solver::logic::{Action, LogicSolver, Reason, Step, Technique, Witness};
+use guchopa_solver::logic::{
+    Action, Implication, LogicSolver, Reason, Step, Technique, Witness, deductions,
+};
 
 use crate::common::{Lcg, styled_puzzle};
 
@@ -28,7 +30,7 @@ struct Seen {
     /// The moves inside the chains of the what-if steps by the technique
     /// of their reason, in the order of the ladder.
     links: [usize; 14],
-    /// The longest chain.
+    /// The deductions of the longest chain.
     longest: usize,
     /// The wrong copies of steps that the reader refused.
     refused: usize,
@@ -79,6 +81,29 @@ fn flipped(action: Action) -> Action {
 fn behind(line: Line, cell: Cell, n: u8) -> Option<Cell> {
     let pos = line.position(cell)? + 1;
     (pos < n).then(|| line.cell(pos))
+}
+
+/// Whether the move `index` of `chain` fills a cell that the witness of a
+/// `last-pair` of a later round shows.
+///
+/// Such a move can be in the chain for that witness alone. The cells of
+/// the witness that are placed are premises of the `last-pair`, so the
+/// chain holds the moves that fill them. But the reader has no use for
+/// such a move: the line that the reason thinks through holds the same
+/// hand in the cell when the cell is still empty, so the chain without
+/// the move is a proof as well.
+fn shown_by_a_later_witness(chain: &[Implication], index: usize) -> bool {
+    let Implication { round, action, .. } = &chain[index];
+    chain.iter().any(|link| {
+        let Reason::LastPair { witness, .. } = &link.reason else {
+            return false;
+        };
+        let shown = match witness {
+            Witness::Triple { cells, .. } => cells.contains(&action.cell()),
+            Witness::Sign { edge } => [edge.first(), edge.second()].contains(&action.cell()),
+        };
+        link.round > *round && shown
+    })
 }
 
 /// Copies of `step` that are wrong in a single detail each, with the name
@@ -246,6 +271,9 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
                 let Reason::WhatIf { chain, .. } = &mut copy.reason else {
                     return false;
                 };
+                if shown_by_a_later_witness(chain, index) {
+                    return false;
+                }
                 chain.remove(index);
                 true
             });
@@ -312,7 +340,7 @@ fn follow(
         }
         Seen::count(&mut seen.steps, step.technique);
         if let Reason::WhatIf { chain, .. } = &step.reason {
-            seen.longest = seen.longest.max(chain.len());
+            seen.longest = seen.longest.max(deductions(chain).count());
             for link in chain {
                 Seen::count(&mut seen.links, technique_of(&link.reason));
             }
@@ -407,7 +435,7 @@ fn every_step_of_a_large_sample_agrees_with_the_solution_and_passes_the_reader()
     // Every technique makes a step, and every technique that a chain may
     // use is used in one.
     assert!(seen.steps.iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.links[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.links[8..].iter().all(|&count| count == 0), "{seen:?}");
+    assert!(seen.links[..9].iter().all(|&count| count > 0), "{seen:?}");
+    assert!(seen.links[9..].iter().all(|&count| count == 0), "{seen:?}");
     assert!(seen.longest > 4, "{seen:?}");
 }

@@ -216,7 +216,7 @@ mod tests {
     use guchopa_core::{Dir, Edge, Grid, Hand, HandSet, Hands, Rules, Sign, Signs};
 
     use super::super::verify::{verify_reason, verify_step};
-    use super::super::{Action, Difficulty, LogicConfig, Reason, Technique};
+    use super::super::{Action, Difficulty, LogicConfig, Reason, Technique, deductions};
     use super::*;
 
     /// A puzzle with one solution that the techniques of the lowest tier
@@ -444,38 +444,38 @@ mod tests {
         );
     }
 
-    /// A puzzle that the generator made for the rating master. Its
-    /// first step is a what-if with a chain of eleven moves.
+    /// A puzzle with signs only but for one hand, rated master. Its first
+    /// step is a what-if with a chain of eleven deductions.
     const LONG: &str = "
         +-------------+
-        | . .=. . . . |
-        |   x         |
-        | . . P . . R |
-        |   x         |
-        | . . . . . . |
-        |         x   |
         | . . . . . . |
         |             |
+        | . . .=. . . |
+        |             |
+        | . . R . . . |
+        | x         x |
         | . . . . . . |
-        |     x   = x |
-        | . . . .x. . |
+        |             |
+        | . .x. . . . |
+        |   =   = x   |
+        | .x. . .x. . |
         +-------------+";
 
-    /// Another one, with signs only but for one hand. Its first step is a
-    /// what-if with a chain of twelve moves.
+    /// Another one, whose first step is a what-if with a chain of eleven
+    /// deductions as well.
     const LONGER: &str = "
         +-------------+
-        | . .x. .x. . |
-        |   =   x     |
         | . . . .=. . |
+        |     =       |
+        | . .x. . . . |
+        |   =   x     |
+        | . . . . . . |
+        |         =   |
+        | . . . . . . |
         |             |
         | . . . . . . |
-        | =   x     x |
-        | . . . .x. . |
-        |   x         |
-        | . . . .x. . |
-        |   x x       |
-        | . . . . . P |
+        |       x   x |
+        | P .x. . . . |
         +-------------+";
 
     #[test]
@@ -484,11 +484,11 @@ mod tests {
         let config = solver.config();
         // Each puzzle with a cell that the player fills with the hand of
         // the solution, and the lengths of the chain of the first hint
-        // before and after that. The entry puts every chain of the board
-        // beyond the limit of the solver.
+        // before and after that, in deductions. The entry puts every
+        // chain of the board beyond the limit of the solver.
         let games = [
-            (LONG, Cell::new(2, 5), P, 11, 14),
-            (LONGER, Cell::new(5, 3), R, 12, 13),
+            (LONG, Cell::new(2, 4), P, 11, 13),
+            (LONGER, Cell::new(4, 0), R, 11, 14),
         ];
         for (text, cell, hand, before, after) in games {
             let puzzle = puzzle(text);
@@ -500,7 +500,7 @@ mod tests {
             assert_eq!(rated.difficulty, Some(Difficulty::Master));
 
             let chain_of = |step: &Step| match &step.reason {
-                Reason::WhatIf { chain, .. } => chain.len(),
+                Reason::WhatIf { chain, .. } => deductions(chain).count(),
                 reason => panic!("the step is a what-if: {reason:?}"),
             };
             let mut board = start(&puzzle);

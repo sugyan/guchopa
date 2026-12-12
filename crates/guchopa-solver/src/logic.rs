@@ -20,8 +20,9 @@
 //! an empty cell and follows the moves that this forces: if they end in a
 //! contradiction, the cell holds the other hand. Such a what-if is a step
 //! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
-//! number of forced moves that its reason has to show. A puzzle on which
-//! even this fails is unrated.
+//! number of [`deductions`] that its reason has to show: a deduction is
+//! one look at one line and counts once, however many cells it fills. A
+//! puzzle on which even this fails is unrated.
 //!
 //! The same solver gives hints: [`LogicSolver::hint`] takes the board of a
 //! player and answers with a [`Hint`], which is the step that the solver
@@ -47,7 +48,7 @@ pub mod verify;
 pub use hint::{Hint, HintError, InvalidBoard};
 pub use step::{
     Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
-    Witness,
+    Witness, deductions,
 };
 
 use chain::{Refutation, Search};
@@ -71,10 +72,10 @@ pub struct LogicConfig {
     /// The highest tier whose techniques the solver uses. A solver with a
     /// lower limit gives up where a harder technique would be needed.
     pub max_tier: Difficulty,
-    /// The longest chain of forced moves that makes a step of
+    /// The longest chain, counted in [`deductions`], that makes a step of
     /// [`Technique::WhatIfShort`].
     pub short_chain: u8,
-    /// The longest chain of forced moves that makes a step of
+    /// The longest chain, counted in [`deductions`], that makes a step of
     /// [`Technique::WhatIfLong`]. A longer chain makes no step of the
     /// solver, so it never counts for a rating. Only
     /// [`LogicSolver::hint`] shows one, on a board where the solver has
@@ -880,11 +881,9 @@ mod tests {
             action,
             reason,
         };
-        let pair = Reason::Pair {
-            line: Line::Row(1),
-            cells: [cell(1, 3), cell(1, 4)],
-            hand: P,
-        };
+        // The two papers at the end of the row make the third cell a rock
+        // as well, but the full row gives both rocks of the chain, and the
+        // chain takes one deduction for the two.
         let full = Reason::QuotaFull {
             line: Line::Row(1),
             hand: P,
@@ -903,8 +902,8 @@ mod tests {
                 cell: cell(1, 4),
                 assumed: P,
                 chain: vec![
-                    implication(1, place(1, 2, R), pair),
-                    implication(1, place(1, 1, R), full),
+                    implication(1, place(1, 1, R), full.clone()),
+                    implication(1, place(1, 2, R), full),
                     implication(2, place(0, 1, R), copy(1)),
                     implication(2, place(0, 2, R), copy(2)),
                 ],
@@ -938,20 +937,25 @@ mod tests {
         assert_eq!(Technique::WhatIfShort.difficulty(), Difficulty::Expert);
         assert_eq!(Technique::WhatIfLong.difficulty(), Difficulty::Master);
 
-        // The chain has four moves, which is short by default.
+        // The chain fills four cells in three deductions, and the
+        // deductions count: it is short by default.
+        let Reason::WhatIf { chain, .. } = &short.reason else {
+            panic!("the reason of a what-if");
+        };
+        assert_eq!((chain.len(), deductions(chain).count()), (4, 3));
         assert_eq!(next(LogicSolver::default()), Some(short.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 4, 4)), Some(short.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 3, 12)), Some(long.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 0, 4)), Some(long));
+        assert_eq!(next(limited(Difficulty::Master, 3, 3)), Some(short.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 2, 12)), Some(long.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 0, 3)), Some(long));
         // No chain of the board is shorter, so a lower limit leaves
         // nothing.
-        assert_eq!(next(limited(Difficulty::Master, 3, 3)), None);
+        assert_eq!(next(limited(Difficulty::Master, 2, 2)), None);
         assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
 
         // Up to expert only a short chain counts, whatever the limit of
         // the long ones is.
-        assert_eq!(next(limited(Difficulty::Expert, 4, 12)), Some(short));
-        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), None);
+        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), Some(short));
+        assert_eq!(next(limited(Difficulty::Expert, 2, 12)), None);
         assert_eq!(next(limited(Difficulty::Hard, 4, 12)), None);
     }
 

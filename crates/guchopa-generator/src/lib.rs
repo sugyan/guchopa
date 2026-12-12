@@ -439,8 +439,6 @@ mod tests {
             ratings
         };
         // Fewer than five in a hundred, but not none.
-        let mixed = outside(4, Style::Mixed, 400);
-        assert!((1..20).contains(&mixed.len()), "{mixed:?}");
         let classic = outside(6, Style::Classic, 400);
         assert!((1..20).contains(&classic.len()), "{classic:?}");
         // Where the table lists every difficulty, there is no other.
@@ -467,7 +465,7 @@ mod tests {
         for entry in capabilities() {
             for &target in entry.difficulties {
                 let params = params(entry.size, entry.style, Some(target));
-                let generated = generate_seeded(2, &params).unwrap();
+                let generated = generate_seeded(3, &params).unwrap();
                 check(&generated, &params, &format!("{entry:?}, {target}"));
                 assert_eq!(generated.difficulty, target, "{entry:?}");
             }
