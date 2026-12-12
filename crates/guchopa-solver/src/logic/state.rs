@@ -98,6 +98,27 @@ impl LineView {
         self.differ
     }
 
+    /// Whether the placed cells of the line break a rule: three equal
+    /// hands in a row, a hand more often than the quota allows, or a sign
+    /// between two placed cells whose hands do not fit it.
+    ///
+    /// This is the quick form of the question that
+    /// [`guchopa_core::violations`] answers in full, for one line.
+    pub(crate) fn is_broken(&self) -> bool {
+        let [rock, paper] = self.held;
+        let triple = |held: u16| held & (held >> 1) & (held >> 2) != 0;
+        // The slots with two placed ends, and those of them whose ends
+        // hold different hands.
+        let both = self.placed() & (self.placed() >> 1);
+        let unequal = (rock ^ (rock >> 1)) & both;
+        triple(rock)
+            || triple(paper)
+            || rock.count_ones() > self.quota()
+            || paper.count_ones() > self.quota()
+            || self.same & unequal != 0
+            || self.differ & both & !unequal != 0
+    }
+
     /// The view of a line with the given cells and signs, which are listed
     /// in the order of their positions.
     #[cfg(test)]
@@ -187,6 +208,11 @@ impl State {
         state
     }
 
+    /// The size of the board.
+    pub(crate) fn size(&self) -> u8 {
+        self.n
+    }
+
     /// Whether every cell is placed.
     pub(crate) fn is_full(&self) -> bool {
         let rows = &self.held[..usize::from(self.n)];
@@ -238,10 +264,20 @@ impl State {
     /// The placed cells as a grid.
     pub(crate) fn to_grid(&self) -> Grid {
         let mut grid = Grid::new(self.n);
+        self.write_to(&mut grid);
+        grid
+    }
+
+    /// Makes `grid` hold the placed cells and nothing else.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the grid and the board differ in size.
+    pub(crate) fn write_to(&self, grid: &mut Grid) {
+        assert_eq!(grid.size(), self.n, "the grid and the board differ in size");
         for cell in Cell::all(self.n) {
             grid.set(cell, self.get(cell));
         }
-        grid
     }
 }
 
@@ -260,7 +296,7 @@ fn two_hand_index(hand: Hand) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use guchopa_core::{Edge, Hands, Rules, Signs};
+    use guchopa_core::{Edge, Hands, Rules, Signs, Violation, violations};
 
     use super::*;
     use crate::testing::Lcg;
@@ -301,6 +337,7 @@ mod tests {
     #[test]
     fn a_state_shows_every_line_as_the_grid_and_the_signs_have_it() {
         let mut rng = Lcg(6);
+        let (mut sound_lines, mut broken_lines) = (0, 0);
         for &n in TWO.sizes() {
             for _ in 0..10 {
                 let puzzle = scattered(&mut rng, n);
@@ -329,6 +366,16 @@ mod tests {
                     let same = positions(signs.line(line), |sign| sign == Some(Sign::Same));
                     let differ = positions(signs.line(line), |sign| sign == Some(Sign::Differ));
                     assert_eq!((view.same(), view.differ()), (same, differ));
+                    // A line is broken when a rule break lies in it.
+                    let breaks = violations(&puzzle, cells);
+                    let in_line = breaks.iter().any(|&violation| match violation {
+                        Violation::Triple { line: at, .. } => at == line,
+                        Violation::Quota { line: at, .. } => at == line,
+                        Violation::Sign { edge } => edge.line() == line,
+                    });
+                    assert_eq!(view.is_broken(), in_line, "{line:?}\n{puzzle}");
+                    broken_lines += usize::from(in_line);
+                    sound_lines += usize::from(!in_line);
                     // The view of the same cells and signs, built directly.
                     let cells: Vec<Option<Hand>> = cells.line(line).collect();
                     let signs: Vec<Option<Sign>> = signs.line(line).collect();
@@ -338,9 +385,16 @@ mod tests {
                     assert_eq!(state.get(cell), cells.get(cell));
                 }
                 assert_eq!(&state.to_grid(), cells);
+                let mut written = puzzle.givens().clone();
+                State::new(&puzzle, &Grid::new(n)).write_to(&mut written);
+                assert_eq!(written, Grid::new(n));
+                state.write_to(&mut written);
+                assert_eq!(&written, cells);
+                assert_eq!(state.size(), n);
                 assert!(!state.is_full());
             }
         }
+        assert!(sound_lines > 100 && broken_lines > 100);
     }
 
     #[test]

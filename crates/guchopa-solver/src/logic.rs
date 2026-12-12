@@ -15,17 +15,20 @@
 //! The solver reasons about the two-hand game only and refuses a puzzle of
 //! the three-hand game with [`Unsupported`].
 //!
-//! The solver does not climb the whole ladder yet: it applies the
-//! techniques up to [`Technique::LineEnumeration`], the ones that look at
-//! a single line. The two what-if techniques have their names, tiers and
-//! reasons, but a puzzle that needs one of them is left unfinished and
-//! unrated for now.
+//! The techniques up to [`Technique::LineEnumeration`] look at a single
+//! row or column. Where none of them applies, the solver tries a hand in
+//! an empty cell and follows the moves that this forces: if they end in a
+//! contradiction, the cell holds the other hand. Such a what-if is a step
+//! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
+//! number of forced moves that its reason has to show. A puzzle on which
+//! even this fails is unrated.
 
 use std::fmt;
 use std::ops::ControlFlow;
 
 use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
 
+mod chain;
 mod state;
 mod step;
 mod techniques;
@@ -34,7 +37,8 @@ pub use step::{
     Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
 };
 
-use state::State;
+use chain::{Refutation, Search};
+use state::{State, other};
 use techniques::Instance;
 
 /// What a [`LogicSolver`] is allowed to do.
@@ -136,7 +140,9 @@ impl LogicSolver {
     /// Returns [`Unsupported`] for a puzzle of the three-hand game.
     pub fn solve_with_difficulty(&self, puzzle: &Puzzle) -> Result<SolveResult, Unsupported> {
         let mut steps = Vec::new();
-        let solution = self.run(puzzle, |instance| steps.push(instance.step()))?;
+        let solution = self.run(puzzle, |found, state, search| {
+            steps.push(self.step(found, state, search));
+        })?;
         let difficulty = solution.as_ref().map(|_| {
             let tiers = steps.iter().map(|step| step.technique.difficulty());
             tiers.max().unwrap_or(Difficulty::Easy)
@@ -159,7 +165,7 @@ impl LogicSolver {
     ///
     /// Returns [`Unsupported`] for a puzzle of the three-hand game.
     pub fn solvable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
-        Ok(self.run(puzzle, |_| ())?.is_some())
+        Ok(self.run(puzzle, |_, _, _| ())?.is_some())
     }
 
     /// The step that the solver takes first on the board of `puzzle` when
@@ -182,44 +188,109 @@ impl LogicSolver {
     pub fn next_step(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Option<Step>, Unsupported> {
         check_rules(puzzle)?;
         let state = State::new(puzzle, placed);
-        Ok(self.first(&state).map(|instance| instance.step()))
+        let mut search = Search::new(puzzle);
+        let found = self.first(&state, &mut search);
+        Ok(found.map(|found| self.step(&found, &state, &mut search)))
     }
 
-    /// Applies one instance after the other to the givens of `puzzle`,
-    /// each time the first one that the solver finds, and calls `record`
-    /// with each. Returns the solution when the board is full and solves
-    /// the puzzle.
+    /// Applies one step after the other to the givens of `puzzle`, each
+    /// time the first one that the solver finds, and calls `record` with
+    /// each, with the board that it was found on and with the search that
+    /// can explain a what-if. Returns the solution when the board is full
+    /// and solves the puzzle.
     fn run(
         &self,
         puzzle: &Puzzle,
-        mut record: impl FnMut(&Instance),
+        mut record: impl FnMut(&Found, &State, &mut Search<'_>),
     ) -> Result<Option<Solution>, Unsupported> {
         check_rules(puzzle)?;
         let mut state = State::new(puzzle, puzzle.givens());
+        let mut search = Search::new(puzzle);
         while !state.is_full() {
-            let Some(instance) = self.first(&state) else {
+            let Some(found) = self.first(&state, &mut search) else {
                 return Ok(None);
             };
-            record(&instance);
-            // An instance fills at least one empty cell, so this ends.
-            for (cell, hand) in instance.placements() {
-                state.place(cell, hand);
+            record(&found, &state, &mut search);
+            // A step fills at least one empty cell, so this ends.
+            match found {
+                Found::Line(instance) => {
+                    for (cell, hand) in instance.placements() {
+                        state.place(cell, hand);
+                    }
+                }
+                Found::WhatIf(refutation) => {
+                    state.place(refutation.cell, other(refutation.assumed));
+                }
             }
         }
         let solution = Solution::new(puzzle.rules(), &state.to_grid()).ok();
         Ok(solution.filter(|solution| solution.satisfies(puzzle)))
     }
 
-    /// The first instance on the board in the order of the solver, among
-    /// the techniques that the configuration allows.
-    fn first(&self, state: &State) -> Option<Instance> {
+    /// What the solver does first on the board, among the techniques that
+    /// the configuration allows: the first instance of the cheapest
+    /// technique that looks at one line, or else the what-if with the
+    /// shortest chain.
+    fn first(&self, state: &State, search: &mut Search<'_>) -> Option<Found> {
         let mut first = None;
         let _ = techniques::scan(state, &self.config, &mut |instance| {
             first = Some(*instance);
             ControlFlow::Break(())
         });
-        first
+        if let Some(instance) = first {
+            return Some(Found::Line(instance));
+        }
+        let refutation = search.shortest(state, self.longest_chain()?)?;
+        Some(Found::WhatIf(refutation))
     }
+
+    /// The longest chain of a what-if that the configuration allows, or
+    /// `None` when it allows no what-if at all.
+    fn longest_chain(&self) -> Option<usize> {
+        let allows = |technique: Technique| technique.difficulty() <= self.config.max_tier;
+        let short = usize::from(self.config.short_chain);
+        let long = usize::from(self.config.long_chain);
+        if allows(Technique::WhatIfLong) {
+            Some(short.max(long))
+        } else if allows(Technique::WhatIfShort) {
+            Some(short)
+        } else {
+            None
+        }
+    }
+
+    /// The step that `found` makes on the board of `state`, where the
+    /// solver found it.
+    fn step(&self, found: &Found, state: &State, search: &mut Search<'_>) -> Step {
+        match found {
+            Found::Line(instance) => instance.step(),
+            Found::WhatIf(refutation) => {
+                let short = refutation.length <= usize::from(self.config.short_chain);
+                Step {
+                    technique: if short {
+                        Technique::WhatIfShort
+                    } else {
+                        Technique::WhatIfLong
+                    },
+                    actions: vec![Action::Place {
+                        cell: refutation.cell,
+                        hand: other(refutation.assumed),
+                    }],
+                    reason: search.reason(state, refutation),
+                }
+            }
+        }
+    }
+}
+
+/// What the solver finds to do on a board.
+#[derive(Debug, Clone, Copy)]
+enum Found {
+    /// An instance of a technique that looks at one line.
+    Line(Instance),
+    /// A hand that a cell cannot hold, because it leads to a
+    /// contradiction.
+    WhatIf(Refutation),
 }
 
 /// What a [`LogicSolver`] made of a puzzle.

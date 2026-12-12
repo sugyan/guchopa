@@ -49,6 +49,12 @@ pub(crate) const IN_LINE: [Technique; 10] = [
     Technique::LineEnumeration,
 ];
 
+/// The techniques that a what-if follows after its assumption: those of
+/// [`IN_LINE`] up to `last-one`. Each of them concludes from a few placed
+/// cells and signs that a reader can check at a glance, which is what a
+/// link of a chain has to be.
+pub(crate) const IN_CHAIN: &[Technique] = IN_LINE.split_at(8).0;
+
 /// Visits the instances of `technique` in the line of `view`, in the order
 /// that the technique defines, and returns [`ControlFlow::Break`] when the
 /// visitor ended the scan.
@@ -171,6 +177,18 @@ impl Instance {
             && self.premises & !self.view.placed() == 0
     }
 
+    /// The line of the instance.
+    pub(crate) fn line(&self) -> Line {
+        self.view.line()
+    }
+
+    /// The positions of the placed cells that the conclusion relies on: it
+    /// holds on every board that has these cells and the signs of the
+    /// line.
+    pub(crate) fn premises(&self) -> u16 {
+        self.premises
+    }
+
     /// The technique that the instance belongs to.
     pub(crate) fn technique(&self) -> Technique {
         match self.kind {
@@ -244,7 +262,7 @@ fn placing(hand: Hand, positions: u16) -> [u16; 2] {
 }
 
 /// Iterates over the positions of a set in ascending order.
-fn bits(set: u16) -> impl Iterator<Item = u8> {
+pub(crate) fn bits(set: u16) -> impl Iterator<Item = u8> {
     let mut rest = set;
     std::iter::from_fn(move || {
         (rest != 0).then(|| {
