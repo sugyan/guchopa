@@ -65,7 +65,7 @@ The answer:
 ```
 
 `difficulty` is the rating of the puzzle, which is the difficulty of the request if there was
-one. `seed` and `style` repeat the request, with the style that was used if the request named
+one and any of the five otherwise. `seed` and `style` repeat the request, with the style that was used if the request named
 none. `stats.attempts` counts the puzzles that the generator made until one had the difficulty.
 `generatorVersion` tells for how long the seed keeps its puzzle: a generator with another
 version may give another one.
@@ -111,6 +111,12 @@ The notes of a board are checked like its cells and have no part in the hint.
 `techniques` is the whole ladder of the logic solver, the cheapest technique first, and `games`
 is the capability table of the generator: `generate` serves a request if and only if its game,
 its size and its style are listed and its difficulty, if it has one, is among `difficulties`.
+
+`difficulties` lists what a request can ask for, which is what the generator reaches often
+enough. It does not list every rating that an answer can have: a puzzle that is made without a
+difficulty keeps the rating that it happens to get, and for a few in a hundred that is one that
+the list of its size and style lacks, such as a master puzzle among the mixed ones of size 4. Do
+not look the `difficulty` of an answer up in the list of `info`.
 
 ## Errors
 

@@ -18,7 +18,8 @@ pub struct Capability {
     /// Which clues the puzzle keeps.
     pub style: Style,
     /// The difficulties that can be asked for, from the easiest to the
-    /// hardest. There is at least one.
+    /// hardest. There is at least one. A puzzle that is made without a
+    /// difficulty can have any rating, also one that is not listed here.
     pub difficulties: &'static [Difficulty],
 }
 

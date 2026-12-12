@@ -89,6 +89,12 @@ attempts reach it, counted over a thousand attempts by the example `difficulty_s
 why some lists have a gap. No attempt at size 4 was rated hard, although some needed a what-if,
 and without signs few puzzles need a technique above `medium` at all.
 
+The table says what can be asked for, not what a rating can be. A puzzle that is made without
+a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
+list lacks: about 2 in a hundred mixed puzzles of size 4 and classic puzzles of size 6, and
+about 4 in a hundred classic puzzles of size 8. A program that shows the rating of a puzzle
+must not look it up in the list.
+
 ## How a puzzle is made
 
 `generate` makes *attempts*. Each attempt takes its random numbers from where the one before
@@ -143,6 +149,11 @@ The `Style` sets the order of the removal:
 | `Style::Mixed` | `mixed` | hands and signs in one random order | about 4 hands and 6 signs |
 | `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 10 signs |
 | `Style::Classic` | `classic` | the signs are all removed, then the hands are tried | about 9 hands |
+
+A style is an order, not a promise about the clues. A mixed puzzle usually keeps hands and
+signs, but on a small board the signs can all turn out to be spare: about 2 in a hundred mixed
+puzzles of size 4 show hands only. No puzzle of size 6 or 8 did in a sample of 3,000 and of
+600.
 
 ### Time
 

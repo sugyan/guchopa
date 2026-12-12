@@ -284,7 +284,9 @@ pub struct SizeInfo {
 pub struct StyleInfo {
     /// The style.
     pub style: Style,
-    /// The difficulties that can be asked for, the easiest first.
+    /// The difficulties that can be asked for, the easiest first. The
+    /// rating of a puzzle that was made without a difficulty can be any
+    /// of the five, also one that is not in this list.
     pub difficulties: Vec<Difficulty>,
 }
 

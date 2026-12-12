@@ -56,8 +56,10 @@ pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
 /// [`reduce_within`] try to take the clues of a full board away.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Style {
-    /// Hands and signs are tried in one random order. A puzzle keeps some
-    /// of both.
+    /// Hands and signs are tried in one random order. A puzzle usually
+    /// keeps some of both. On a small board the signs can all go: about
+    /// two in a hundred puzzles of size 4 show hands only, like a classic
+    /// one.
     #[default]
     Mixed,
     /// All hands are tried before the signs. A puzzle keeps few hands and
@@ -389,7 +391,9 @@ mod tests {
         assert_eq!(stats.signs as usize, puzzle.signs().count());
         assert!((1..=MAX_ATTEMPTS).contains(&stats.attempts));
         assert!(stats.givens >= 1);
-        assert_eq!(stats.signs == 0, params.style == Style::Classic);
+        if params.style == Style::Classic {
+            assert_eq!(stats.signs, 0, "{context}");
+        }
     }
 
     #[test]
@@ -407,6 +411,55 @@ mod tests {
         }
         // Without a target the puzzles come in every difficulty.
         assert_eq!(seen, [true; 5]);
+    }
+
+    #[test]
+    fn a_puzzle_of_any_difficulty_can_be_rated_outside_the_table() {
+        // The table lists what at least one attempt in twenty reaches. A
+        // request without a difficulty returns its first attempt, also
+        // when that is one of the rare ones.
+        let outside = |size, style, seeds| {
+            let entry = capabilities()
+                .iter()
+                .find(|entry| (entry.size, entry.style) == (size, style))
+                .expect("the table has the size and the style");
+            let params = params(size, style, None);
+            let mut ratings = Vec::new();
+            for seed in 0..seeds {
+                let generated = generate_seeded(seed, &params).unwrap();
+                if !entry.difficulties.contains(&generated.difficulty) {
+                    let asked = GeneratorParams {
+                        difficulty: Some(generated.difficulty),
+                        ..params
+                    };
+                    assert!(!asked.is_offered(), "{asked:?}");
+                    ratings.push(generated.difficulty);
+                }
+            }
+            ratings
+        };
+        // Fewer than five in a hundred, but not none.
+        let mixed = outside(4, Style::Mixed, 400);
+        assert!((1..20).contains(&mixed.len()), "{mixed:?}");
+        let classic = outside(6, Style::Classic, 400);
+        assert!((1..20).contains(&classic.len()), "{classic:?}");
+        // Where the table lists every difficulty, there is no other.
+        assert_eq!(outside(6, Style::Mixed, 20), []);
+    }
+
+    #[test]
+    fn a_small_mixed_puzzle_can_end_without_a_sign() {
+        let signs = |size, style, seeds| {
+            let params = params(size, style, Some(Difficulty::Easy));
+            let puzzles = (0..seeds).map(move |seed| generate_seeded(seed, &params).unwrap());
+            puzzles.map(|generated| generated.stats.signs)
+        };
+        // A few mixed puzzles of size 4 keep hands only, most keep signs.
+        let without = signs(4, Style::Mixed, 300).filter(|&signs| signs == 0);
+        assert!((1..30).contains(&without.count()));
+        // A sign-heavy puzzle keeps signs, and a classic one never does.
+        assert!(signs(4, Style::SignHeavy, 300).all(|signs| signs > 0));
+        assert!(signs(4, Style::Classic, 300).all(|signs| signs == 0));
     }
 
     #[test]
