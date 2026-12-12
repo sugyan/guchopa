@@ -18,23 +18,39 @@ cargo run -p guchopa-cli -- --help      # or run it through cargo
 ## `guchopa generate`
 
 ```text
-guchopa generate --size <N> [--seed <U64>] [--style <STYLE>] [--format <FORMAT>]
+guchopa generate --size <N> [--seed <U64>] [--style <STYLE>] [--difficulty <DIFFICULTY>]
+                 [--format <FORMAT>]
 ```
 
-Prints a puzzle of the two-hand game with exactly one solution.
+Prints a puzzle of the two-hand game with exactly one solution, which the techniques of the
+logic solver find.
 
 | Option | Values | Meaning |
 |---|---|---|
 | `--size` | `4`, `6`, `8` | The number of rows and columns of the board. |
-| `--seed` | 0 to 18446744073709551615 | The same seed, size and style give the same puzzle. Without the option, a seed is taken from the clock and printed to standard error as `seed: <number>`. |
+| `--seed` | 0 to 18446744073709551615 | The same seed, size, style and difficulty give the same puzzle. Without the option, a seed is taken from the clock and printed to standard error as `seed: <number>`. |
 | `--style` | `mixed` (default), `sign-heavy`, `classic` | Which clues the puzzle keeps: given hands and signs, a single given hand and many signs, or given hands only. |
+| `--difficulty` | `easy`, `medium`, `hard`, `expert`, `master` | The rating that the puzzle has: the tier of the hardest technique that it needs, as `guchopa rate` prints it. Without the option, the puzzle has whatever rating it happens to get. |
 | `--format` | `text` (default), `json` | How the puzzle is printed. |
 
+Not every difficulty can be had on every board:
+
+| Size | `mixed` | `sign-heavy` | `classic` |
+|---|---|---|---|
+| 4 | easy, medium, expert | easy, medium, expert, master | easy |
+| 6 | easy to master | easy to master | easy, medium |
+| 8 | easy to master | easy to master | easy, medium, expert |
+
+A request outside this table fails with a message that lists what is offered.
+
 The text format is the one of `guchopa-core`, where `.` is an empty cell, `R` and `P` are rock and
-paper, and `=` and `x` join equal and different hands:
+paper, and `=` and `x` join equal and different hands. The rating of the puzzle is printed to
+standard error, as the first line here, so that standard output holds the puzzle alone and can
+be piped into the other commands or written to a file:
 
 ```text
 $ guchopa generate --size 6 --seed 1
+difficulty: medium
 +-------------+
 | . . . . . . |
 |             |
@@ -50,15 +66,20 @@ $ guchopa generate --size 6 --seed 1
 +-------------+
 ```
 
+The examples of the other commands read this puzzle from the file `puzzle.txt`, written with
+`guchopa generate --size 6 --seed 1 > puzzle.txt`. A pipe works as well:
+`guchopa generate --size 6 --seed 1 | guchopa rate`.
+
 With `--format json`, the output is one line with one object:
 
 | Field | Contents |
 |---|---|
 | `puzzle` | The puzzle: `{ "rules": { "hands": 2 }, "size": 6, "givens": ..., "signs": ... }`, as `guchopa-core` describes it. |
 | `solution` | The rows of the solution, each a list of hands: `0` for rock and `1` for paper. |
+| `difficulty` | The rating of the puzzle: `"easy"`, `"medium"`, `"hard"`, `"expert"` or `"master"`. |
 | `seed` | The seed in decimal digits, as text, because a JSON number cannot hold every seed. |
 | `style` | The name of the style. |
-| `stats` | `{ "givens": 7, "signs": 2, "attempts": 1 }`: the numbers of given hands and of signs, and how many puzzles were made to get this one. |
+| `stats` | `{ "givens": 7, "signs": 2, "attempts": 1 }`: the numbers of given hands and of signs, and how many puzzles were made to get this one. Without a difficulty the first puzzle is taken; with one, puzzles are made until one has that rating. |
 | `generatorVersion` | The version of the generator. A seed gives the same puzzle for as long as it stays the same. |
 
 ## `guchopa solve`
@@ -73,7 +94,7 @@ every board size. The tool does not support the three-hand game yet: a puzzle of
 starts with the line `hands=3`, is refused with a message that says so.
 
 ```text
-$ guchopa generate --size 6 --seed 1 | guchopa solve
+$ guchopa solve puzzle.txt
 +-------------+
 | R P P R R P |
 |             |
@@ -114,7 +135,7 @@ of steps, and how many steps each technique made, in the order in which the solv
 techniques:
 
 ```text
-$ guchopa generate --size 6 --seed 1 | guchopa rate
+$ guchopa rate puzzle.txt
 difficulty: medium
 steps: 24
   pair               12
@@ -131,7 +152,21 @@ counted from 1. A what-if, which tries a hand and follows the moves that it forc
 contradiction, also shows how many moves its chain has:
 
 ```text
-$ guchopa generate --size 6 --seed 25 | guchopa rate --steps
+$ cat beyond.txt
++-------------+
+| . . . . . . |
+|   =         |
+| . . . . P . |
+| x           |
+| . . . . . . |
+| x       x   |
+| . . . . .=. |
+|             |
+| . . .=. . . |
+|       =     |
+| . .x.x. . P |
++-------------+
+$ guchopa rate --steps beyond.txt
 difficulty: unrated
 steps: 1 (33 cells left empty)
   what-if-short       1
@@ -140,8 +175,8 @@ steps: 1 (33 cells left empty)
 ```
 
 This puzzle is `unrated`: it has one solution, but the techniques do not find it. The steps are
-the ones that the solver found before it stopped, and the command still succeeds. A puzzle
-without exactly one solution fails as it does for `solve`.
+the ones that the solver found before it stopped, and the command still succeeds. `generate`
+never prints such a puzzle. A puzzle without exactly one solution fails as it does for `solve`.
 
 ## `guchopa hint`
 
@@ -158,7 +193,7 @@ the logic solver takes first there.
 | `--format` | `text` (default), `json` | How the hint is printed. |
 
 ```text
-$ guchopa generate --size 6 --seed 1 | guchopa hint
+$ guchopa hint puzzle.txt
 pair (easy)
 In row 4, the cells in columns 4 and 5 both hold rock. A third rock next to them would make three in a row.
 So in row 4, columns 3 and 6 are paper.
@@ -170,7 +205,7 @@ moves of a round follow from the assumed hand and from the rounds before it, so 
 no move relies on another.
 
 ```text
-$ guchopa generate --size 6 --seed 25 | guchopa hint
+$ guchopa hint beyond.txt
 what-if-short (expert), a chain of 4 moves
 Suppose row 6, column 5 holds paper. That forces:
   - Row 6, column 4 is rock: in row 6, the cells in columns 5 and 6 both hold paper. A third paper next to them would make three in a row.
@@ -198,7 +233,7 @@ With `--format json`, the output is one line with the hint in the shape that the
 reads, as `guchopa-solver` describes it. Rows and columns are counted from 0 there:
 
 ```text
-$ guchopa generate --size 6 --seed 1 | guchopa hint --format json
+$ guchopa hint --format json puzzle.txt
 {"kind":"step","step":{"technique":"pair","actions":[{"kind":"place","cell":{"row":3,"col":2},"hand":1},{"kind":"place","cell":{"row":3,"col":5},"hand":1}],"reason":{"kind":"pair","line":{"row":3},"cells":[{"row":3,"col":3},{"row":3,"col":4}],"hand":0}}}
 ```
 
@@ -207,5 +242,5 @@ $ guchopa generate --size 6 --seed 1 | guchopa hint --format json
 | Status | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | The command failed: a size that is not offered, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle of the three-hand game, a puzzle without exactly one solution, or a board that does not belong to the puzzle. The message on standard error starts with `guchopa:`. |
+| 1 | The command failed: a size, a style or a difficulty that is not offered, a difficulty that no attempt reached, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle of the three-hand game, a puzzle without exactly one solution, or a board that does not belong to the puzzle. The message on standard error starts with `guchopa:`. |
 | 2 | The command line is malformed. |
