@@ -22,6 +22,10 @@
 //! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
 //! number of forced moves that its reason has to show. A puzzle on which
 //! even this fails is unrated.
+//!
+//! The same solver gives hints: [`LogicSolver::hint`] takes the board of a
+//! player and answers with a [`Hint`], which is the step that the solver
+//! takes first there, unless the board holds a mistake or is solved.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -29,12 +33,14 @@ use std::ops::ControlFlow;
 use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
 
 mod chain;
+mod hint;
 mod state;
 mod step;
 mod techniques;
 #[cfg(any(test, feature = "testing"))]
 pub mod verify;
 
+pub use hint::{Hint, HintError, InvalidBoard};
 pub use step::{
     Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
 };
