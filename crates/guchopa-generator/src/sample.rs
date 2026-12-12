@@ -5,7 +5,7 @@ use guchopa_solver::LineTable;
 use rand_core::Rng;
 
 use crate::GenerateError;
-use crate::chain::{SwitchChain, diagonal_board, switch_proposals};
+use crate::chain::{SwitchChain, chain_proposals, diagonal_board};
 use crate::rng::Draw;
 
 /// The board sizes of the two-hand game that [`sample_solution`] draws.
@@ -76,7 +76,7 @@ pub const fn exact_sizes(rules: Rules) -> &'static [u8] {
 /// # The larger sizes
 ///
 /// A [`SwitchChain`] starts at the [`diagonal_board`], makes
-/// [`switch_proposals`] proposals and returns the board it has reached.
+/// [`chain_proposals`] proposals and returns the board it has reached.
 /// The number of proposals depends on the size alone, so a board takes the
 /// same work whatever the random numbers are.
 ///
@@ -115,7 +115,7 @@ pub fn sample_solution<R: Rng + ?Sized>(
 fn by_chain<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
     let start = diagonal_board(rules, size).expect("the rules allow every sampled size");
     let mut chain = SwitchChain::new(&start);
-    chain.run(rng, switch_proposals(size));
+    chain.run(rng, chain_proposals(size));
     chain.solution()
 }
 
@@ -319,16 +319,16 @@ mod tests {
                 10,
                 0,
                 &[
-                    "PPRPPRRPRR",
-                    "PRPPRPRRPR",
-                    "RPRRPRPPRP",
-                    "PPRRPPRPRR",
-                    "RRPPRRPRPP",
-                    "RRPRPPRPPR",
-                    "PPRPRRPRRP",
-                    "RRPRPRPRPP",
-                    "RPRPRPRPPR",
-                    "PRPRRPPRRP",
+                    "RPPRPRPRPR",
+                    "PRRPRPRPPR",
+                    "PRPRPRPRRP",
+                    "RPPRRPPRPR",
+                    "PRRPRPRPRP",
+                    "PPRRPRRPRP",
+                    "RRPPRPPRPR",
+                    "PRPRPPRRPR",
+                    "RPRPPRRPRP",
+                    "RPRPRRPPRP",
                 ],
             ),
             (
@@ -336,16 +336,16 @@ mod tests {
                 10,
                 1,
                 &[
-                    "PPRPRRPRPR",
-                    "PRRPRRPRPP",
+                    "PRPRPRPRPR",
+                    "RPRPRPRRPP",
                     "RPPRPPRPRR",
-                    "PRRPPRPPRR",
-                    "PRPRRPRRPP",
-                    "RPRPRPPRPR",
-                    "RPPRPRRPRP",
-                    "PRPRPRPRRP",
-                    "RPRPRPRPPR",
-                    "RRPRPPRPRP",
+                    "PRRPRRPPRP",
+                    "PPRRPPRRPR",
+                    "RRPPRRPPRP",
+                    "RPPRPRPRRP",
+                    "PRRPRPRPPR",
+                    "RPPRRPPRPR",
+                    "PRRPPRRPRP",
                 ],
             ),
             (
@@ -353,18 +353,18 @@ mod tests {
                 12,
                 0,
                 &[
-                    "PPRRPRPRRPPR",
-                    "RRPPRPPRPRRP",
-                    "RPPRPRRPRPPR",
-                    "PRRPPRRPPRRP",
-                    "RPRPRPPRPRPR",
-                    "RPPRRPPRRPPR",
-                    "PRPRPRRPPRRP",
-                    "PRRPPRPRRPRP",
-                    "RPPRRPRPPRPR",
+                    "PRPRPRPPRRPR",
+                    "PPRPRPRRPPRR",
+                    "RRPPRPRPRRPP",
                     "PPRRPRPRPPRR",
-                    "PRRPRPRPRRPP",
-                    "RRPPRPRPRPRP",
+                    "RRPPRPRPRPPR",
+                    "PPRRPRRPPRRP",
+                    "PPRPRRPRPRPR",
+                    "RRPPRPPRRPRP",
+                    "RPRRPRRPPRPP",
+                    "PRRPRPPRRPPR",
+                    "RRPRPPRPRPRP",
+                    "RPPRPRPRPRRP",
                 ],
             ),
         ];
@@ -631,7 +631,7 @@ mod tests {
         // After a sixteenth of the proposals of the sampler the boards
         // still do, within four standard errors, and after one in 500 of
         // them they clearly do not: the measure can tell the difference.
-        let proposals = switch_proposals(10);
+        let proposals = chain_proposals(10);
         let late = agreement(10, proposals / 16, 300, 10);
         assert!(late.abs() < 4.0, "{late}");
         let early = agreement(10, proposals / 500, 300, 11);
@@ -642,7 +642,7 @@ mod tests {
     #[ignore = "draws 1,000 large boards of every size, which takes minutes even with optimisation"]
     fn large_boards_agree_with_their_start_in_half_the_cells() {
         for (seed, size) in (0..).zip([10, 12, 14, 16]) {
-            let proposals = switch_proposals(size);
+            let proposals = chain_proposals(size);
             let sampled = agreement(size, proposals, 1_000, 2 * seed);
             assert!(sampled.abs() < 4.0, "{size}: {sampled}");
             let early = agreement(size, proposals / 256, 1_000, 2 * seed + 1);

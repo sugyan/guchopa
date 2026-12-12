@@ -62,6 +62,9 @@ const ORDERS: [[usize; 3]; 6] = [
     [2, 1, 0],
 ];
 
+/// One proposal in this many is a cycle move; the others are switch moves.
+const CYCLE_ONE_IN: u32 = 8;
+
 /// A full board that changes by *switch moves* and *cycle moves*, each of
 /// which turns a valid board into another valid board.
 ///
@@ -87,19 +90,24 @@ const ORDERS: [[usize; 3]; 6] = [
 /// # The chain
 ///
 /// [`SwitchChain::propose`] draws a move at random, with probabilities
-/// that do not depend on the board, and makes it. The move that takes an
-/// accepted move back is the same move, so a board `a` turns into a board
-/// `b` with the same probability as `b` into `a`. A chain of such proposals
-/// therefore visits all the boards that it can reach from its start equally
-/// often in the long run.
+/// that do not depend on the board, and makes it. A move is a rule that
+/// takes every board to one board, and making it twice gives the first
+/// board again, whether it was accepted or not. So the moves that turn a
+/// board `a` into a board `b` are the moves that turn `b` into `a`, and one
+/// proposal leads from `a` to `b` with the same probability as from `b` to
+/// `a`. Some proposals are always refused, so the chain can stay where it
+/// is. A chain like this visits all the boards that it can reach from its
+/// start equally often in the long run.
 ///
-/// Which boards those are is known for the two-hand game up to 8x8, where
-/// the switch moves alone connect all boards. They do not connect all
-/// boards of every size: some boards of the two-hand game at 12x12 have no
-/// accepted switch move at all, and the cycle moves exist to leave and
-/// reach such boards. Whether the two kinds together connect all boards
-/// from 10x10 upwards is not known. With three hands nothing is known, and
-/// the [`diagonal_board`] of that game has no accepted move.
+/// Which boards it can reach is known for the two-hand game up to 8x8,
+/// where the boards can be listed: there the switch moves alone lead from
+/// every board to every other. They do not at 12x12, where some boards
+/// have no accepted switch move at all; a chain of switch moves alone could
+/// neither reach nor leave them. The cycle moves are there for these
+/// boards, and one proposal in eight is a cycle move. Whether the two
+/// kinds of moves together connect all boards of the sizes from 10x10
+/// upwards is not known. With three hands nothing is known, and the
+/// [`diagonal_board`] of that game has no accepted switch move.
 ///
 /// ```
 /// use guchopa_core::{Hands, Rules};
@@ -208,17 +216,18 @@ impl SwitchChain {
     ///
     /// With `p = n * (n - 1) / 2` pairs and `t = n * (n - 1) * (n - 2) / 6`
     /// sets of three lines on a board of size `n`, a proposal calls
-    /// [`Draw::below`] as follows:
+    /// [`Draw::below`] three times, in this order:
     ///
-    /// 1. `below(p + 1)`. A result below `p` is the number of the pair of
-    ///    rows of a switch move, and `below(p)` then gives the number of its
-    ///    pair of columns; the lower row and the lower column are `r0` and
-    ///    `c0`.
-    /// 2. A first result of `p` starts a cycle move instead: `below(t)`
-    ///    gives the number of its set of rows, in ascending order `r0 < r1 <
-    ///    r2`, and `below(6 * t)` the number `6 * s + o` of its columns: the
-    ///    set `s` of three columns `a < b < c`, put into the order number
-    ///    `o` of the six orders `abc`, `acb`, `bac`, `bca`, `cab`, `cba`.
+    /// 1. `below(8)` for the kind of the move: zero is a cycle move, every
+    ///    other result a switch move.
+    /// 2. For a switch move, `below(p)` gives the number of its pair of
+    ///    rows and then `below(p)` the number of its pair of columns; the
+    ///    lower row and the lower column are `r0` and `c0`.
+    /// 3. For a cycle move, `below(t)` gives the number of its set of rows,
+    ///    in ascending order `r0 < r1 < r2`, and then `below(6 * t)` the
+    ///    number `6 * s + o` of its columns: the set `s` of three columns
+    ///    `a < b < c`, put into the order number `o` of the six orders
+    ///    `abc`, `acb`, `bac`, `bca`, `cab`, `cba`.
     ///
     /// The pairs `(i, j)` of two lines with `i < j` are numbered from zero
     /// in ascending order of `j` and then of `i`: `(0, 1)`, `(0, 2)`,
@@ -227,16 +236,15 @@ impl SwitchChain {
     /// and then of `i`: `(0, 1, 2)`, `(0, 1, 3)`, `(0, 2, 3)`, `(1, 2, 3)`,
     /// `(0, 1, 4)` and so on.
     ///
-    /// Every switch move has the probability `1 / ((p + 1) * p)` and every
-    /// cycle move `1 / ((p + 1) * 6 * t * t)`: an alternating cycle of four
-    /// or six cells comes out of exactly one result of the draws. The
-    /// numbers are drawn whatever the board holds.
+    /// The numbers are drawn whatever the board holds. An alternating cycle
+    /// of four or six cells comes out of exactly one result of the draws,
+    /// so one proposal makes a given switch move with the probability
+    /// `7 / (8 * p * p)` and a given cycle move with `1 / (48 * t * t)`.
     pub fn propose<R: Rng + ?Sized>(&mut self, rng: &mut R) -> bool {
         let n = u32::from(self.size);
-        let pairs = n * (n - 1) / 2;
-        let first = rng.below(pairs + 1);
-        if first < pairs {
-            let rows = PAIRS[first as usize];
+        if rng.below(CYCLE_ONE_IN) != 0 {
+            let pairs = n * (n - 1) / 2;
+            let rows = PAIRS[rng.below(pairs) as usize];
             let cols = PAIRS[rng.below(pairs) as usize];
             self.cycle_at(&rows.map(usize::from), &cols.map(usize::from))
         } else {
@@ -318,26 +326,11 @@ impl SwitchChain {
 /// of a chain that started at the [`diagonal_board`] as its sample:
 /// `size^5`, which is 100,000 at 10x10 and 1,048,576 at 16x16.
 ///
-/// The number rests on measurements and not on a proof; the example
-/// `sampler_stats` of this crate repeats them.
-///
-/// On the boards that are few enough to list, the distribution of the
-/// chain after any number of proposals is known exactly. Its total
-/// variation distance to the uniform distribution falls below 0.001 after
-/// 35 proposals at 4x4, after 352 at 6x6 and after 2,143 at 8x8. What
-/// fades last in these distributions is the memory of the start: the
-/// number of cells that still agree with it, beyond the half that agrees
-/// by chance. That excess falls like `exp(-t / tau)`, and the distance of
-/// 0.001 is reached after 7, 8 and 10 times `tau`.
-///
-/// The same `tau` can be measured on every board, and from 6x6 to 16x16 it
-/// grows like `size^5`: the proposals of this function are 150 to 200
-/// times `tau` at each of these sizes, 22 times what 6x6 needs and 15 times
-/// what 8x8 needs. How many times `tau` a larger board needs is not known;
-/// the margin is there because that number grows with the board.
+/// The number rests on measurements and not on a proof. The README of this
+/// crate reports them, and the example `sampler_stats` repeats them.
 ///
 /// [`sample_solution`]: crate::sample_solution
-pub const fn switch_proposals(size: u8) -> u32 {
+pub const fn chain_proposals(size: u8) -> u32 {
     (size as u32).pow(5)
 }
 
@@ -622,50 +615,49 @@ mod tests {
     }
 
     #[test]
-    fn a_proposal_draws_a_pair_of_rows_and_then_a_pair_of_columns() {
+    fn a_proposal_draws_its_kind_and_then_its_lines() {
         let start = SwitchChain::new(&diagonal_board(TWO, 6).unwrap());
-        // A board of size 6 has 15 pairs of lines, so the first number is
-        // below 16 and the second below 15. 0 and 2 are the rows 0 and 1
-        // and the columns 1 and 2.
-        let mut rng = Scripted::new([word(0, 16), word(2, 15)]);
+        // Every first number but zero asks for a switch move. A board of
+        // size 6 has 15 pairs of lines; 0 and 2 are the rows 0 and 1 and
+        // the columns 1 and 2.
+        let mut rng = Scripted::new([word(1, 8), word(0, 15), word(2, 15)]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
-        assert_eq!(rng.taken(), 2);
+        assert_eq!(rng.taken(), 3);
         let mut expected = start.clone();
         assert!(expected.switch([0, 1], [1, 2]));
         assert_eq!(chain, expected);
 
         // 5 and 14: the rows 2 and 3 and the columns 4 and 5.
-        let mut rng = Scripted::new([word(5, 16), word(14, 15)]);
+        let mut rng = Scripted::new([word(7, 8), word(5, 15), word(14, 15)]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
-        assert_eq!(rng.taken(), 2);
+        assert_eq!(rng.taken(), 3);
         let mut expected = start.clone();
         assert!(expected.switch([2, 3], [4, 5]));
         assert_eq!(chain, expected);
 
-        // A proposal that is refused takes its two numbers as well: 0 and
-        // 3 are the rows 0 and 1 and the columns 0 and 3.
-        let mut rng = Scripted::new([word(0, 16), word(3, 15)]);
+        // A proposal that is refused takes its three numbers as well: 0
+        // and 3 are the rows 0 and 1 and the columns 0 and 3.
+        let mut rng = Scripted::new([word(4, 8), word(0, 15), word(3, 15)]);
         let mut chain = start.clone();
         assert!(!chain.propose(&mut rng));
-        assert_eq!(rng.taken(), 2);
+        assert_eq!(rng.taken(), 3);
         assert_eq!(chain, start);
     }
 
     #[test]
-    fn a_proposal_with_the_last_first_number_draws_a_cycle() {
-        // A board of size 12 has 66 pairs and 220 sets of three lines. The
-        // first number 66 asks for a cycle; 207 is the set of the rows 6, 9
-        // and 11, and 896 = 6 * 149 + 2 is the set 149 of the columns 1, 8
-        // and 10 in the order number 2, which puts the second first: 8, 1,
-        // 10.
+    fn a_proposal_with_the_first_number_zero_draws_a_cycle() {
+        // A board of size 12 has 220 sets of three lines. 207 is the set
+        // of the rows 6, 9 and 11, and 896 = 6 * 149 + 2 is the set 149 of
+        // the columns 1, 8 and 10 in the order number 2, which puts the
+        // second first: 8, 1, 10.
         assert_eq!(
             (TRIPLES[207], TRIPLES[149], ORDERS[2]),
             ([6, 9, 11], [1, 8, 10], [1, 0, 2])
         );
         let start = SwitchChain::new(&stuck_board());
-        let mut rng = Scripted::new([word(66, 67), word(207, 220), word(896, 1_320)]);
+        let mut rng = Scripted::new([word(0, 8), word(207, 220), word(896, 1_320)]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
         assert_eq!(rng.taken(), 3);
@@ -674,15 +666,29 @@ mod tests {
         assert_eq!(chain, expected);
 
         // The same draws take the move back.
-        let mut rng = Scripted::new([word(66, 67), word(207, 220), word(896, 1_320)]);
+        let mut rng = Scripted::new([word(0, 8), word(207, 220), word(896, 1_320)]);
         assert!(chain.propose(&mut rng));
         assert_eq!(chain, start);
 
         // The columns 1, 8 and 10 in their own order do not alternate.
-        let mut rng = Scripted::new([word(66, 67), word(207, 220), word(894, 1_320)]);
+        let mut rng = Scripted::new([word(0, 8), word(207, 220), word(894, 1_320)]);
         assert!(!chain.propose(&mut rng));
         assert_eq!(rng.taken(), 3);
         assert_eq!(chain, start);
+    }
+
+    #[test]
+    fn one_first_number_in_eight_asks_for_a_cycle() {
+        // The stuck board has no switch move, so only a cycle move is
+        // accepted there, and the two numbers after the first are those of
+        // an accepted cycle.
+        let start = SwitchChain::new(&stuck_board());
+        for kind in 0..8 {
+            let mut rng = Scripted::new([word(kind, 8), word(207, 220), word(896, 1_320)]);
+            let mut chain = start.clone();
+            assert_eq!(chain.propose(&mut rng), kind == 0, "{kind}");
+            assert_eq!(rng.taken(), 3);
+        }
     }
 
     #[test]

@@ -14,7 +14,7 @@ use std::fmt;
 use guchopa_core::{Hands, Puzzle, Rules, Solution};
 use rand_core::Rng;
 
-pub use chain::{SwitchChain, diagonal_board, switch_proposals};
+pub use chain::{SwitchChain, chain_proposals, diagonal_board};
 pub use reduce::reduce;
 pub use rng::{Draw, GameRng};
 pub use sample::{exact_sizes, sample_solution, sampled_sizes};

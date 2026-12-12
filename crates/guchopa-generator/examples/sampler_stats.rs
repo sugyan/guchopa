@@ -42,7 +42,7 @@ use std::time::Instant;
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Rules, Solution};
 use guchopa_generator::{
-    GameRng, SwitchChain, diagonal_board, sample_solution, sampled_sizes, switch_proposals,
+    GameRng, SwitchChain, chain_proposals, diagonal_board, sample_solution, sampled_sizes,
 };
 use guchopa_solver::LineTable;
 
@@ -844,7 +844,7 @@ fn compare_section() {
     println!("cells that agree with the start.");
     println!();
     println!("proposals            lines     pairs  agreement");
-    let formula = switch_proposals(SIZE);
+    let formula = chain_proposals(SIZE);
     for (seed, proposals) in (1..).zip([125, 250, 500, 1_000, 2_000, 4_000, 8_000, formula]) {
         let counts = tally(SIZE, &patterns, seed, CHUNKS, PER_CHUNK, |rng| {
             chain_lines(rng, &start, proposals)
@@ -935,7 +935,7 @@ fn decay_section() {
                 .map(|&(t, _)| (t - mean_t).powi(2))
                 .sum::<f64>();
         let tau = -1.0 / slope;
-        let proposals = switch_proposals(size);
+        let proposals = chain_proposals(size);
         println!(
             "{size:>4} {accepted:>9.4} {tau:>8.0} {proposals:>10} {:>16.0}",
             f64::from(proposals) / tau,
@@ -1031,7 +1031,7 @@ fn diagnostics_section() {
     println!("size  patterns   proposals          agreement  mirrored  transposed");
     for (seed, size) in (1..).zip([10, 12, 14, 16]) {
         let patterns = Patterns::new(size);
-        let formula = switch_proposals(size);
+        let formula = chain_proposals(size);
         for (step, divisor) in (0..).zip([256, 64, 16, 1]) {
             let proposals = formula / divisor;
             let [agreement, mirrored, transposed] =
@@ -1255,7 +1255,7 @@ fn speed_section() {
         } else {
             println!(
                 "{size:>4}  chain      {:>10}  {millis:>12.3}",
-                switch_proposals(size)
+                chain_proposals(size)
             );
         }
     }
