@@ -686,15 +686,19 @@ describe("what-if steps", () => {
   test("a line whose last hand fits no cell is said to be beyond help", () => {
     const frames = framesOf(sampleSteps.whatIfNoRoom);
     const frame = defined(frames.at(-3));
+    // The move fills one cell, but the frame claims something about every
+    // empty cell of the row, so it shows what stops the paper in each.
     expect([frame.title, ...texts(frame)]).toEqual([
       "Then… (7 of 7)",
       "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
         "board as the step that filled them.",
       "Row 1 needs exactly one more paper; its other empty cells will be rock.",
       "Not in column 1: columns 2 to 4 would then be rock three times in a row.",
+      "Not in column 2: that would break the =\u00a0sign between columns 2 and 3.",
+      "Not in column 3: that would break the =\u00a0sign between columns 2 and 3.",
+      "Not in column 4: columns 1 to 3 would then be rock three times in a row.",
       "So the cell in column 1 must be rock.",
-      "No other empty cell of the row can take the last paper either, so the row cannot be " +
-        "completed at all.",
+      "That leaves no cell for the last paper, so the row cannot be completed at all.",
     ]);
     expect(frame.pieces.map((piece) => piece.kind)).toEqual([
       "text",
@@ -703,9 +707,32 @@ describe("what-if steps", () => {
       "conclusion",
       "text",
     ]);
+    expect(frame.highlight.targets).toEqual([at(0, 0)]);
+    expect(frame.highlight.edges).toContainEqual({ row: 0, col: 1, dir: "right" });
     expect(texts(defined(frames.at(-2)))).toEqual([
       "Now row 1 holds rock three times in a row, in columns 1 to 3.",
     ]);
+  });
+
+  test.each(whatIfs)("$name claims nothing about a cell without what stops the hand", (sample) => {
+    const { reason } = sample.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    const frames = framesOf(sample).filter((frame) => frame.kind === "implication");
+    for (const { action, reason: why } of reason.chain) {
+      if (why.kind !== "last-one") continue;
+      const frame = defined(
+        frames.find((item) => item.highlight.targets?.some((cell) => sameValue(cell, action.cell))),
+      );
+      const listed = frame.pieces.flatMap((piece) => (piece.kind === "list" ? piece.items : []));
+      const fills = defined(frame.highlight.targets);
+      const placesTheHand = why.free.some((cell) => fills.some((item) => sameValue(item, cell)));
+      const beyondHelp = why.free.length === 0;
+      // The whole line is spoken of when the hand is placed and when no
+      // cell is left for it; otherwise only the cells that the move fills.
+      expect(listed).toHaveLength(placesTheHand || beyondHelp ? why.blocked.length : fills.length);
+      expect(texts(frame).join(" ").includes("cannot be completed")).toBe(beyondHelp);
+      expect(texts(frame).join(" ")).not.toMatch(/[Nn]o other empty cell/);
+    }
   });
 
   test("cells that two moves of a round filled are shown empty again as filled by steps", () => {
@@ -763,7 +790,7 @@ describe("what-if steps", () => {
     ]);
   });
 
-  test("a line whose last hand fits no cell says so when every cell is listed, too", () => {
+  test("a move into every cell of a line beyond help is told with the same list", () => {
     const step = structuredClone(sampleSteps.whatIfNoRoom.step);
     if (step.reason.kind !== "what-if") throw new Error("not a what-if");
     const last = defined(step.reason.chain.at(-1));

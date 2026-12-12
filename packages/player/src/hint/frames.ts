@@ -323,7 +323,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
    * blocked cell still takes the other hand for its own witness alone, so
    * the conclusion stands; but a reader who looks for the cell that is left
    * for the hand finds none, and the text says that the line is beyond
-   * help instead of leaving that open.
+   * help instead of leaving that open. That is a claim about every empty
+   * cell of the line, so the frame then lists all of them with what stops
+   * the hand there, as it does when the hand is placed.
    */
   function explainLastOne(
     reason: ReasonOf<"last-one">,
@@ -333,11 +335,10 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const { line } = reason;
     const targets = new Set(actions.map((action) => cellKey(action.cell)));
     const placesTheHand = reason.free.some((cell) => targets.has(cellKey(cell)));
-    const blocked = [...reason.blocked].sort(
-      (a, b) => positionIn(line, a.cell) - positionIn(line, b.cell),
-    );
-    const items = blocked
-      .filter(({ cell }) => placesTheHand || targets.has(cellKey(cell)))
+    const beyondHelp = reason.free.length === 0;
+    const items = [...reason.blocked]
+      .sort((a, b) => positionIn(line, a.cell) - positionIn(line, b.cell))
+      .filter(({ cell }) => placesTheHand || beyondHelp || targets.has(cellKey(cell)))
       .map(({ cell, witness }) =>
         witness.kind === "triple"
           ? hints.blockedByTriple({
@@ -363,14 +364,10 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       { kind: "list", items },
       conclusion,
     ];
-    if (reason.free.length === 0) {
+    if (beyondHelp) {
       pieces.push({
         kind: "text",
-        text: hints.lastOneNowhere({
-          line,
-          hand: name(reason.hand),
-          others: items.length < blocked.length,
-        }),
+        text: hints.lastOneNowhere({ line, hand: name(reason.hand) }),
       });
     }
     return pieces;
@@ -623,7 +620,8 @@ export function hasHints(rules: Rules): boolean {
  *   board that the move follows from; the contradiction comes next.
  *   A move that follows from the last missing hand of a line is told with
  *   what stops that hand in the cells that the move fills; when the hand
- *   fits no cell at all, the frame says that the line cannot be completed.
+ *   fits no cell at all, the frame shows that for every empty cell of the
+ *   line and says that the line cannot be completed.
  *
  * The texts name cells in the order of their line, whatever the order of
  * the lists in the step.

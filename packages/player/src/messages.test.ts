@@ -300,11 +300,10 @@ describe("hint texts", () => {
   });
 
   it("says that a line cannot be completed when its last hand fits no cell", () => {
-    expect(hints.lastOneNowhere({ line: row, hand: "paper", others: true })).toBe(
-      "No other empty cell of the row can take the last paper either, so the row cannot be " +
-        "completed at all.",
+    expect(hints.lastOneNowhere({ line: row, hand: "paper" })).toBe(
+      "That leaves no cell for the last paper, so the row cannot be completed at all.",
     );
-    expect(hints.lastOneNowhere({ line: col, hand: "rock", others: false })).toBe(
+    expect(hints.lastOneNowhere({ line: col, hand: "rock" })).toBe(
       "That leaves no cell for the last rock, so the column cannot be completed at all.",
     );
   });

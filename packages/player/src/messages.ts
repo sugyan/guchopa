@@ -110,12 +110,12 @@ export interface HintMessages {
   blockedBySign(parts: { line: Line; cell: Cell; sign: "same" | "differ"; pair: CellPair }): string;
   /**
    * No empty cell of the line can take its last `hand`, which a move of a
-   * what-if can meet: the line cannot be completed. `others` tells whether
-   * the line has empty cells besides those that the frame has just listed
-   * with what stops the hand there. The sentence comes after what the frame
-   * arrives at, which holds for the listed cells by themselves.
+   * what-if can meet: the line cannot be completed. The frame has listed
+   * every empty cell of the line with what stops the hand there. The
+   * sentence comes after what the frame arrives at, which holds for each
+   * cell by what stops the hand in that cell alone.
    */
-  lastOneNowhere(parts: { line: Line; hand: string; others: boolean }): string;
+  lastOneNowhere(parts: { line: Line; hand: string }): string;
   /** The line can be completed in `total` ways only. */
   lineEnumeration(parts: { line: Line; total: number }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
@@ -534,11 +534,8 @@ const hints: HintMessages = {
   blockedBySign: ({ line, cell, sign, pair }) =>
     `Not in ${placesIn(line, [cell])}: that would break the ${SIGNS[sign]}\u00a0sign between ` +
     `${placesIn(line, pair)}.`,
-  lastOneNowhere: ({ line, hand, others }) =>
-    (others
-      ? `No other empty cell of the ${lineNoun(line)} can take the last ${hand} either, `
-      : `That leaves no cell for the last ${hand}, `) +
-    `so the ${lineNoun(line)} cannot be completed at all.`,
+  lastOneNowhere: ({ line, hand }) =>
+    `That leaves no cell for the last ${hand}, so the ${lineNoun(line)} cannot be completed at all.`,
   lineEnumeration: ({ line, total }) =>
     total === 1
       ? `${capitalised(lineName(line))} can be completed in one way only.`
