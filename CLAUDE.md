@@ -141,10 +141,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   a given of the puzzle is an error, checked before anything that would panic on it. The
   notes of a board are never read.
 - `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
-  `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
-  types cover all twelve techniques and follow the engine contract of the player field by field.
-  The tiers and the default limits of `LogicConfig` are constants at the top of this file and
-  nowhere else.
+  `Step` and `Reason` with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`,
+  `Contradiction`). The types cover all fourteen techniques and follow the engine contract of
+  the player field by field. The tiers and the default limits of `LogicConfig` are constants
+  at the top of this file and nowhere else.
 - `logic/serde_impl.rs` (feature `serde`): the JSON shapes of `Difficulty`, `Technique`,
   `Action`, `Step`, `Reason` and its parts, and `Hint`, as the engine contract of the player
   has them and as the README of the crate lists them. A tier and a technique are their names;
@@ -158,8 +158,8 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `logic/state.rs`: `State`, the placed cells and the signs of every row and column as bit sets
   in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
   and placing a cell allocate nothing.
-- `logic/techniques.rs`: `IN_LINE`, the ten techniques that look at one line, in the order of
-  the ladder, and `IN_CHAIN`, the first eight of them, which a what-if follows. `scan_line`
+- `logic/techniques.rs`: `IN_LINE`, the twelve techniques that look at one line, in the order
+  of the ladder, and `IN_CHAIN`, the first eight of them, which a what-if follows. `scan_line`
   visits the instances of one technique in one line, and `scan` those of a whole board in the
   order of the solver: by technique, then by line with the rows first, then in the order of the
   technique. An `Instance` is a small value without a pointer that holds the line, the cells to
@@ -172,7 +172,7 @@ caller comes in as a callback, so the crate needs no random number generator.
   written out cell by cell on every line of the sizes 4 and 6 and on random larger lines.
   `soundness.rs` checks every instance of every technique of `IN_LINE` against all completions
   of the line from the line table; a new technique joins the check by joining `IN_LINE`.
-  `completeness.rs` checks the other direction, that the ten techniques together find every
+  `completeness.rs` checks the other direction, that the twelve techniques together find every
   cell that a line forces, and pins how many of these cells only `line-enumeration` finds.
 - `logic/chain.rs`: the what-if. The module documentation is the definition of the search:
   the order of the assumptions, the rounds, the contradictions and their order, and the chain
@@ -200,7 +200,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   every assumption round by round on a board that is read anew. It is slow and exists to be
   compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
   on lines that break a rule, and `Search::explain` for every assumption on boards with and
-  without mistakes.
+  without mistakes. `definition/lists.rs` pins the complete list of the instances of a few
+  boards in the order of the solver, each written out by hand, for the scans and for the
+  definition.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
   solver judge every step; `examples.rs` holds puzzles with a known rating. `certificates.rs`
   follows the solver on puzzles of the generator in every style, from the givens and from boards
@@ -219,7 +221,7 @@ caller comes in as a callback, so the crate needs no random number generator.
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
 
-The solver applies all twelve techniques. The limits of `LogicConfig` (the lengths of a short
+The solver applies all fourteen techniques. The limits of `LogicConfig` (the lengths of a short
 and of a long chain and the number of completions that `line-enumeration` lists) are
 provisional until the tiers are calibrated.
 

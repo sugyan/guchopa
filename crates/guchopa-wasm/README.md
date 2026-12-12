@@ -60,7 +60,7 @@ The answer:
   "seed": "0",
   "style": "mixed",
   "stats": { "givens": 3, "signs": 2, "attempts": 1 },
-  "generatorVersion": 2
+  "generatorVersion": 3
 }
 ```
 
@@ -97,7 +97,7 @@ The notes of a board are checked like its cells and have no part in the hint.
 ```json
 {
   "engineVersion": "0.1.0",
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "techniques": [{ "technique": "pair", "difficulty": "easy" }],
   "games": [
     {

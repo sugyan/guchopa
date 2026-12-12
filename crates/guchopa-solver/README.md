@@ -125,12 +125,13 @@ technique scans it. A puzzle therefore always gets the same steps.
 The scan of a line depends on what the technique looks for. `pair`, `sandwich`, `sign` and
 `equal-pair-capped` go through the positions in ascending order, and the hand is the one of the
 cells that they find. The techniques that count a hand, which are `quota-full`,
-`equal-pair-quota`, `cross-pair-count`, `last-one` and `balanced-block`, try rock and then
-paper; `equal-pair-quota` goes through the positions once for each hand. So "positions
-ascending, rock before paper" is not the order of every technique. It shows where an `=` pair
-has a cap on both sides with different hands, which only happens inside a what-if: the two caps
-make two moves for the same cells, and the one of the cap before the pair comes first, whatever
-it holds. The chain of a what-if lists the moves of a round in this order.
+`equal-pair-quota`, `cross-pair-count`, `last-one`, `last-pair`, `group-count` and
+`balanced-block`, try rock and then paper; `equal-pair-quota` and `last-pair` go through the
+positions once for each hand. So "positions ascending, rock before paper" is not the order of
+every technique. It shows where an `=` pair has a cap on both sides with different hands, which
+only happens inside a what-if: the two caps make two moves for the same cells, and the one of
+the cap before the pair comes first, whatever it holds. The chain of a what-if lists the moves
+of a round in this order.
 
 In the table, A is one of the two hands and B is the other one, a cell is *placed* when its hand
 is known and *empty* otherwise, and a line holds each hand `h` times.
@@ -145,15 +146,32 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 6 | `equal-pair-quota` | medium | Both ends of an `=` are empty in a line that lacks a single A: both ends hold B. |
 | 7 | `cross-pair-count` | medium | Every `x` between two empty cells holds one A. When one or more such pairs, none sharing a cell, and the placed A add up to `h`, every other empty cell of the line holds B. |
 | 8 | `last-one` | medium | A line lacks a single A. A cell is *blocked* when A in it and B in every other empty cell of the line make three equal hands in a row or break a sign. Every blocked cell holds B, and a single cell that is not blocked holds A. |
-| 9 | `balanced-block` | hard | An `=` between two empty cells whose two neighbours in the line are empty as well makes a *block* of four cells, which holds A twice. When such blocks, the pairs of `cross-pair-count` and the placed A, none sharing a cell, add up to `h`, every other empty cell of the line holds B. The blocks and pairs are picked from the first cell of the line on, a block before a pair. |
-| 10 | `line-enumeration` | hard | The completions of a line are few enough to list, and a cell holds the same hand in all of them. |
-| 11 | `what-if-short` | expert | A hand in an empty cell forces a short chain of moves that ends in a contradiction: the cell holds the other hand. |
-| 12 | `what-if-long` | master | The same with a longer chain. |
+| 9 | `last-pair` | medium | A line lacks two A, and an `=` joins two empty cells. When A in both of them and B in every other empty cell of the line make three equal hands in a row or break a sign, both hold B. |
+| 10 | `group-count` | hard | A *group* is a set of empty cells of which at least one holds A: the two ends of an `x`; two neighbouring empty cells with a B next to them in the line, a *capped pair*, where two more B would make three in a row; and three empty cells in a row, a *triple*. When groups that share no cell, at least one of them a capped pair or a triple, and the placed A add up to `h`, every other empty cell of the line holds B. |
+| 11 | `balanced-block` | hard | An `=` between two empty cells whose two neighbours in the line are empty as well makes a *block* of four cells, which holds A twice. When such blocks, the pairs of `cross-pair-count` and the placed A, none sharing a cell, add up to `h`, every other empty cell of the line holds B. The blocks and pairs are picked from the first cell of the line on, a block before a pair. |
+| 12 | `line-enumeration` | hard | The completions of a line are few enough to list, and a cell holds the same hand in all of them. |
+| 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of moves that ends in a contradiction: the cell holds the other hand. |
+| 14 | `what-if-long` | master | The same with a longer chain. |
 
-The techniques 1 to 10 look at a single row or column. A `line-enumeration` is a step only
+The techniques 1 to 12 look at a single row or column. A `line-enumeration` is a step only
 while the line has at most `max_completions` completions, 3 unless the configuration says
 otherwise, and its reason lists them all. The two what-if techniques have a section of their
 own below.
+
+A `last-pair` shows what breaks, like a blocked cell of a `last-one` does: the first three equal
+hands in a row of the line that it tries, of either hand, and without such three the first
+broken sign.
+
+The groups of a `group-count` for the hand A are picked in two passes over the line, each from
+its first cell on. The first pass takes pairs. Where a cell and the next one are both empty, an
+`x` between them makes them a pair; without an `x`, a B in the cell before them makes them a
+capped pair, and failing that a B in the cell behind them. The pass goes on behind a pair that
+it took and at the next cell otherwise. The second pass takes every three neighbouring empty
+cells of which none is in a pair, and goes on behind them. Other groups could prove the same
+step, and a reason with any groups that meet the premise is a valid certificate; the solver
+gives the ones of the two passes. A capped pair or a triple has to be among them, because pairs
+of `x` alone are a `cross-pair-count`. On boards up to 6x6, every `group-count` fills cells
+that a `last-one` fills as well, which comes first, so the technique makes steps from 8x8 on.
 
 A `Step` names its technique, lists its `Action`s, which are the cells that it fills, and
 carries a `Reason`. The reason is a certificate: it names the line, the placed cells and the
@@ -238,7 +256,7 @@ another implementation of the definition finds the same one:
 The reason `Reason::WhatIf` names the cell and the assumed hand, lists the chain and ends with
 the contradiction. Every move of the chain has the number of its round and its own reason, so a
 reader can go through the rounds on the board with the assumed hand and check each move with
-the moves before it. A chain never contains a what-if, nor one of the techniques 9 and 10.
+the moves before it. A chain never contains a what-if, nor one of the techniques 9 to 12.
 
 The search does not have to follow every assumption to its end. It asks the exact solver for
 one solution of the board and skips the hands of that solution, which no chain of forced moves
@@ -335,6 +353,7 @@ that crate.
 | `Step` | `{ "technique": ..., "actions": [...], "reason": ... }` |
 | `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`. |
 | `Blocked` | `{ "cell": ..., "witness": ... }` |
+| `CappedPair` | `{ "cells": [..., ...], "cap": ... }` |
 | `Witness` | `{ "kind": "triple", "cells": [..., ..., ...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
 | `Implication` | `{ "round": 1, "action": ..., "reason": ... }` |
 | `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
