@@ -543,4 +543,6 @@ fn refute(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand) -> Option<(
 }
 
 #[cfg(test)]
+mod lists;
+#[cfg(test)]
 mod tests;
