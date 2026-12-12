@@ -36,6 +36,45 @@
 //!
 //! A chain never uses a what-if itself, nor a technique that looks at a
 //! whole line.
+//!
+//! # What the search leaves out
+//!
+//! [`Search::shortest`] finds the what-if of the definition, but it does
+//! not follow every assumption to its end.
+//!
+//! It skips an assumption that agrees with a solution of the board, which
+//! the exact solver provides. Every move that a technique forces holds in
+//! every solution of the board it is forced on, so the moves after such
+//! an assumption stay within that solution and never contradict each
+//! other or a rule. The solution only saves work: whether and why the
+//! other hand fails is still found by the techniques alone.
+//!
+//! The what-if of a board also needs only the chains that are shorter than
+//! the best one so far, and the search stops following an assumption once
+//! no such chain can come any more. It relies on this: on a board that
+//! [`is_steady`], a contradiction of round `r` has a chain of at least `r`
+//! links whenever `r` is 2 or more.
+//!
+//! The chain of such a contradiction holds a link of round `r`, because
+//! the round before would have ended in the contradiction otherwise. And
+//! a link of a round after the first rests on a link of the round before
+//! it, which gives one link per round back to the first. To see this,
+//! take a link of round `j` whose premises were all placed before round
+//! `j - 1`, and look at its line one round earlier. The cell of the link
+//! was empty then, and the premises were there, so the technique found
+//! the same there and round `j - 1` made the move already: every
+//! technique of a chain asks for its premises and for empty cells, and
+//! `last-one` names every placed cell of the line as a premise. The one
+//! exception is `cross-pair-count`. It counts the pairs of `x` between
+//! empty cells, and a pair goes away when the other hand is put into one
+//! of its cells, which is no premise. With as many pairs one round
+//! earlier, the cell of the link lay outside the pairs then as well and
+//! the move was made. With more pairs, the line had more of them than its
+//! quota had room for. If the line lacked its hand at most once at that
+//! time, the round in between ended in a contradiction: `quota-full` or
+//! `last-one` filled the line with the other hand and broke a sign or the
+//! quota. If it lacked the hand twice or more, it had three pairs, and
+//! that is what a steady board rules out.
 
 use std::ops::ControlFlow;
 
@@ -44,6 +83,7 @@ use guchopa_core::{Cell, Grid, Hand, Line, MAX_SIZE, Puzzle, Violation, violatio
 use super::state::{State, TWO_HANDS};
 use super::step::{Action, Contradiction, Implication, Reason};
 use super::techniques::{IN_CHAIN, Instance, bits, scan_line};
+use crate::{ExactSolver, Solver};
 
 #[cfg(test)]
 mod reference;
@@ -63,6 +103,10 @@ type Marks = [u64; MARK_WORDS];
 
 /// The entry of a cell that no link has filled.
 const UNFILLED: u16 = u16::MAX;
+
+/// A full board of the two-hand game: for every row the cells that hold
+/// paper.
+type Papers = [u16; MAX_CELLS];
 
 /// One forced move of a propagation.
 #[derive(Debug, Clone, Copy)]
@@ -102,8 +146,9 @@ pub(crate) struct Refutation {
 
 /// The search for the what-if of a board.
 ///
-/// A search keeps the memory that it works in, so one search serves all
-/// boards of a puzzle.
+/// A search keeps the memory that it works in and a solution of its last
+/// board, so one search serves all boards of a puzzle, and best the
+/// boards that a solver passes through on its way.
 #[derive(Debug)]
 pub(crate) struct Search<'a> {
     /// The puzzle of the boards, whose rules decide what a contradiction
@@ -119,6 +164,9 @@ pub(crate) struct Search<'a> {
     pending: Vec<u16>,
     /// The cells at a dead end, for the list of the broken rules.
     cells: Option<Grid>,
+    /// A solution of the board that [`Search::shortest`] saw last, if it
+    /// had one: for every row the cells that hold paper.
+    solution: Option<Papers>,
 }
 
 impl<'a> Search<'a> {
@@ -130,6 +178,7 @@ impl<'a> Search<'a> {
             filled_by: Vec::new(),
             pending: Vec::new(),
             cells: None,
+            solution: None,
         }
     }
 
@@ -139,19 +188,44 @@ impl<'a> Search<'a> {
     /// with a chain of at most `limit` links.
     pub(crate) fn shortest(&mut self, board: &State, limit: usize) -> Option<Refutation> {
         let busy = busy_lines(board);
+        let steady = is_steady(board);
+        let solution = self.solution_of(board);
         let mut best: Option<Refutation> = None;
-        for view in board.lines().take(usize::from(board.size())) {
+        for (view, row) in board.lines().zip(0..usize::from(board.size())) {
             for pos in bits(view.empty()) {
                 let cell = view.line().cell(pos);
+                // The hand that a solution of the board has in the cell
+                // leads to no contradiction: a forced move holds in every
+                // solution, so the moves never leave this one.
+                let solved = solution.map(|papers| {
+                    if papers[row] >> pos & 1 != 0 {
+                        Hand::Paper
+                    } else {
+                        Hand::Rock
+                    }
+                });
                 for (assumed, _) in TWO_HANDS {
+                    if solved == Some(assumed) {
+                        continue;
+                    }
                     // Only a shorter chain replaces the one that was found
                     // first.
                     let bound = best.map_or(limit.saturating_add(1), |best| best.length);
                     if bound == 0 {
                         return best;
                     }
+                    // On a steady board a contradiction of a later round
+                    // has a chain of at least as many links as the round
+                    // counts, which is no shorter chain from the round
+                    // `bound` on. The first round may end in a chain
+                    // without a link.
+                    let rounds = if steady {
+                        (bound - 1).max(1)
+                    } else {
+                        usize::MAX
+                    };
                     let length = self
-                        .follow(board, busy, cell, assumed)
+                        .follow(board, busy, cell, assumed, rounds)
                         .map(|dead_end| dead_end.length);
                     if let Some(length) = length.filter(|&length| length < bound) {
                         best = Some(Refutation {
@@ -166,6 +240,25 @@ impl<'a> Search<'a> {
         best
     }
 
+    /// A solution of the puzzle that holds the cells of `board`, or `None`
+    /// when there is none.
+    ///
+    /// The solution of the last board serves again for as long as the
+    /// boards agree with it, which the boards of a solver do: every step
+    /// puts a hand of every solution on the board.
+    fn solution_of(&mut self, board: &State) -> Option<Papers> {
+        let rows = || board.lines().take(usize::from(board.size()));
+        let agrees = |papers: &Papers| {
+            rows().zip(papers).all(|(view, &paper)| {
+                view.held(Hand::Paper) & !paper == 0 && view.held(Hand::Rock) & paper == 0
+            })
+        };
+        if !self.solution.as_ref().is_some_and(agrees) {
+            self.solution = a_solution(self.puzzle, board);
+        }
+        self.solution
+    }
+
     /// The reason of the step that `refutation` makes on `board`, where
     /// [`Search::shortest`] found it.
     pub(crate) fn reason(&mut self, board: &State, refutation: &Refutation) -> Reason {
@@ -176,7 +269,7 @@ impl<'a> Search<'a> {
     /// Why the empty cell `cell` of `board` cannot hold `assumed`, or
     /// `None` when the forced moves lead to no contradiction.
     fn explain(&mut self, board: &State, cell: Cell, assumed: Hand) -> Option<Reason> {
-        let dead_end = self.follow(board, busy_lines(board), cell, assumed)?;
+        let dead_end = self.follow(board, busy_lines(board), cell, assumed, usize::MAX)?;
         let chain: Vec<Implication> = self
             .log
             .iter()
@@ -202,12 +295,20 @@ impl<'a> Search<'a> {
 
     /// Follows the moves that `assumed` in the empty cell `cell` of
     /// `board` forces, round by round, up to the first round that ends in
-    /// a contradiction. Returns `None` when the moves run out first.
+    /// a contradiction. Returns `None` when the moves run out first, or
+    /// when `rounds` rounds have passed without a contradiction.
     ///
     /// `busy` holds the lines of the board that have an instance before
     /// anything is assumed. Afterwards the log holds every link of the
     /// propagation.
-    fn follow(&mut self, board: &State, busy: u32, cell: Cell, assumed: Hand) -> Option<DeadEnd> {
+    fn follow(
+        &mut self,
+        board: &State,
+        busy: u32,
+        cell: Cell,
+        assumed: Hand,
+        rounds: usize,
+    ) -> Option<DeadEnd> {
         let n = board.size();
         let every_line = u32::MAX >> (u32::BITS - 2 * u32::from(n));
         let mut state = board.clone();
@@ -221,9 +322,10 @@ impl<'a> Search<'a> {
         // instances applied in that round, which would have changed it.
         let mut changed = busy | lines_of(cell, n);
         // Every round but the last fills a cell, so the rounds end long
-        // before this limit.
-        let rounds = 2 * u16::from(n) * u16::from(n);
-        for round in 1..=rounds {
+        // before the limit of the definition.
+        let last = 2 * u16::from(n) * u16::from(n);
+        let last = u16::try_from(rounds).map_or(last, |rounds| rounds.min(last));
+        for round in 1..=last {
             let start = self.log.len();
             // For every row, the cells that the round fills with rock and
             // with paper.
@@ -382,6 +484,20 @@ impl<'a> Search<'a> {
     }
 }
 
+/// One solution of `puzzle` that holds the cells of `board`, or `None`
+/// when the board has no solution.
+fn a_solution(puzzle: &Puzzle, board: &State) -> Option<Papers> {
+    let placed = Puzzle::new(puzzle.rules(), board.to_grid(), puzzle.signs().clone()).ok()?;
+    let solution = ExactSolver::new().solve(&placed, 1).pop()?;
+    let mut papers = [0; MAX_CELLS];
+    for (cell, hand) in solution.iter() {
+        if hand == Hand::Paper {
+            papers[usize::from(cell.row)] |= 1 << cell.col;
+        }
+    }
+    Some(papers)
+}
+
 /// Whether the set `marks` holds the link at the place `at` of the log.
 fn is_marked(marks: &Marks, at: usize) -> bool {
     marks[at / u64::BITS as usize] >> (at % u64::BITS as usize) & 1 != 0
@@ -398,6 +514,26 @@ fn busy_lines(board: &State) -> u32 {
         busy |= u32::from(has_instance) << index;
     }
     busy
+}
+
+/// Whether no line of `board` has three `x` between six different cells,
+/// whatever the cells hold.
+///
+/// On such a board a link of a what-if rests on a link of the round before
+/// it; the [module](self) tells why.
+fn is_steady(board: &State) -> bool {
+    board.lines().all(|view| {
+        // The slots are taken from the first one on, which finds as many
+        // separate ones as there are.
+        let mut open = view.differ();
+        let mut pairs = 0;
+        while open != 0 {
+            let first = open & open.wrapping_neg();
+            pairs += 1;
+            open &= !(first | first << 1);
+        }
+        pairs < 3
+    })
 }
 
 /// The row and the column of `cell` on a board of size `n`, as a set of
@@ -885,6 +1021,77 @@ mod tests {
         assert_eq!(shortest(text, 12), Some(shorter));
         // The longer chain is within the limit as well and still loses.
         assert_eq!(shortest(text, 4), Some(shorter));
+    }
+
+    #[test]
+    fn a_board_is_steady_without_three_separate_x_in_a_line() {
+        let steady = |text: &str| {
+            let puzzle = puzzle(text);
+            is_steady(&State::new(&puzzle, puzzle.givens()))
+        };
+        // Four `x` in a row lie between five cells: two separate pairs.
+        assert!(steady(
+            "
+            +-----------------+
+            | .x.x.x.x. . . . |
+            |                 |
+            | . .x. . .x. . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+"
+        ));
+        // Three separate pairs in a row, also where cells are placed.
+        assert!(!steady(
+            "
+            +-----------------+
+            | . . . . . . . . |
+            |                 |
+            | .xR .x. . PxR . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+"
+        ));
+        // Three separate pairs in a column.
+        assert!(!steady(
+            "
+            +-----------------+
+            | . . . . . . . . |
+            |       x         |
+            | . . . . . . . . |
+            |       x         |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |       x         |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |       x         |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+"
+        ));
     }
 
     #[test]

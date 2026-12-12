@@ -13,7 +13,7 @@ use std::ops::ControlFlow;
 
 use guchopa_core::{Cell, Grid, Hand, Puzzle, Violation, violations};
 
-use super::Search;
+use super::{Search, is_steady};
 use crate::logic::state::{State, other};
 use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique};
 use crate::logic::techniques::{IN_CHAIN, Instance, bits, scan_line};
@@ -183,13 +183,25 @@ fn shortest(puzzle: &Puzzle, placed: &Grid, limit: usize) -> Option<Reason> {
     best
 }
 
+/// What the comparisons of a test have seen.
+#[derive(Debug, Default)]
+struct Seen {
+    /// The boards, and those of them on which the search may give up an
+    /// assumption early.
+    boards: usize,
+    steady: usize,
+    /// The assumptions that end in a contradiction.
+    refuted: usize,
+}
+
 /// Compares the search with the reference for every assumption on the
-/// board, and for the what-if of the board under a few limits. Returns the
-/// number of assumptions that end in a contradiction.
-fn compare(puzzle: &Puzzle, placed: &Grid) -> usize {
+/// board, and for the what-if of the board under a few limits.
+fn compare(puzzle: &Puzzle, placed: &Grid, seen: &mut Seen) {
     let state = State::new(puzzle, placed);
+    let steady = is_steady(&state);
+    seen.boards += 1;
+    seen.steady += usize::from(steady);
     let mut search = Search::new(puzzle);
-    let mut refuted = 0;
     for cell in Cell::all(puzzle.size()) {
         for assumed in [Hand::Rock, Hand::Paper] {
             if placed.get(cell).is_some() {
@@ -201,7 +213,13 @@ fn compare(puzzle: &Puzzle, placed: &Grid) -> usize {
                 found, expected,
                 "{cell:?} {assumed:?}\n{puzzle}\n{placed:?}"
             );
-            refuted += usize::from(expected.is_some());
+            if let Some(Reason::WhatIf { chain, .. }) = &expected {
+                seen.refuted += 1;
+                // What lets the search give up early: the chain has a
+                // link for every round up to its last one.
+                let rounds = chain.last().map_or(0, |link| usize::from(link.round));
+                assert!(!steady || chain.len() >= rounds, "{expected:?}\n{puzzle}");
+            }
         }
     }
     for limit in [0, 2, 4, 12, usize::MAX - 1] {
@@ -213,7 +231,6 @@ fn compare(puzzle: &Puzzle, placed: &Grid) -> usize {
         });
         assert_eq!(found, expected, "{limit}\n{puzzle}\n{placed:?}");
     }
-    refuted
 }
 
 /// Puts the hands of `step` into `placed`.
@@ -271,23 +288,69 @@ fn the_search_agrees_with_the_definition_where_the_solver_needs_a_what_if() {
 #[test]
 fn the_search_agrees_with_the_definition_for_every_assumption() {
     let mut rng = Lcg(22);
-    let mut refuted = 0;
+    let mut seen = Seen::default();
     for (n, boards) in [(4, 20), (6, 30), (8, 4), (10, 1)] {
         for _ in 0..boards {
             // A part of a solution: cheaper techniques apply all over it.
             let solution = full_board(&mut rng, n);
             let (givens, signs) = (rng.below(40), rng.below(60));
             let puzzle = cut(&mut rng, &solution, givens, signs);
-            refuted += compare(&puzzle, puzzle.givens());
+            compare(&puzzle, puzzle.givens(), &mut seen);
         }
     }
-    assert!(refuted > 500, "{refuted}");
+    assert!(seen.refuted > 500, "{seen:?}");
+}
+
+#[test]
+fn the_search_agrees_with_the_definition_on_boards_full_of_signs() {
+    // With a sign on most edges some line has three `x` between six
+    // cells, and the search follows every assumption to its end.
+    let mut rng = Lcg(25);
+    let mut seen = Seen::default();
+    for (n, boards) in [(6, 24), (8, 4)] {
+        for _ in 0..boards {
+            let solution = full_board(&mut rng, n);
+            let (givens, signs) = (rng.below(10), 30 + rng.below(70));
+            let puzzle = cut(&mut rng, &solution, givens, signs);
+            compare(&puzzle, puzzle.givens(), &mut seen);
+        }
+    }
+    assert!(seen.steady > 5 && seen.boards - seen.steady > 5, "{seen:?}");
+    assert!(seen.refuted > 500, "{seen:?}");
+}
+
+#[test]
+fn one_search_serves_boards_that_have_nothing_in_common() {
+    let mut rng = Lcg(26);
+    let mut found = 0;
+    for _ in 0..12 {
+        let solution = full_board(&mut rng, 6);
+        let puzzle = minimal_puzzle(&mut rng, &solution);
+        // The givens, the givens with a mistake, with the right hand in
+        // the same cell, and the givens again: no solution of one board
+        // may be taken for a solution of the next.
+        let cell = Cell::from_index(rng.below(Cell::count(6)), 6);
+        let mut wrong = puzzle.givens().clone();
+        wrong.set(cell, Some(other(solution.get(cell))));
+        let mut right = puzzle.givens().clone();
+        right.set(cell, Some(solution.get(cell)));
+        let mut search = Search::new(&puzzle);
+        for placed in [puzzle.givens(), &wrong, &right, puzzle.givens()] {
+            let state = State::new(&puzzle, placed);
+            let expected = shortest(&puzzle, placed, 12);
+            let refutation = search.shortest(&state, 12);
+            let reason = refutation.map(|refutation| search.reason(&state, &refutation));
+            assert_eq!(reason, expected, "{puzzle}\n{placed:?}");
+            found += usize::from(expected.is_some());
+        }
+    }
+    assert!(found > 20, "{found}");
 }
 
 #[test]
 fn the_search_agrees_with_the_definition_on_boards_with_mistakes() {
     let mut rng = Lcg(23);
-    let mut refuted = 0;
+    let mut seen = Seen::default();
     for (n, boards) in [(4, 20), (6, 40), (8, 8)] {
         for _ in 0..boards {
             let solution = full_board(&mut rng, n);
@@ -300,25 +363,25 @@ fn the_search_agrees_with_the_definition_on_boards_with_mistakes() {
                 let cell = Cell::from_index(rng.below(Cell::count(n)), n);
                 placed.set(cell, Some(other(solution.get(cell))));
             }
-            refuted += compare(&puzzle, &placed);
+            compare(&puzzle, &placed, &mut seen);
         }
     }
-    assert!(refuted > 1_000, "{refuted}");
+    assert!(seen.refuted > 1_000, "{seen:?}");
 }
 
 #[test]
 fn the_search_agrees_with_the_definition_on_the_way_through_a_puzzle() {
     let solver = LogicSolver::default();
     let mut rng = Lcg(24);
-    let mut refuted = 0;
+    let mut seen = Seen::default();
     for _ in 0..3 {
         let solution = full_board(&mut rng, 6);
         let puzzle = minimal_puzzle(&mut rng, &solution);
         let mut placed = puzzle.givens().clone();
         while let Some(step) = solver.next_step(&puzzle, &placed).unwrap() {
-            refuted += compare(&puzzle, &placed);
+            compare(&puzzle, &placed, &mut seen);
             apply(&mut placed, &step);
         }
     }
-    assert!(refuted > 500, "{refuted}");
+    assert!(seen.refuted > 500, "{seen:?}");
 }
