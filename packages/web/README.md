@@ -28,7 +28,8 @@ reload shows the puzzle as it was posed.
 
 A link is read strictly. When a parameter of the table is missing where it is required, repeated,
 or has a value that cannot be right, the page shows the form instead of a puzzle that was not
-meant. Other parameters are ignored.
+meant, with a line that says that the link does not lead to a puzzle. The address stays as it is,
+so that the mistake can be seen and corrected. Other parameters are ignored.
 
 A link that reads well but asks for something the engine does not offer leads to the nearest
 puzzle that it offers: the nearest size, mixed clues in place of a style that the size does not
@@ -38,7 +39,9 @@ says what is on show.
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
-of the address again; it starts fresh.
+of the address again; it starts fresh. The title of the page names the puzzle on show, for example
+`6 × 6 Hard, seed 123 · guchopa`, so the entries can be told apart in the history and in the tabs
+of the browser.
 
 ## The engine
 
@@ -79,7 +82,7 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
     their order with `serve.ts`. `protocol.ts` holds the messages of both sides.
   - `pkg/` is the built module.
 - `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
-  pushes history entries and follows the back and forward buttons.
+  pushes history entries, follows the back and forward buttons and sets the title of the page.
 - `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.
 - `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server
   only. It shows the player and the app in states that are tedious to reach by hand: every

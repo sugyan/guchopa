@@ -256,10 +256,27 @@ test.describe("generating", () => {
     await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Any difficulty");
   });
 
-  test("a link that makes no sense leads to the form", async ({ page }) => {
+  test("a link that makes no sense leads to the form, which says so", async ({ page }) => {
     await page.goto("./?size=six&seed=1");
-    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await expect(form).toBeVisible();
+    const line = page.getByText("This link does not lead to a puzzle.");
+    await expect(line).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
+    // The address stays, for the visitor to see what is wrong with it.
+    expect(new URL(page.url()).search).toBe("?size=six&seed=1");
+
+    await form.getByRole("button", { name: "Generate" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
+
+  test("a link without a request leads to the form, without a word about the link", async ({
+    page,
+  }) => {
+    await page.goto("./?utm_source=somewhere");
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    await expect(page.getByText("This link does not lead to a puzzle.")).toHaveCount(0);
   });
 });
 
@@ -287,16 +304,21 @@ test.describe("the history", () => {
     await expect(page.getByRole("grid")).toBeVisible();
     expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
     const puzzle = await shownNames(page);
+    // The title of the page tells the entries of the history apart.
+    const title = /^6\s×\s6 \w+, seed 0 · guchopa$/;
+    await expect(page).toHaveTitle(title);
 
     await page.goBack();
     await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
     await expect(page.getByRole("grid")).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
+    await expect(page).toHaveTitle("guchopa");
 
     await page.goForward();
     await expect(page.getByRole("grid")).toBeVisible();
     expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
     expect(await shownNames(page)).toEqual(puzzle);
+    await expect(page).toHaveTitle(title);
   });
 
   test("a new puzzle is a step that can be taken back", async ({ page }) => {

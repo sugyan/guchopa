@@ -65,8 +65,17 @@ function count(grid: readonly (readonly unknown[])[]): number {
   return grid.flat().filter((item) => item !== null).length;
 }
 
+/** The title of the page for a puzzle; the name of a size keeps its parts on one line. */
+function titled(size: number, rating: string, seed: string): string {
+  return `${size}\u00a0×\u00a0${size} ${rating}, seed ${seed} · guchopa`;
+}
+
+/** What the app says about a puzzle link that it cannot read. */
+const UNREADABLE = "This link does not lead to a puzzle.";
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  document.title = "guchopa";
 });
 
 describe("the start", () => {
@@ -106,18 +115,64 @@ describe("the start", () => {
     expect(added()).toBe(0);
   });
 
-  it.each(["/?size=6", "/?size=six&seed=1", "/?size=6&seed=1&difficulty=impossible", "/?x=1"])(
-    "shows the form at %s and leaves the address alone",
+  it.each([
+    "/?size=6",
+    "/?seed=5",
+    "/?size=six&seed=1",
+    "/?size=6&size=8&seed=1",
+    "/?size=6&seed=1&difficulty=impossible",
+    "/?size=6&seed=18446744073709551616",
+  ])(
+    "shows the form at %s, says that the link is none and leaves the address alone",
     async (link) => {
       const engine = engineWithSeeds();
       const generate = vi.spyOn(engine, "generate");
       const { added } = visit(link, engine);
+      expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
       await form();
       expect(generate).not.toHaveBeenCalled();
+      expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
+      // The visitor can see what is wrong with the link and put it right.
       expect(address()).toBe(link);
       expect(added()).toBe(0);
+      expect(document.title).toBe("guchopa");
     },
   );
+
+  it.each(["/", "/?x=1", "/?utm_source=somewhere"])(
+    "shows the form at %s without a word about the link",
+    async (link) => {
+      visit(link);
+      await form();
+      expect(screen.queryByText(UNREADABLE)).toBeNull();
+      expect(address()).toBe(link);
+    },
+  );
+
+  it("forgets the link that led nowhere once a puzzle is on show", async () => {
+    const { user, added } = visit("/?size=six&seed=1", engineWithSeeds("4"));
+    await form();
+    await user.click(button("Generate"));
+    await board(6);
+    expect(screen.queryByText(UNREADABLE)).toBeNull();
+    expect(address()).toBe("/?size=6&style=mixed&seed=4");
+    expect(added()).toBe(1);
+
+    await user.click(button("New puzzle"));
+    await form();
+    expect(screen.queryByText(UNREADABLE)).toBeNull();
+
+    // The way back leads through the link again, and so does the line.
+    await travel("back");
+    await board(6);
+    await travel("back");
+    await form();
+    expect(address()).toBe("/?size=six&seed=1");
+    expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
+    await travel("forward");
+    await board(6);
+    expect(screen.queryByText(UNREADABLE)).toBeNull();
+  });
 
   it("shows the nearest puzzle for a link that the engine cannot serve, and corrects the address", async () => {
     const engine = engineWithSeeds();
@@ -263,6 +318,39 @@ describe("the address", () => {
     expect(address()).toBe("/guchopa/?size=6&style=mixed&seed=2");
     await user.click(button("New puzzle"));
     expect(address()).toBe("/guchopa/");
+  });
+});
+
+describe("the title of the page", () => {
+  it("names the puzzle of a link, with the rating that the puzzle has", async () => {
+    visit("/?size=6&difficulty=medium&style=mixed&seed=123");
+    expect(document.title).toBe("guchopa");
+    await board(6);
+    expect(document.title).toBe(titled(6, "Medium", "123"));
+  });
+
+  it("follows the puzzles and the form through the history", async () => {
+    const { user } = visit("/", engineWithSeeds("0", "1"));
+    await form();
+    await user.click(button("Generate"));
+    await board(6);
+    // No difficulty was asked for: the title has the one that the puzzle was rated.
+    expect(document.title).toBe(titled(6, "Easy", "0"));
+
+    await user.click(button("New puzzle"));
+    await form();
+    expect(document.title).toBe("guchopa");
+    await user.click(screen.getByRole("radio", { name: /^4\s×\s4$/ }));
+    await user.click(button("Generate"));
+    await board(4);
+    expect(document.title).toBe(titled(4, "Easy", "1"));
+
+    await travel("back");
+    await form();
+    expect(document.title).toBe("guchopa");
+    await travel("back");
+    await board(6);
+    expect(document.title).toBe(titled(6, "Easy", "0"));
   });
 });
 
