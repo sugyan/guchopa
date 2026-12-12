@@ -53,11 +53,22 @@
 //!
 //! [`verify_step`] also compares the technique of a step with its reason
 //! and with the configuration of the solver.
+//!
+//! A reason can pass the reader and still not be the one that the solver
+//! has to give: the reader cannot see whether an earlier line has an
+//! instance too, or whether another assumption has a shorter chain.
+//! [`first_step`] answers that. It follows the definition of the solver to
+//! the letter and returns the one step that comes first on a board, so that
+//! a test can compare it with the step of the solver.
 
 use guchopa_core::{Cell, Edge, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, violations};
 
 use super::LogicConfig;
 use super::step::{Action, Contradiction, Implication, Reason, Step, Technique, Witness};
+
+mod definition;
+
+pub use definition::first_step;
 
 /// Checks a step that a solver with the configuration `config` found on
 /// the board `placed` of `puzzle`: the technique is the one of the reason

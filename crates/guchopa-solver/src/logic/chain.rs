@@ -268,7 +268,7 @@ impl<'a> Search<'a> {
 
     /// Why the empty cell `cell` of `board` cannot hold `assumed`, or
     /// `None` when the forced moves lead to no contradiction.
-    fn explain(&mut self, board: &State, cell: Cell, assumed: Hand) -> Option<Reason> {
+    pub(crate) fn explain(&mut self, board: &State, cell: Cell, assumed: Hand) -> Option<Reason> {
         let dead_end = self.follow(board, busy_lines(board), cell, assumed, usize::MAX)?;
         let chain: Vec<Implication> = self
             .log
