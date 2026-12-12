@@ -115,7 +115,9 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
   solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
-  see the app report it and recover.
+  see the app report it and recover. One test needs a puzzle that only some seeds give, a
+  board whose hint is a chain of more than 12 moves; `contract.ts` names its seed with the
+  version of the generator that it was found with.
 - `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
   older than the Rust sources, which `scripts/wasm-state.js` finds out, and
   `scripts/generate-contract.js` writes the contract file as a TypeScript module.
@@ -152,11 +154,15 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   One more test looks, on the smallest board, for a puzzle without a wanted difficulty whose
   rating is not among the difficulties that the engine lists for its size and style, and plays
   it like the others: the list says what can be asked for, not what a rating can be.
+  The hints of the contract file go through the same checks on the boards of their calls. One of
+  them is a what-if with a chain of more than 12 moves, which no rating follows and which the
+  engine gives where a right entry has left nothing shorter; its game is played on to the end.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
   steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
   of the real one, and every fixture has to be solved by the hints of the engine with the
-  difficulty that the fixture states. The sample step that is an answer of the engine, the
-  chain with a line that cannot be completed, has to be its hint for its board to the letter.
+  difficulty that the fixture states. The two sample steps that are answers of the engine, the
+  chain that is longer than a rating follows and the chain with a line that cannot be
+  completed, have to be its hints for their boards to the letter.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

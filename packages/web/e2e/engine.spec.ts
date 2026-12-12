@@ -10,10 +10,12 @@ import type { Difficulty, Style } from "../../player/src/engine/types.js";
 import {
   allGenerated,
   boardNames,
+  cellAt,
   consoleProblems,
-  emptyCells,
   first,
+  foundPuzzles,
   generated,
+  HAND_NAMES,
   offeredSizes,
   queryOf,
   shownNames,
@@ -94,11 +96,11 @@ async function stepThrough(page: Page): Promise<string[]> {
  * frames, Apply, until the board is solved. Returns the kinds of the frames
  * of every hint.
  */
-async function followHints(page: Page, { puzzle }: Generated): Promise<string[][]> {
+async function followHints(page: Page): Promise<string[][]> {
   const panel = page.getByRole("region", { name: "Hint" });
   const hints: string[][] = [];
   // Every hint fills a cell, so there are no more hints than empty cells.
-  const most = emptyCells(puzzle).length;
+  const most = await page.getByRole("gridcell", { name: /, empty/ }).count();
   while (!(await page.getByText("Solved!").isVisible())) {
     expect(hints.length).toBeLessThan(most);
     const before = await page.getByRole("gridcell", { name: /, empty/ }).count();
@@ -126,7 +128,7 @@ test.describe("the hints of the engine", () => {
     await page.goto(easy.link);
     await expect(page.getByRole("grid")).toBeVisible();
 
-    const hints = await followHints(page, easy);
+    const hints = await followHints(page);
     // An easy step points at its line and then explains it.
     expect(new Set(hints.map((kinds) => kinds.join(" ")))).toEqual(new Set(["nudge explanation"]));
 
@@ -142,7 +144,7 @@ test.describe("the hints of the engine", () => {
     await page.goto(hard.link);
     await expect(page.getByRole("grid")).toBeVisible();
 
-    const hints = await followHints(page, hard);
+    const hints = await followHints(page);
     // A what-if assumes a hand, follows what it forces and ends in a contradiction.
     const whatIfs = hints.filter((kinds) => kinds.includes("assumption"));
     expect(whatIfs.length).toBeGreaterThan(0);
@@ -167,10 +169,65 @@ test.describe("the hints of the engine", () => {
     for (const puzzle of puzzles.filter(({ result }) => tiers.includes(result.difficulty))) {
       await page.goto(puzzle.link);
       await expect(page.getByRole("grid")).toBeVisible();
-      const hints = await followHints(page, puzzle);
+      const hints = await followHints(page);
       expect(hints.some((kinds) => kinds.includes("contradiction"))).toBe(true);
       expect(await shownNames(page)).toEqual(solvedNames(puzzle.puzzle, puzzle.solution));
     }
+    expect(problems).toEqual([]);
+  });
+
+  test("tell a chain that no rating follows move by move, and lead on to the end", async ({
+    page,
+  }) => {
+    // One right entry of a player can leave a board on which every what-if
+    // is longer than the chains that the engine rates a puzzle with. The
+    // hint is then the shortest of them, however long.
+    const { request, entry, moves, placed } = foundPuzzles().beyond;
+    const problems = consoleProblems(page);
+    await page.goto(`./${queryOf(request)}`);
+    await expect(page.getByRole("grid")).toBeVisible();
+    await cellAt(page, entry.cell).click();
+    await page.keyboard.press(String(entry.hand + 1));
+    await expect(cellAt(page, entry.cell)).toHaveAccessibleName(
+      new RegExp(`, ${HAND_NAMES[entry.hand]}`),
+    );
+
+    await page.getByRole("button", { name: "Hint" }).click();
+    const panel = page.getByRole("region", { name: "Hint" });
+    const title = panel.locator(".guchopa-hint-title");
+    await expect(title).toHaveText("What if? Long chain");
+    expect(moves).toBeGreaterThan(12);
+    // The technique, the assumption, every move, the contradiction and the conclusion.
+    await expect(panel).toContainText(`Step 1 of ${moves + 4}`);
+    await panel.getByRole("button", { name: "Next" }).click();
+    await expect(title).toHaveText("Suppose…");
+    for (let move = 1; move <= moves; move += 1) {
+      await panel.getByRole("button", { name: "Next" }).click();
+      await expect(title).toHaveText(`Then… (${move} of ${moves})`);
+      await expect(panel.locator(".guchopa-hint-frame")).toHaveAttribute(
+        "data-kind",
+        "implication",
+      );
+      // Every move shows the cell that it fills, and the hands before it stay on the board.
+      await expect(page.locator(".guchopa-cell[data-highlight='target']")).toHaveCount(1);
+      expect(await page.locator(".guchopa-hand[data-ghost]").count()).toBeGreaterThan(move / 2);
+    }
+    await panel.getByRole("button", { name: "Next" }).click();
+    await expect(title).toHaveText("Contradiction");
+    await panel.getByRole("button", { name: "Next" }).click();
+    await expect(title).toHaveText("Conclusion");
+    await expect(panel).toContainText(`Step ${moves + 4} of ${moves + 4}`);
+    await panel.getByRole("button", { name: "Apply" }).click();
+    await expect(panel).toBeHidden();
+    await expect(cellAt(page, placed.cell)).toHaveAccessibleName(
+      new RegExp(`, ${HAND_NAMES[placed.hand]}`),
+    );
+
+    // The entry was a right one: the hints lead on to the solved board.
+    const hints = await followHints(page);
+    expect(hints.length).toBeGreaterThan(0);
+    await expect(page.getByText("Solved!")).toBeVisible();
+    await expect(page.getByText(new RegExp(`^With ${hints.length + 1} hints\\.$`))).toBeVisible();
     expect(problems).toEqual([]);
   });
 });

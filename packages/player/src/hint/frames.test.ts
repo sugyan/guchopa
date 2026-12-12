@@ -446,6 +446,40 @@ describe("what-if steps", () => {
     ]);
   });
 
+  test("the last two moves of the longest chain want one cell, and the second one says so", () => {
+    const last = defined(framesOf(sampleSteps.whatIfBeyond).at(-3));
+    expect([last.title, ...texts(last)]).toEqual([
+      "Then… (14 of 14)",
+      "The cell in row 5 is still empty for this step, which follows from the same board as " +
+        "the step that filled it.",
+      "Column 4 already holds rock in 3 cells, as many as a column may hold.",
+      "So the cell in row 5 must be paper.",
+    ]);
+    expect(last.highlight.ghosts?.filter((ghost) => cellKey(ghost.cell) === "4,3")).toEqual([
+      { kind: "place", cell: at(4, 3), hand: 1 },
+    ]);
+  });
+
+  test("a chain of any length has a frame for every move", () => {
+    const { reason } = sampleSteps.whatIfBeyond.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    expect(reason.chain.length).toBeGreaterThan(12);
+    const frames = framesOf(sampleSteps.whatIfBeyond);
+    expect(frames.map((frame) => frame.title)).toEqual([
+      "What if? Long chain",
+      "Suppose…",
+      ...reason.chain.map((_, index) => `Then… (${index + 1} of ${reason.chain.length})`),
+      "Contradiction",
+      "Conclusion",
+    ]);
+    // Every move of the chain is on the board when the contradiction is shown,
+    // but for the two that want the same cell.
+    expect(frames.at(-2)?.highlight.ghosts).toHaveLength(reason.chain.length + 1 - 2);
+    expect(texts(defined(frames.at(-2)))).toEqual([
+      "Now the cell in row 5, column 4 would have to be rock and paper at once.",
+    ]);
+  });
+
   test("a reason that forces two cells is told once, for both", () => {
     const { reason } = sampleSteps.whatIfTriple.step;
     if (reason.kind !== "what-if") throw new Error("not a what-if");

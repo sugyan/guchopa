@@ -168,6 +168,16 @@ describe("sample steps", () => {
     },
   );
 
+  test("one chain is longer than the twelve moves that a rating follows", () => {
+    const { step } = sampleSteps.whatIfBeyond;
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    expect(step.technique).toBe("what-if-long");
+    expect(step.reason.chain.map((item) => item.round)).toEqual([
+      1, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+    ]);
+    expect(step.reason.contradiction).toEqual({ kind: "conflict", cell: { row: 4, col: 3 } });
+  });
+
   test("one chain has a last-one whose hand fits no cell, and one that still has room", () => {
     const { reason } = sampleSteps.whatIfNoRoom.step;
     if (reason.kind !== "what-if") throw new Error("not a what-if");
@@ -346,6 +356,32 @@ describe("verifyStep", () => {
     if (unsorted.reason.kind !== "what-if") throw new Error("not a what-if");
     unsorted.reason.chain.reverse();
     expect(check(whatIfLong, unsorted)).toThrow("the chain is not sorted by round");
+  });
+
+  test("reads a chain of more than twelve moves to its end", () => {
+    const { whatIfBeyond } = sampleSteps;
+    const length =
+      whatIfBeyond.step.reason.kind === "what-if" ? whatIfBeyond.step.reason.chain.length : 0;
+    expect(length).toBeGreaterThan(12);
+    expect(check(whatIfBeyond, whatIfBeyond.step)).not.toThrow();
+
+    // A flaw in the thirteenth move is found, and so is a move that is missing before it.
+    const late = copyOf(whatIfBeyond);
+    if (late.reason.kind !== "what-if") throw new Error("not a what-if");
+    const thirteenth = late.reason.chain[12];
+    if (thirteenth?.reason.kind !== "sandwich") throw new Error("not the sandwich");
+    thirteenth.reason.hand = 0;
+    expect(check(whatIfBeyond, late)).toThrow("the cells of a sandwich do not hold the hand");
+
+    const gap = copyOf(whatIfBeyond);
+    if (gap.reason.kind !== "what-if") throw new Error("not a what-if");
+    gap.reason.chain.splice(10, 1);
+    expect(check(whatIfBeyond, gap)).toThrow("hint step:");
+
+    const short = copyOf(whatIfBeyond);
+    if (short.reason.kind !== "what-if") throw new Error("not a what-if");
+    short.reason.chain.pop();
+    expect(check(whatIfBeyond, short)).toThrow("there is no conflict on the cell");
   });
 
   test("accepts a last-one without a free cell inside a chain, and holds it to its claim", () => {

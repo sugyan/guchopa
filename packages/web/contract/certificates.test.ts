@@ -41,6 +41,7 @@ import {
 } from "guchopa-player";
 import { verifyImplication, verifyStep } from "guchopa-player/testing";
 import { beforeAll, describe, expect, it } from "vitest";
+import { answered, readContract } from "./fixture.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
 import { strays } from "./places.js";
@@ -357,6 +358,81 @@ describe("a puzzle that is made without a difficulty", () => {
       );
     }
   });
+});
+
+describe("the hints of the contract file", () => {
+  /** The longest chain that the solver follows when it rates a puzzle. */
+  const RATED = 12;
+  const steps = answered("hint").flatMap(([name, { params, result }]) =>
+    result.kind === "step" ? [{ name, ...params, step: result.step }] : [],
+  );
+  const lengthOf = (step: Step) => (step.reason.kind === "what-if" ? step.reason.chain.length : 0);
+
+  /** The solution of a puzzle, as the hints of the engine reach it from the givens. */
+  function solutionOf(puzzle: Puzzle): Hand[][] {
+    const cells = puzzle.givens.map((row) => [...row]);
+    for (let turns = puzzle.size ** 2; turns >= 0; turns -= 1) {
+      const hint = engine.hint(puzzle, { cells });
+      if (hint.kind !== "step") break;
+      for (const { cell, hand } of hint.step.actions) {
+        const row = cells[cell.row];
+        if (row !== undefined) row[cell.col] = hand;
+      }
+    }
+    expect(engine.hint(puzzle, { cells })).toEqual({ kind: "solved" });
+    return cells.map((row) => row.map((hand) => hand ?? 0));
+  }
+
+  /** The game of a call: the puzzle with its solution and the entries of the board. */
+  function gameOf(puzzle: Puzzle, cells: readonly (readonly (Hand | null)[])[]): GameState {
+    return cellsOf(puzzle.size).reduce(
+      (game, cell) => {
+        const hand = handAt(cells, cell);
+        return hand === null || handAt(puzzle.givens, cell) !== null
+          ? game
+          : gameReducer(game, { type: "place", cell, hand });
+      },
+      createGame(puzzle, solutionOf(puzzle)),
+    );
+  }
+
+  it("is the file that the Rust side pins, with a chain that no rating follows", () => {
+    expect(Object.keys(readContract())).toHaveLength(47);
+    const beyond = steps.filter(
+      ({ name }) => name === "hint-what-if-beyond-the-limit-of-the-solver",
+    );
+    expect(beyond.map(({ step }) => step.technique)).toEqual(["what-if-long"]);
+    expect(beyond.map(({ step }) => lengthOf(step) > RATED)).toEqual([true]);
+  });
+
+  it.each(steps)("$name is a certificate that the player can read and show", (call) => {
+    const game = gameOf(call.puzzle, call.board.cells);
+    expect(game.cells).toEqual(call.board.cells);
+    checkStep(game, call.step, call.name);
+  });
+
+  it.each(steps.filter(({ step }) => lengthOf(step) > RATED))(
+    "$name: the game goes on to its end after a chain of more than twelve moves",
+    (call) => {
+      const game = gameOf(call.puzzle, call.board.cells);
+      const used = play(game, call.name);
+      expect(used[0]).toBe("what-if-long");
+      // Every move of the chain has a frame of its own or shares one with its instance.
+      const frames = hintFrames(call.step, {
+        puzzle: call.puzzle,
+        cells: game.cells,
+        symbols: handSymbols,
+        messages: defaultMessages,
+      });
+      const told = frames.filter((frame) => frame.kind === "implication");
+      expect(told.flatMap((frame) => frame.highlight.targets ?? [])).toHaveLength(
+        lengthOf(call.step),
+      );
+      expect(told.at(-1)?.title).toBe(
+        defaultMessages.hints.implicationTitle(told.length, told.length),
+      );
+    },
+  );
 });
 
 describe("a game on the WebAssembly module", () => {

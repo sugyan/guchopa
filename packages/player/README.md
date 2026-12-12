@@ -250,7 +250,9 @@ acts on the answer:
   making, its frame shows its own hand there and says that the cell is empty on the board that
   the move follows from. A move that rests on the last missing hand of a row or column is told
   with what stops that hand in the cells that the move fills; where no cell at all can take the
-  hand, the frame adds that the line cannot be completed.
+  hand, the frame adds that the line cannot be completed. A chain has no greatest length: a
+  puzzle is rated with chains of 12 moves at most, but the hint for a board that right entries
+  have brought about can be a longer one, and the panel has a frame for every move of it.
   Applying a hint is one move for undo.
   The texts name cells by row and column, so the empty cells of the row or column that a frame
   marks carry their number in a corner.
@@ -359,9 +361,10 @@ names of hands, so a translation can reword them freely.
   step; it rejects a three-hand puzzle as unsupported. The options `steps` and `hint` script it;
 - `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
-  first step a solver would find on their board. One what-if on the fixture `master6` is an
-  answer of the engine, kept because no hand-built board shows the same: a chain with a move
-  that rests on a row whose last missing hand fits no cell;
+  first step a solver would find on their board. Two what-ifs on the fixture `master6` are
+  answers of the engine, kept because no hand-built board shows the same: a chain of fourteen
+  moves, more than a rating follows, and a chain with a move that rests on a row whose last
+  missing hand fits no cell;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
   solver. It judges what a step says: it accepts the lists of a step in any order, except that
   the moves of a what-if have to come round by round. `verifyImplication` checks one move of a

@@ -91,18 +91,36 @@ describe.each(allSampleSteps)("the sample step $name", (sample) => {
 });
 
 /*
- * One sample is no work of a hand: it is what the engine answers on its
- * board, kept in the player because no smaller board shows the same. It has
- * a move that rests on a line whose last hand fits no cell.
+ * Two samples are no work of a hand: they are what the engine answers on
+ * their boards, kept in the player because no smaller board shows the same.
+ * One has a chain that is longer than a rating follows, the other a move
+ * that rests on a line whose last hand fits no cell.
  */
-describe.each([sampleSteps.whatIfNoRoom])("the sample step $name", (sample) => {
-  it("is the hint of the engine for its board", () => {
-    const { puzzle } = sample.fixture;
-    expect(engine.hint(puzzle, { cells: sample.cells })).toStrictEqual({
-      kind: "step",
-      step: sample.step,
+describe.each([sampleSteps.whatIfNoRoom, sampleSteps.whatIfBeyond])(
+  "the sample step $name",
+  (sample) => {
+    it("is the hint of the engine for its board", () => {
+      const { puzzle } = sample.fixture;
+      expect(engine.hint(puzzle, { cells: sample.cells })).toStrictEqual({
+        kind: "step",
+        step: sample.step,
+      });
+      // The entries of the board are right ones, on a puzzle with two clues fewer.
+      expect(sample.cells).not.toEqual(puzzle.givens);
     });
-    // The entries of the board are right ones, on a puzzle with two clues fewer.
-    expect(sample.cells).not.toEqual(puzzle.givens);
+  },
+);
+
+describe("the sample step with the longest chain", () => {
+  it("is longer than the chains that the engine rates a puzzle with", () => {
+    const { fixture, step } = sampleSteps.whatIfBeyond;
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    // From the givens alone the hint is a shorter what-if: the puzzle is rated without the long one.
+    const first = engine.hint(fixture.puzzle, { cells: fixture.puzzle.givens });
+    if (first.kind !== "step" || first.step.reason.kind !== "what-if") {
+      throw new Error(`the first hint is ${JSON.stringify(first)}`);
+    }
+    expect(first.step.reason.chain.length).toBeLessThanOrEqual(12);
+    expect(step.reason.chain.length).toBeGreaterThan(12);
   });
 });

@@ -89,6 +89,46 @@ export function allGenerated(): (Generated & { name: string })[] {
   );
 }
 
+/**
+ * A puzzle that the contract file does not hold. It shows something that
+ * only some seeds show, so the tests name the seed; it was found with one
+ * version of the generator, and `foundPuzzles` says so plainly when the
+ * engine has another one, instead of letting a test fail on a board that is
+ * no longer there.
+ */
+const FOUND = {
+  generatorVersion: 2,
+  /**
+   * A puzzle and a right entry after which every what-if of the board is
+   * longer than the chains that a rating follows: the hint is a chain of
+   * `moves` moves all the same, and it places `placed`.
+   */
+  beyond: {
+    request: { rules: { hands: 2 }, size: 6, difficulty: "master", style: "mixed", seed: "214" },
+    entry: { cell: { row: 2, col: 5 }, hand: 1 },
+    moves: 14,
+    placed: { cell: { row: 4, col: 4 }, hand: 0 },
+  },
+} as const satisfies {
+  generatorVersion: number;
+  beyond: {
+    request: GenerateRequest;
+    entry: { cell: Cell; hand: Hand };
+    moves: number;
+    placed: { cell: Cell; hand: Hand };
+  };
+};
+
+/** The puzzles that the tests know by their seeds, for the generator that they were found with. */
+export function foundPuzzles(): Omit<typeof FOUND, "generatorVersion"> {
+  expect(
+    engineInfo().generatorVersion,
+    "the seeds of e2e/contract.ts were chosen for another version of the generator: " +
+      "look for new ones and write the version down with them",
+  ).toBe(FOUND.generatorVersion);
+  return FOUND;
+}
+
 /** The difficulties whose techniques include a what-if, from the ladder of the engine. */
 export function whatIfDifficulties(): Difficulty[] {
   return engineInfo()
