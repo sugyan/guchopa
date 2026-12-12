@@ -1,0 +1,84 @@
+# Publishes the built player on the branch player-dist, from which other
+# projects install it with
+#
+#     npm install github:<owner>/<repository>#player-dist
+#
+# The branch holds one commit without parents, made afresh by every run and
+# pushed with force: it is a build output, not a history.
+name: player-dist
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/player/**"
+      - "scripts/build-player-dist.sh"
+      - ".github/workflows/player-dist.yml"
+      - "package-lock.json"
+      # Shipped with the package or part of its build.
+      - "LICENSE"
+      - "package.json"
+      - "tsconfig.base.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One run at a time. A run that has started finishes, and of the runs that
+# wait only the newest is kept, so the branch ends up with the latest build.
+concurrency:
+  group: player-dist
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The token that checkout keeps in the configuration of the repository
+      # is what the last step pushes with.
+      - name: Check out
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          # The version range of `engines.node` in package.json.
+          node-version-file: package.json
+          cache: npm
+
+      # Only the player and the tools at the root: the web app is not built
+      # here and may need things this workflow does not provide.
+      - name: Install
+        run: npm ci --workspace guchopa-player --include-workspace-root
+
+      # Lint, formatting, types and unit tests of the player alone, so that
+      # nothing is published that the checks reject.
+      - name: Check the player
+        run: npm run check:player
+
+      - name: Assemble the package
+        run: |
+          dist=$(sh scripts/build-player-dist.sh)
+          echo "PLAYER_DIST=$dist" >>"$GITHUB_ENV"
+
+      # The commit carries the time of the source commit, so that the same
+      # source gives the same commit.
+      - name: Push the branch player-dist
+        run: |
+          source_date=$(git log -1 --format=%cI "$GITHUB_SHA")
+          export GIT_AUTHOR_DATE="$source_date" GIT_COMMITTER_DATE="$source_date"
+          git -C "$PLAYER_DIST" init -q -b player-dist
+          git -C "$PLAYER_DIST" add --all
+          git -C "$PLAYER_DIST" \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Build from ${GITHUB_SHA::8}" \
+            -m "Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          git -C "$PLAYER_DIST" log --stat
+          git fetch -q --no-tags "$PLAYER_DIST" player-dist
+          git push --force origin FETCH_HEAD:refs/heads/player-dist
