@@ -2,7 +2,9 @@
 
 The web app of [guchopa](../../README.md): a page around `PuzzleApp` of
 [guchopa-player](../player/README.md) that keeps the address bar in step with the puzzle on show.
-The package is private; it is built as a static site.
+The puzzles and the hints come from the Rust engine of the project, which the page runs as a
+WebAssembly module in a Web Worker; nothing is asked of a server. The package is private; it is
+built as a static site.
 
 ## Links
 
@@ -38,20 +40,40 @@ Every generated puzzle and every return to the form is an entry of the history o
 the back and forward buttons move between them. A step through the history generates the puzzle
 of the address again; it starts fresh.
 
+## The engine
+
+The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine
+is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `generate` and `hint`.
+
+- `npm run build:wasm` builds the module with wasm-pack into `src/engine/pkg/`: a `.wasm` file
+  and the JavaScript that loads it. The directory is not kept in git.
+- `src/main.tsx` creates the engine once, before React renders. That starts a module worker,
+  which loads the module while the page is drawn. The bundler builds the worker as a file of its
+  own and gives the `.wasm` file an address next to it, so both are found under whatever path the
+  app is served from.
+- The worker posts one message that says whether the module could be loaded. From then on the
+  page sends every call as a message with a number, and the worker answers the calls in their
+  order with a message that carries the same number. Calls made before the module is ready wait
+  for it.
+- A call that the engine refuses rejects with an `Error` that carries the error code of the
+  engine, which `engineErrorCode` of the player reads.
+- When the module cannot be loaded, every call is rejected and the app says that the generator
+  could not be started. Its "Try again" button starts a new worker. A worker that dies after it
+  has worked is replaced by the next call.
+- The engine has no cancellation. A request that is no longer wanted is answered all the same,
+  and the answer is dropped.
+
 ## Structure
 
 - `src/main.tsx` creates the engine and mounts the app.
-- `src/engine/` is the engine of the app: the WebAssembly module of the Rust engine
-  (`crates/guchopa-wasm`) in a Web Worker, behind the `Engine` interface of the player.
+- `src/engine/` is the engine of the app, behind the `Engine` interface of the player.
   - `index.ts` is the one place where the engine is made, and the only module that the rest of
     the app imports.
-  - `wasm-engine.ts` is the page's side: it sends every call to the worker as a message and
-    matches the answers by a number. A call that fails rejects with an `Error` that carries the
-    error code of the engine. An engine that could not be loaded rejects every call until it is
-    started anew, which the "Try again" button of the app does.
+  - `wasm-engine.ts` is the page's side: it sends every call to the worker and matches the
+    answers. An engine that could not be loaded rejects every call until it is started anew.
   - `worker.ts` loads the module, says once whether that worked, and answers the requests in
     their order with `serve.ts`. `protocol.ts` holds the messages of both sides.
-  - `pkg/` is the built module, written by `npm run build:wasm` and not kept in git.
+  - `pkg/` is the built module.
 - `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
   pushes history entries and follows the back and forward buttons.
 - `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.
@@ -60,9 +82,53 @@ of the address again; it starts fresh.
   fixture, both themes, a hint of every kind, and the form on engines that offer more than the
   fixtures, that are slow or that fail. It uses the fixture engine of `guchopa-player/testing`
   and needs no WebAssembly. Its query parameters are described at the top of the file.
+- `contract/` holds the tests that put the Rust engine and the TypeScript player side by side;
+  the next section describes them.
 - `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
-  reads the puzzles they play from `crates/guchopa-wasm/tests/fixtures/contract.json`, the calls
-  of the engine with their answers that the Rust side pins.
+  reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
+  small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
+  history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
+  solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
+  see the app report it and recover.
+- `scripts/require-wasm.js` stops a script that needs the module when it has not been built, and
+  `scripts/generate-contract.js` writes the contract file as a TypeScript module.
+
+## The engine and the player, held to each other
+
+The engine is written in Rust and the player in TypeScript, and the contract between them, the
+JSON shapes and the `Engine` interface, is written down twice. The file
+`crates/guchopa-wasm/tests/fixtures/contract.json` holds named calls of the engine with their
+answers; a test of the Rust side pins it against the native engine. The tests in `contract/` take
+it from there. They run in Node on the module that `build:wasm` built, as a part of `npm test`.
+
+- **The types.** `npm run generate:contract` writes the file as the TypeScript module
+  `contract/generated/entries.ts`, every entry as a literal that has to satisfy the types of the
+  player: the request of its call and its answer or its error. `npm run typecheck` compiles the
+  module, so a field that the two sides name or type differently is a compile error that names
+  the entry. The scripts `lint` and `typecheck` write the module anew before they run; it is not
+  kept in git. `types.test.ts` shows that the check bites: it compiles copies of the module with
+  one flaw each, such as a misspelt technique or a missing field, and expects each to be refused.
+- **The answers.** `replay.test.ts` makes every call of the file on the module and compares the
+  answer with the file, directly and through the function that answers the messages of the
+  worker. An error has to be a plain object with the code of the file. The message of an error
+  is compared as well, except where the request could not be read at all: that message comes
+  from the reader of the data and differs between JSON and JavaScript values.
+- **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
+  every difficulty that the engine says it offers, and plays each to the end by its hints, through the reducer of the
+  player. Every step has to pass `verifyStep` of the player, which checks a step by its own
+  reason without a solver; every list of a step has to be in the order that the contract fixes
+  (`order.ts`) and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
+  that point at cells of the board; the game has to end in the solution of the engine, and the
+  hardest technique among the steps has to have the difficulty that the engine gave the puzzle.
+  Wrong entries have to come back as exactly the cells that `findMistakes` of the player finds.
+- **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
+  steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
+  of the real one, and every fixture has to be solved by the hints of the engine with the
+  difficulty that the fixture states.
+
+A change to a shape, to a technique or to an order of the contract has to be made on both sides,
+and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`
+again before them.
 
 ## Development
 
@@ -78,12 +144,29 @@ npm run e2e          # browser tests, against the production build
 ```
 
 `build:wasm` needs the Rust toolchain of the repository and
-[wasm-pack](https://github.com/drager/wasm-pack). Run it once before the other scripts and again
-after a change to the Rust crates. A script that needs the module and does not find it stops with
-a line that says so.
+[wasm-pack](https://github.com/drager/wasm-pack) 0.14.0. Run it once before the other scripts and
+again after a change to the Rust crates. A script that needs the module and does not find it
+stops with a line that says so.
 
-The browser tests build the app and serve it on port 4173; they never use a server that is
-already running, which could serve an older build. Set `E2E_PORT` when that port is taken:
+The package has these scripts of its own, which the scripts at the root call:
+
+| Script              | What it does                                                        |
+| ------------------- | ------------------------------------------------------------------- |
+| `dev`               | The development server.                                             |
+| `build`             | Checks the types of the sources and builds the app into `dist/`.    |
+| `preview`           | Serves a build.                                                     |
+| `typecheck`         | Checks the types of the sources, the tests and the contract module. |
+| `test`              | The unit tests and the tests of `contract/`.                        |
+| `e2e`               | The browser tests.                                                  |
+| `generate:contract` | Writes the contract file of the engine as `contract/generated/`.    |
+| `require:wasm`      | Fails with one line when the WebAssembly module has not been built. |
+
+The browser tests need Chromium as Playwright installs it (`npx playwright install chromium`).
+They build the app twice and serve both builds themselves: the build in `dist/` on port 4173,
+and a build for the path `/guchopa/` in `dist-subpath/` on port 4174, against which the smoke
+test runs once more, so that a host that does not serve the app from the root of its domain is
+covered. The tests never use a server that is already running, which could serve an older
+build. Set `E2E_PORT` when the ports are taken; the second server takes the next port:
 
 ```bash
 E2E_PORT=4273 npm run e2e
@@ -96,3 +179,6 @@ them. Set `BASE_PATH` for a host that does not serve the app from the root of it
 ```bash
 BASE_PATH=/guchopa/ npm run build
 ```
+
+The workflow `web` in `.github/workflows/` runs `build:wasm`, `check`, `build` and `e2e` in this
+order for every push to `main` and every pull request.

@@ -316,7 +316,9 @@ The player is assembled from parts that a host can also use on its own.
 - `handSymbols` and `letterSymbols` are the built-in symbol sets.
 - The engine contract: `Engine`, `Puzzle`, `GenerateRequest`, `GenerateResult`, `Hint`, `Step` and
   the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
-  `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings.
+  `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also
+  fixes the order of every list inside a step, which the documentation of the types states, so
+  an engine gives the same step as the same JSON every time.
 
 Every string of the user interface is part of `Messages`: those of the hints under `hints`, those
 of the description of the game under `help`, and those of the form of `PuzzleApp` under `app`.
@@ -333,7 +335,8 @@ names of hands, so a translation can reword them freely.
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
   first step a solver would find on their board;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
-  solver;
+  solver. It judges what a step says: it accepts the lists of a step in any order, except that
+  the moves of a what-if have to come round by round;
 - `parsePuzzle` and `parseSolution`, which read the text format of the project.
 
 ## Development
@@ -358,6 +361,12 @@ npm run build        # the library, then the web app
 npm run e2e          # browser tests of the web app, against the production build
 npm run dev          # development server of the web app; /gallery.html shows the player in many states
 ```
+
+The tests of the web app also hold this package to the real engine: they compile the answers that
+the Rust side pins against the types of the contract, and they play whole games on the
+WebAssembly module with `verifyStep`, `hintFrames` and the reducer as judges. A change to the
+contract, to the frames of a hint or to the fixtures of `guchopa-player/testing` is therefore
+checked with `npm run check`, not with `check:player` alone.
 
 The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `hint/` (the
 frames of a hint), `help/` (the rules of the game with their pictures), `app/` (what a form can
