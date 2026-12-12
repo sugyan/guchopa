@@ -259,3 +259,39 @@ fn the_two_techniques_of_groups_and_pairs_stand_in_their_places() {
     ];
     assert_eq!(found, expected);
 }
+
+#[test]
+fn a_pair_that_can_take_the_hand_is_left_to_the_techniques_above() {
+    let found = listed(
+        "
+        +-------------+
+        | .=. . P . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | R . . .=. . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+",
+        Difficulty::Master,
+    );
+    // The first row lacks two papers, and its pair can take them:
+    // P P R P R R. With rocks in the pair the row is R R P P R P, so its
+    // two completions agree on the rock in the fifth cell.
+    //
+    // The fourth row lacks two rocks, and its pair can take them:
+    // R P P R R P. The pair and its two neighbours are a block, which
+    // holds the two rocks whatever the pair holds, so the second cell is
+    // paper. With papers in the pair the row is R P R P P R, so the two
+    // completions say the same.
+    let expected = [
+        "balanced-block row 4 rock: r4c2=P",
+        "line-enumeration row 1: r1c5=R",
+        "line-enumeration row 4: r4c2=P",
+    ];
+    assert_eq!(found, expected);
+}
