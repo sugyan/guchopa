@@ -303,7 +303,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 
 - Never put any of the following into a commit message or a file: links to assistant sessions,
   session identifiers, names or versions of AI models, absolute paths of a local machine, e-mail
-  addresses other than the one in the trailer, personal information, or remarks about how the
-  code was produced. `scripts/check-hygiene.sh` searches the tracked files, the commit messages
+  addresses other than the one in the trailer and those under `users.noreply.github.com` (which
+  GitHub gives to accounts and bots so that they name no mailbox), personal information, or
+  remarks about how the code was produced. `scripts/check-hygiene.sh` searches the tracked files, the commit messages
   and the lines that every commit added for the mechanical part of this rule.
 - Stage explicit paths rather than everything at once, and do not rewrite existing history.
