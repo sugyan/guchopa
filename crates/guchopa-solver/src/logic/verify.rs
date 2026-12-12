@@ -38,6 +38,19 @@
 //! to be needed: it fills a cell of the contradiction or a premise of a later
 //! move that is needed.
 //!
+//! The solver looks for a contradiction at the end of a round, and so never
+//! before the first one. The board with nothing but the assumed hand may
+//! therefore break a rule already, and the chain then ends with its first
+//! round. Three equal hands in a row and a broken sign are a contradiction
+//! that rests on no move, so the chain is empty. A hand too many in a line
+//! is another matter: the moves of the first round may put the hand into
+//! that line once more, and the contradiction then counts them. The reader
+//! lets such a chain of one round pass and cannot tell whether the solver
+//! would have found a shorter one. A solver only gets there on a board that
+//! broke a rule before the assumption, which is a board with a mistake: on
+//! any other board a cheaper technique fills a cell whose assumed hand
+//! breaks a rule, and a what-if is not asked for.
+//!
 //! [`verify_step`] also compares the technique of a step with its reason
 //! and with the configuration of the solver.
 
@@ -915,7 +928,16 @@ fn replay(
         if start > 0 && chain[start - 1].round > round {
             return Err("the chain is not sorted by its rounds".to_owned());
         }
-        if let Some(broken) = violations(puzzle, &state).first() {
+        // The solver looks for a contradiction at the end of every round
+        // and stops at the first one, so no rule is broken on the board
+        // that a later round starts from. The first round starts from the
+        // board with the assumed hand, which nobody has looked at. If
+        // three equal hands lie in a row there or a sign is broken, that
+        // is a contradiction without any move. A hand too many in a line
+        // is another matter: the moves of the first round may add to it,
+        // and then the contradiction rests on them.
+        let stops = |broken: &Violation| round > 1 || !matches!(broken, Violation::Quota { .. });
+        if let Some(broken) = violations(puzzle, &state).into_iter().find(stops) {
             return Err(format!(
                 "a rule is broken before round {round}, where the chain goes on: {broken}"
             ));

@@ -1817,8 +1817,9 @@ fn a_what_if_that_overfills_a_line_is_checked() {
         );
     }
 
-    // When the assumed hand breaks a rule at once, there is nothing to
-    // follow: a chain would not be the shortest.
+    // When the assumed hand fills a line too far at once, the chain may be
+    // empty. The reader cannot tell whether the moves of the first round
+    // add to that line, so it lets a chain of one round pass as well.
     let (puzzle, placed) = board(&["R . . R", "  =    ", "R . . R"]);
     let direct = Contradiction::Rule {
         violation: Violation::Quota {
@@ -1826,6 +1827,111 @@ fn a_what_if_that_overfills_a_line_is_checked() {
             hand: R,
             count: 3,
         },
+    };
+    accept(verify_reason(&puzzle, &placed, &actions, &reason));
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &actions,
+        &what_if(&reason, |_, _, chain, contradiction| {
+            chain.clear();
+            *contradiction = direct;
+        }),
+    ));
+}
+
+#[test]
+fn a_chain_on_a_board_that_the_assumption_alone_breaks_has_one_round() {
+    // The first row holds its four papers, and the fifth one is assumed in
+    // (0, 0). The sign under (0, 1) brings a sixth, and the contradiction
+    // counts all of them.
+    let (puzzle, placed) = board(&[". . . P P . P P", "  =            ", ". P . . . . . ."]);
+    let copy = |round| {
+        link(
+            round,
+            put(0, 1, P),
+            Reason::Sign {
+                edge: down(0, 1),
+                sign: Sign::Same,
+                from: cell(1, 1),
+                hand: P,
+            },
+        )
+    };
+    let quota = |count| Contradiction::Rule {
+        violation: Violation::Quota {
+            line: ROW,
+            hand: P,
+            count,
+        },
+    };
+    let reason = Reason::WhatIf {
+        cell: cell(0, 0),
+        assumed: P,
+        chain: vec![copy(1)],
+        contradiction: quota(6),
+    };
+    let actions = [put(0, 0, R)];
+    let check = |reason: &Reason| verify_reason(&puzzle, &placed, &actions, reason);
+    accept(check(&reason));
+    // Without the move, the row holds five papers.
+    let direct = what_if(&reason, |_, _, chain, contradiction| {
+        chain.clear();
+        *contradiction = quota(5);
+    });
+    accept(check(&direct));
+    refuse(
+        check(&what_if(&reason, |_, _, _, contradiction| {
+            *contradiction = quota(5)
+        })),
+        "does not end in the stated break of a rule",
+    );
+    refuse(
+        check(&what_if(&reason, |_, _, chain, _| chain.clear())),
+        "does not end in the stated break of a rule",
+    );
+
+    // The solver looks at the board after the first round, so the chain
+    // cannot go on from there.
+    let late = what_if(&reason, |_, _, chain, _| chain[0] = copy(2));
+    refuse(check(&late), "a rule is broken before round 2");
+    let longer = what_if(&reason, |_, _, chain, _| {
+        chain.push(link(
+            2,
+            put(0, 2, R),
+            Reason::Pair {
+                line: ROW,
+                cells: [cell(0, 0), cell(0, 1)],
+                hand: P,
+            },
+        ));
+    });
+    refuse(check(&longer), "a rule is broken before round 2");
+
+    // Three equal hands with the assumed one are a contradiction that
+    // needs no move, so there is no chain to them.
+    let (puzzle, placed) = board(&[". P P . . . . .", "  =            ", ". P . . . . . ."]);
+    let triple = Contradiction::Rule {
+        violation: Violation::Triple {
+            line: ROW,
+            start: 0,
+            hand: P,
+        },
+    };
+    let pair = link(
+        1,
+        put(0, 3, R),
+        Reason::Pair {
+            line: ROW,
+            cells: [cell(0, 1), cell(0, 2)],
+            hand: P,
+        },
+    );
+    let reason = Reason::WhatIf {
+        cell: cell(0, 0),
+        assumed: P,
+        chain: vec![pair],
+        contradiction: triple,
     };
     refuse(
         verify_reason(&puzzle, &placed, &actions, &reason),
@@ -1835,10 +1941,7 @@ fn a_what_if_that_overfills_a_line_is_checked() {
         &puzzle,
         &placed,
         &actions,
-        &what_if(&reason, |_, _, chain, contradiction| {
-            chain.clear();
-            *contradiction = direct;
-        }),
+        &what_if(&reason, |_, _, chain, _| chain.clear()),
     ));
 }
 
