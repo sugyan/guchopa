@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "pretypecheck": "npm run --silent require:wasm && npm run --silent generate:contract",
     "typecheck": "tsc -b",
+    "pretest": "npm run --silent require:wasm",
     "test": "vitest run",
     "pree2e": "npm run --silent require:wasm",
     "e2e": "playwright test"
