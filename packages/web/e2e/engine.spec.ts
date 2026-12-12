@@ -2,7 +2,8 @@
  * The app on the real engine, from the link to the solved board: the
  * puzzles that the contract file pins come out of the WebAssembly module in
  * the worker of the page, the hints of the engine lead through whole games,
- * and a page whose engine cannot be loaded says so and recovers.
+ * a page whose engine cannot be loaded says so and recovers, and a solved
+ * board moves nothing on the page.
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { Difficulty, Style } from "../../player/src/engine/types.js";
@@ -11,6 +12,7 @@ import {
   boardNames,
   consoleProblems,
   emptyCells,
+  first,
   generated,
   offeredSizes,
   queryOf,
@@ -19,6 +21,7 @@ import {
   signMarks,
   solvedNames,
   typeFromCorner,
+  typeSolution,
   whatIfDifficulties,
   type Generated,
 } from "./contract.js";
@@ -382,4 +385,99 @@ test.describe("an engine that cannot be loaded", () => {
     expect(new URL(page.url()).search).toBe(queryOf(small.request));
     for (const route of held) await route.abort();
   });
+
+  test.describe("after it had worked, on a phone", () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+
+    test("fails one request above a button that stays in view, and serves the next", async ({
+      page,
+    }) => {
+      // Keeps the workers of the page, so that the test can stop one as a crash would.
+      await page.addInitScript(() => {
+        const started: Worker[] = [];
+        Object.assign(window, {
+          started,
+          Worker: class extends Worker {
+            constructor(url: string | URL, options?: WorkerOptions) {
+              super(url, options);
+              started.push(this);
+            }
+          },
+        });
+      });
+      const logged: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error") logged.push(message.text());
+      });
+      await page.goto("./");
+      const generate = page.getByRole("button", { name: "Generate" });
+      await expect(generate).toBeVisible();
+      const place = await generate.boundingBox();
+
+      await page.evaluate(() => {
+        const { started } = window as unknown as { started: Worker[] };
+        started.at(-1)?.dispatchEvent(new ErrorEvent("error", { message: "stopped by the test" }));
+      });
+      const seen = await blockModule(page);
+      await generate.click();
+      const alert = page.getByRole("alert");
+      await expect(alert).toHaveText("The puzzle could not be generated. Try again.");
+      expect(seen.requests).toBe(1);
+      expect(logged.filter((text) => text.startsWith("guchopa: the engine stopped"))).toHaveLength(
+        2,
+      );
+      // The message has the place of the help text: nothing moved, nothing is cut off.
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      expect(await generate.boundingBox()).toEqual(place);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+      ).toBe(0);
+
+      // The engine that could not take the place of the stopped one is replaced in its turn.
+      await page.unroute(/\.wasm(\?.*)?$/);
+      await generate.click();
+      await expect(page.getByRole("grid")).toBeVisible();
+      await expect(alert).toHaveCount(0);
+    });
+  });
+});
+
+test.describe("a solved board", () => {
+  const largest = first(
+    [...puzzles].sort((a, b) => b.puzzle.size - a.puzzle.size),
+    "generated puzzle",
+  );
+
+  for (const [width, height] of [
+    [1280, 800],
+    [360, 740],
+  ] as const) {
+    test.describe(`in a window of ${width} by ${height}`, () => {
+      test.use({ viewport: { width, height } });
+
+      test("keeps its controls in place and the whole page in view", async ({ page }) => {
+        await page.goto(largest.link);
+        await expect(page.getByRole("grid")).toBeVisible();
+        const places = () =>
+          Promise.all(
+            ["Undo", "Reset", "Check"].map((name) =>
+              page.getByRole("button", { name, exact: true }).boundingBox(),
+            ),
+          );
+        const before = await places();
+
+        await typeSolution(page, largest.solution);
+        await expect(page.getByText("Solved!")).toBeVisible();
+        expect(await places()).toEqual(before);
+        // The banner offers the next puzzle, under the controls.
+        const next = page.getByRole("button", { name: "New puzzle" }).last();
+        await expect(next).toBeInViewport({ ratio: 1 });
+        expect((await next.boundingBox())?.y).toBeGreaterThan(before[0]?.y ?? Infinity);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+        ).toBe(0);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      });
+    });
+  }
 });
