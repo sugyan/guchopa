@@ -66,34 +66,82 @@ elif [ "$?" -gt 1 ]; then
     exit 1
 fi
 
-# Every target of the exports map and the entry points must exist. The
-# sources are not shipped, so a source map is only of use with the sources
-# inside it.
-node - "$out" <<'EOF'
+# The package holds what its entry points reach and nothing else: every
+# target of the exports map exists, every import leads to a file of the
+# package or to a dependency that the package declares, and no file is left
+# that nothing leads to. The sources are not shipped, so a source map is only
+# of use with the sources inside it. The imports are read with the parser of
+# TypeScript, which Node finds from the root of the repository.
+(cd "$root" && node - "$out") <<'EOF'
 const { existsSync, readdirSync, readFileSync } = require("node:fs");
-const { join } = require("node:path");
+const { dirname, join, relative, resolve } = require("node:path");
+const ts = require("typescript");
+
 const dir = process.argv[2];
-const maps = readdirSync(join(dir, "dist"), { recursive: true })
-  .filter((name) => name.endsWith(".map"))
-  .filter((name) => {
-    const map = JSON.parse(readFileSync(join(dir, "dist", name), "utf8"));
-    const content = map.sourcesContent ?? [];
-    return map.sources.length !== content.length || content.some((text) => text == null);
-  });
-if (maps.length > 0) {
-  console.error(`build-player-dist: source maps without their sources: ${maps.join(", ")}`);
-  process.exit(1);
-}
 const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-const targets = [manifest.main, manifest.types];
-const collect = (value) => {
-  if (typeof value === "string") targets.push(value);
-  else for (const nested of Object.values(value)) collect(nested);
-};
+const provided = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
+const errors = [];
+const name = (file) => relative(dir, file);
+
+// Follows the imports from one entry point and records the files they lead
+// to. A declaration names the module it describes, so "./x.js" stands for
+// "./x.d.ts" there.
+const reached = new Set();
+function follow(entry, declarations) {
+  const queue = [entry];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (reached.has(file)) continue;
+    reached.add(file);
+    for (const { fileName } of ts.preProcessFile(readFileSync(file, "utf8")).importedFiles) {
+      if (!fileName.startsWith(".")) {
+        const declared = provided.some(
+          (dependency) => fileName === dependency || fileName.startsWith(`${dependency}/`),
+        );
+        if (!declared) errors.push(`${name(file)} imports ${fileName}, which is not a dependency`);
+        continue;
+      }
+      const module = resolve(dirname(file), fileName);
+      const target = declarations ? module.replace(/\.js$/, ".d.ts") : module;
+      if (existsSync(target)) queue.push(target);
+      else errors.push(`${name(file)} imports ${fileName}, which is not in the package`);
+    }
+  }
+}
+function enter(target, declarations) {
+  const file = join(dir, target);
+  if (!existsSync(file)) errors.push(`the entry point ${target} is missing`);
+  else if (/\.js$|\.d\.ts$/.test(target)) follow(file, declarations);
+  else reached.add(file);
+}
+function collect(value, condition) {
+  if (typeof value === "string") enter(value, condition === "types");
+  else for (const [key, nested] of Object.entries(value)) collect(nested, key);
+}
 collect(manifest.exports);
-const missing = targets.filter((target) => !existsSync(join(dir, target)));
-if (missing.length > 0) {
-  console.error(`build-player-dist: missing entry points: ${missing.join(", ")}`);
+enter(manifest.main, false);
+enter(manifest.types, true);
+
+// A module comes with its source map and with its declaration, which may
+// lead to further declarations.
+for (const file of [...reached].filter((path) => path.endsWith(".js"))) {
+  const declaration = file.replace(/\.js$/, ".d.ts");
+  if (existsSync(declaration)) follow(declaration, true);
+  if (existsSync(`${file}.map`)) reached.add(`${file}.map`);
+}
+for (const entry of readdirSync(join(dir, "dist"), { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile()) continue;
+  const file = join(entry.parentPath, entry.name);
+  if (!reached.has(file)) errors.push(`no entry point leads to ${name(file)}`);
+  if (!file.endsWith(".map")) continue;
+  const { sources = [], sourcesContent = [] } = JSON.parse(readFileSync(file, "utf8"));
+  const complete = sourcesContent.every((text) => typeof text === "string");
+  if (sources.length !== sourcesContent.length || !complete) {
+    errors.push(`the source map ${name(file)} lacks its sources`);
+  }
+}
+
+if (errors.length > 0) {
+  for (const error of errors) console.error(`build-player-dist: ${error}`);
   process.exit(1);
 }
 EOF
