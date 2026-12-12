@@ -58,8 +58,11 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
 - A call that the engine refuses rejects with an `Error` that carries the error code of the
   engine, which `engineErrorCode` of the player reads.
 - When the module cannot be loaded, every call is rejected and the app says that the generator
-  could not be started. Its "Try again" button starts a new worker. A worker that dies after it
-  has worked is replaced by the next call.
+  could not be started. Its "Try again" button starts a new worker. The app offers the same
+  button when the module has not arrived after six seconds; the worker that still waits for it
+  is then replaced. The reason of a failure is written to the console.
+- A worker that dies after it has worked is replaced by the next call. When the replacement
+  cannot load the module, that call fails and the call after it starts another worker.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
   and the answer is dropped.
 
@@ -70,7 +73,8 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   - `index.ts` is the one place where the engine is made, and the only module that the rest of
     the app imports.
   - `wasm-engine.ts` is the page's side: it sends every call to the worker and matches the
-    answers. An engine that could not be loaded rejects every call until it is started anew.
+    answers. An engine that could not be loaded rejects every call until it is started anew:
+    by the visitor, or by the next call once an engine has worked on this page.
   - `worker.ts` loads the module, says once whether that worked, and answers the requests in
     their order with `serve.ts`. `protocol.ts` holds the messages of both sides.
   - `pkg/` is the built module.

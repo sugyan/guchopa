@@ -6,8 +6,8 @@ import { formatRequest, parseRequest, sameRequest } from "./url.js";
 export interface AppProps {
   /**
    * Where the puzzles and the hints come from. Keep it stable. An engine
-   * with `restart` is started anew when it could not be started and the
-   * visitor asks to try again.
+   * with `restart` is started anew when the visitor asks to try again,
+   * because it could not be started or has not answered for a long time.
    */
   engine: Engine & { restart?: () => void };
 }

@@ -37,6 +37,8 @@ export interface GenerateFormProps {
   messages: Messages;
   /** The seed field, for the owner to move the focus to. */
   seedRef?: Ref<HTMLInputElement> | undefined;
+  /** The button that sends the form, for the owner to move the focus to. */
+  generateRef?: Ref<HTMLButtonElement> | undefined;
 }
 
 interface ChoiceProps<T extends string | number> {
@@ -104,6 +106,7 @@ export function GenerateForm({
   symbols,
   messages,
   seedRef,
+  generateRef,
 }: GenerateFormProps) {
   const id = useId();
   const { app } = messages;
@@ -221,7 +224,7 @@ export function GenerateForm({
         </p>
       )}
       <div className="guchopa-form-actions">
-        <Button variant="primary" busy={busy} onPress={onGenerate}>
+        <Button ref={generateRef} variant="primary" busy={busy} onPress={onGenerate}>
           {busy ? app.generating : app.generate}
         </Button>
         {busy && <Button onPress={onCancel}>{messages.cancel}</Button>}

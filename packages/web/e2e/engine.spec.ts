@@ -4,7 +4,7 @@
  * the worker of the page, the hints of the engine lead through whole games,
  * and a page whose engine cannot be loaded says so and recovers.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import type { Difficulty, Style } from "../../player/src/engine/types.js";
 import {
   allGenerated,
@@ -317,5 +317,69 @@ test.describe("an engine that cannot be loaded", () => {
     expect(await shownNames(page)).toEqual(boardNames(small.puzzle));
     expect(await shownSigns(page)).toEqual(signMarks(small.puzzle));
     expect(new URL(page.url()).search).toBe(queryOf(small.request));
+  });
+
+  // The button that tries again gives way to a notice with a button that
+  // cancels. A second press that was meant for the first must not reach it.
+  for (const how of ["a double click", "two clicks", "Enter pressed twice"] as const) {
+    test(`keeps the puzzle of a link when the new try is asked for with ${how}`, async ({
+      page,
+    }) => {
+      let blocked = true;
+      await page.route(/\.wasm(\?.*)?$/, async (route) => {
+        if (blocked) {
+          await route.abort();
+          return;
+        }
+        // The module takes a while, so that the notice is there for the second press.
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await route.continue();
+      });
+      await page.goto(small.link);
+      const retry = page.getByRole("button", { name: "Try again" });
+      await expect(retry).toBeVisible();
+      blocked = false;
+
+      const box = await retry.boundingBox();
+      if (box === null) throw new Error("the button has no place on the page");
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      if (how === "a double click") {
+        await page.mouse.dblclick(x, y);
+      } else if (how === "two clicks") {
+        await page.mouse.click(x, y);
+        await page.waitForTimeout(250);
+        await page.mouse.click(x, y);
+      } else {
+        await retry.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(150);
+        await page.keyboard.press("Enter");
+      }
+
+      await expect(page.getByRole("grid")).toBeVisible();
+      expect(await shownNames(page)).toEqual(boardNames(small.puzzle));
+      expect(new URL(page.url()).search).toBe(queryOf(small.request));
+    });
+  }
+
+  test("offers another try when the module does not arrive, and takes it", async ({ page }) => {
+    // The first request for the module is never answered; the later ones are.
+    const held: Route[] = [];
+    await page.route(/\.wasm(\?.*)?$/, async (route) => {
+      if (held.length === 0) held.push(route);
+      else await route.continue();
+    });
+    await page.goto(small.link);
+    const notice = page.getByRole("status");
+    await expect(notice).toHaveText("Preparing the puzzle…");
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(notice).toContainText("This is taking longer than usual.", { timeout: 10_000 });
+
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(await shownNames(page)).toEqual(boardNames(small.puzzle));
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
+    for (const route of held) await route.abort();
   });
 });

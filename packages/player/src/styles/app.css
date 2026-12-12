@@ -19,6 +19,23 @@
     margin: 0;
   }
 
+  /* A second sentence of a notice has a line of its own. */
+  .guchopa-player .guchopa-app-note p span {
+    display: block;
+  }
+
+  /*
+   * The buttons of a notice. The row is as high as a button also while it
+   * is empty, so that a button that is offered later moves nothing.
+   */
+  .guchopa-player .guchopa-app-note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+  }
+
   /*
    * The line under the player that tells which puzzle this is. Where the
    * window is narrow, the seed has a line of its own.

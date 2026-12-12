@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { nearestRequest, requestFor, settingsOf, settle, type Settings } from "../app/options.js";
 import { engineErrorCode } from "../engine/errors.js";
 import { parseSeed } from "../engine/seed.js";
@@ -48,9 +48,10 @@ export interface PuzzleAppProps {
    */
   onCleared?: (() => void) | undefined;
   /**
-   * The engine could not say what it offers, and "Try again" was pressed.
-   * The app asks the engine again right after this call. A host whose
-   * engine does not recover by itself starts it anew here.
+   * "Try again" was pressed: the engine could not say what it offers, or
+   * has not said it for a long time. The app asks the engine again right
+   * after this call and drops a late answer to what it asked before. A
+   * host whose engine does not recover by itself starts it anew here.
    */
   onRetry?: (() => void) | undefined;
   /** Where the hint panel of the player goes; see `Player`. Default: `below`. */
@@ -90,6 +91,44 @@ interface Failure {
 interface Shown {
   request: GenerateRequest;
   result: GenerateResult;
+}
+
+/**
+ * How long the app waits before it shows a way out of a wait, in
+ * milliseconds. Most waits are over sooner, and a button that takes the
+ * place of the one that was just pressed must not catch the second press
+ * of a double click.
+ */
+const MOMENT_MS = 500;
+
+/**
+ * How long the engine may take to say what it offers before the app
+ * offers another try, in milliseconds.
+ */
+const LONG_MS = 6000;
+
+/**
+ * How long a wait has lasted: 0 at first, 1 after a moment and 2 after a
+ * long time. `wait` names what the app waits for, `null` when it waits for
+ * nothing; another name is another wait, which starts at 0.
+ */
+function useWaited(wait: string | null): 0 | 1 | 2 {
+  const [reached, setReached] = useState<{ wait: string; stage: 1 | 2 } | null>(null);
+  useEffect(() => {
+    if (wait === null) return;
+    const timers = [
+      setTimeout(() => {
+        setReached({ wait, stage: 1 });
+      }, MOMENT_MS),
+      setTimeout(() => {
+        setReached({ wait, stage: 2 });
+      }, LONG_MS),
+    ];
+    return () => {
+      timers.forEach(clearTimeout);
+    };
+  }, [wait]);
+  return reached?.wait === wait ? reached.stage : 0;
 }
 
 function failureText({ code, request, fixedSeed }: Failure, messages: Messages): string {
@@ -150,6 +189,8 @@ export function PuzzleApp({
       : { id: 0, request: initialRequest, fixedSeed: true, origin: "initial" },
   );
   const [offer, setOffer] = useState<Offer>({ status: "loading" });
+  /** Counts how often the engine was asked what it offers. */
+  const [asked, setAsked] = useState(0);
   const [wanted, setWanted] = useState<Partial<Settings>>(() =>
     firstJob === null ? {} : settingsOf(firstJob.request),
   );
@@ -162,6 +203,9 @@ export function PuzzleApp({
 
   const root = useRef<HTMLDivElement>(null);
   const seedField = useRef<HTMLInputElement>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
+  /** The number of the latest question about what the engine offers. */
+  const asking = useRef(0);
   /** The number of the latest request. */
   const latest = useRef(0);
   /** Whether the app is mounted: answers that arrive later are dropped. */
@@ -209,12 +253,15 @@ export function PuzzleApp({
   };
 
   const loadOffer = () => {
+    const question = asking.current;
+    // The answer to a question that was given up for another try is dropped.
+    const current = () => mounted.current && asking.current === question;
     // An engine that throws instead of rejecting fails like any other.
     new Promise<EngineInfo>((resolve) => {
       resolve(engine.info());
     }).then(
       (info) => {
-        if (!mounted.current) return;
+        if (!current()) return;
         setOffer({ status: "ready", info });
         if (firstJob === null || !initialWaits.current) return;
         initialWaits.current = false;
@@ -230,9 +277,23 @@ export function PuzzleApp({
         run(first);
       },
       () => {
-        if (mounted.current) setOffer({ status: "failed" });
+        if (current()) setOffer({ status: "failed" });
       },
     );
+  };
+
+  /**
+   * Asks the engine again what it offers, after the host had its chance to
+   * start the engine anew. The button that was pressed goes away, so the
+   * focus moves to the app, where the next view appears.
+   */
+  const retry = () => {
+    onRetry?.();
+    asking.current += 1;
+    setAsked(asking.current);
+    setOffer({ status: "loading" });
+    root.current?.focus({ preventScroll: true });
+    loadOffer();
   };
 
   // The effect below runs once and must see the functions of the latest render.
@@ -291,7 +352,13 @@ export function PuzzleApp({
     latest.current += 1;
     initialWaits.current = false;
     setJob(null);
-    if (job.origin === "initial") onCleared?.();
+    // The Cancel button goes away. The focus moves to what the person can do next.
+    if (job.origin === "initial") {
+      root.current?.focus({ preventScroll: true });
+      onCleared?.();
+    } else {
+      generateButton.current?.focus({ preventScroll: true });
+    }
   };
 
   /**
@@ -312,12 +379,19 @@ export function PuzzleApp({
     onCleared?.();
   };
 
+  // A wait for the engine to say what it offers, and a wait for a puzzle. A
+  // new try is a new wait, also for the puzzle that the app starts with.
+  const offerWaited = useWaited(offer.status === "loading" ? `offer ${asked}` : null);
+  const jobWaited = useWaited(job === null ? null : `job ${job.id} ${asked}`);
+
   const { app } = messages;
+  /** Offered when the engine has not said for a long time what it offers. */
+  const stalled = offerWaited === 2;
   let view;
   if (shown !== null) {
     const { request, result } = shown;
     view = (
-      <>
+      <Fragment key="puzzle">
         <Player
           puzzle={result.puzzle}
           solution={result.solution}
@@ -343,40 +417,48 @@ export function PuzzleApp({
             {app.seed} <span className="guchopa-app-seed">{result.seed}</span>
           </li>
         </ul>
-      </>
+      </Fragment>
     );
   } else if (offer.status === "failed") {
     // An initial request that still waits is generated when the next try works.
+    // The views have keys, so that a button of one view never turns into the
+    // button of the next one, with another meaning under the same finger.
     view = (
-      <div className="guchopa-app-note">
+      <div key="failed" className="guchopa-app-note">
         <p role="alert">{app.infoFailed}</p>
-        <Button
-          onPress={() => {
-            onRetry?.();
-            setOffer({ status: "loading" });
-            loadOffer();
-          }}
-        >
-          {app.retry}
-        </Button>
+        <div className="guchopa-app-note-actions">
+          <Button onPress={retry}>{app.retry}</Button>
+        </div>
       </div>
     );
   } else if (job?.origin === "initial") {
     view = (
-      <div className="guchopa-app-note">
-        <p role="status">{app.preparing}</p>
-        <Button onPress={cancel}>{messages.cancel}</Button>
+      <div key="preparing" className="guchopa-app-note">
+        <p role="status">
+          <span>{app.preparing}</span>
+          {stalled && <span>{app.slow}</span>}
+        </p>
+        <div className="guchopa-app-note-actions">
+          {stalled && <Button onPress={retry}>{app.retry}</Button>}
+          {jobWaited > 0 && <Button onPress={cancel}>{messages.cancel}</Button>}
+        </div>
       </div>
     );
   } else if (offer.status === "loading") {
     view = (
-      <div className="guchopa-app-note">
-        <p role="status">{app.loading}</p>
+      <div key="loading" className="guchopa-app-note">
+        <p role="status">
+          <span>{app.loading}</span>
+          {stalled && <span>{app.slow}</span>}
+        </p>
+        <div className="guchopa-app-note-actions">
+          {stalled && <Button onPress={retry}>{app.retry}</Button>}
+        </div>
       </div>
     );
   } else if (settled === null) {
     view = (
-      <div className="guchopa-app-note">
+      <div key="nothing" className="guchopa-app-note">
         <p role="alert">{app.nothingOffered}</p>
       </div>
     );
@@ -384,6 +466,7 @@ export function PuzzleApp({
     const { settings, options } = settled;
     view = (
       <GenerateForm
+        key="form"
         settings={settings}
         options={options}
         onSettingsChange={(change) => {
@@ -414,6 +497,7 @@ export function PuzzleApp({
         symbols={symbols}
         messages={messages}
         seedRef={seedField}
+        generateRef={generateButton}
       />
     );
   }

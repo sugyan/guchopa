@@ -109,21 +109,24 @@ change to the settings or the seed, because the form then asks for another puzzl
 not interrupted: the answer to a withdrawn request is dropped when it arrives.
 
 While the engine has not said what it offers, the app shows a notice in place of the form. When
-the engine fails to say it, the notice offers to try again; `onRetry` tells the host, whose
-engine may need a new start before the app asks again.
+the engine fails to say it, or has not said it after six seconds, the notice offers to try again;
+`onRetry` tells the host, whose engine may need a new start before the app asks again. The
+notice for an initial request offers to cancel once the wait has lasted half a second: most
+waits are shorter, and a button that appears where another one was just pressed must not catch
+the second press of a double click.
 
-| Property         | Type                              | Meaning                                                                                                                                                       |
-| ---------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                             |
-| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                         |
-| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.   |
-| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                      |
-| `onRetry`        | `() => void`                      | Optional. "Try again" was pressed after the engine could not say what it offers. The app asks again right after the call; a host starts its engine anew here. |
-| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                       |
-| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                    |
-| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                           |
-| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                    |
-| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                          |
+| Property         | Type                              | Meaning                                                                                                                                                                    |
+| ---------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                                          |
+| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                                      |
+| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.                |
+| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                                   |
+| `onRetry`        | `() => void`                      | Optional. "Try again" was pressed: the engine could not say what it offers, or took too long. The app asks again right after the call; a host starts its engine anew here. |
+| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                                    |
+| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                                 |
+| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                                        |
+| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                                 |
+| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                                       |
 
 An initial request is generated as soon as the engine has said what it offers, and it is held to
 that list like the form: where the engine does not offer its game, its size, its style or its

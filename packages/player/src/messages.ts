@@ -229,6 +229,8 @@ export interface AppMessages {
   preparing: string;
   /** The engine did not say what it offers. */
   infoFailed: string;
+  /** The engine has not said for a long time what it offers; follows `loading` or `preparing`. */
+  slow: string;
   retry: string;
   /** The engine offers no puzzles at all. */
   nothingOffered: string;
@@ -608,6 +610,7 @@ const app: AppMessages = {
   loading: "Loading…",
   preparing: "Preparing the puzzle…",
   infoFailed: "The puzzle generator could not be started.",
+  slow: "This is taking longer than usual.",
   retry: "Try again",
   nothingOffered: "The puzzle generator offers no puzzles.",
   targetNotReached: ({ difficulty, seed, fixed }) =>

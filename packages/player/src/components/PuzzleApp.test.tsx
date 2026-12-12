@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type {
   Engine,
@@ -248,6 +248,29 @@ describe("the form", () => {
     });
     setup({ engine });
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be started");
+  });
+
+  it("takes the focus when another try starts, and keeps it for the form", async () => {
+    const offer = deferred<EngineInfo>();
+    const served = engineWith();
+    const engine = engineWith();
+    vi.spyOn(engine, "info")
+      .mockRejectedValueOnce(new Error("no worker"))
+      .mockReturnValueOnce(offer.promise);
+    const { user, container } = setup({ engine });
+    await screen.findByRole("alert");
+    button("Try again").focus();
+    await user.keyboard("{Enter}");
+    // The button is gone; the focus is on the app and not lost to the page.
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(container.firstElementChild).toHaveFocus();
+
+    offer.resolve(await served.info());
+    await form();
+    expect(container.firstElementChild).toHaveFocus();
+    // The next Tab leads into the form.
+    await user.tab();
+    expect(button("How to play")).toHaveFocus();
   });
 
   it("opens the rules of the chosen game", async () => {
@@ -557,6 +580,18 @@ describe("generating", () => {
     await screen.findByRole("grid");
     expect(container.firstElementChild).toHaveFocus();
   });
+
+  it("gives the focus to the Generate button when the request is cancelled", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    const { user } = setup({ engine });
+    await form();
+    await user.click(button("Generate"));
+    button("Cancel").focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(button("Generate")).toHaveFocus();
+  });
 });
 
 describe("a new puzzle", () => {
@@ -841,6 +876,58 @@ describe("an initial request", () => {
     expect(onGenerated).not.toHaveBeenCalled();
   });
 
+  it("offers to cancel only after a moment", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    setup({ engine, initialRequest });
+    expect(screen.getByRole("status")).toHaveTextContent("Preparing the puzzle…");
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it.each(["a double click", "Enter pressed twice"])(
+    "is not cancelled by %s on the button that tries again",
+    async (how) => {
+      const pending = deferred<GenerateResult>();
+      const engine = engineWith({ generate: () => pending.promise });
+      vi.spyOn(engine, "info").mockRejectedValueOnce(new Error("no worker"));
+      const { user, container, onGenerated, onCleared } = setup({ engine, initialRequest });
+      await screen.findByRole("alert");
+      const retry = button("Try again");
+      if (how === "a double click") {
+        await user.dblClick(retry);
+      } else {
+        retry.focus();
+        await user.keyboard("{Enter}{Enter}");
+      }
+      // The button did not turn into the one that cancels: it is gone, and the next one is not there yet.
+      expect(retry).not.toBeInTheDocument();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(container.firstElementChild).toHaveFocus();
+      expect(screen.getByRole("status")).toHaveTextContent("Preparing the puzzle…");
+
+      pending.resolve(result(initialRequest));
+      await screen.findByRole("grid");
+      expect(onGenerated).toHaveBeenCalledTimes(1);
+      expect(onCleared).not.toHaveBeenCalled();
+    },
+  );
+
+  it("offers to cancel a new try after a moment as well", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    vi.spyOn(engine, "info").mockRejectedValueOnce(new Error("no worker"));
+    const { user, onCleared } = setup({ engine, initialRequest });
+    await screen.findByRole("alert");
+    // The request has waited for longer than a moment by now; the new try has not.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await user.click(button("Try again"));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await form();
+    expect(onCleared).toHaveBeenCalledTimes(1);
+  });
+
   it("is generated after all when the engine starts at the second try", async () => {
     const engine = engineWith();
     vi.spyOn(engine, "info").mockRejectedValueOnce(new Error("no worker"));
@@ -893,10 +980,12 @@ describe("an initial request", () => {
     const served = engineWith();
     const engine = engineWith({ info: () => offer.promise });
     const generate = vi.spyOn(engine, "generate");
-    const { user, onCleared } = setup({ engine, initialRequest });
-    await user.click(button("Cancel"));
+    const { user, container, onCleared } = setup({ engine, initialRequest });
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    // The button is gone; the focus is on the app.
+    expect(container.firstElementChild).toHaveFocus();
 
     offer.resolve(await served.info());
     await form();
@@ -918,6 +1007,104 @@ describe("an initial request", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("grid")).toBeNull();
     expect(onGenerated).not.toHaveBeenCalled();
+  });
+});
+
+describe("an engine that takes long to say what it offers", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lets the time pass and what waits for it happen. */
+  async function wait(ms: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  /** An engine that answers the first two questions when the test says so; then the clock is the test's. */
+  async function slowEngine() {
+    const first = deferred<EngineInfo>();
+    const second = deferred<EngineInfo>();
+    const offered = await engineWith().info();
+    const engine = engineWith();
+    const info = vi
+      .spyOn(engine, "info")
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    vi.useFakeTimers();
+    return { engine, info, first, second, offered };
+  }
+
+  it("is given another try when the person asks for it", async () => {
+    const { engine, info, first, second, offered } = await slowEngine();
+    const onRetry = vi.fn();
+    const { container } = setup({ engine, onRetry });
+    await wait(5900);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Loading…$/);
+    expect(screen.queryByRole("button")).toBeNull();
+
+    await wait(200);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading…This is taking longer than usual.",
+    );
+    fireEvent.click(button("Try again"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(container.firstElementChild).toHaveFocus();
+    // The new try starts with its own patience.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Loading…$/);
+    expect(screen.queryByRole("button")).toBeNull();
+
+    // What the first question brings in the end is dropped, a failure as well as an answer.
+    first.reject(new Error("the engine was started anew"));
+    await wait(10);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Loading…$/);
+
+    second.resolve(offered);
+    await wait(10);
+    expect(screen.getByRole("form", { name: "New puzzle" })).toBeInTheDocument();
+  });
+
+  it("is given another try for the puzzle that the app starts with", async () => {
+    const { engine, info, first, second, offered } = await slowEngine();
+    const generate = vi.spyOn(engine, "generate");
+    const initialRequest: GenerateRequest = { rules: { hands: 2 }, size: 6, seed: "1" };
+    const { onGenerated, onCleared } = setup({ engine, initialRequest });
+    await wait(6100);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Preparing the puzzle…This is taking longer than usual.",
+    );
+    expect(screen.getAllByRole("button").map((item) => item.textContent)).toEqual([
+      "Try again",
+      "Cancel",
+    ]);
+
+    fireEvent.click(button("Try again"));
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button")).toBeNull();
+    // A late answer to the first question does not start the puzzle a second time.
+    first.resolve(offered);
+    await wait(10);
+    expect(generate).not.toHaveBeenCalled();
+
+    second.resolve(offered);
+    await wait(10);
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(onGenerated).toHaveBeenCalledTimes(1);
+    expect(onCleared).not.toHaveBeenCalled();
+  });
+
+  it("is not offered another try while a puzzle is generated", async () => {
+    vi.useFakeTimers();
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    setup({ engine, initialRequest: { rules: { hands: 2 }, size: 6, seed: "1" } });
+    await wait(7000);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Preparing the puzzle…$/);
+    expect(screen.getAllByRole("button").map((item) => item.textContent)).toEqual(["Cancel"]);
   });
 });
 
