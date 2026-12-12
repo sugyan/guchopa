@@ -8,12 +8,8 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src"],
-  "exclude": [
-    "src/**/*.test.ts",
-    "src/**/*.test.tsx",
-    "src/test-setup.ts",
-    "src/testing/brute-force.ts",
-    "src/testing/reorder.ts"
-  ]
+  // The entry points of the package, as in vite.config.ts. Declarations are
+  // written for the modules that these reach and for nothing else, so tests
+  // and helpers of the tests never end up in dist.
+  "files": ["src/index.ts", "src/testing/index.ts"]
 }
