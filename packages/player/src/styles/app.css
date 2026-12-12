@@ -210,7 +210,13 @@
     box-shadow: inset 0 0 0 1px var(--guchopa-color-error);
   }
 
+  /*
+   * The line under a field: its help text, or what is wrong. It keeps the
+   * room of two lines, which the help text of the seed fills, so that a
+   * shorter message in its place moves nothing.
+   */
   .guchopa-player .guchopa-field-help {
+    min-height: 2.8em;
     margin: 0.375rem 0 0;
     color: var(--guchopa-color-muted);
     font-size: 0.8125rem;
@@ -219,15 +225,6 @@
   .guchopa-player .guchopa-field-help[data-invalid] {
     color: var(--guchopa-color-error);
     font-weight: 600;
-  }
-
-  .guchopa-player .guchopa-form-error {
-    margin: 0;
-    padding: 0.625rem 0.75rem;
-    border: 1px solid color-mix(in srgb, var(--guchopa-color-error) 50%, transparent);
-    border-radius: var(--guchopa-radius);
-    background: color-mix(in srgb, var(--guchopa-color-error) 10%, var(--guchopa-color-surface));
-    font-size: 0.9375rem;
   }
 
   .guchopa-player .guchopa-form-actions {

@@ -748,6 +748,21 @@ describe("a request that fails", () => {
     expect(seedField()).toHaveValue("5");
   });
 
+  it("puts the failure in the place of the help text of the seed, above the button", async () => {
+    const help = "Optional. The same seed and settings always give the same puzzle.";
+    const { alert, user } = await failWith("target-not-reached", "5");
+    expect(screen.queryByText(help)).toBeNull();
+    expect(seedField().getAttribute("aria-describedby")).toBe(alert.id);
+    // The seed is a seed: the field is not marked as wrong.
+    expect(seedField()).not.toHaveAttribute("aria-invalid");
+    expect(
+      alert.compareDocumentPosition(button("Generate")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+
+    await user.type(seedField(), "1");
+    expect(seedField()).toHaveAccessibleDescription(help);
+  });
+
   it.each([
     ["unsupported", "The generator does not offer puzzles with these settings."],
     ["invalid-request", "The generator did not accept these settings."],

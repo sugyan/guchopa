@@ -95,7 +95,9 @@ const ANY = "any";
  * choices it is given and reports every change; `PuzzleApp` owns the state.
  * The form stays usable while a puzzle is being generated: nothing in it is
  * locked, and its height does not change with the Cancel button, which
- * shares a row with the button that sends the form.
+ * shares a row with the button that sends the form. What went wrong with a
+ * request takes the place of the help text under the seed field, so that
+ * the button stays where it is and in view on a small screen.
  */
 export function GenerateForm({
   settings,
@@ -117,6 +119,8 @@ export function GenerateForm({
 }: GenerateFormProps) {
   const id = useId();
   const { app } = messages;
+  // What stands under the seed field: one line at a time.
+  const note = seedInvalid ? "invalid" : error === null ? "help" : "failure";
   const gameName = (hands: Settings["hands"]) =>
     app.gameName(handsInPlay({ hands }).map((hand: Hand) => symbols.hands[hand].label));
 
@@ -198,7 +202,7 @@ export function GenerateForm({
           placeholder={app.seedPlaceholder}
           value={seed}
           aria-invalid={seedInvalid || undefined}
-          aria-describedby={seedInvalid ? `${id}-seed-error` : `${id}-seed-help`}
+          aria-describedby={`${id}-seed-${note}`}
           onChange={(event) => {
             onSeedChange(event.target.value);
           }}
@@ -208,28 +212,23 @@ export function GenerateForm({
             if (!busy) onGenerate();
           }}
         />
-        {seedInvalid ? (
+        {note === "help" ? (
+          <p key="help" id={`${id}-seed-help`} className="guchopa-field-help">
+            {app.seedHelp}
+          </p>
+        ) : (
           // An alert that is new to the page is announced, also while the focus stays in the field.
           <p
-            key="error"
-            id={`${id}-seed-error`}
+            key={note}
+            id={`${id}-seed-${note}`}
             className="guchopa-field-help"
             role="alert"
             data-invalid
           >
-            {app.seedInvalid}
-          </p>
-        ) : (
-          <p key="help" id={`${id}-seed-help`} className="guchopa-field-help">
-            {app.seedHelp}
+            {note === "invalid" ? app.seedInvalid : error}
           </p>
         )}
       </div>
-      {error !== null && (
-        <p className="guchopa-form-error" role="alert">
-          {error}
-        </p>
-      )}
       <div className="guchopa-form-actions">
         <Button ref={generateRef} variant="primary" busy={busy} onPress={onGenerate}>
           {busy ? app.generating : app.generate}
