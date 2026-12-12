@@ -6,6 +6,24 @@
  * `kind`. Optional fields are omitted when absent (never `null`), except
  * inside grids, where an empty cell or a missing sign is `null`. All row and
  * column numbers are zero-based.
+ *
+ * An engine gives the lists of a hint step in a fixed order, so that two
+ * engines agree on a step in every detail:
+ *
+ * - positions in a line ascend from the left in a row and from the top in a
+ *   column; every list of cells of a reason and its `blocked` list ascend
+ *   by position in the line, and every list of edges by the position of the
+ *   first end;
+ * - the actions of a step about one line ascend along that line, and a
+ *   what-if step has exactly one action;
+ * - `completions` come in the order of their hands, rock before paper;
+ * - a `chain` is sorted by `round`, and inside a round by the order in which
+ *   the solver finds the implications: by technique in the order of the
+ *   ladder, then rows before columns, positions ascending, rock before
+ *   paper, and the actions of one instance in ascending position.
+ *
+ * The player itself reads a step without relying on any of these orders
+ * except the rounds of a chain.
  */
 
 /** 0 = rock, 1 = paper, 2 = scissors (scissors only in the three-hand game). */

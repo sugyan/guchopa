@@ -98,9 +98,9 @@ function positionIn(line: Line, cell: Cell): number {
 }
 
 /**
- * Cells or edges of a line in the order of the line. The engine contract
- * leaves the order of most lists open, and the texts name cells from the
- * left or from the top.
+ * Cells or edges of a line in the order of the line. An engine gives them
+ * in this order already; the texts name cells from the left or from the
+ * top and do not rely on it.
  */
 function inOrder<T extends Cell>(line: Line, items: readonly T[]): T[] {
   return [...items].sort((a, b) => positionIn(line, a) - positionIn(line, b));

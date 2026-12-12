@@ -212,15 +212,12 @@ describe("verifyStep", () => {
     expect(check(sandwich, extra)).toThrow("the actions are not what follows");
   });
 
-  test.each(allSampleSteps)(
-    "$name: accepts every order that the contract leaves open",
-    (sample) => {
-      const step = reordered(sample.step);
-      expect(step.actions).toEqual([...sample.step.actions].reverse());
-      expect(JSON.stringify(step)).not.toBe(JSON.stringify(sample.step));
-      expect(check(sample, step)).not.toThrow();
-    },
-  );
+  test.each(allSampleSteps)("$name: accepts the lists of a step in any order", (sample) => {
+    const step = reordered(sample.step);
+    expect(step.actions).toEqual([...sample.step.actions].reverse());
+    expect(JSON.stringify(step)).not.toBe(JSON.stringify(sample.step));
+    expect(check(sample, step)).not.toThrow();
+  });
 
   test("rejects a technique that does not fit the reason", () => {
     expect(check(pair, { ...copyOf(pair), technique: "sandwich" })).toThrow(

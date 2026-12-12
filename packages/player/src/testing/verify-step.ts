@@ -403,10 +403,11 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
  * the implications of earlier rounds, and the contradiction has to be real
  * at the end.
  *
- * The engine contract leaves the order of most lists open: the cells of a
- * pair, the cells that hold a hand, blocked and free cells, the completions
- * and the actions of a step are accepted in any order. A chain has to be
- * sorted by round.
+ * The check is about what a step says and not about the order of its
+ * lists, which the engine contract fixes as well: the cells of a pair, the
+ * cells that hold a hand, blocked and free cells, the completions and the
+ * actions of a step are accepted in any order. A chain has to be sorted by
+ * round.
  *
  * The check shares no code with a solver. It covers the two-hand game.
  *
