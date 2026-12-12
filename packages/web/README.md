@@ -109,7 +109,8 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   fixtures, that are slow or that fail. It uses the fixture engine of `guchopa-player/testing`
   and needs no WebAssembly. Its query parameters are described at the top of the file.
 - `contract/` holds the tests that put the Rust engine and the TypeScript player side by side;
-  the next section describes them.
+  the next section describes them. `pending.ts` names what the player knows and the engine does
+  not produce yet.
 - `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
   reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
@@ -162,9 +163,21 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
   steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
   of the real one, and every fixture has to be solved by the hints of the engine with the
-  difficulty that the fixture states. The two sample steps that are answers of the engine, the
+  difficulty that the fixture states, where it states one. Every sample step has to stand on a
+  board that the engine finds no mistake on, and to keep the order and the places of the
+  contract. The two sample steps that are answers of the engine, the
   chain that is longer than a rating follows and the chain with a line that cannot be
   completed, have to be its hints for their boards to the letter.
+
+The player is ahead of the engine by version 2 of the ladder: its types, its reader of hints,
+its hint panel and its fixture engine have the fourteen techniques, with `last-pair` and
+`group-count`, and the module lists twelve. `contract/pending.ts` is the one place that says so.
+It exports the names of the techniques that the module does not produce yet, and
+`player-data.test.ts` leaves exactly these out when it compares the two ladders; the same test
+fails as soon as the module lists one of them. Nothing else is exempt: the sample steps of the
+two techniques pass the checks of the order and of the places like all others, and no hint of
+the module is one of them. The list is emptied, and the file removed with what reads it, when
+the engine of version 2 of the ladder is built into the module.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`
