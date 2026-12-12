@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the player package and assembles what the branch player-dist holds:
 # the built ES modules, their type declarations and the style sheet in dist/,
-# the README of the player, the licence of the repository and a package.json
-# without the scripts and the development dependencies of the workspace.
+# the README of the player in the form that suits the package, the licence of
+# the repository and a package.json without the scripts and the development
+# dependencies of the workspace.
 #
 # Usage: scripts/build-player-dist.sh [OUTPUT_DIR]
 #
@@ -44,12 +45,11 @@ fi
 rm -rf "$player/dist"
 (cd "$root" && npm run build -w guchopa-player) >&2
 
-cp "$player/README.md" "$out/README.md"
 cp "$root/LICENSE" "$out/LICENSE"
 
 # The files of dist without the source maps and without the comment at the
-# end of a module that names its map, and the package.json without the parts
-# that only the workspace uses.
+# end of a module that names its map, the package.json without the parts
+# that only the workspace uses, and the README.
 node - "$player" "$out" <<'EOF'
 const { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { dirname, join, relative } = require("node:path");
@@ -72,6 +72,31 @@ const manifest = JSON.parse(readFileSync(join(player, "package.json"), "utf8"));
 delete manifest.scripts;
 delete manifest.devDependencies;
 writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
+// The README is written for its place in the repository. A link that leaves
+// the directory of the player leads nowhere from the package, so outside the
+// code blocks such a link becomes its own text, and a note under the title
+// says which parts of the text describe the repository.
+const readme = readFileSync(join(player, "README.md"), "utf8");
+const title = /^# .*\n\n/.exec(readme);
+if (title === null) {
+  console.error("build-player-dist: the README does not start with a title");
+  process.exit(1);
+}
+const note = [
+  "> This is the built package, as the branch `player-dist` of the guchopa repository holds it. It is",
+  "> assembled from `packages/player` of that repository. Where this text speaks of the workspace, of",
+  '> scripts or of the sources, as at the start of "Installing" and under "Development", it describes',
+  "> the repository and not this package.",
+].join("\n");
+const body = readme
+  .slice(title[0].length)
+  .split(/^(```[\s\S]*?^```)$/m)
+  .map((part, index) =>
+    index % 2 === 1 ? part : part.replace(/!?\[([^\]]*)\]\(\.\.\/[^)\s]*\)/g, "$1"),
+  )
+  .join("");
+writeFileSync(join(out, "README.md"), `${title[0]}${note}\n\n${body}`);
 EOF
 
 # What a consumer must never receive: tests and the setup of the tests, and
@@ -94,7 +119,8 @@ fi
 # package or to a dependency that the package declares, and no file is left
 # that nothing leads to, which also holds for a source map. The imports are
 # read with the parser of TypeScript, which Node finds from the root of the
-# repository.
+# repository. The README of the package, too, leads to nothing that the
+# package does not hold.
 (cd "$root" && node - "$out") <<'EOF'
 const { existsSync, readdirSync, readFileSync } = require("node:fs");
 const { dirname, join, relative, resolve } = require("node:path");
@@ -156,6 +182,22 @@ for (const entry of readdirSync(join(dir, "dist"), { recursive: true, withFileTy
   if (!reached.has(file)) errors.push(`no entry point leads to ${name(file)}`);
   if (readFileSync(file, "utf8").includes("sourceMappingURL=")) {
     errors.push(`${name(file)} names a source map, which the package does not hold`);
+  }
+}
+
+// A link of the README is an address with a scheme, a heading of the README
+// itself or a file of the package. The code blocks hold no links.
+const readme = readFileSync(join(dir, "README.md"), "utf8").replace(/^```[\s\S]*?^```$/gm, "");
+const links = [
+  ...readme.matchAll(/\]\(\s*<?([^)\s>]+)/g),
+  ...readme.matchAll(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/gm),
+  ...readme.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)/g),
+];
+for (const [, link] of links) {
+  if (/^([a-z][a-z0-9+.-]*:|#)/i.test(link)) continue;
+  const file = resolve(dir, link.replace(/[?#].*$/, ""));
+  if (relative(dir, file).startsWith("..") || !existsSync(file)) {
+    errors.push(`the README links to ${link}, which is not in the package`);
   }
 }
 
