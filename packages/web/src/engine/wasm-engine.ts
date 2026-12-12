@@ -194,20 +194,27 @@ export interface RestartableEngine extends Engine {
  * An engine that hands its calls to a `WorkerEngine` made by `create` and
  * replaces it when it is of no use any more:
  *
- * - An engine that failed to start stays as it is, and its calls keep
- *   failing, until `restart` is called: the person decides whether to try
- *   again.
+ * - Until an engine has worked, one that fails to start stays as it is, and
+ *   its calls keep failing, until `restart` is called: the person decides
+ *   whether to try again.
  * - An engine that stopped after it had worked is replaced by the next
- *   call, so that one dead worker does not end the session.
+ *   call, so that one dead worker does not end the session. When the
+ *   replacement fails to start, the call fails, and the call after it
+ *   starts another one: here the next press of a button is the new try.
  */
 export function createRestartableEngine(create: () => WorkerEngine): RestartableEngine {
   let current = create();
+  /** Some engine has been ready: the module can be loaded here. */
+  let worked = false;
   const replace = () => {
     current.dispose();
     current = create();
   };
   const running = (): WorkerEngine => {
-    if (current.status() === "stopped") replace();
+    const status = current.status();
+    // An engine only stops after it was ready.
+    if (status === "ready" || status === "stopped") worked = true;
+    if (status === "stopped" || (status === "failed" && worked)) replace();
     return current;
   };
   return {

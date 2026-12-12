@@ -410,4 +410,43 @@ describe("an engine that can start over", () => {
     worker(1).say({ id: 1, ok: true, result: result("7") });
     await expect(next).resolves.toEqual(result("7"));
   });
+
+  it("tries again with every call after the replacement of a dead worker failed to start", async () => {
+    const { engine, workers, worker } = restartable();
+    worker(0).say({ ready: true });
+    worker(0).emit("error", { message: "gone" });
+
+    // The replacement cannot load the module: this call fails.
+    const first = engine.generate(request);
+    expect(workers).toHaveLength(2);
+    worker(1).say({ ready: false, error: { code: "internal", message: "no module" } });
+    await expect(first).rejects.toThrow("no module");
+
+    // The engine has worked before, so the next call is a new try, and so is the one after it.
+    const second = engine.info();
+    expect(workers).toHaveLength(3);
+    worker(2).say({ ready: false, error: { code: "internal", message: "still no module" } });
+    await expect(second).rejects.toThrow("still no module");
+
+    const third = engine.generate(request);
+    expect(workers).toHaveLength(4);
+    worker(3).say({ ready: true });
+    worker(3).say({ id: 1, ok: true, result: result("7") });
+    await expect(third).resolves.toEqual(result("7"));
+
+    // An engine that works is kept.
+    void engine.info();
+    expect(workers).toHaveLength(4);
+  });
+
+  it("tries again by itself after a dead worker that no call had seen at work", async () => {
+    const { engine, workers, worker } = restartable();
+    worker(0).say({ ready: true });
+    worker(0).emit("error", { message: "gone" });
+    const first = engine.info();
+    worker(1).say({ ready: false, error: { code: "internal", message: "no module" } });
+    await expect(first).rejects.toThrow("no module");
+    void engine.info();
+    expect(workers).toHaveLength(3);
+  });
 });
