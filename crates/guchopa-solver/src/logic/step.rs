@@ -38,7 +38,7 @@ pub(crate) const LONG_CHAIN: u8 = 12;
 /// The largest number of completions of a line that
 /// [`Technique::LineEnumeration`] lists, unless a configuration says
 /// otherwise.
-pub(crate) const MAX_COMPLETIONS: u8 = 8;
+pub(crate) const MAX_COMPLETIONS: u8 = 3;
 
 // The table is indexed by the technique, so it has to list the techniques in
 // the order of their declaration.

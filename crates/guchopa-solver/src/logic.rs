@@ -64,7 +64,7 @@ use techniques::Instance;
 /// let config = LogicConfig::default();
 /// assert_eq!(config.max_tier, Difficulty::Master);
 /// assert_eq!((config.short_chain, config.long_chain), (4, 12));
-/// assert_eq!(config.max_completions, 8);
+/// assert_eq!(config.max_completions, 3);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LogicConfig {
@@ -841,7 +841,7 @@ mod tests {
             panic!("{step:?}");
         };
         assert_eq!((*line, *total, completions.len()), (Line::Row(1), 3, 3));
-        assert_eq!(LogicConfig::default().max_completions, 8);
+        assert_eq!(LogicConfig::default().max_completions, 3);
 
         // One completion less in the cap, and the row is too much to list.
         assert_eq!(hard(2).next_step(&puzzle, puzzle.givens()), Ok(None));

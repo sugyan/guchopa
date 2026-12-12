@@ -332,20 +332,28 @@ fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
             total,
             completions,
         } => {
-            let ways = match total {
-                1 => String::from("one way"),
-                total => format!("{total} ways"),
-            };
             let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
             let direction = match line {
                 Line::Row(_) => "from left to right",
                 Line::Col(_) => "from top to bottom",
             };
-            format!(
-                "{} can be completed in {ways} only, {direction}: {}.",
-                line_name(*line),
-                listed(&completions)
-            )
+            // A step lists every completion of its line, so the list is
+            // all there is, and the text says so.
+            match total {
+                1 => format!(
+                    "{} can be completed in one way only, {direction}: {}.",
+                    line_name(*line),
+                    listed(&completions)
+                ),
+                total => format!(
+                    "{} can be completed in {total} ways, {direction}: {}. \
+                     These are all the ways to fill the {} without breaking a rule, \
+                     so a cell that holds the same hand in all of them is certain.",
+                    line_name(*line),
+                    listed(&completions),
+                    noun(*line)
+                ),
+            }
         }
         Reason::WhatIf { cell, assumed, .. } => format!(
             "{} cannot hold {assumed}, as trying it out shows.",
@@ -1421,9 +1429,44 @@ mod tests {
             two,
             [
                 "line-enumeration (hard)",
-                "Column 4 can be completed in 2 ways only, from top to bottom: \
-                 R R P P R P and P P R P R R.",
+                "Column 4 can be completed in 2 ways, from top to bottom: \
+                 R R P P R P and P P R P R R. \
+                 These are all the ways to fill the column without breaking a rule, \
+                 so a cell that holds the same hand in all of them is certain.",
                 "So row 5, column 4 is rock.",
+            ]
+        );
+
+        // The most completions that a step lists.
+        let three = told(
+            "
+            +-----------------+
+            | R . . R . . .=. |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+",
+        );
+        assert_eq!(
+            three,
+            [
+                "line-enumeration (hard)",
+                "Row 1 can be completed in 3 ways, from left to right: \
+                 R R P R P R P P, R P R R P R P P and R P P R P P R R. \
+                 These are all the ways to fill the row without breaking a rule, \
+                 so a cell that holds the same hand in all of them is certain.",
+                "So row 1, column 5 is paper.",
             ]
         );
 

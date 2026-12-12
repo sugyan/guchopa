@@ -201,7 +201,7 @@ const CASES: [Case; 10] = [
 | .x. . . . . . . |
 |     = x     =   |
 | R . . .x.x. . . |
-|           x     |
+| x         x     |
 | . R . . . . . . |
 |                 |
 | . . . . . . . . |
@@ -215,7 +215,7 @@ const CASES: [Case; 10] = [
 | . . . P . . .=. |
 +-----------------+",
         rating: Expert,
-        clues: (5, 14),
+        clues: (5, 15),
         attempts: 1,
     },
     Case {

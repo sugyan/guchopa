@@ -151,7 +151,7 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 12 | `what-if-long` | master | The same with a longer chain. |
 
 The techniques 1 to 10 look at a single row or column. A `line-enumeration` is a step only
-while the line has at most `max_completions` completions, 8 unless the configuration says
+while the line has at most `max_completions` completions, 3 unless the configuration says
 otherwise, and its reason lists them all. The two what-if techniques have a section of their
 own below.
 
