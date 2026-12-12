@@ -28,39 +28,78 @@ const PAIRS: [[u8; 2]; LINES * (LINES - 1) / 2] = {
     pairs
 };
 
-/// A full board that changes by *switch moves*, each of which turns a valid
-/// board into another valid board.
+/// The sets `[i, j, k]` of three lines of the largest board with
+/// `i < j < k`, in ascending order of `k`, then of `j` and then of `i`. The
+/// sets of a board of size `n` are the first `n * (n - 1) * (n - 2) / 6`.
+const TRIPLES: [[u8; 3]; LINES * (LINES - 1) * (LINES - 2) / 6] = {
+    let mut triples = [[0; 3]; LINES * (LINES - 1) * (LINES - 2) / 6];
+    let mut index = 0;
+    let mut third = 2;
+    while third < MAX_SIZE {
+        let mut second = 1;
+        while second < third {
+            let mut first = 0;
+            while first < second {
+                triples[index] = [first, second, third];
+                index += 1;
+                first += 1;
+            }
+            second += 1;
+        }
+        third += 1;
+    }
+    triples
+};
+
+/// The six orders of three things, as the places that the first, the
+/// second and the third take, in lexicographic order.
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+/// A full board that changes by *switch moves* and *cycle moves*, each of
+/// which turns a valid board into another valid board.
 ///
-/// # The move
+/// # The moves
 ///
-/// A switch move names two rows and two columns. It is *accepted* when
+/// A move names `k` rows `r0, r1, ...` and `k` columns `c0, c1, ...`: two
+/// of each for a switch move and three of each for a cycle move. It is
+/// *accepted* when
 ///
-/// 1. the four cells at their crossings form a checkerboard: the first row
-///    holds a hand `x` in the first column and another hand `y` in the
-///    second, and the second row holds `y` in the first column and `x` in
-///    the second;
-/// 2. after exchanging `x` and `y` in both rows, neither of the two rows
-///    and neither of the two columns holds three equal hands in a row.
+/// 1. the cells at the crossings alternate along a cycle: for every `i`,
+///    the row `ri` holds a hand `x` in the column `ci` and another hand `y`
+///    in the next column, `c(i+1)`, where the column after the last is
+///    `c0`. For a switch move, these four cells form a checkerboard;
+/// 2. after exchanging `x` and `y` in these `2k` cells, none of the rows
+///    and columns of the move holds three equal hands in a row.
 ///
 /// An accepted move makes the exchange, and any other move leaves the board
-/// as it is. The exchange keeps how often every row and every column holds
-/// every hand, so the board stays valid. Making the same move again takes
-/// an accepted move back.
+/// as it is. Each row and each column of the move loses one `x` and gains
+/// one `y` in one cell, and the other way round in another, so the board
+/// keeps how often every line holds every hand and stays valid. Making the
+/// same move again takes an accepted move back.
 ///
 /// # The chain
 ///
-/// [`SwitchChain::propose`] draws the two rows and the two columns at
-/// random and makes that move. Every pair of rows and every pair of
-/// columns is equally likely whatever the board holds, so a board `a`
-/// turns into a board `b` with the same probability as `b` into `a`. A
-/// chain of such proposals therefore visits all the boards that it can
-/// reach from its start equally often in the long run.
+/// [`SwitchChain::propose`] draws a move at random, with probabilities
+/// that do not depend on the board, and makes it. The move that takes an
+/// accepted move back is the same move, so a board `a` turns into a board
+/// `b` with the same probability as `b` into `a`. A chain of such proposals
+/// therefore visits all the boards that it can reach from its start equally
+/// often in the long run.
 ///
 /// Which boards those are is known for the two-hand game up to 8x8, where
-/// the moves connect all boards. They do not connect all boards of every
-/// game and size: some boards of the two-hand game at 12x12 have no
-/// accepted move at all, and neither has the [`diagonal_board`] of the
-/// three-hand game.
+/// the switch moves alone connect all boards. They do not connect all
+/// boards of every size: some boards of the two-hand game at 12x12 have no
+/// accepted switch move at all, and the cycle moves exist to leave and
+/// reach such boards. Whether the two kinds together connect all boards
+/// from 10x10 upwards is not known. With three hands nothing is known, and
+/// the [`diagonal_board`] of that game has no accepted move.
 ///
 /// ```
 /// use guchopa_core::{Hands, Rules};
@@ -147,28 +186,67 @@ impl SwitchChain {
     ///
     /// Panics if a row or a column is not on the board.
     pub fn switch(&mut self, rows: [u8; 2], cols: [u8; 2]) -> bool {
-        assert!(
-            rows.iter().chain(&cols).all(|&line| line < self.size),
-            "the line is outside the board"
-        );
-        self.switch_at(rows.map(usize::from), cols.map(usize::from))
+        self.check(&rows, &cols);
+        self.cycle_at(&rows.map(usize::from), &cols.map(usize::from))
     }
 
-    /// Draws a switch move and makes it; tells whether it was accepted.
+    /// Makes the cycle move of the rows `rows` and the columns `cols` and
+    /// tells whether it was accepted: the row `rows[i]` must hold one hand
+    /// in the column `cols[i]` and another hand in `cols[(i + 1) % 3]`. The
+    /// board is unchanged when the move was not accepted; that is always so
+    /// when two of the rows or two of the columns are the same.
     ///
-    /// A proposal makes two calls of [`Draw::below`], both with the number
-    /// of pairs of lines, `n * (n - 1) / 2` for a board of size `n`: the
-    /// first result is the number of the pair of rows and the second the
-    /// number of the pair of columns. The pairs `(i, j)` of two lines with
-    /// `i < j` are numbered from zero in ascending order of `j` and then
-    /// of `i`: `(0, 1)`, `(0, 2)`, `(1, 2)`, `(0, 3)` and so on.
+    /// # Panics
     ///
-    /// Both numbers are drawn whatever the board holds.
+    /// Panics if a row or a column is not on the board.
+    pub fn cycle(&mut self, rows: [u8; 3], cols: [u8; 3]) -> bool {
+        self.check(&rows, &cols);
+        self.cycle_at(&rows.map(usize::from), &cols.map(usize::from))
+    }
+
+    /// Draws a move and makes it; tells whether it was accepted.
+    ///
+    /// With `p = n * (n - 1) / 2` pairs and `t = n * (n - 1) * (n - 2) / 6`
+    /// sets of three lines on a board of size `n`, a proposal calls
+    /// [`Draw::below`] as follows:
+    ///
+    /// 1. `below(p + 1)`. A result below `p` is the number of the pair of
+    ///    rows of a switch move, and `below(p)` then gives the number of its
+    ///    pair of columns; the lower row and the lower column are `r0` and
+    ///    `c0`.
+    /// 2. A first result of `p` starts a cycle move instead: `below(t)`
+    ///    gives the number of its set of rows, in ascending order `r0 < r1 <
+    ///    r2`, and `below(6 * t)` the number `6 * s + o` of its columns: the
+    ///    set `s` of three columns `a < b < c`, put into the order number
+    ///    `o` of the six orders `abc`, `acb`, `bac`, `bca`, `cab`, `cba`.
+    ///
+    /// The pairs `(i, j)` of two lines with `i < j` are numbered from zero
+    /// in ascending order of `j` and then of `i`: `(0, 1)`, `(0, 2)`,
+    /// `(1, 2)`, `(0, 3)` and so on. The sets of three lines `(i, j, k)`
+    /// with `i < j < k` are numbered in ascending order of `k`, then of `j`
+    /// and then of `i`: `(0, 1, 2)`, `(0, 1, 3)`, `(0, 2, 3)`, `(1, 2, 3)`,
+    /// `(0, 1, 4)` and so on.
+    ///
+    /// Every switch move has the probability `1 / ((p + 1) * p)` and every
+    /// cycle move `1 / ((p + 1) * 6 * t * t)`: an alternating cycle of four
+    /// or six cells comes out of exactly one result of the draws. The
+    /// numbers are drawn whatever the board holds.
     pub fn propose<R: Rng + ?Sized>(&mut self, rng: &mut R) -> bool {
-        let pairs = u32::from(self.size) * (u32::from(self.size) - 1) / 2;
-        let rows = PAIRS[rng.below(pairs) as usize];
-        let cols = PAIRS[rng.below(pairs) as usize];
-        self.switch_at(rows.map(usize::from), cols.map(usize::from))
+        let n = u32::from(self.size);
+        let pairs = n * (n - 1) / 2;
+        let first = rng.below(pairs + 1);
+        if first < pairs {
+            let rows = PAIRS[first as usize];
+            let cols = PAIRS[rng.below(pairs) as usize];
+            self.cycle_at(&rows.map(usize::from), &cols.map(usize::from))
+        } else {
+            let triples = n * (n - 1) * (n - 2) / 6;
+            let rows = TRIPLES[rng.below(triples) as usize];
+            let ordered = rng.below(6 * triples) as usize;
+            let set = TRIPLES[ordered / 6];
+            let cols = ORDERS[ordered % 6].map(|place| set[place]);
+            self.cycle_at(&rows.map(usize::from), &cols.map(usize::from))
+        }
     }
 
     /// Makes `proposals` proposals, one after the other, and returns how
@@ -186,32 +264,51 @@ impl SwitchChain {
         usize::from(self.rows[1][row] >> col & 1) + 2 * usize::from(self.rows[2][row] >> col & 1)
     }
 
-    /// [`SwitchChain::switch`] for lines that are known to be on the board.
-    fn switch_at(&mut self, [r1, r2]: [usize; 2], [c1, c2]: [usize; 2]) -> bool {
-        let x = self.hand(r1, c1);
-        let y = self.hand(r1, c2);
-        // Two different hands in the first row rule out that the columns
-        // are the same, and the other hand below each of them rules out
-        // that the rows are.
-        if x == y || self.hand(r2, c1) != y || self.hand(r2, c2) != x {
+    /// Panics unless every line is on the board.
+    fn check(&self, rows: &[u8], cols: &[u8]) {
+        assert!(
+            rows.iter().chain(cols).all(|&line| line < self.size),
+            "the line is outside the board"
+        );
+    }
+
+    /// Makes the move of the rows `rows` and the columns `cols`, two or
+    /// three of each, which are known to be on the board; tells whether it
+    /// was accepted.
+    fn cycle_at(&mut self, rows: &[usize], cols: &[usize]) -> bool {
+        let k = rows.len();
+        let next = |i: usize| (i + 1) % k;
+        let x = self.hand(rows[0], cols[0]);
+        let y = self.hand(rows[0], cols[1]);
+        if x == y
+            || (0..k)
+                .any(|i| self.hand(rows[i], cols[i]) != x || self.hand(rows[i], cols[next(i)]) != y)
+        {
             return false;
         }
-        // Each of the four lines loses one of the two hands in one place
-        // and gains it in the other.
-        let in_rows = 1 << c1 | 1 << c2;
-        let in_cols = 1 << r1 | 1 << r2;
-        let rows = [(x, r1), (y, r1), (x, r2), (y, r2)];
-        let cols = [(x, c1), (y, c1), (x, c2), (y, c2)];
-        let new_rows = rows.map(|(hand, row)| self.rows[hand][row] ^ in_rows);
-        let new_cols = cols.map(|(hand, col)| self.cols[hand][col] ^ in_cols);
-        if new_rows.into_iter().chain(new_cols).any(holds_three) {
+        // With at most three lines of each kind, two equal columns are
+        // neighbours in the cycle, and a row of the move would need both
+        // hands in one cell; the same holds for two equal rows. So the
+        // lines are all different here. The row `ri` exchanges the hands
+        // in the columns `ci` and `c(i+1)`, and the column `ci` in the rows
+        // `ri` and `r(i-1)`.
+        let mut new_rows = [[0; 2]; 3];
+        let mut new_cols = [[0; 2]; 3];
+        for i in 0..k {
+            let in_row: u16 = 1 << cols[i] | 1 << cols[next(i)];
+            let in_col: u16 = 1 << rows[i] | 1 << rows[(i + k - 1) % k];
+            new_rows[i] = [x, y].map(|hand| self.rows[hand][rows[i]] ^ in_row);
+            new_cols[i] = [x, y].map(|hand| self.cols[hand][cols[i]] ^ in_col);
+        }
+        let lines = new_rows[..k].iter().chain(&new_cols[..k]);
+        if lines.flatten().any(|&places| holds_three(places)) {
             return false;
         }
-        for ((hand, row), new) in rows.into_iter().zip(new_rows) {
-            self.rows[hand][row] = new;
-        }
-        for ((hand, col), new) in cols.into_iter().zip(new_cols) {
-            self.cols[hand][col] = new;
+        for i in 0..k {
+            for (slot, hand) in [x, y].into_iter().enumerate() {
+                self.rows[hand][rows[i]] = new_rows[i][slot];
+                self.cols[hand][cols[i]] = new_cols[i][slot];
+            }
         }
         true
     }
@@ -420,9 +517,59 @@ mod tests {
     }
 
     #[test]
+    fn an_accepted_cycle_exchanges_the_hands_of_six_cells() {
+        let start = board(
+            TWO,
+            &["RRPPRP", "PPRRPR", "RPRPRP", "PRPRPR", "RPRPRP", "PRPRPR"],
+        );
+        let mut chain = SwitchChain::new(&start);
+        // The row 0 holds rock in the column 1 and paper in the column 2,
+        // the row 1 rock in 2 and paper in 0, the row 2 rock in 0 and paper
+        // in 1.
+        assert!(chain.cycle([0, 1, 2], [1, 2, 0]));
+        assert_eq!(
+            crate::testing::rows(&chain.solution()),
+            ["RPRPRP", "RPPRPR", "PRRPRP", "PRPRPR", "RPRPRP", "PRPRPR"]
+        );
+        // The same move takes it back.
+        assert!(chain.cycle([0, 1, 2], [1, 2, 0]));
+        assert_eq!(chain.solution(), start);
+    }
+
+    #[test]
+    fn a_cycle_that_does_not_alternate_or_breaks_a_line_is_refused() {
+        let start = board(
+            TWO,
+            &["RRPPRP", "PPRRPR", "RPRPRP", "PRPRPR", "RPRPRP", "PRPRPR"],
+        );
+        let mut chain = SwitchChain::new(&start);
+        // The same hand twice in the first row, the cells of the move in
+        // the other order, a row twice and a column twice.
+        for (rows, cols) in [
+            ([0, 1, 2], [0, 1, 2]),
+            ([0, 1, 2], [0, 2, 1]),
+            ([0, 0, 2], [1, 2, 0]),
+            ([0, 1, 2], [1, 1, 0]),
+        ] {
+            assert!(!chain.cycle(rows, cols), "{rows:?}, {cols:?}");
+        }
+        // These cells alternate, but the row 1 would become PPPRRR.
+        assert!(!chain.cycle([0, 1, 2], [1, 2, 4]));
+        // Here the rows stay valid, but the column 0 would become PPRRRP.
+        assert!(!chain.cycle([0, 1, 3], [0, 2, 1]));
+        assert_eq!(chain.solution(), start);
+    }
+
+    #[test]
     #[should_panic(expected = "the line is outside the board")]
     fn a_move_outside_the_board_panics() {
         SwitchChain::new(&diagonal_board(TWO, 4).unwrap()).switch([0, 1], [3, 4]);
+    }
+
+    #[test]
+    #[should_panic(expected = "the line is outside the board")]
+    fn a_cycle_outside_the_board_panics() {
+        SwitchChain::new(&diagonal_board(TWO, 4).unwrap()).cycle([0, 1, 4], [0, 1, 2]);
     }
 
     #[test]
@@ -439,11 +586,48 @@ mod tests {
     }
 
     #[test]
-    fn a_proposal_draws_the_rows_and_then_the_columns() {
+    fn the_sets_of_three_lines_are_numbered_by_their_last_line() {
+        assert_eq!(
+            TRIPLES[..5],
+            [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3], [0, 1, 4]]
+        );
+        assert_eq!(TRIPLES[TRIPLES.len() - 1], [13, 14, 15]);
+        // The sets of a smaller board come first, each once.
+        for size in 3..=MAX_SIZE {
+            let count = usize::from(size) * usize::from(size - 1) * usize::from(size - 2) / 6;
+            let mut expected: Vec<[u8; 3]> = (0..size)
+                .flat_map(|i| {
+                    (i + 1..size).flat_map(move |j| (j + 1..size).map(move |k| [i, j, k]))
+                })
+                .collect();
+            expected.sort_by_key(|&[i, j, k]| [k, j, i]);
+            assert_eq!(TRIPLES[..count], expected, "{size}");
+        }
+        // The orders are the permutations in lexicographic order.
+        let mut sorted = ORDERS;
+        sorted.sort_unstable();
+        assert_eq!(sorted, ORDERS);
+        assert!(ORDERS.iter().all(|order| {
+            let mut places = *order;
+            places.sort_unstable();
+            places == [0, 1, 2]
+        }));
+        assert!(ORDERS.windows(2).all(|pair| pair[0] != pair[1]));
+    }
+
+    /// A 32-bit number for which [`Draw::below`] with the bound `bound`
+    /// returns `value` at once.
+    fn word(value: u32, bound: u32) -> u32 {
+        u32::try_from(((2 * u64::from(value) + 1) << 31) / u64::from(bound)).unwrap()
+    }
+
+    #[test]
+    fn a_proposal_draws_a_pair_of_rows_and_then_a_pair_of_columns() {
         let start = SwitchChain::new(&diagonal_board(TWO, 6).unwrap());
-        // A board of size 6 has 15 pairs of lines. The script gives the
-        // numbers 0 and 2: the rows 0 and 1 and the columns 1 and 2.
-        let mut rng = Scripted::new([1, 0x2222_2223]);
+        // A board of size 6 has 15 pairs of lines, so the first number is
+        // below 16 and the second below 15. 0 and 2 are the rows 0 and 1
+        // and the columns 1 and 2.
+        let mut rng = Scripted::new([word(0, 16), word(2, 15)]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
         assert_eq!(rng.taken(), 2);
@@ -452,7 +636,7 @@ mod tests {
         assert_eq!(chain, expected);
 
         // 5 and 14: the rows 2 and 3 and the columns 4 and 5.
-        let mut rng = Scripted::new([0x5555_5556, 0xeeee_eeef]);
+        let mut rng = Scripted::new([word(5, 16), word(14, 15)]);
         let mut chain = start.clone();
         assert!(chain.propose(&mut rng));
         assert_eq!(rng.taken(), 2);
@@ -462,10 +646,42 @@ mod tests {
 
         // A proposal that is refused takes its two numbers as well: 0 and
         // 3 are the rows 0 and 1 and the columns 0 and 3.
-        let mut rng = Scripted::new([1, 0x3333_3334]);
+        let mut rng = Scripted::new([word(0, 16), word(3, 15)]);
         let mut chain = start.clone();
         assert!(!chain.propose(&mut rng));
         assert_eq!(rng.taken(), 2);
+        assert_eq!(chain, start);
+    }
+
+    #[test]
+    fn a_proposal_with_the_last_first_number_draws_a_cycle() {
+        // A board of size 12 has 66 pairs and 220 sets of three lines. The
+        // first number 66 asks for a cycle; 207 is the set of the rows 6, 9
+        // and 11, and 896 = 6 * 149 + 2 is the set 149 of the columns 1, 8
+        // and 10 in the order number 2, which puts the second first: 8, 1,
+        // 10.
+        assert_eq!(
+            (TRIPLES[207], TRIPLES[149], ORDERS[2]),
+            ([6, 9, 11], [1, 8, 10], [1, 0, 2])
+        );
+        let start = SwitchChain::new(&stuck_board());
+        let mut rng = Scripted::new([word(66, 67), word(207, 220), word(896, 1_320)]);
+        let mut chain = start.clone();
+        assert!(chain.propose(&mut rng));
+        assert_eq!(rng.taken(), 3);
+        let mut expected = start.clone();
+        assert!(expected.cycle([6, 9, 11], [8, 1, 10]));
+        assert_eq!(chain, expected);
+
+        // The same draws take the move back.
+        let mut rng = Scripted::new([word(66, 67), word(207, 220), word(896, 1_320)]);
+        assert!(chain.propose(&mut rng));
+        assert_eq!(chain, start);
+
+        // The columns 1, 8 and 10 in their own order do not alternate.
+        let mut rng = Scripted::new([word(66, 67), word(207, 220), word(894, 1_320)]);
+        assert!(!chain.propose(&mut rng));
+        assert_eq!(rng.taken(), 3);
         assert_eq!(chain, start);
     }
 
@@ -488,20 +704,10 @@ mod tests {
 
     #[test]
     fn the_board_stays_valid_at_every_size_of_both_games() {
-        let solver = ExactSolver::new();
         for rules in [TWO, THREE] {
             for &size in rules.sizes() {
                 let mut rng = GameRng::new(u64::from(size));
-                // With three hands the diagonal board has no move, so a
-                // board of a search with random branches stands in.
-                let start = match rules.hands {
-                    Hands::Two => diagonal_board(rules, size).unwrap(),
-                    Hands::Three => {
-                        let empty = Puzzle::new(rules, Grid::new(size), Signs::new(size)).unwrap();
-                        let first = |hands: usize| rng.below(hands as u32) as usize;
-                        solver.solve_with(&empty, 1, first).remove(0)
-                    }
-                };
+                let start = diagonal_board(rules, size).unwrap();
                 let mut chain = SwitchChain::new(&start);
                 let mut accepted = 0;
                 for _ in 0..20 {
@@ -519,26 +725,26 @@ mod tests {
     }
 
     #[test]
-    fn the_diagonal_board_of_three_hands_has_no_move() {
+    fn the_diagonal_board_of_three_hands_has_cycle_moves_only() {
         // Two rows of the board are the same or shifted against each
-        // other, so no two of them cross two columns in a checkerboard.
-        for &size in THREE.sizes() {
+        // other, so no two of them cross two columns in a checkerboard. A
+        // cycle of three rows and three columns can alternate.
+        for (&size, expected) in THREE.sizes().iter().zip([192, 2_187, 12_288]) {
             let mut chain = SwitchChain::new(&diagonal_board(THREE, size).unwrap());
             for rows in pairs(size) {
                 for cols in pairs(size) {
                     assert!(!chain.switch(rows, cols), "{size}: {rows:?}, {cols:?}");
                 }
             }
+            assert_eq!(cycles(&mut chain).len(), expected, "{size}");
         }
     }
 
-    #[test]
-    fn a_board_of_size_12_has_no_move() {
-        // The chain cannot reach this board and could not leave it: not
-        // every board of a large size can come out of the sampler. A search
-        // through the boards with few moves found it; there is no such
-        // board at 10x10 or below.
-        let stuck = board(
+    /// A board of size 12 without an accepted switch move. A search
+    /// through the boards with few moves found it; there is no such board
+    /// at 10x10 or below.
+    fn stuck_board() -> Solution {
+        board(
             TWO,
             &[
                 "PRPRPRPPRPRR",
@@ -554,17 +760,59 @@ mod tests {
                 "RPRRPPRPRPPR",
                 "PRPRPRPRPPRR",
             ],
-        );
-        let mut chain = SwitchChain::new(&stuck);
+        )
+    }
+
+    /// The accepted cycle moves of the board of `chain`, as the rows in
+    /// ascending order and the columns in the order of the move.
+    fn cycles(chain: &mut SwitchChain) -> Vec<([u8; 3], [u8; 3])> {
+        let size = usize::from(chain.size());
+        let sets = size * (size - 1) * (size - 2) / 6;
+        let mut found = Vec::new();
+        for &rows in &TRIPLES[..sets] {
+            for ordered in 0..6 * sets {
+                let set = TRIPLES[ordered / 6];
+                let cols = ORDERS[ordered % 6].map(|place| set[place]);
+                if chain.cycle(rows, cols) {
+                    found.push((rows, cols));
+                    assert!(chain.cycle(rows, cols), "the same move leads back");
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_board_of_size_12_has_no_switch_move_but_cycle_moves() {
+        // Without the cycle moves, the chain could neither reach this board
+        // nor leave it.
+        let start = stuck_board();
+        let mut chain = SwitchChain::new(&start);
         for rows in pairs(12) {
             for cols in pairs(12) {
                 assert!(!chain.switch(rows, cols), "{rows:?}, {cols:?}");
             }
         }
+        let found = cycles(&mut chain);
+        assert_eq!(found.len(), 58);
+        assert_eq!(chain.solution(), start);
+        // After a cycle move, the board has switch moves.
+        let (rows, cols) = found[0];
+        assert_eq!((rows, cols), ([0, 1, 2], [2, 1, 0]));
+        assert!(chain.cycle(rows, cols));
+        assert_eq!(
+            crate::testing::rows(&chain.solution())[..3],
+            ["PPRRPRPPRPRR", "PRPRRPRPPRRP", "RRPPRRPRPRPP"]
+        );
+        let switches = pairs(12)
+            .flat_map(|rows| pairs(12).map(move |cols| (rows, cols)))
+            .filter(|&(rows, cols)| chain.clone().switch(rows, cols))
+            .count();
+        assert!(switches > 0);
     }
 
     #[test]
-    fn the_chain_reaches_every_board_of_size_4() {
+    fn the_switch_moves_alone_reach_every_board_of_size_4() {
         let (mut boards, reached) = reached(4);
         assert_eq!((boards.len(), reached), (90, 90));
         // Three equal hands do not fit into a line of four, so every
@@ -578,7 +826,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chain_reaches_every_board_of_size_6() {
+    fn the_switch_moves_alone_reach_every_board_of_size_6() {
         let (mut boards, reached) = reached(6);
         assert_eq!((boards.len(), reached), (11_222, 11_222));
         // No board has more accepted moves than the diagonal board, where

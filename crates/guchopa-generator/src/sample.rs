@@ -111,7 +111,7 @@ pub fn sample_solution<R: Rng + ?Sized>(
     }
 }
 
-/// The board of a chain of switch moves after the proposals of its size.
+/// The board of a [`SwitchChain`] after the proposals of its size.
 fn by_chain<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
     let start = diagonal_board(rules, size).expect("the rules allow every sampled size");
     let mut chain = SwitchChain::new(&start);
@@ -319,16 +319,16 @@ mod tests {
                 10,
                 0,
                 &[
-                    "RRPRPRPPRP",
-                    "RRPPRRPPRP",
-                    "PPRPRPRRPR",
-                    "PPRRPRPRPR",
-                    "RRPRPPRPRP",
-                    "PPRPRPRRPR",
-                    "PRPRPRPRPR",
-                    "RPPRRPRPRP",
-                    "PRRPPRPPRR",
-                    "RPRPRPRRPP",
+                    "PPRPPRRPRR",
+                    "PRPPRPRRPR",
+                    "RPRRPRPPRP",
+                    "PPRRPPRPRR",
+                    "RRPPRRPRPP",
+                    "RRPRPPRPPR",
+                    "PPRPRRPRRP",
+                    "RRPRPRPRPP",
+                    "RPRPRPRPPR",
+                    "PRPRRPPRRP",
                 ],
             ),
             (
@@ -336,16 +336,16 @@ mod tests {
                 10,
                 1,
                 &[
-                    "PRPRPRPRRP",
-                    "RPPRRPRPPR",
-                    "PPRPPRRPRR",
-                    "PRRPPRPRRP",
-                    "RPPRRPRPPR",
-                    "PRRPPRRPRP",
+                    "PPRPRRPRPR",
+                    "PRRPRRPRPP",
+                    "RPPRPPRPRR",
+                    "PRRPPRPPRR",
+                    "PRPRRPRRPP",
                     "RPRPRPPRPR",
                     "RPPRPRRPRP",
-                    "PRRPRPPRPR",
-                    "RRPRRPPRPP",
+                    "PRPRPRPRRP",
+                    "RPRPRPRPPR",
+                    "RRPRPPRPRP",
                 ],
             ),
             (
@@ -353,18 +353,18 @@ mod tests {
                 12,
                 0,
                 &[
-                    "PPRPRRPRRPRP",
-                    "PRRPRRPPRPPR",
-                    "RPPRPPRRPRPR",
-                    "RPRRPPRPPRRP",
-                    "PRPPRRPRRPPR",
-                    "PRRPPRRPPRPR",
-                    "RPPRRPRRPPRP",
-                    "PRRPPRPPRRPR",
-                    "RPPRRPPRRPRP",
-                    "RPPRRPRPPRPR",
+                    "PPRRPRPRRPPR",
+                    "RRPPRPPRPRRP",
+                    "RPPRPRRPRPPR",
+                    "PRRPPRRPPRRP",
+                    "RPRPRPPRPRPR",
+                    "RPPRRPPRRPPR",
+                    "PRPRPRRPPRRP",
                     "PRRPPRPRRPRP",
-                    "RRPRPPRPPRRP",
+                    "RPPRRPRPPRPR",
+                    "PPRRPRPRPPRR",
+                    "PRRPRPRPRRPP",
+                    "RRPPRPRPRPRP",
                 ],
             ),
         ];
