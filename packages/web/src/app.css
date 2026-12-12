@@ -63,7 +63,18 @@ body {
   font-size: 0.875rem;
 }
 
-/* A line above the form about the link that led here. */
+/*
+ * The line of the page that waits for its script, which `index.html` holds.
+ * It stands where the app shows the same word while its engine loads.
+ */
+.app-wait {
+  margin: 3rem 0;
+  color: var(--app-muted);
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* A line above the form: about the link that led here, or about a browser without scripts. */
 .app-notice {
   max-width: 26rem;
   margin: 0 auto 0.75rem;

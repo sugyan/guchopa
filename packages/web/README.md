@@ -81,6 +81,10 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   - `worker.ts` loads the module, says once whether that worked, and answers the requests in
     their order with `serve.ts`. `protocol.ts` holds the messages of both sides.
   - `pkg/` is the built module.
+- `index.html` holds, inside the element that the app renders into, what the page shows until its
+  script has run: the header and the line of an app that waits, in the places where the app shows
+  them next, and a line for a browser without scripts. A test holds it to the header of the app.
+  `public/favicon.svg` is the icon of the page.
 - `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
   pushes history entries, follows the back and forward buttons and sets the title of the page.
 - `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.

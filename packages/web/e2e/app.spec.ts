@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import type { Cell, Difficulty, Hand } from "../../player/src/engine/types.js";
 import {
   boardNames,
@@ -49,6 +49,40 @@ function overflow(page: Page): Promise<number> {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
 }
+
+test.describe("the page before its script has run", () => {
+  test("shows the header and a line that waits, and has an icon", async ({ page }) => {
+    // The script of the page is held back, as on a slow connection.
+    const held: Route[] = [];
+    await page.route(/\/assets\/index-[^/]*\.js$/, (route) => {
+      held.push(route);
+    });
+    await page.goto("./", { waitUntil: "commit" });
+    await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
+    await expect(page.getByText("A logic puzzle played with rock and paper.")).toBeVisible();
+    const line = page.getByText("Loading…");
+    await expect(line).toBeVisible();
+    const top = (await line.boundingBox())?.y;
+    expect(held).toHaveLength(1);
+
+    const icon = (await page.locator('link[rel="icon"]').getAttribute("href")) ?? "";
+    const answer = await page.request.get(new URL(icon, page.url()).href);
+    expect(answer.ok()).toBe(true);
+    expect(answer.headers()["content-type"]).toContain("image/svg+xml");
+
+    // The engine is held back next, so that the app shows its own line: in the same place.
+    const engine: Route[] = [];
+    await page.route(/\.wasm(\?.*)?$/, (route) => {
+      engine.push(route);
+    });
+    for (const route of held) await route.continue();
+    await expect(page.getByRole("status")).toHaveText("Loading…");
+    expect((await page.getByRole("status").boundingBox())?.y).toBe(top);
+    await expect.poll(() => engine.length).toBe(1);
+    for (const route of engine) await route.continue();
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+  });
+});
 
 test.describe("the start screen", () => {
   test("shows the form with what the engine offers", async ({ page }) => {
