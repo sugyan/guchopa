@@ -144,7 +144,10 @@ pub enum Technique {
     /// Assuming a hand in an empty cell forces a short chain of moves that
     /// ends in a contradiction. The cell holds the other hand.
     WhatIfShort,
-    /// Like [`Technique::WhatIfShort`], with a longer chain.
+    /// Like [`Technique::WhatIfShort`], with a longer chain. The solver
+    /// follows a chain up to a limit; a hint for a board on which the
+    /// solver finds nothing shows a step of this technique with a chain of
+    /// any length.
     WhatIfLong,
 }
 

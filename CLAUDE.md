@@ -133,8 +133,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
   lists the filled cells that differ from the solution, in row-major order, or says that the
   full board is solved, or returns the first step of the solver on the filled cells, or says
-  that the solver is stuck. A board of another size or without a given of the puzzle is an
-  error, checked before anything that would panic on it. The notes of a board are never read.
+  that the solver is stuck. Where the solver has no step because every what-if of the board
+  is longer than `long_chain`, which right entries of a player can bring about on a rated
+  puzzle, the hint is the shortest what-if of any length as a `what-if-long`
+  (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
+  a given of the puzzle is an error, checked before anything that would panic on it. The
+  notes of a board are never read.
 - `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
   `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
   types cover all twelve techniques and follow the engine contract of the player field by field.

@@ -217,13 +217,18 @@ Now row 5, column 4 would have to be rock and paper at once.
 So row 6, column 5 cannot hold paper: it is rock.
 ```
 
+A hint can show a longer chain than `rate` ever counts. The solver follows a what-if for 12
+moves at most, and a puzzle is rated by what the solver does. On a board where every what-if is
+longer, which right entries can bring about on a puzzle rated master, `hint` prints the
+shortest of them as a `what-if-long` all the same.
+
 There are three other hints, each one line:
 
 | Hint | Text | When |
 |---|---|---|
 | mistakes | `2 entries are wrong: row 1, column 2; row 6, column 1.` | Entries of the board differ from the solution. They are listed and no step is looked for. |
 | solved | `The board is solved.` | The board is full and right. |
-| stuck | `No technique finds a step on this board.` | The techniques do not reach any further, as on the boards of an unrated puzzle. |
+| stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does, as on most boards of an unrated puzzle. |
 
 All of them are answers, and the command succeeds. It fails for a puzzle without exactly one
 solution and for a board that does not belong to the puzzle: one of another size, or one that
