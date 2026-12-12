@@ -149,9 +149,10 @@ never add `rand` or `getrandom` to it.
   three equal hands. One proposal in eight is a cycle move. A sample is the board after
   `chain_proposals(n)` = n^5 proposals from the `diagonal_board`. The start, the order of the
   three draws of a proposal and the number of proposals are part of what a seed means; tests pin
-  the draws and the boards of a few seeds. The README of the crate has the evidence behind the
-  chain and what is not known about it. The chain is written for both games, but nothing is
-  known about it with three hands and nothing uses it there.
+  the draws and the boards of a few seeds, and compare short chains with their exact
+  distribution. The README of the crate has the evidence behind the chain and what is not known
+  about it. The chain is written for both games, but nothing is known about it with three hands
+  and nothing uses it there.
 - `reduce.rs`: `reduce` gives every clue of a full board and tries to remove each one once, in
   the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). A removal is kept when the exact
   solver still counts one solution, so the result is minimal. It works for both games.
@@ -168,9 +169,10 @@ never add `rand` or `getrandom` to it.
   the time per puzzle. Run it in release mode.
 - `examples/sampler_stats.rs`: the measurements behind the chain: connectivity and exact mixing
   on the small boards, comparisons with all boards of 8x8, the decay of the agreement with an
-  earlier board, diagnostics at 10x10 to 16x16, the boards without a switch move and the time
-  per board. Run it in release mode after a change to the chain, together with the ignored
-  tests of `sample.rs`, and bring the numbers in the README up to date.
+  earlier board, diagnostics at 10x10 to 16x16, the boards without a switch move, how long the
+  chain stays on them, and the time per board. Run it in release mode after a change to the
+  chain, together with the ignored tests of `chain.rs` and `sample.rs`, and bring the numbers
+  in the README up to date.
 
 Generating a puzzle of a chosen difficulty is planned; it will add a condition to the removal
 and a loop over attempts to `generate`.
