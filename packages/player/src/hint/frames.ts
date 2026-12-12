@@ -11,7 +11,7 @@ import type {
   Rules,
   Step,
 } from "../engine/types.js";
-import { sameValue } from "../engine/equal.js";
+import { deductionsOf } from "../engine/deductions.js";
 import type { CellPair, HandCount, HintPlacement, Messages } from "../messages.js";
 import { cellKey, edgeEnds, handAt, lineCells, type Grid } from "../state/geometry.js";
 import { quota, violationMarks, type ViolationMarks } from "../state/rules.js";
@@ -477,18 +477,14 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       },
     ];
 
-    // A reason that forces several cells in one round is explained once, for all of them.
-    const moves: { round: number; reason: SimpleReason; actions: Action[] }[] = [];
-    for (const { round, action, reason: why } of chain) {
+    // A deduction, one reason that forces several cells in one round, is
+    // explained once, for all of them.
+    const moves = deductionsOf(chain).map((implications) => {
+      const [{ round, reason: why }] = implications;
       if (why.kind === "what-if") unsupported("a what-if inside a what-if");
       if (why.kind === "last-pair" || why.kind === "group-count") unsupported(`a ${why.kind}`);
-      const last = moves.at(-1);
-      if (last?.round === round && sameValue(last.reason, why)) {
-        last.actions.push(action);
-      } else {
-        moves.push({ round, reason: why, actions: [action] });
-      }
-    }
+      return { round, reason: why, actions: implications.map(({ action }) => action) };
+    });
 
     // The moves of one round all start from the board at the end of the
     // round before, and the reason of a move is true of that board: a cell
