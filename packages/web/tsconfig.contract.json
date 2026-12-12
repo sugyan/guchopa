@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.contract.tsbuildinfo",
+    "types": ["node", "vite/client"],
+    "allowJs": true,
+    "checkJs": true,
+    "paths": {
+      "guchopa-player": ["../player/src/index.ts"],
+      "guchopa-player/testing": ["../player/src/testing/index.ts"]
+    }
+  },
+  "include": ["contract", "scripts/generate-contract.js"]
+}

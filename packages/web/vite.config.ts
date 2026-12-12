@@ -33,6 +33,8 @@ export default defineConfig(({ command, mode }) => ({
   test: {
     environment: "happy-dom",
     setupFiles: ["src/test-setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    // The tests of `contract/` run the built engine in Node; each of them
+    // says so in its first line.
+    include: ["src/**/*.test.{ts,tsx}", "contract/**/*.test.ts"],
   },
 }));

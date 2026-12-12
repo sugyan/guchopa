@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "scripts": {
-    "prelint": "npm run --silent require:wasm -w guchopa-web",
+    "prelint": "npm run --silent require:wasm -w guchopa-web && npm run --silent generate:contract -w guchopa-web",
     "lint": "eslint .",
     "format": "prettier --write package.json tsconfig.base.json eslint.config.js .prettierrc.json packages",
     "format:check": "prettier --check package.json tsconfig.base.json eslint.config.js .prettierrc.json packages",

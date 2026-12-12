@@ -5,6 +5,10 @@ target/
 # wasm-pack output: `npm run build:wasm` writes packages/web/src/engine/pkg
 pkg/
 
+# The contract file of the engine as a TypeScript module, written by the
+# type check of packages/web
+packages/web/contract/generated/
+
 # Node
 node_modules/
 dist/
