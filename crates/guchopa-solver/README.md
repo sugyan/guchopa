@@ -148,6 +148,14 @@ signs of the premise, so that the step can be checked against the board without 
 solver. A step never states what the board already shows, and no step relies on the solution of
 the puzzle.
 
+The feature `testing` adds the module `logic::verify`, which does that check. It is meant for
+tests. `verify_step` and `verify_reason` read a reason as a certificate on the board that the
+step was found on, with nothing but the puzzle and the placed cells and with no code of the
+solver, down to every move of a what-if. `first_step` follows the definition of the solver to
+the letter and returns the step that a solver has to take first on a board; it is slow and
+exists to be compared with. The tests of this crate hold every step of the solver on generated
+puzzles to both.
+
 The solver answers three questions:
 
 - `solve_with_difficulty(puzzle)`: every step from the givens on, the solution if the steps

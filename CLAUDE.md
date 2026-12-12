@@ -165,8 +165,30 @@ needs no random number generator.
   plainly, with which the search has to agree for every assumption on many kinds of boards, and
   a reader who goes through the chain of every what-if round by round and accepts a move only
   if its own reason forces it on the board that the chain has built so far.
+- `logic/verify.rs` (the public module `logic::verify`, which exists only with the feature
+  `testing`; the tests of this crate always have it, through a dev-dependency of the crate on
+  itself): `verify_reason` and `verify_step`, a reader who checks the reason of a step as a
+  certificate on the board that the step was found on. The reader takes cells and signs from the
+  puzzle and the grid, tries out the completions of a line one by one and replays a chain round
+  by round on the board with the assumed hand and the earlier moves of the chain only. It is
+  the second opinion on the solver: it shares no code with the techniques, the search or the
+  line tables, and has to stay that way. Its unit tests in `logic/verify/tests.rs` show it
+  certificates of every kind, built by hand, and copies of them that are wrong in one detail.
+- `logic/verify/definition.rs`: `first_step`, the definition of the solver followed to the
+  letter on top of the reader: every instance of every technique in the order of its scan, and
+  every assumption round by round on a board that is read anew. It is slow and exists to be
+  compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
+  on lines that break a rule, and `Search::explain` for every assumption on boards with and
+  without mistakes.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
-  solver judge every step; `examples.rs` holds puzzles with a known rating.
+  solver judge every step; `examples.rs` holds puzzles with a known rating. `certificates.rs`
+  follows the solver on puzzles of the generator in every style, from the givens and from boards
+  with a part of the solution: every action has to agree with the solution, every step has to
+  pass the reader, and the reader has to refuse every copy of a step with one wrong detail.
+  `driver.rs` compares every step with `first_step`, under every cap on the tier and under
+  other limits, and checks what a cap does to the steps, to the rating and to `solvable`. The
+  generator is a dev-dependency for these tests; it depends on this crate itself, which a
+  dev-dependency may do.
 - `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
