@@ -25,7 +25,7 @@ use std::{env, fs};
 
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
-use guchopa_solver::logic::{Action, Difficulty, Hint, Technique};
+use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique};
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
     serve_info,
@@ -389,6 +389,33 @@ fn hint_calls() -> Vec<Call> {
     assert_eq!(hint(&puzzle, &board), without_notes);
     calls.push(Call::new(
         "hint-with-notes",
+        "hint",
+        hint_params(&puzzle, &board),
+    ));
+
+    // An entry of the player can put every what-if of a board beyond the
+    // number of moves that the solver follows. The hint is then the
+    // what-if with the shortest chain all the same. Here the player has
+    // filled one cell of a puzzle whose first step is a chain of twelve
+    // moves.
+    let GenerateResult {
+        puzzle, solution, ..
+    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 99);
+    let mut board = Board::new(puzzle.givens().clone());
+    let entry = Cell::new(5, 3);
+    assert_eq!(board.get(entry), None);
+    board.set(entry, Some(solution.get(entry)));
+    let Hint::Step(step) = hint(&puzzle, &board) else {
+        panic!("the board has a hint");
+    };
+    let Reason::WhatIf { chain, .. } = &step.reason else {
+        panic!("the hint is a what-if: {step:?}");
+    };
+    let limit = usize::from(LogicConfig::default().long_chain);
+    assert!(chain.len() > limit, "{}", chain.len());
+    assert_eq!(step.technique, Technique::WhatIfLong);
+    calls.push(Call::new(
+        "hint-what-if-beyond-the-limit-of-the-solver",
         "hint",
         hint_params(&puzzle, &board),
     ));

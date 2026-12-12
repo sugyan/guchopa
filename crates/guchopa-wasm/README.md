@@ -80,8 +80,15 @@ any number of entries. The answer is one of
 - `{ "kind": "step", "step": { "technique": ..., "actions": [...], "reason": ... } }`: the
   step that the logic solver takes first on the board, with the reason that makes it right;
 - `{ "kind": "solved" }`;
-- `{ "kind": "stuck" }`: no technique applies. This happens only on a puzzle that the solver
-  does not rate, and so on none that `generate` made.
+- `{ "kind": "stuck" }`: no technique applies, and no what-if of any length. This is the
+  answer for puzzles that the solver does not rate. No board of a puzzle that `generate` made
+  is known to have it, but nothing rules one out, so a caller needs an answer for it, such
+  as revealing a cell.
+
+A step of `what-if-long` usually has a chain of 5 to 12 moves, which is as far as the solver
+goes when it rates a puzzle. Where every what-if of a board is longer, which right entries of
+a player can bring about on a puzzle rated master, the hint is the shortest of them all the
+same, with a chain of 13 moves or more.
 
 The notes of a board are checked like its cells and have no part in the hint.
 
