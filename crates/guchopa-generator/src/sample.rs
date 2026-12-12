@@ -558,9 +558,15 @@ mod tests {
         // small enough to count: 500 draws for 11,222 boards. Most boards
         // do not come up, and the statistic counts how often two draws give
         // the same board, which happens about 11 times. It has the mean
-        // 11,221 and the standard deviation 150 as with many draws; a chain
-        // that is stopped too early comes back to the same boards far more
-        // often.
+        // 11,221 and the standard deviation 150 as with many draws.
+        //
+        // This is a coarse check. A chain that stops before about 60
+        // proposals comes back to the same boards often enough to fail it,
+        // and one that stops later does not, although its boards are far
+        // from evenly drawn until some hundred proposals. What a single
+        // proposal does is tested in `chain.rs`, against the exact
+        // distribution of short chains, and the number of proposals of the
+        // large boards in `a_chain_that_stops_early_remembers_its_start`.
         let draws = 500;
         let counts = histogram(6, draws, |rng| by_chain(rng, TWO, 6));
         let statistic = chi_square(&counts, 11_222, draws);

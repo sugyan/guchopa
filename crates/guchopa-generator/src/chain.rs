@@ -889,6 +889,225 @@ mod tests {
         assert!(switches > 0);
     }
 
+    /// The chain at the board of the two-hand game with the key `key`.
+    fn chain_of(size: u8, key: u64) -> SwitchChain {
+        let mut grid = Grid::new(size);
+        for cell in Cell::all(size) {
+            let paper = key >> cell.index(size) & 1 == 1;
+            grid.set(cell, Some(if paper { Hand::Paper } else { Hand::Rock }));
+        }
+        SwitchChain::new(&Solution::new(TWO, &grid).expect("the key of a board"))
+    }
+
+    /// The exact distribution of a chain, from the probabilities that
+    /// [`SwitchChain::propose`] documents and without calling it.
+    struct Exact {
+        size: u8,
+        /// For every board that was looked at: the boards that its
+        /// accepted switch moves lead to and those of its accepted cycle
+        /// moves, once for every move.
+        moves: BTreeMap<u64, [Vec<u64>; 2]>,
+    }
+
+    impl Exact {
+        fn new(size: u8) -> Exact {
+            let moves = BTreeMap::new();
+            Exact { size, moves }
+        }
+
+        /// The probability of every board that a chain can hold after
+        /// `proposals` proposals from the diagonal board, if one proposal
+        /// in `cycle_one_in` is a cycle move.
+        ///
+        /// A proposal makes each of the `p * p` switch moves with the
+        /// probability `(c - 1) / (c * p * p)` and each of the `6 * t * t`
+        /// cycle moves with `1 / (6 * c * t * t)`, where `c` is
+        /// `cycle_one_in`; the board stays when the move is not accepted.
+        fn after(&mut self, proposals: u32, cycle_one_in: u32) -> BTreeMap<u64, f64> {
+            let size = self.size;
+            let n = f64::from(size);
+            let pairs = n * (n - 1.0) / 2.0;
+            let triples = n * (n - 1.0) * (n - 2.0) / 6.0;
+            let kinds = f64::from(cycle_one_in);
+            let each = [
+                (kinds - 1.0) / (kinds * pairs * pairs),
+                1.0 / (6.0 * kinds * triples * triples),
+            ];
+            let start = key(&SwitchChain::new(&diagonal_board(TWO, size).unwrap()));
+            let mut now = BTreeMap::from([(start, 1.0)]);
+            for _ in 0..proposals {
+                let mut next = BTreeMap::new();
+                for (&board, &probability) in &now {
+                    let moves = self.moves.entry(board).or_insert_with(|| {
+                        let mut chain = chain_of(size, board);
+                        let by_cycle = cycles(&mut chain).into_iter().map(|(rows, cols)| {
+                            let mut other = chain.clone();
+                            assert!(other.cycle(rows, cols));
+                            key(&other)
+                        });
+                        let by_cycle = by_cycle.collect();
+                        [neighbours(&mut chain), by_cycle]
+                    });
+                    let mut stays = probability;
+                    for (others, each) in moves.iter().zip(each) {
+                        for &other in others {
+                            *next.entry(other).or_insert(0.0) += probability * each;
+                            stays -= probability * each;
+                        }
+                    }
+                    *next.entry(board).or_insert(0.0) += stays;
+                }
+                now = next;
+            }
+            now
+        }
+    }
+
+    /// The boards of `draws` chains after `proposals` proposals each, from
+    /// the diagonal board: how often each board came up.
+    fn boards_after(size: u8, proposals: u32, draws: u32, seed: u64) -> BTreeMap<u64, u32> {
+        let start = SwitchChain::new(&diagonal_board(TWO, size).unwrap());
+        let mut rng = GameRng::new(seed);
+        let mut counts = BTreeMap::new();
+        for _ in 0..draws {
+            let mut chain = start.clone();
+            chain.run(&mut rng, proposals);
+            *counts.entry(key(&chain)).or_insert(0) += 1;
+        }
+        counts
+    }
+
+    /// How well counts of boards fit the probabilities of the boards: the
+    /// chi-square statistic on the scale of a standard normal variable,
+    /// by the approximation of Wilson and Hilferty, and its degrees of
+    /// freedom. Counts that fit give a number around 0 and above 4 once in
+    /// 30,000 times. The boards of which fewer than ten are expected, and
+    /// the boards without a probability, are one class.
+    fn fit(counts: &BTreeMap<u64, u32>, probabilities: &BTreeMap<u64, f64>) -> (f64, usize) {
+        let draws = f64::from(counts.values().sum::<u32>());
+        let (mut value, mut classes) = (0.0, 0);
+        let (mut other_seen, mut other_expected) = (draws, draws);
+        for (board, probability) in probabilities {
+            let expected = draws * probability;
+            if expected >= 10.0 {
+                let seen = f64::from(counts.get(board).copied().unwrap_or(0));
+                value += (seen - expected).powi(2) / expected;
+                classes += 1;
+                other_seen -= seen;
+                other_expected -= expected;
+            }
+        }
+        if other_seen > 0.5 || other_expected > 0.5 {
+            // A class that should be empty and is not counts like one in
+            // which half a board is expected.
+            value += (other_seen - other_expected).powi(2) / other_expected.max(0.5);
+            classes += 1;
+        }
+        let freedom = (classes - 1) as f64;
+        let spread = 2.0 / (9.0 * freedom);
+        let z = ((value / freedom).cbrt() - (1.0 - spread)) / spread.sqrt();
+        (z, classes - 1)
+    }
+
+    // The chain is uniform in the long run because a proposal leads from a
+    // board to another as often as back. The pinned boards of a seed say
+    // nothing about that, and a chain that has run for long shows little
+    // of it. The next four tests compare short chains with the
+    // probabilities of `Exact`, which are the same in both directions.
+
+    #[test]
+    fn four_proposals_give_the_boards_of_size_4_as_often_as_computed() {
+        // 72 of the 90 boards of 4x4 have 16 of the 96 cycle moves, so one
+        // proposal in 48 makes a cycle move there: the cycle moves weigh
+        // more here than on any larger board.
+        let mut exact = Exact::new(4);
+        let expected = exact.after(4, CYCLE_ONE_IN);
+        assert_eq!(expected.len(), 90);
+        assert!((expected.values().sum::<f64>() - 1.0).abs() < 1e-12);
+        let counts = boards_after(4, 4, 200_000, 4);
+        let (z, freedom) = fit(&counts, &expected);
+        assert_eq!(freedom, 89);
+        assert!(z.abs() < 4.0, "{z}");
+        // The same boards do not fit one proposal more or less, nor a
+        // chain in which one proposal in 6 or in 12 is a cycle move.
+        for proposals in [3, 5] {
+            let (z, _) = fit(&counts, &exact.after(proposals, CYCLE_ONE_IN));
+            assert!(z > 8.0, "{proposals} proposals: {z}");
+        }
+        for cycle_one_in in [6, 12] {
+            let (z, _) = fit(&counts, &exact.after(4, cycle_one_in));
+            assert!(z > 8.0, "one in {cycle_one_in}: {z}");
+        }
+    }
+
+    #[test]
+    fn three_proposals_give_the_boards_of_size_6_as_often_as_computed() {
+        // The diagonal board of 6x6 refuses moves for both reasons: 144 of
+        // its 225 switch moves find no checkerboard, and 45 would put
+        // three equal hands into a line, which cannot happen at 4x4. The
+        // cycle moves hardly show here: the diagonal board has none, and
+        // on the other boards about one proposal in a thousand makes one.
+        let mut exact = Exact::new(6);
+        let expected = exact.after(3, CYCLE_ONE_IN);
+        assert!((expected.values().sum::<f64>() - 1.0).abs() < 1e-12);
+        let counts = boards_after(6, 3, 300_000, 6);
+        let (z, freedom) = fit(&counts, &expected);
+        assert_eq!(freedom, 415);
+        assert!(z.abs() < 4.0, "{z}");
+        // The same boards do not fit one proposal less, nor a chain with
+        // twice or half as many cycle moves, which has 14 % fewer or 7 %
+        // more switch moves.
+        let (z, _) = fit(&counts, &exact.after(2, CYCLE_ONE_IN));
+        assert!(z > 8.0, "{z}");
+        for cycle_one_in in [4, 16] {
+            let (z, _) = fit(&counts, &exact.after(3, cycle_one_in));
+            assert!(z > 8.0, "one in {cycle_one_in}: {z}");
+        }
+    }
+
+    #[test]
+    #[ignore = "runs four million short chains, which takes a minute without optimisation"]
+    fn many_short_chains_give_the_boards_of_size_4_as_often_as_computed() {
+        // Twenty times the chains of the fast test: enough to tell one
+        // cycle move in eight proposals from one in seven or in nine.
+        let mut exact = Exact::new(4);
+        let counts = boards_after(4, 4, 4_000_000, 4);
+        let (z, _) = fit(&counts, &exact.after(4, CYCLE_ONE_IN));
+        assert!(z.abs() < 4.0, "{z}");
+        for cycle_one_in in [7, 9] {
+            let (z, _) = fit(&counts, &exact.after(4, cycle_one_in));
+            assert!(z > 8.0, "one in {cycle_one_in}: {z}");
+        }
+    }
+
+    #[test]
+    #[ignore = "runs two million short chains, which takes minutes without optimisation"]
+    fn many_short_chains_give_the_boards_of_size_6_as_often_as_computed() {
+        // After 36 proposals a chain can be on any board of 6x6 and is far
+        // from having forgotten its start, so the probabilities of the
+        // moves of every board show in the result: 200 chains per board.
+        let mut exact = Exact::new(6);
+        let expected = exact.after(36, CYCLE_ONE_IN);
+        assert_eq!(expected.len(), 11_222);
+        assert!((expected.values().sum::<f64>() - 1.0).abs() < 1e-12);
+        let counts = boards_after(6, 36, 2_244_400, 36);
+        let (z, freedom) = fit(&counts, &expected);
+        assert_eq!(freedom, 8_827);
+        assert!(z.abs() < 4.0, "{z}");
+        // The same boards do not fit one proposal more or less, a
+        // difference of 3 %, nor a chain in which one proposal in seven or
+        // in nine is a cycle move, which has 2 % fewer or 1.6 % more
+        // switch moves.
+        for proposals in [35, 37] {
+            let (z, _) = fit(&counts, &exact.after(proposals, CYCLE_ONE_IN));
+            assert!(z > 8.0, "{proposals} proposals: {z}");
+        }
+        for cycle_one_in in [7, 9] {
+            let (z, _) = fit(&counts, &exact.after(36, cycle_one_in));
+            assert!(z > 5.0, "one in {cycle_one_in}: {z}");
+        }
+    }
+
     #[test]
     fn the_switch_moves_alone_reach_every_board_of_size_4() {
         let (mut boards, reached) = reached(4);
