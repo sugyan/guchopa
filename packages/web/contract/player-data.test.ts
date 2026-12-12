@@ -24,11 +24,14 @@ import {
 import { describe, expect, it } from "vitest";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
+import { pendingTechniques } from "./pending.js";
 import { strays } from "./places.js";
 
 const engine = loadEngine();
 const info = engine.info();
-const ladder = info.techniques.map(({ technique }) => technique);
+/** The ladder of the player, which the sample steps are written for. */
+const canned = await createFixtureEngine().info();
+const ladder = canned.techniques.map(({ technique }) => technique);
 
 /** The tier of the hardest technique among the steps of a game. */
 function hardest(used: readonly Technique[]): Difficulty | undefined {
@@ -37,9 +40,15 @@ function hardest(used: readonly Technique[]): Difficulty | undefined {
 }
 
 describe("the fixture engine of the player", () => {
-  it("has the ladder of the real engine", async () => {
-    const canned = await createFixtureEngine().info();
-    expect(canned.techniques).toEqual(info.techniques);
+  it("has the ladder of the real engine, and the techniques that the engine does not produce yet", () => {
+    const produced = canned.techniques.filter(
+      ({ technique }) => !pendingTechniques.includes(technique),
+    );
+    expect(produced).toEqual(info.techniques);
+    // A name leaves the list of what is pending as soon as the engine lists it.
+    const listed = info.techniques.map(({ technique }) => technique);
+    expect(pendingTechniques.filter((technique) => listed.includes(technique))).toEqual([]);
+    expect(pendingTechniques.filter((technique) => !ladder.includes(technique))).toEqual([]);
   });
 });
 
