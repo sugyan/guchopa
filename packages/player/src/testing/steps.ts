@@ -370,6 +370,38 @@ const groupCountSharedCap: SampleStep = {
   },
 };
 
+/**
+ * A row of a 10x10 board with three papers and four empty cells between two
+ * rocks: two pairs side by side, each next to one of the rocks, with no sign
+ * between them. A line of eight cells has no room for that and a cell to
+ * fill. Built by hand; a solver finds the rock of the last cell sooner, by
+ * the two papers next to it.
+ */
+const groupCountAdjacent: SampleStep = {
+  name: "group-count, side by side",
+  fixture: fixtures.easy10,
+  cells: parseGrid(`
+    PR....RPP. / ...R.....P / ..R....PRP / .R........ / ...R...R.. /
+    .R....R..P / ...R..P.R. / ..PR...... / ...PP..... / ...RP.....
+  `),
+  step: {
+    technique: "group-count",
+    actions: [place(0, 9, R)],
+    reason: {
+      kind: "group-count",
+      line: { row: 0 },
+      hand: P,
+      cells: [at(0, 0), at(0, 7), at(0, 8)],
+      pairs: [],
+      capped: [
+        { cells: [at(0, 2), at(0, 3)], cap: at(0, 1) },
+        { cells: [at(0, 4), at(0, 5)], cap: at(0, 6) },
+      ],
+      triples: [],
+    },
+  },
+};
+
 /** A block of four and an x pair in a column of a 10x10 board use up its papers. */
 const balancedBlock: SampleStep = {
   name: "balanced-block",
@@ -932,6 +964,7 @@ export const sampleSteps = {
   groupCount,
   groupCountTriple,
   groupCountSharedCap,
+  groupCountAdjacent,
   balancedBlock,
   lineEnumeration,
   whatIfConflict,

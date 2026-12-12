@@ -457,6 +457,7 @@ describe("a step", () => {
     sampleSteps.groupCount,
     sampleSteps.groupCountTriple,
     sampleSteps.groupCountSharedCap,
+    sampleSteps.groupCountAdjacent,
     sampleSteps.whatIfLastPair,
   ])("walks through $name frame by frame and applies it", async (sample) => {
     const { user } = setupSample(sample);

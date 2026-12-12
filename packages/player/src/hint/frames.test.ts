@@ -1043,10 +1043,11 @@ describe("the steps that are explained in stages", () => {
     }
   });
 
-  // The sentence about two pairs next to a filled cell names them in a list of its own;
-  // its frame shows no tentative hand at all, which the tests of a group-count hold it to.
+  // The sentence about two pairs that each lie next to a filled cell names them in a list of
+  // its own, in the last two samples; its frame shows no tentative hand at all, which the
+  // tests of a group-count hold it to.
   test("the check of the cells that are called empty has cells to look at", () => {
-    expect(staged.map((sample) => calledEmpty(sample).length)).toEqual([2, 2, 2, 4, 2, 0]);
+    expect(staged.map((sample) => calledEmpty(sample).length)).toEqual([2, 2, 2, 4, 2, 0, 0]);
   });
 
   test.each(staged)("$name shows tentative hands in empty cells of its line only", (sample) => {
@@ -1280,7 +1281,7 @@ describe("a last-pair", () => {
 });
 
 describe("a group-count", () => {
-  const { groupCount, groupCountTriple, groupCountSharedCap } = sampleSteps;
+  const { groupCount, groupCountTriple, groupCountSharedCap, groupCountAdjacent } = sampleSteps;
 
   test("tells every kind of group in a frame of its own, then the count", () => {
     expect(framesOf(groupCount).map((frame) => texts(frame))).toEqual([
@@ -1373,7 +1374,7 @@ describe("a group-count", () => {
     expect(frames[1]?.highlight.cells).toEqual([at(4, 1), at(4, 2), at(4, 3), at(4, 4), at(4, 5)]);
   });
 
-  test.each([groupCount, groupCountTriple, groupCountSharedCap])(
+  test.each([groupCount, groupCountTriple, groupCountSharedCap, groupCountAdjacent])(
     "$name says exactly once of a pair without a sign or of a triple only after the count",
     (sample) => {
       const { reason } = sample.step;
@@ -1397,7 +1398,7 @@ describe("a group-count", () => {
     },
   );
 
-  test.each([groupCount, groupCountTriple, groupCountSharedCap])(
+  test.each([groupCount, groupCountTriple, groupCountSharedCap, groupCountAdjacent])(
     "$name marks empty cells as groups and filled cells as what holds the hand or caps a pair",
     (sample) => {
       const { reason } = sample.step;

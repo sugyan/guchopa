@@ -165,6 +165,19 @@ describe("sample steps", () => {
     expect(counts.map(({ line }) => Object.keys(line)[0])).toEqual(["col", "row", "row"]);
   });
 
+  test("show two groups of a group-count side by side, with no sign and no filled cell between", () => {
+    const { fixture, step } = sampleSteps.groupCountAdjacent;
+    if (step.reason.kind !== "group-count") throw new Error("not a group-count");
+    const { capped, pairs, triples } = step.reason;
+    expect([pairs.length, capped.length, triples.length]).toEqual([0, 2, 0]);
+    // Four empty cells in a row between the two rocks that cap them.
+    expect(capped.map(({ cap }) => cap.col)).toEqual([1, 6]);
+    expect(capped.flatMap(({ cells }) => cells.map((cell) => cell.col))).toEqual([2, 3, 4, 5]);
+    expect(fixture.puzzle.signs.right[0]?.slice(1, 6)).toEqual([null, null, null, null, null]);
+    // Eight cells have no room for that and a cell to fill: six cells and two papers.
+    expect(fixture.puzzle.size).toBe(10);
+  });
+
   test("one chain has a last-pair that fills two cells, as its first deduction of three", () => {
     const { step } = sampleSteps.whatIfLastPair;
     if (step.reason.kind !== "what-if") throw new Error("not a what-if");

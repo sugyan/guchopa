@@ -396,8 +396,9 @@ pairs under an `x` are told with `crossPairs`, as before. Both types are exporte
 - `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
   first step a solver would find on their board. A `last-pair` has three samples, in a row, in
-  a column and with a sign that its trial breaks; a `group-count` has three, among them one with
-  a triple and one with two pairs next to the same filled cell; and one what-if has a
+  a column and with a sign that its trial breaks; a `group-count` has four, among them one with
+  a triple, one with two pairs next to the same filled cell and one, on a board of ten by ten
+  cells, with two pairs side by side; and one what-if has a
   `last-pair` that fills two cells as its first deduction. Two what-ifs on the fixture `master6`
   are answers of the engine, kept because no hand-built board shows the same: a chain of fourteen
   moves, more than a rating follows, and a chain with a move that rests on a row whose last
