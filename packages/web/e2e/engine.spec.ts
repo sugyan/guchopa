@@ -112,6 +112,10 @@ async function followHints(page: Page, { puzzle }: Generated): Promise<string[][
 }
 
 test.describe("the hints of the engine", () => {
+  // A whole game through the hint panel is hundreds of clicks, each of which
+  // waits for the page; a slow machine needs more than the usual time.
+  test.describe.configure({ timeout: 90_000 });
+
   test("solve an easy puzzle, one row or column at a time", async ({ page }) => {
     const easy = rated(["easy"], "easy");
     const problems = consoleProblems(page);
