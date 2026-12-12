@@ -90,7 +90,8 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
   solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
   see the app report it and recover.
-- `scripts/require-wasm.js` stops a script that needs the module when it has not been built, and
+- `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
+  older than the Rust sources, which `scripts/wasm-state.js` finds out, and
   `scripts/generate-contract.js` writes the contract file as a TypeScript module.
 
 ## The engine and the player, held to each other
@@ -128,7 +129,7 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`
-again before them.
+again before them; the scripts refuse a module that is older than the sources.
 
 ## Development
 
@@ -145,8 +146,12 @@ npm run e2e          # browser tests, against the production build
 
 `build:wasm` needs the Rust toolchain of the repository and
 [wasm-pack](https://github.com/drager/wasm-pack) 0.14.0. Run it once before the other scripts and
-again after a change to the Rust crates. A script that needs the module and does not find it
-stops with a line that says so.
+again after a change to the Rust crates, also one that came with a merge or a change of the
+branch. A script that needs the module stops with one line that names `npm run build:wasm` when
+it does not find the module, and when a source of the engine was changed after the module was
+built: the manifests and the `src` directories of `crates/guchopa-wasm` and of the crates it
+depends on, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml`. The check compares the times of
+the last change, so a file that was only touched asks for a build as well.
 
 The package has these scripts of its own, which the scripts at the root call:
 
@@ -159,7 +164,7 @@ The package has these scripts of its own, which the scripts at the root call:
 | `test`              | The unit tests and the tests of `contract/`.                        |
 | `e2e`               | The browser tests.                                                  |
 | `generate:contract` | Writes the contract file of the engine as `contract/generated/`.    |
-| `require:wasm`      | Fails with one line when the WebAssembly module has not been built. |
+| `require:wasm`      | Fails with one line when the WebAssembly module is missing or old.  |
 
 The browser tests need Chromium as Playwright installs it (`npx playwright install chromium`).
 They build the app twice and serve both builds themselves: the build in `dist/` on port 4173,

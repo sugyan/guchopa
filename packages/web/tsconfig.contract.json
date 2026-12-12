@@ -10,5 +10,5 @@
       "guchopa-player/testing": ["../player/src/testing/index.ts"]
     }
   },
-  "include": ["contract", "scripts/generate-contract.js"]
+  "include": ["contract", "scripts"]
 }
