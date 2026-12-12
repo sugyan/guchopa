@@ -1,6 +1,14 @@
 # guchopa-cli
 
-The command-line tool `guchopa`: it generates guchopa logic puzzles and solves them.
+The command-line tool `guchopa`: it generates guchopa logic puzzles, solves them, rates their
+difficulty and gives hints.
+
+| Command | What it does |
+|---|---|
+| `guchopa generate` | Prints a puzzle with exactly one solution, made from a seed. |
+| `guchopa solve` | Prints the solution of a puzzle, or the number of its solutions. |
+| `guchopa rate` | Prints how hard a puzzle is and which steps solve it. |
+| `guchopa hint` | Prints the next step for a board of a puzzle, with its reason. |
 
 ```bash
 cargo build --release -p guchopa-cli    # builds target/release/guchopa
@@ -93,10 +101,111 @@ $ guchopa solve --count 1000 blank-4x4.txt
 90
 ```
 
+## `guchopa rate`
+
+```text
+guchopa rate [--steps] [FILE]
+```
+
+Reads a puzzle like `solve` does and solves it with the logic solver of `guchopa-solver`, which
+uses techniques that a person can follow. It prints the difficulty, which is the tier of the
+hardest technique that was needed (`easy`, `medium`, `hard`, `expert` or `master`), the number
+of steps, and how many steps each technique made, in the order in which the solver tries the
+techniques:
+
+```text
+$ guchopa generate --size 6 --seed 1 | guchopa rate
+difficulty: medium
+steps: 24
+  pair               12
+  sandwich            3
+  sign                1
+  quota-full          6
+  equal-pair-capped   1
+  last-one            1
+```
+
+With `--steps`, a list of the steps follows after an empty line. Each line has the number of the
+step, its technique and the cells that the step fills: `r4c3=P` is a paper in row 4, column 3,
+counted from 1. A what-if, which tries a hand and follows the moves that it forces to a
+contradiction, also shows how many moves its chain has:
+
+```text
+$ guchopa generate --size 6 --seed 25 | guchopa rate --steps
+difficulty: unrated
+steps: 1 (33 cells left empty)
+  what-if-short       1
+
+  1  what-if-short     r6c5=R  (chain of 4)
+```
+
+This puzzle is `unrated`: it has one solution, but the techniques do not find it. The steps are
+the ones that the solver found before it stopped, and the command still succeeds. A puzzle
+without exactly one solution fails as it does for `solve`.
+
+## `guchopa hint`
+
+```text
+guchopa hint [--board <FILE>] [--format <FORMAT>] [FILE]
+```
+
+Reads a puzzle like `solve` does and prints the hint for a board of that puzzle: the step that
+the logic solver takes first there.
+
+| Option | Values | Meaning |
+|---|---|---|
+| `--board` | a file, or `-` for standard input | The board of the player in the text format: the given hands of the puzzle together with the entries. Only its hands are read, so the signs may be left out, and the output of `guchopa solve` is a board. Without the option, the board holds the givens alone. The puzzle and the board cannot both come from standard input. |
+| `--format` | `text` (default), `json` | How the hint is printed. |
+
+```text
+$ guchopa generate --size 6 --seed 1 | guchopa hint
+pair (easy)
+In row 4, the cells in columns 4 and 5 both hold rock. A third rock next to them would make three in a row.
+So in row 4, columns 3 and 6 are paper.
+```
+
+The first line names the technique and its tier, the lines after it tell what the step rests on
+and what follows. Rows and columns are counted from 1. A what-if is told round by round: the
+moves of a round follow from the assumed hand and from the rounds before it, so within a round
+no move relies on another.
+
+```text
+$ guchopa generate --size 6 --seed 25 | guchopa hint
+what-if-short (expert), a chain of 4 moves
+Suppose row 6, column 5 holds paper. That forces:
+  - Row 6, column 4 is rock: in row 6, the cells in columns 5 and 6 both hold paper. A third paper next to them would make three in a row.
+  - Row 5, column 5 is rock: in column 5, an x sign joins the empty cells in rows 3 and 4: exactly one of them is paper. With the 2 cells that already hold paper, that makes 3, as many as the column may hold.
+Which in turn forces:
+  - Row 5, column 4 is rock: in column 4, an = sign joins the cells in rows 5 and 6: they hold the same hand. The cell in row 6 holds rock.
+  - Row 5, column 4 is paper: in row 5, an = sign joins the empty cells in columns 3 and 4: they hold the same hand. Next to them, the cell in column 5 holds rock, so rock in both would make three in a row.
+Now row 5, column 4 would have to be rock and paper at once.
+So row 6, column 5 cannot hold paper: it is rock.
+```
+
+There are three other hints, each one line:
+
+| Hint | Text | When |
+|---|---|---|
+| mistakes | `2 entries are wrong: row 1, column 2; row 6, column 1.` | Entries of the board differ from the solution. They are listed and no step is looked for. |
+| solved | `The board is solved.` | The board is full and right. |
+| stuck | `No technique finds a step on this board.` | The techniques do not reach any further, as on the boards of an unrated puzzle. |
+
+All of them are answers, and the command succeeds. It fails for a puzzle without exactly one
+solution and for a board that does not belong to the puzzle: one of another size, or one that
+does not hold every given hand.
+
+With `--format json`, the output is one line with the hint in the shape that the web player
+reads, as `guchopa-solver` describes it. Rows and columns are counted from 0 there:
+
+```text
+$ guchopa generate --size 6 --seed 1 | guchopa hint --format json
+{"kind":"step","step":{"technique":"pair","actions":[{"kind":"place","cell":{"row":3,"col":2},"hand":1},{"kind":"place","cell":{"row":3,"col":5},"hand":1}],"reason":{"kind":"pair","line":{"row":3},"cells":[{"row":3,"col":3},{"row":3,"col":4}],"hand":0}}}
+```
+
 ## Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | The command failed: a size that is not offered, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle of the three-hand game, or a puzzle without exactly one solution. The message on standard error starts with `guchopa:`. |
+| 1 | The command failed: a size that is not offered, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle of the three-hand game, a puzzle without exactly one solution, or a board that does not belong to the puzzle. The message on standard error starts with `guchopa:`. |
 | 2 | The command line is malformed. |
