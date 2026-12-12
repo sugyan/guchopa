@@ -67,7 +67,10 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
 - A worker that dies after it has worked is replaced by the next call. When the replacement
   cannot load the module, that call fails and the call after it starts another worker.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
-  and the answer is dropped.
+  and the answer is dropped. The request that follows it waits that long: nearly always a few
+  milliseconds, but the slowest requests that the engine offers, expert puzzles of 8 by 8 cells
+  with hands only, take about 0.14 seconds at the median and up to 1.5 seconds for one seed in
+  a few hundred, when the generator needs many attempts.
 
 ## Structure
 
