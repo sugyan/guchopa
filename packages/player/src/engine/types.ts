@@ -19,8 +19,11 @@
  * - `completions` come in the order of their hands, rock before paper;
  * - a `chain` is sorted by `round`, and inside a round by the order in which
  *   the solver finds the implications: by technique in the order of the
- *   ladder, then rows before columns, positions ascending, rock before
- *   paper, and the actions of one instance in ascending position.
+ *   ladder, then rows before columns, then in the order in which the
+ *   technique goes through a line, and the actions of one instance in
+ *   ascending position. For an `equal-pair-capped` with a cap of another
+ *   hand on either side, the instance of the cap before the pair comes
+ *   first, whatever it holds.
  *
  * The player itself reads a step without relying on any of these orders
  * except the rounds of a chain.
@@ -110,7 +113,11 @@ export interface GenerateStats {
 export interface GenerateResult {
   puzzle: Puzzle;
   solution: Hand[][];
-  /** The rating of the generated puzzle (always present). */
+  /**
+   * The rating of the generated puzzle (always present). For a request
+   * without a difficulty it can be any of the five, also one that
+   * `StyleInfo.difficulties` does not list for the size and style.
+   */
   difficulty: Difficulty;
   /** Echo of the request. */
   seed: string;
@@ -128,7 +135,10 @@ export type Hint =
   | { kind: "mistakes"; cells: Cell[] }
   | { kind: "step"; step: Step }
   | { kind: "solved" }
-  /** No technique applies (cannot happen on generated puzzles). */
+  /**
+   * No technique applies and no what-if of any length refutes a hand. That
+   * has not been seen on a generated puzzle, but it is not ruled out.
+   */
   | { kind: "stuck" };
 
 /** The solving techniques of the logic solver, cheapest first. */
@@ -222,6 +232,11 @@ export type Reason =
   /**
    * Assuming `assumed` in `cell` forces the `chain` and ends in
    * `contradiction`. Action: the other hand in `cell`.
+   *
+   * A chain has no greatest length. A puzzle is rated with chains of 12
+   * moves at most, but the chain of a `what-if-long` step in a hint can be
+   * longer: on a board where every what-if is longer, which right entries
+   * can bring about, the hint is the shortest of them all the same.
    */
   | {
       kind: "what-if";
@@ -290,9 +305,15 @@ export interface SizeInfo {
   styles: StyleInfo[];
 }
 
-/** The difficulty tiers one style can reach, easiest first. */
+/** What `generate` offers for one size and one style. */
 export interface StyleInfo {
   style: Style;
+  /**
+   * The difficulties that can be asked for with this size and style,
+   * easiest first. A puzzle that is made without a difficulty can have any
+   * of the five ratings: `GenerateResult.difficulty` is not always a member
+   * of this list.
+   */
   difficulties: Difficulty[];
 }
 

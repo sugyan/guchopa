@@ -257,8 +257,10 @@ acts on the answer:
   The texts name cells by row and column, so the empty cells of the row or column that a frame
   marks carry their number in a corner.
 - Wrong entries are flagged as by a check, and no hint is given until they are corrected.
-- When the engine finds no step, the player offers to reveal one cell from the solution: the
-  selected cell if it is empty, otherwise the first empty one.
+- When the engine is stuck, the player offers to reveal one cell from the solution: the
+  selected cell if it is empty, otherwise the first empty one. An engine is stuck when no
+  technique applies and no what-if of any length refutes a hand, which has not been seen on a
+  generated puzzle but is not ruled out.
 - When the engine fails, the player says so and the game goes on.
 
 Any change of the board closes an open hint, and an answer that arrives for a board that has
