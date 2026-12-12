@@ -37,10 +37,10 @@ guchopa/
 ├── package.json            npm workspace: scripts and shared development tools
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
-│   ├── guchopa-solver/     line tables, exact solver, logic solver; (planned) hints
+│   ├── guchopa-solver/     line tables, exact solver, logic solver, hints
 │   ├── guchopa-generator/  seeded generator: random numbers, full boards, removal of clues
 │   ├── guchopa-wasm/       (planned) WebAssembly bindings
-│   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve
+│   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve, rate, hint
 │   └── guchopa-analysis/   (planned) development-only calibration tools
 ├── packages/
 │   ├── player/             guchopa-player: React player components and the engine contract
@@ -99,8 +99,8 @@ checks the build without the feature.
 
 ### Solver (`guchopa-solver`)
 
-Depends on `guchopa-core` only; the search order of a caller comes in as a callback, so the crate
-needs no random number generator.
+Depends on `guchopa-core` only, and on `serde` with the feature `serde`; the search order of a
+caller comes in as a callback, so the crate needs no random number generator.
 
 - `patterns.rs`: `LineTable`, every valid line (a *pattern*) of one game and board size in
   lexicographic order, with a bit set of the patterns for every hand in every cell and for every
@@ -129,11 +129,27 @@ needs no random number generator.
   three-hand game. The driver takes the first instance of the cheapest technique that looks at
   one line, or else the what-if with the shortest chain, applies it and starts over; the
   difficulty is the highest tier among the steps.
+- `logic/hint.rs`: `LogicSolver::hint(puzzle, board)` with `Hint`, `HintError` and
+  `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
+  lists the filled cells that differ from the solution, in row-major order, or says that the
+  full board is solved, or returns the first step of the solver on the filled cells, or says
+  that the solver is stuck. A board of another size or without a given of the puzzle is an
+  error, checked before anything that would panic on it. The notes of a board are never read.
 - `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
   `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
   types cover all twelve techniques and follow the engine contract of the player field by field.
   The tiers and the default limits of `LogicConfig` are constants at the top of this file and
   nowhere else.
+- `logic/serde_impl.rs` (feature `serde`): the JSON shapes of `Difficulty`, `Technique`,
+  `Action`, `Step`, `Reason` and its parts, and `Hint`, as the engine contract of the player
+  has them and as the README of the crate lists them. A tier and a technique are their names;
+  the kind of a reason is the name of its technique, except that both what-if techniques have
+  the kind `what-if`. Each type with named fields has a private copy of its declaration, its
+  shape, from which the code that writes and reads the type itself is derived (`remote`), so
+  a new field has to be added to the type and to its shape. Reading is strict as in the core
+  crate: `from_map` and `from_name`. `logic/serde_impl/tests.rs` pins one document per kind of
+  reason, witness, contradiction, violation and hint; nearly all of them are steps that the
+  solver takes on a board of the test, so a change to a shape or to a step shows there.
 - `logic/state.rs`: `State`, the placed cells and the signs of every row and column as bit sets
   in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
   and placing a cell allocate nothing.
@@ -186,16 +202,22 @@ needs no random number generator.
   with a part of the solution: every action has to agree with the solution, every step has to
   pass the reader, and the reader has to refuse every copy of a step with one wrong detail.
   `driver.rs` compares every step with `first_step`, under every cap on the tier and under
-  other limits, and checks what a cap does to the steps, to the rating and to `solvable`. The
-  generator is a dev-dependency for these tests; it depends on this crate itself, which a
-  dev-dependency may do.
+  other limits, and checks what a cap does to the steps, to the rating and to `solvable`.
+  `hints.rs` plays generated puzzles from the givens to the end by following the hints, with
+  the solution and the reader as judges of every step, and shows every board of a game with
+  wrong entries and with notes as well. The generator is a dev-dependency for these tests; it
+  depends on this crate itself, which a dev-dependency may do.
 - `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
 
 The solver applies all twelve techniques. The limits of `LogicConfig` (the lengths of a short
 and of a long chain and the number of completions that `line-enumeration` lists) are
-provisional until the tiers are calibrated. The hints are planned.
+provisional until the tiers are calibrated.
+
+Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
+`testing`, so `cargo test` and `cargo clippy --all-targets` always cover the JSON shapes and the
+reader.
 
 ### Generator (`guchopa-generator`)
 
@@ -234,11 +256,25 @@ and a loop over attempts to `generate`.
 
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
 puzzle of a seed as text or JSON; `solve` reads a puzzle in the text format, prints its solution
-or, with `--count`, the number of its solutions. Both serve the two-hand game only: `solve`
-refuses a puzzle of the three-hand game with an explicit message, although the exact solver
-could solve it, until the whole tool supports that game. A failure is a message on standard
-error that starts with `guchopa:` and the exit status 1; the program does not panic on bad
-input. `tests/cli.rs` runs the built program.
+or, with `--count`, the number of its solutions. `rate` prints the difficulty that the logic
+solver gives a puzzle, the number of its steps and the count of each technique, and with
+`--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
+no failure, while a puzzle without exactly one solution is one. `hint` prints the hint for a
+board, which is a second file in the text format and defaults to the givens, in words or, with
+`--format json`, as the JSON of `Hint`.
+
+All commands serve the two-hand game only: a puzzle of the three-hand game is refused with an
+explicit message, although the exact solver could solve it, until the whole tool supports that
+game. A failure is a message on standard error that starts with `guchopa:` and the exit status
+1; the program does not panic on bad input.
+
+- `src/main.rs`: the command line, the commands and the error messages.
+- `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
+  the line, what is there and what follows, with rows and columns counted from 1; a what-if is
+  told round by round, and the moves that one instance of a technique makes in a round stand
+  together. `step_line` is the short form of a step for `rate --steps`. The unit tests pin the
+  text for every kind of reason.
+- `tests/cli.rs` runs the built program.
 
 ### Web packages (`packages/`)
 
