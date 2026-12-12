@@ -26,6 +26,12 @@ export interface GenerateFormProps {
    * offered. The settings and the seed can still be changed.
    */
   busy: boolean;
+  /**
+   * What to tell assistive technology about the request, which sees no
+   * button change its label: for example that a puzzle is being generated,
+   * once that has taken more than a moment.
+   */
+  status?: string | null | undefined;
   /** What went wrong with the last request. */
   error: string | null;
   /** The form was sent, by its button or with Enter in the seed field. */
@@ -99,6 +105,7 @@ export function GenerateForm({
   seedInvalid,
   onSeedChange,
   busy,
+  status = null,
   error,
   onGenerate,
   onCancel,
@@ -228,6 +235,10 @@ export function GenerateForm({
           {busy ? app.generating : app.generate}
         </Button>
         {busy && <Button onPress={onCancel}>{messages.cancel}</Button>}
+        {/* Always there, so that a text that appears in it is announced. */}
+        <p className="guchopa-visually-hidden" role="status">
+          {status}
+        </p>
       </div>
     </form>
   );

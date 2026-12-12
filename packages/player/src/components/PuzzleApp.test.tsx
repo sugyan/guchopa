@@ -126,7 +126,9 @@ describe("the form", () => {
     setup();
     expect(screen.getByRole("status")).toHaveTextContent("Loading…");
     await form();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Loading…")).toBeNull();
+    // The form has a place for announcements, which is empty.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(choices("Size")).toEqual(["4 × 4", "6 × 6", "8 × 8", "10 × 10"]);
     expect(choices("Clues")).toEqual(["Mixed"]);
     expect(choices("Difficulty")).toEqual(["Any", "Easy", "Medium"]);
@@ -579,6 +581,49 @@ describe("generating", () => {
     await user.click(button("Generate"));
     await screen.findByRole("grid");
     expect(container.firstElementChild).toHaveFocus();
+  });
+
+  it("is named after the puzzle on show, so that the move of the focus announces it", async () => {
+    const { user, container } = setup({ engine: engineWith({}, "42") });
+    await form();
+    expect(container.firstElementChild).toBe(screen.getByRole("group", { name: "Puzzles" }));
+    await user.click(radio("Medium"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(container.firstElementChild).toHaveAccessibleName(
+      "Puzzle: 6\u00a0×\u00a06, Mixed, Medium, seed 42",
+    );
+    expect(container.firstElementChild).toHaveFocus();
+
+    await user.click(button("New puzzle"));
+    await form();
+    expect(container.firstElementChild).toHaveAccessibleName("Puzzles");
+  });
+
+  it("names a puzzle of any difficulty as such", async () => {
+    const { container } = setup({
+      initialRequest: { rules: { hands: 2 }, size: 6, seed: "7" },
+    });
+    await screen.findByRole("grid");
+    expect(container.firstElementChild).toHaveAccessibleName(
+      "Puzzle: 6\u00a0×\u00a06, Mixed, Any difficulty, seed 7",
+    );
+  });
+
+  it("announces that it is generating once that has taken a moment", async () => {
+    const pending = deferred<GenerateResult>();
+    const engine = engineWith({ generate: () => pending.promise });
+    const { user } = setup({ engine });
+    const status = within(await form()).getByRole("status");
+    await user.click(button("Generate"));
+    // A puzzle that comes at once is announced by itself.
+    expect(status).toBeEmptyDOMElement();
+    await waitFor(() => {
+      expect(status).toHaveTextContent("Generating…");
+    });
+
+    await user.click(button("Cancel"));
+    expect(status).toBeEmptyDOMElement();
   });
 
   it("gives the focus to the Generate button when the request is cancelled", async () => {

@@ -98,6 +98,24 @@ test.describe("the start screen", () => {
     await expect(page.getByRole("radio", { name: "Any" })).toBeChecked();
   });
 
+  test("keeps the keyboard in the form and names the puzzle that arrives", async ({ page }) => {
+    await page.goto("./");
+    const generate = page.getByRole("button", { name: "Generate" });
+    await expect(generate).toBeVisible();
+    await expect(page.getByRole("group", { name: "Puzzles" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Seed" }).fill(small.request.seed);
+    await page.getByRole("radio", { name: sizeName(small.request.size) }).check();
+    await generate.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("grid")).toBeVisible();
+    // The button is gone. The focus is on the app, whose name tells which puzzle this is.
+    const app = page.locator(".guchopa-app");
+    await expect(app).toBeFocused();
+    await expect(app).toHaveAccessibleName(
+      `Puzzle: ${sizeName(small.request.size)}, Mixed, Any difficulty, seed ${small.request.seed}`,
+    );
+  });
+
   test("refuses a seed that is not a number", async ({ page }) => {
     await page.goto("./");
     const seed = page.getByRole("textbox", { name: "Seed" });

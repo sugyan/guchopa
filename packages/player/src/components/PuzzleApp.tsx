@@ -484,6 +484,7 @@ export function PuzzleApp({
           setFailure(null);
         }}
         busy={job !== null}
+        status={jobWaited > 0 ? app.generating : null}
         error={failure === null ? null : failureText(failure, messages)}
         onGenerate={generate}
         onCancel={cancel}
@@ -502,8 +503,30 @@ export function PuzzleApp({
     );
   }
 
+  // The app takes the focus when its view changes under it, so it has a
+  // name to be announced by: the puzzle on show, or what the app is.
+  const label =
+    shown === null
+      ? app.label
+      : app.shownLabel({
+          size: shown.request.size,
+          style: shown.result.style,
+          difficulty:
+            shown.request.difficulty === undefined
+              ? null
+              : messages.difficulty[shown.request.difficulty],
+          seed: shown.result.seed,
+        });
+
   return (
-    <Root ref={root} theme={theme} className={classNames("guchopa-app", className)} tabIndex={-1}>
+    <Root
+      ref={root}
+      theme={theme}
+      className={classNames("guchopa-app", className)}
+      tabIndex={-1}
+      role="group"
+      aria-label={label}
+    >
       {view}
       {helping && settled !== null && (
         <HowToPlay

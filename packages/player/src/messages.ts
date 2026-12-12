@@ -199,6 +199,19 @@ export interface HelpMessages {
 
 /** What `PuzzleApp` says around the player: the form that asks for a puzzle and its notices. */
 export interface AppMessages {
+  /** The accessible name of the app while no puzzle is on show. */
+  label: string;
+  /**
+   * The accessible name of the app while a puzzle is on show, which is
+   * announced when the puzzle arrives. `difficulty` is the name of the
+   * wanted difficulty, or `null` for any.
+   */
+  shownLabel(parts: {
+    size: number;
+    style: Style;
+    difficulty: string | null;
+    seed: string;
+  }): string;
   /** The heading of the form. */
   formTitle: string;
   /** The label of the choice between games. */
@@ -592,6 +605,9 @@ function sizeName(size: number): string {
 }
 
 const app: AppMessages = {
+  label: "Puzzles",
+  shownLabel: ({ size, style, difficulty, seed }) =>
+    `Puzzle: ${sizeName(size)}, ${STYLES[style]}, ${difficulty ?? "Any difficulty"}, seed ${seed}`,
   formTitle: "New puzzle",
   game: "Game",
   gameName: (hands) => capitalised(listed(hands)),

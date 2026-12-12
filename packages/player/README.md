@@ -115,6 +115,13 @@ notice for an initial request offers to cancel once the wait has lasted half a s
 waits are shorter, and a button that appears where another one was just pressed must not catch
 the second press of a double click.
 
+The app is a group with a name for assistive technology: the puzzle on show with its settings
+and its seed, or else a general one. It takes the focus when a press of a button replaces the
+view under that button, for example when a puzzle arrives, so the puzzle is announced and the
+keyboard stays where the next step is. A request that is cancelled from the form leaves the
+focus on the button that sends the form, and the form announces that a puzzle is being generated
+when that takes more than a moment.
+
 | Property         | Type                              | Meaning                                                                                                                                                                    |
 | ---------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                                          |
