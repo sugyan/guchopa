@@ -119,8 +119,18 @@ ladder of techniques, each a piece of reasoning about one row or column that can
 without trying anything out. It looks for the first place where the cheapest technique applies,
 fills the cells that follow there, and starts over from the bottom of the ladder. The search
 order is fixed: the techniques in the order of the ladder, for each technique the rows from top
-to bottom and then the columns from left to right, and within a line the positions in ascending
-order, with rock before paper. A puzzle therefore always gets the same steps.
+to bottom and then the columns from left to right, and within a line the order in which the
+technique scans it. A puzzle therefore always gets the same steps.
+
+The scan of a line depends on what the technique looks for. `pair`, `sandwich`, `sign` and
+`equal-pair-capped` go through the positions in ascending order, and the hand is the one of the
+cells that they find. The techniques that count a hand, which are `quota-full`,
+`equal-pair-quota`, `cross-pair-count`, `last-one` and `balanced-block`, try rock and then
+paper; `equal-pair-quota` goes through the positions once for each hand. So "positions
+ascending, rock before paper" is not the order of every technique. It shows where an `=` pair
+has a cap on both sides with different hands, which only happens inside a what-if: the two caps
+make two moves for the same cells, and the one of the cap before the pair comes first, whatever
+it holds. The chain of a what-if lists the moves of a round in this order.
 
 In the table, A is one of the two hands and B is the other one, a cell is *placed* when its hand
 is known and *empty* otherwise, and a line holds each hand `h` times.

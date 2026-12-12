@@ -190,6 +190,41 @@ mod tests {
             capped(cell(0, 3), P, vec![place(0, 1, R), place(0, 2, R)]),
         ];
         assert_eq!(found, expected);
+
+        // The order is the one of the positions and not of the hands: with
+        // the paper before the pair, its instance comes first.
+        let found = steps(
+            Technique::EqualPairCapped,
+            "
+            +-------------+
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . P .=. R |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let capped = |cap, hand, actions| Step {
+            technique: Technique::EqualPairCapped,
+            actions,
+            reason: Reason::EqualPairCapped {
+                line: Line::Row(2),
+                edge: right(2, 3),
+                cap,
+                hand,
+            },
+        };
+        let expected = [
+            capped(cell(2, 2), P, vec![place(2, 3, R), place(2, 4, R)]),
+            capped(cell(2, 5), R, vec![place(2, 3, P), place(2, 4, P)]),
+        ];
+        assert_eq!(found, expected);
     }
 
     #[test]
