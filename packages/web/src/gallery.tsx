@@ -143,7 +143,7 @@ function appEngine(): Engine {
       .map(({ puzzle }) => puzzle.size);
     return [...new Set(sizes)].map((size) => ({
       size,
-      // Larger boards claim to reach higher tiers, so that the choices differ by size.
+      // Larger boards claim to offer higher tiers, so that the choices differ by size.
       styles: STYLES.map((style) => ({
         style,
         difficulties: TIERS.slice(0, Math.max(1, size / 2)),

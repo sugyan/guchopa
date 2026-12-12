@@ -99,7 +99,10 @@ function Game({ engine }: { engine: Engine }) {
 `PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
 for the chosen size and style, and the choice of the game appears when the engine lists more than
-one. "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
+one. The difficulties of that list are those that can be asked for. A puzzle that is asked for
+without one, with the choice "Any", has whatever rating came up, and that can be a rating that
+the list does not hold: the badge above the board then shows it, and the form stays as it was.
+"Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
 "New puzzle" returns to the form with the settings kept and the seed field empty, so the next
 puzzle is another one. When the engine turns a request down, the form says why, in the place of
 the help text under the seed field, so the button that sends the form stays where it is.
@@ -140,7 +143,7 @@ An initial request is generated as soon as the engine has said what it offers, a
 that list like the form: where the engine does not offer its game, its size, its style or its
 difficulty, the nearest request that the engine offers is generated in its place, with the same
 seed. The nearest size is taken, mixed clues or else the first style in place of a style that the
-size does not have, and any difficulty in place of one that the size and style do not reach.
+size does not have, and any difficulty in place of one that the size and style do not offer.
 `onGenerated` reports the request that was generated.
 
 The app keeps nothing outside itself: it never reads or writes the address bar or the storage of

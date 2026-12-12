@@ -53,7 +53,7 @@ describe("settle", () => {
     expect(settled?.options.difficulties).toEqual(["medium", "hard", "expert"]);
   });
 
-  it("drops a difficulty that the size and style do not reach", () => {
+  it("drops a difficulty that the size and style do not offer", () => {
     const hard = { hands: 2, size: 6, style: "mixed", difficulty: "hard" } as const;
     expect(settle(info(twoHands), hard)?.settings.difficulty).toBe("hard");
     expect(settle(info(twoHands), { ...hard, style: "sign-heavy" })?.settings).toEqual({
@@ -174,7 +174,7 @@ describe("nearestRequest", () => {
     });
   });
 
-  it("drops a difficulty that the size and the style do not reach", () => {
+  it("drops a difficulty that the size and the style do not offer", () => {
     expect(
       nearestRequest(offer, { rules: { hands: 2 }, size: 4, seed: "1", difficulty: "hard" }),
     ).toEqual({ rules: { hands: 2 }, size: 4, seed: "1", style: "mixed" });

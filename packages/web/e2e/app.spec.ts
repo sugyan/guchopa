@@ -120,7 +120,7 @@ test.describe("the start screen", () => {
   });
 
   test("offers only the difficulties of the chosen size", async ({ page }) => {
-    // A difficulty that the mixed puzzles of one size reach and those of another do not.
+    // A difficulty that can be asked for with the mixed puzzles of one size and not of another.
     const mixed = sizes.filter((size) => offeredDifficulties(size, "mixed").length > 0);
     const pairs = mixed.flatMap((from) =>
       mixed.flatMap((to) =>
@@ -130,7 +130,7 @@ test.describe("the start screen", () => {
       ),
     );
     const [pair] = pairs;
-    test.skip(pair === undefined, "every size reaches the same difficulties");
+    test.skip(pair === undefined, "every size offers the same difficulties");
     if (pair === undefined) return;
 
     await page.goto("./");
@@ -301,7 +301,7 @@ test.describe("generating", () => {
       ),
     );
     const [gap] = gaps;
-    test.skip(gap === undefined, "every size and style reaches every difficulty");
+    test.skip(gap === undefined, "every size and style offers every difficulty");
     if (gap === undefined) return;
 
     await page.goto(`./?size=${gap.size}&difficulty=${gap.tier}&style=${gap.style}&seed=1`);

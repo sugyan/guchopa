@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Engine, GenerateResult } from "guchopa-player";
 import { createFixtureEngine, fixtures } from "guchopa-player/testing";
@@ -192,7 +192,7 @@ describe("the start", () => {
     expect(added()).toBe(0);
   });
 
-  it("drops a difficulty that the size of a link does not reach", async () => {
+  it("drops a difficulty that the size of a link does not offer", async () => {
     const { added } = visit("/?size=4&difficulty=master&seed=5");
     await board(4);
     expect(address()).toBe("/?size=4&style=mixed&seed=5");
@@ -327,6 +327,38 @@ describe("the title of the page", () => {
     expect(document.title).toBe("guchopa");
     await board(6);
     expect(document.title).toBe(titled(6, "Medium", "123"));
+  });
+
+  it("has a rating that cannot be asked for, and the address stays without a difficulty", async () => {
+    // A puzzle that is made without a difficulty can have any rating, also
+    // one that the engine does not list for its size and style.
+    const engine = engineWithSeeds();
+    const offered = (await engine.info()).games
+      .flatMap(({ sizes }) => sizes)
+      .find(({ size }) => size === 4)
+      ?.styles.find(({ style }) => style === "mixed")?.difficulties;
+    expect(offered).toEqual(["easy"]);
+    const { added } = visit("/?size=4&style=mixed&seed=1025", {
+      ...engine,
+      generate: async (request) => ({ ...(await engine.generate(request)), difficulty: "master" }),
+    });
+    await board(4);
+    expect(screen.getByText("Difficulty: Master")).toBeInTheDocument();
+    expect(document.title).toBe(titled(4, "Master", "1025"));
+    expect(address()).toBe("/?size=4&style=mixed&seed=1025");
+    expect(added()).toBe(0);
+
+    // The form offers what the engine lists and asks for no difficulty.
+    const user = userEvent.setup();
+    await user.click(button("New puzzle"));
+    await form();
+    const difficulties = screen.getByRole("group", { name: "Difficulty" });
+    expect(
+      within(difficulties)
+        .getAllByRole("radio")
+        .map((input) => input.closest("label")?.textContent),
+    ).toEqual(["Any", "Easy"]);
+    expect(screen.getByRole("radio", { name: "Any" })).toBeChecked();
   });
 
   it("follows the puzzles and the form through the history", async () => {

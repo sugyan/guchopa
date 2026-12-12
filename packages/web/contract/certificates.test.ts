@@ -319,6 +319,46 @@ describe("the ladder of the engine", () => {
   });
 });
 
+describe("a puzzle that is made without a difficulty", () => {
+  /** How many seeds are tried for every style. */
+  const SEEDS = 400;
+
+  it("can have a rating that cannot be asked for, and is solved by its hints like any other", () => {
+    // `difficulties` lists what a request may name. Without a difficulty the
+    // first attempt of a seed is the puzzle, whatever its rating: nothing may
+    // take the rating for a member of the list. The search stays on the
+    // smallest board, where a seed costs least.
+    const found: { where: string; result: GenerateResult }[] = [];
+    for (const { rules, sizes } of info.games.filter((game) => hasHints(game.rules))) {
+      const [smallest] = sizes.toSorted((a, b) => a.size - b.size);
+      if (smallest === undefined) continue;
+      const { size, styles } = smallest;
+      for (const { style, difficulties } of styles) {
+        if (difficulties.length === 0) continue;
+        for (let seed = 0; seed < SEEDS; seed += 1) {
+          const result = engine.generate({ rules, size, seed: String(seed), style });
+          expect(tiers).toContain(result.difficulty);
+          if (difficulties.includes(result.difficulty)) continue;
+          found.push({ where: `${size} by ${size}, ${style}, seed ${seed}`, result });
+          break;
+        }
+      }
+    }
+    expect(found.length, "styles with a rating outside their list").toBeGreaterThan(0);
+
+    for (const { where, result } of found) {
+      const used = play(createGame(result.puzzle, result.solution), where);
+      expect(hardest(used), where).toBe(result.difficulty);
+      // Asked for by name, the same rating is refused for this size and style.
+      const { rules, size } = result.puzzle;
+      const { seed, style, difficulty } = result;
+      expect(() => engine.generate({ rules, size, seed, style, difficulty }), where).toThrow(
+        expect.objectContaining({ code: "unsupported" }),
+      );
+    }
+  });
+});
+
 describe("a game on the WebAssembly module", () => {
   it("is offered for a board of 8 cells a side or fewer", () => {
     expect(kinds.length).toBeGreaterThan(0);

@@ -24,7 +24,11 @@ export interface Options {
   sizes: number[];
   /** The styles of the chosen size. */
   styles: Style[];
-  /** The difficulties that the chosen size and style can reach, easiest first. */
+  /**
+   * The difficulties that can be asked for with the chosen size and style,
+   * easiest first. A puzzle that is asked for without one can still be
+   * rated with a difficulty that is not in this list.
+   */
   difficulties: Difficulty[];
 }
 
@@ -32,7 +36,7 @@ export interface Options {
 const FAVOURITE_SIZE = 6;
 
 /**
- * What an engine can be asked for: its games without the styles that reach
+ * What an engine can be asked for: its games without the styles that list
  * no difficulty, the sizes that are left without a style and the games that
  * are left without a size.
  */

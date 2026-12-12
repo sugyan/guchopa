@@ -33,9 +33,14 @@ so that the mistake can be seen and corrected. Other parameters are ignored.
 
 A link that reads well but asks for something the engine does not offer leads to the nearest
 puzzle that it offers: the nearest size, mixed clues in place of a style that the size does not
-have, and any difficulty in place of one that the size and style do not reach, always with the
+have, and any difficulty in place of one that the size and style do not offer, always with the
 seed of the link. The address is corrected in place, without a new entry of the history, so it
 says what is on show.
+
+A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
+be a rating that cannot be asked for with the size and style of the link: the engine lists the
+difficulties that it can aim at, and now and then a seed gives a puzzle above or below all of
+them. The badge and the title of the page show the rating; the address stays without one.
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
@@ -144,6 +149,9 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   the board that its frame shows; the game has to end in the solution of the engine, and the
   hardest technique among the steps has to have the difficulty that the engine gave the puzzle.
   Wrong entries have to come back as exactly the cells that `findMistakes` of the player finds.
+  One more test looks, on the smallest board, for a puzzle without a wanted difficulty whose
+  rating is not among the difficulties that the engine lists for its size and style, and plays
+  it like the others: the list says what can be asked for, not what a rating can be.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
   steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
   of the real one, and every fixture has to be solved by the hints of the engine with the

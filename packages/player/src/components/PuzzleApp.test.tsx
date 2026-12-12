@@ -444,6 +444,46 @@ describe("generating", () => {
     expect(screen.getByRole("list", { name: "This puzzle" })).toHaveTextContent("Hard");
   });
 
+  it("shows a rating that cannot be asked for, and asks for no difficulty the next time either", async () => {
+    // The list of a size and style holds what can be asked for. A puzzle that
+    // is made without a difficulty has whatever rating came up.
+    const engine = offering(rich);
+    const { user, onGenerated, container } = setup({
+      engine: {
+        ...engine,
+        generate: async (request) => ({
+          ...(await engine.generate(request)),
+          difficulty: "master",
+        }),
+      },
+    });
+    await form();
+    await user.click(size(4));
+    expect(choices("Difficulty")).toEqual(["Any", "Easy"]);
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+
+    // The badge has the rating; the settings and the request have none.
+    expect(screen.getByText("Difficulty: Master")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "This puzzle" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["4\u00a0×\u00a04", "Mixed", "Any difficulty", "Seed 0"]);
+    expect(container.firstElementChild).toHaveAccessibleName(
+      "Puzzle: 4\u00a0×\u00a04, Mixed, Any difficulty, seed 0",
+    );
+    expect(onGenerated).toHaveBeenCalledWith(
+      { rules: { hands: 2 }, size: 4, seed: "0", style: "mixed" },
+      expect.objectContaining({ difficulty: "master" }),
+    );
+
+    // The form is as it was: the rating has not become a choice or the chosen one.
+    await user.click(button("New puzzle"));
+    expect(choices("Difficulty")).toEqual(["Any", "Easy"]);
+    expect(radio("Any")).toBeChecked();
+  });
+
   it("keeps its button busy and offers to cancel while the engine works", async () => {
     const pending = deferred<GenerateResult>();
     const engine = engineWith({ generate: () => pending.promise });
