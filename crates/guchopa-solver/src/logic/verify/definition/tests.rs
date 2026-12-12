@@ -20,7 +20,7 @@ use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Rules, Sign, Signs};
 use super::{HANDS, IN_LINE, instances, refute, shortest};
 use crate::logic::chain::Search;
 use crate::logic::state::State;
-use crate::logic::step::{Action, Step, Technique};
+use crate::logic::step::{Action, Reason, Step, Technique};
 use crate::logic::techniques::scan_line;
 use crate::logic::{LogicSolver, verify::verify_reason};
 use crate::testing::{Lcg, cut, full_board, minimal_puzzle};
@@ -162,8 +162,11 @@ fn the_scans_find_the_instances_of_the_definition_in_every_line_of_six_cells() {
 /// What the comparisons of the what-if have seen.
 #[derive(Debug, Default)]
 struct Seen {
-    /// The boards and the assumptions on them.
+    /// The boards, those of them with a line that has three separate
+    /// pairs of empty cells with an `x` between them, and the assumptions
+    /// on the boards.
     boards: usize,
+    crowded: usize,
     assumptions: usize,
     /// The assumptions that end in a contradiction, and those of them
     /// that need no forced move for it: the board breaks a rule as soon as
@@ -174,6 +177,31 @@ struct Seen {
     longest: usize,
 }
 
+/// Whether a line of the board has three pairs of empty cells with an
+/// `x` between them that share no cell. On such a board the search may
+/// not give an assumption up early.
+fn is_crowded(puzzle: &Puzzle, placed: &Grid) -> bool {
+    let n = puzzle.size();
+    Line::all(n).any(|line| {
+        let is_pair = |pos: u8| {
+            let empty = |pos| placed.get(line.cell(pos)).is_none();
+            puzzle.signs().get(line.edge(pos)) == Some(Sign::Differ) && empty(pos) && empty(pos + 1)
+        };
+        // The first pair that begins behind the pair before it: no choice
+        // of pairs has more of them.
+        let (mut pairs, mut pos) = (0, 0);
+        while pos + 1 < n {
+            if is_pair(pos) {
+                pairs += 1;
+                pos += 2;
+            } else {
+                pos += 1;
+            }
+        }
+        pairs >= 3
+    })
+}
+
 /// Compares the search of the solver with the definition on the board
 /// `placed` of `puzzle`: the chain of every assumption, and the what-if of
 /// the board for chains of any length and under a few limits.
@@ -181,6 +209,7 @@ fn compare_what_ifs(puzzle: &Puzzle, placed: &Grid, seen: &mut Seen) {
     let state = State::new(puzzle, placed);
     let mut search = Search::new(puzzle);
     seen.boards += 1;
+    seen.crowded += usize::from(is_crowded(puzzle, placed));
     for cell in Cell::all(puzzle.size()) {
         if placed.get(cell).is_some() {
             continue;
@@ -251,6 +280,89 @@ fn compare_on_boards(rng: &mut Lcg, n: u8, boards: usize, mistakes: bool, seen: 
     }
 }
 
+/// The number of deductions and of moves in the chain that the definition
+/// gives for `assumed` in the cell in the given row and column of the
+/// board that `text` draws. The search of the solver gives the same chain.
+fn chain_of(text: &str, row: u8, col: u8, assumed: Hand) -> (usize, usize) {
+    let puzzle: Puzzle = text.parse().expect("the text draws a board");
+    let cell = Cell::new(row, col);
+    let (length, reason) =
+        refute(&puzzle, puzzle.givens(), cell, assumed).expect("the assumption is refuted");
+    let state = State::new(&puzzle, puzzle.givens());
+    let found = Search::new(&puzzle).explain(&state, cell, assumed);
+    assert_eq!(found.as_ref(), Some(&reason));
+    let Reason::WhatIf { chain, .. } = reason else {
+        panic!("the reason of a what-if is a chain");
+    };
+    (length, chain.len())
+}
+
+#[test]
+fn the_definition_counts_a_deduction_once_for_all_its_cells() {
+    // A paper in the first cell of the second row fills the row with
+    // papers: the three cells left are rocks, by one deduction. Two of
+    // them are copied into the first row, where they are the third and the
+    // fourth rock. That is one deduction for two cells and one for each
+    // sign: three deductions, four moves. The second cell of the second
+    // row is also a rock between two papers, by a technique that comes
+    // first; a chain that named that reason for it would have four.
+    let both = "
+        +-------------+
+        | R . . R . . |
+        |   =     =   |
+        | . . P . . P |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+";
+    assert_eq!(chain_of(both, 1, 0, Hand::Paper), (3, 4));
+
+    // The third paper of the row leaves three rocks for the three cells
+    // behind it: three in a row, by one deduction.
+    let one = "
+        +-------------+
+        | . . . . P P |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+";
+    assert_eq!(chain_of(one, 0, 0, Hand::Paper), (1, 3));
+
+    // A rock before three cells that hold one hand makes the first two of
+    // them papers, as an equal pair next to a rock. The last two cannot
+    // take the last two rocks of the row, because the cell before them
+    // would be a paper then and break its sign: they are papers as well,
+    // and the chain needs one of them for three papers in a row. Two
+    // deductions, three moves.
+    let two = "
+        +-------------+
+        | . . . . . . |
+        |             |
+        | . .=.=. . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+";
+    assert_eq!(chain_of(two, 1, 0, Hand::Rock), (2, 3));
+}
+
 #[test]
 fn the_search_finds_the_chains_of_the_definition_on_any_board() {
     let mut rng = Lcg(71);
@@ -259,6 +371,27 @@ fn the_search_finds_the_chains_of_the_definition_on_any_board() {
         compare_on_boards(&mut rng, n, boards, false, &mut seen);
     }
     assert!(seen.refuted > 200 && seen.longest > 4, "{seen:?}");
+}
+
+#[test]
+fn the_search_finds_the_chains_of_the_definition_on_boards_full_of_signs() {
+    // With a sign on most edges and few hands, some lines have three
+    // separate pairs of empty cells with an `x` between them.
+    let mut rng = Lcg(75);
+    let mut seen = Seen::default();
+    for (n, boards) in [(6, 12), (8, 2)] {
+        for _ in 0..boards {
+            let solution = full_board(&mut rng, n);
+            let (givens, signs) = (rng.below(10), 30 + rng.below(70));
+            let puzzle = cut(&mut rng, &solution, givens, signs);
+            compare_what_ifs(&puzzle, puzzle.givens(), &mut seen);
+        }
+    }
+    assert!(
+        seen.crowded > 3 && seen.boards - seen.crowded > 3,
+        "{seen:?}"
+    );
+    assert!(seen.refuted > 200, "{seen:?}");
 }
 
 #[test]
