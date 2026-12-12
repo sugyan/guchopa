@@ -37,7 +37,7 @@ guchopa/
 ├── package.json            npm workspace: scripts and shared development tools
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
-│   ├── guchopa-solver/     line tables, exact solver; (planned) logic solver, difficulty, hints
+│   ├── guchopa-solver/     line tables, exact solver, logic solver; (planned) hints
 │   ├── guchopa-generator/  seeded generator: random numbers, full boards, removal of clues
 │   ├── guchopa-wasm/       (planned) WebAssembly bindings
 │   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve
@@ -124,8 +124,38 @@ needs no random number generator.
   that moves the boards of `golden.rs` also raises `GENERATOR_VERSION`.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
+- `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`
+  and `next_step`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which refuses the
+  three-hand game. The driver takes the first instance of the cheapest technique, applies it and
+  starts over; the difficulty is the highest tier among the steps.
+- `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
+  `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
+  types cover all twelve techniques and follow the engine contract of the player field by field.
+  The tiers and the default limits of `LogicConfig` are constants at the top of this file and
+  nowhere else.
+- `logic/state.rs`: `State`, the placed cells and the signs of every row and column as bit sets
+  in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
+  and placing a cell allocate nothing.
+- `logic/techniques.rs`: `IN_LINE`, the techniques that look at one line, in the order of the
+  ladder, and `scan`, which visits their instances on a board in the order of the solver: by
+  technique, then by line with the rows first, then in the order of the technique. An `Instance`
+  is a small value without a pointer that holds the line, the cells to fill and the placed cells
+  that the conclusion relies on; the step and its reason are built from it on demand. A visitor
+  that does not stop the scan sees every instance.
+- `logic/techniques/*.rs`: one module per technique with `scan`, `reason` and its tests: boards
+  in the text format with the exact expected steps, positions where the premise just fails, and
+  a comparison of the scan, which works on bit sets, with the definition of the technique
+  written out cell by cell on every line of the sizes 4 and 6 and on random larger lines.
+  `soundness.rs` checks every instance of every technique of `IN_LINE` against all completions
+  of the line from the line table; a new technique joins the check by joining `IN_LINE`.
+- `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
+  solver judge every step.
+- `examples/logic_stats.rs`: how far the solver gets on minimal puzzles, how often each
+  technique makes a step, and the time per puzzle. Run it in release mode.
 
-The logic solver, the difficulty rating and the hints are planned for this crate.
+The solver applies the techniques 1 to 8, up to `last-one`. The techniques `balanced-block`,
+`line-enumeration` and the two what-if techniques are declared with their tiers and reasons and
+are planned, as are the hints. A puzzle that needs one of them is unrated for now.
 
 ### Generator (`guchopa-generator`)
 
