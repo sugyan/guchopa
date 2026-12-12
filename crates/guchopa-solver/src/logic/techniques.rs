@@ -15,6 +15,8 @@ use super::state::{LineView, State};
 use super::step::{Action, Reason, Step, Technique};
 
 mod balanced_block;
+#[cfg(test)]
+mod completeness;
 mod cross_pair_count;
 mod equal_pair_capped;
 mod equal_pair_quota;
