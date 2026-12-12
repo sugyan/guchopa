@@ -111,3 +111,24 @@ export function requestFor(settings: Settings, seed: string): GenerateRequest {
     style: settings.style,
   };
 }
+
+/**
+ * The request that an engine offers and that comes closest to the given
+ * one. That is the request itself, the very object, when the engine offers
+ * its game, its size, its style and its difficulty. Otherwise it is the
+ * request for the settings that `settle` finds, with the same seed, so a
+ * request that names the seed of one puzzle leads to one puzzle again.
+ * Returns `null` when the engine offers nothing.
+ */
+export function nearestRequest(info: EngineInfo, request: GenerateRequest): GenerateRequest | null {
+  const wanted = settingsOf(request);
+  const settled = settle(info, wanted);
+  if (settled === null) return null;
+  const { settings } = settled;
+  const offered =
+    settings.hands === wanted.hands &&
+    settings.size === wanted.size &&
+    settings.style === wanted.style &&
+    settings.difficulty === wanted.difficulty;
+  return offered ? request : requestFor(settings, request.seed);
+}

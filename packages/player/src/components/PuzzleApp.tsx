@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { requestFor, settingsOf, settle, type Settings } from "../app/options.js";
+import { nearestRequest, requestFor, settingsOf, settle, type Settings } from "../app/options.js";
 import { engineErrorCode } from "../engine/errors.js";
 import { parseSeed } from "../engine/seed.js";
 import type {
@@ -27,14 +27,19 @@ export interface PuzzleAppProps {
   engine: Engine;
   /**
    * A request to start with instead of the form, for example from a link.
-   * It is read when the app is mounted and generated at once; later changes
-   * are ignored. To show another request, give the app a new `key`.
+   * It is read when the app is mounted and generated as soon as the engine
+   * has said what it offers; later changes are ignored. Where the engine
+   * does not offer the request, the nearest one that it offers is generated
+   * in its place, with the same seed. To show another request, give the app
+   * a new `key`.
    */
   initialRequest?: GenerateRequest | null | undefined;
   /**
    * A puzzle was generated and is on show: for the initial request as well
    * as for the form. The request holds the seed that was used, also when it
    * was drawn at random, so the same request gives the same puzzle again.
+   * It is the request that the engine answered, which differs from the
+   * initial request where the engine did not offer that one.
    */
   onGenerated?: ((request: GenerateRequest, result: GenerateResult) => void) | undefined;
   /**
@@ -111,7 +116,9 @@ function failureText({ code, request, fixedSeed }: Failure, messages: Messages):
  * The form is built from `engine.info()`: it offers the sizes, clue styles
  * and difficulties that the engine lists, and the choice between games when
  * there is more than one. An empty seed field asks `engine.randomSeed()` for
- * a seed. A request that fails leaves the form in place and says why.
+ * a seed. A request that fails leaves the form in place and says why. An
+ * initial request is held to the same list: what the engine does not offer
+ * gives way to the nearest thing that it offers.
  *
  * The app never touches the address bar or any storage. A host that wants
  * links to puzzles passes `initialRequest` and listens to `onGenerated` and
@@ -152,26 +159,14 @@ export function PuzzleApp({
   const mounted = useRef(false);
   /** The view changed under the focus, which is to move to the app itself. */
   const refocus = useRef(false);
+  /** The initial request waits for the engine to say what it offers. */
+  const initialWaits = useRef(firstJob !== null);
 
   // The engine answers later, and the host may have rendered again by then.
   const generatedHandler = useRef(onGenerated);
   useEffect(() => {
     generatedHandler.current = onGenerated;
   });
-
-  const loadOffer = () => {
-    // An engine that throws instead of rejecting fails like any other.
-    new Promise<EngineInfo>((resolve) => {
-      resolve(engine.info());
-    }).then(
-      (info) => {
-        if (mounted.current) setOffer({ status: "ready", info });
-      },
-      () => {
-        if (mounted.current) setOffer({ status: "failed" });
-      },
-    );
-  };
 
   const run = (started: Job) => {
     const current = () => mounted.current && latest.current === started.id;
@@ -204,10 +199,37 @@ export function PuzzleApp({
     );
   };
 
+  const loadOffer = () => {
+    // An engine that throws instead of rejecting fails like any other.
+    new Promise<EngineInfo>((resolve) => {
+      resolve(engine.info());
+    }).then(
+      (info) => {
+        if (!mounted.current) return;
+        setOffer({ status: "ready", info });
+        if (firstJob === null || !initialWaits.current) return;
+        initialWaits.current = false;
+        const request = nearestRequest(info, firstJob.request);
+        if (request === null) {
+          // The engine offers nothing, which the app says in place of its form.
+          setJob(null);
+          return;
+        }
+        const first = { ...firstJob, request };
+        setJob(first);
+        setWanted(settingsOf(request));
+        run(first);
+      },
+      () => {
+        if (mounted.current) setOffer({ status: "failed" });
+      },
+    );
+  };
+
   // The effect below runs once and must see the functions of the latest render.
-  const actions = useRef({ loadOffer, run });
+  const actions = useRef({ loadOffer });
   useEffect(() => {
-    actions.current = { loadOffer, run };
+    actions.current = { loadOffer };
   });
 
   const started = useRef(false);
@@ -217,12 +239,11 @@ export function PuzzleApp({
     if (!started.current) {
       started.current = true;
       actions.current.loadOffer();
-      if (firstJob !== null) actions.current.run(firstJob);
     }
     return () => {
       mounted.current = false;
     };
-  }, [firstJob]);
+  }, []);
 
   useEffect(() => {
     if (!refocus.current) return;
@@ -259,6 +280,7 @@ export function PuzzleApp({
     if (job === null) return;
     // The engine cannot be stopped; its answer is dropped when it arrives.
     latest.current += 1;
+    initialWaits.current = false;
     setJob(null);
     if (job.origin === "initial") onCleared?.();
   };
@@ -303,20 +325,8 @@ export function PuzzleApp({
         </ul>
       </>
     );
-  } else if (job?.origin === "initial") {
-    view = (
-      <div className="guchopa-app-note">
-        <p role="status">{app.preparing}</p>
-        <Button onPress={cancel}>{messages.cancel}</Button>
-      </div>
-    );
-  } else if (offer.status === "loading") {
-    view = (
-      <div className="guchopa-app-note">
-        <p role="status">{app.loading}</p>
-      </div>
-    );
   } else if (offer.status === "failed") {
+    // An initial request that still waits is generated when the next try works.
     view = (
       <div className="guchopa-app-note">
         <p role="alert">{app.infoFailed}</p>
@@ -328,6 +338,19 @@ export function PuzzleApp({
         >
           {app.retry}
         </Button>
+      </div>
+    );
+  } else if (job?.origin === "initial") {
+    view = (
+      <div className="guchopa-app-note">
+        <p role="status">{app.preparing}</p>
+        <Button onPress={cancel}>{messages.cancel}</Button>
+      </div>
+    );
+  } else if (offer.status === "loading") {
+    view = (
+      <div className="guchopa-app-note">
+        <p role="status">{app.loading}</p>
       </div>
     );
   } else if (settled === null) {

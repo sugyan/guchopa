@@ -135,13 +135,22 @@ test.describe("generating", () => {
     expect(new URL(page.url()).search).toBe("?size=6&seed=1");
   });
 
-  test("a link that cannot be served leads to the form with the reason", async ({ page }) => {
-    await page.goto("/?size=6&difficulty=master&seed=1");
-    await expect(page.getByRole("alert")).toHaveText(
-      "The generator does not offer puzzles with these settings. Choose other settings.",
-    );
+  test("a link that cannot be served leads to the nearest puzzle and a corrected address", async ({
+    page,
+  }) => {
+    // No size reaches this difficulty, and no board is that large.
+    await page.goto("/?size=12&difficulty=master&seed=1");
+    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 10 by 10 cells");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe("?size=10&style=mixed&seed=1");
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Seed 1");
+
+    // The corrected address took the place of the link: there is no way back to it.
+    await page.getByRole("button", { name: "New puzzle" }).click();
     await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
-    await expect(page.getByRole("grid")).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(new URL(page.url()).search).toBe("?size=10&style=mixed&seed=1");
   });
 
   test("a link that makes no sense leads to the form", async ({ page }) => {

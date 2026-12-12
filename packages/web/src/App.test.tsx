@@ -119,23 +119,64 @@ describe("the start", () => {
     },
   );
 
-  it("shows the form and the reason for a link that the engine cannot serve", async () => {
-    const { added } = visit("/?size=12&seed=5");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The generator does not offer puzzles with these settings.",
-    );
-    await form();
-    expect(address()).toBe("/?size=12&seed=5");
+  it("shows the nearest puzzle for a link that the engine cannot serve, and corrects the address", async () => {
+    const engine = engineWithSeeds();
+    const generate = vi.spyOn(engine, "generate");
+    const { added } = visit("/?size=12&seed=5", engine);
+    // The largest board of the fixtures has ten rows.
+    await board(10);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 2 },
+      size: 10,
+      seed: "5",
+      style: "mixed",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(address()).toBe("/?size=10&style=mixed&seed=5");
     expect(added()).toBe(0);
   });
 
-  it("refuses the three-hand game of a link instead of showing another puzzle", async () => {
+  it("drops a difficulty that the size of a link does not reach", async () => {
+    const { added } = visit("/?size=4&difficulty=master&seed=5");
+    await board(4);
+    expect(address()).toBe("/?size=4&style=mixed&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("shows the game that the engine has in place of the three-hand game of a link", async () => {
     const engine = engineWithSeeds();
     const generate = vi.spyOn(engine, "generate");
-    visit("/?hands=3&size=6&seed=5", engine);
-    expect(await screen.findByRole("alert")).toHaveTextContent("does not offer puzzles");
-    expect(generate).toHaveBeenCalledWith({ rules: { hands: 3 }, size: 6, seed: "5" });
-    expect(screen.queryByRole("grid")).toBeNull();
+    const { added } = visit("/?hands=3&size=6&seed=5", engine);
+    await board(6);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 2 },
+      size: 6,
+      seed: "5",
+      style: "mixed",
+    });
+    expect(address()).toBe("/?size=6&style=mixed&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("keeps the corrected address apart from the entries before and after it", async () => {
+    const { user, added } = visit("/?size=12&seed=5", engineWithSeeds("3"));
+    await board(10);
+    await user.click(button("New puzzle"));
+    await form();
+    expect(address()).toBe("/");
+    await user.click(button("Generate"));
+    await board(10);
+    expect(address()).toBe("/?size=10&style=mixed&seed=3");
+    expect(added()).toBe(2);
+
+    await travel("back");
+    await form();
+    await travel("back");
+    await board(10);
+    // The way back leads to the corrected address, which asks for what is offered.
+    expect(address()).toBe("/?size=10&style=mixed&seed=5");
   });
 });
 

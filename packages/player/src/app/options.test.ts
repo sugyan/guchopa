@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EngineInfo, GameInfo } from "../engine/types.js";
-import { requestFor, settingsOf, settle } from "./options.js";
+import type { EngineInfo, GameInfo, GenerateRequest } from "../engine/types.js";
+import { nearestRequest, requestFor, settingsOf, settle } from "./options.js";
 
 function info(...games: GameInfo[]): EngineInfo {
   return { engineVersion: "0.0.0", generatorVersion: 1, techniques: [], games };
@@ -141,5 +141,74 @@ describe("requests", () => {
     });
     const settings = { hands: 3, size: 9, style: "sign-heavy", difficulty: "master" } as const;
     expect(settingsOf(requestFor(settings, "7"))).toEqual(settings);
+  });
+});
+
+describe("nearestRequest", () => {
+  const offer = info(twoHands, threeHands);
+
+  it("is the request itself when the engine offers it", () => {
+    const plain: GenerateRequest = { rules: { hands: 2 }, size: 4, seed: "7" };
+    expect(nearestRequest(offer, plain)).toBe(plain);
+    const full: GenerateRequest = {
+      rules: { hands: 2 },
+      size: 6,
+      seed: "8",
+      style: "classic",
+      difficulty: "expert",
+    };
+    expect(nearestRequest(offer, full)).toBe(full);
+    const other: GenerateRequest = { rules: { hands: 3 }, size: 9, seed: "9", difficulty: "easy" };
+    expect(nearestRequest(offer, other)).toBe(other);
+  });
+
+  it("takes the nearest size and keeps the seed and what is still offered", () => {
+    expect(
+      nearestRequest(offer, { rules: { hands: 2 }, size: 12, seed: "5", style: "sign-heavy" }),
+    ).toEqual({ rules: { hands: 2 }, size: 10, seed: "5", style: "sign-heavy" });
+    expect(nearestRequest(offer, { rules: { hands: 2 }, size: 7, seed: "5" })).toEqual({
+      rules: { hands: 2 },
+      size: 6,
+      seed: "5",
+      style: "mixed",
+    });
+  });
+
+  it("drops a difficulty that the size and the style do not reach", () => {
+    expect(
+      nearestRequest(offer, { rules: { hands: 2 }, size: 4, seed: "1", difficulty: "hard" }),
+    ).toEqual({ rules: { hands: 2 }, size: 4, seed: "1", style: "mixed" });
+  });
+
+  it("takes another style where the size does not have the wanted one", () => {
+    expect(
+      nearestRequest(offer, {
+        rules: { hands: 2 },
+        size: 4,
+        seed: "1",
+        style: "classic",
+        difficulty: "easy",
+      }),
+    ).toEqual({ rules: { hands: 2 }, size: 4, seed: "1", style: "mixed", difficulty: "easy" });
+    // A request without a style asks for mixed clues.
+    expect(nearestRequest(offer, { rules: { hands: 2 }, size: 10, seed: "1" })).toEqual({
+      rules: { hands: 2 },
+      size: 10,
+      seed: "1",
+      style: "classic",
+    });
+  });
+
+  it("takes the first game in place of one that is not offered", () => {
+    expect(nearestRequest(info(twoHands), { rules: { hands: 3 }, size: 9, seed: "3" })).toEqual({
+      rules: { hands: 2 },
+      size: 10,
+      seed: "3",
+      style: "classic",
+    });
+  });
+
+  it("is nothing when the engine offers nothing", () => {
+    expect(nearestRequest(info(), { rules: { hands: 2 }, size: 6, seed: "1" })).toBeNull();
   });
 });

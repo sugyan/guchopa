@@ -104,17 +104,24 @@ one. "Generate" shows the puzzle in a `Player`, with the seed and the settings i
 puzzle is another one. When the engine turns a request down, the form says why. An answer of the
 engine that arrives after the request was cancelled or replaced is dropped.
 
-| Property         | Type                              | Meaning                                                                                                             |
-| ---------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                   |
-| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate at once instead of showing the form, for example from a link. Read once, at mount.  |
-| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request holds the seed that was used, so the same request gives the same puzzle. |
-| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.            |
-| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                             |
-| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                          |
-| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                 |
-| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                          |
-| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                |
+| Property         | Type                              | Meaning                                                                                                                                                     |
+| ---------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                           |
+| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                       |
+| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle. |
+| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                    |
+| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                     |
+| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                  |
+| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                         |
+| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                  |
+| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                        |
+
+An initial request is generated as soon as the engine has said what it offers, and it is held to
+that list like the form: where the engine does not offer its game, its size, its style or its
+difficulty, the nearest request that the engine offers is generated in its place, with the same
+seed. The nearest size is taken, mixed clues or else the first style in place of a style that the
+size does not have, and any difficulty in place of one that the size and style do not reach.
+`onGenerated` reports the request that was generated.
 
 The app keeps nothing outside itself: it never reads or writes the address bar or the storage of
 the browser. A host that wants links to puzzles passes the request of a link as `initialRequest`

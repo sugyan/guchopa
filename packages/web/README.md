@@ -26,8 +26,13 @@ reload shows the puzzle as it was posed.
 
 A link is read strictly. When a parameter of the table is missing where it is required, repeated,
 or has a value that cannot be right, the page shows the form instead of a puzzle that was not
-meant. Other parameters are ignored. A link that reads well but asks for something the engine
-does not offer leads to the form with the reason.
+meant. Other parameters are ignored.
+
+A link that reads well but asks for something the engine does not offer leads to the nearest
+puzzle that it offers: the nearest size, mixed clues in place of a style that the size does not
+have, and any difficulty in place of one that the size and style do not reach, always with the
+seed of the link. The address is corrected in place, without a new entry of the history, so it
+says what is on show.
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
