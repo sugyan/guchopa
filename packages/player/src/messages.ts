@@ -129,16 +129,17 @@ export interface HintMessages {
    * Leads into a move of a what-if whose board is shown without hands that
    * the frames before it placed: `cells` of the line are empty again,
    * because this move follows from the same board as the moves that filled
-   * them.
+   * them. There were `steps` of those moves, which is not the number of the
+   * cells: one move can fill several cells.
    */
-  sameBoard(parts: { line: Line; cells: readonly Cell[] }): string;
+  sameBoard(parts: { line: Line; cells: readonly Cell[]; steps: number }): string;
   /**
    * Leads into a move of a what-if that fills `cells` although a frame
    * before it filled them: this move follows from the same board as the
-   * moves that filled them, and on that board the cells are empty. The
-   * board of the frame shows them with the hands of this move.
+   * `steps` moves that filled them, and on that board the cells are empty.
+   * The board of the frame shows them with the hands of this move.
    */
-  sameCell(parts: { line: Line; cells: readonly Cell[] }): string;
+  sameCell(parts: { line: Line; cells: readonly Cell[]; steps: number }): string;
   contradictionTitle: string;
   conclusionTitle: string;
   /** Assumes `hand` in a cell. */
@@ -398,6 +399,14 @@ function cellsIn(line: Line, cells: readonly Cell[]): string {
   return `the cell${cells.length === 1 ? "" : "s"} in ${placesIn(line, cells)}`;
 }
 
+/** The board before the `steps` moves of a what-if that filled `cells`, as a move after them calls it. */
+function boardBefore(cells: readonly Cell[], steps: number): string {
+  return (
+    `the same board as the ${steps === 1 ? "step" : "steps"} that filled ` +
+    (cells.length === 1 ? "it" : "them")
+  );
+}
+
 /** A sign and the word after it stay on one line, hence the no-break spaces around here. */
 const SIGNS = { same: "=", differ: "×" } as const;
 
@@ -539,18 +548,12 @@ const hints: HintMessages = {
 
   assumptionTitle: "Suppose…",
   implicationTitle: (current, total) => `Then… (${current} of ${total})`,
-  sameBoard: ({ line, cells }) =>
-    cells.length === 1
-      ? `${capitalised(cellsIn(line, cells))} is shown empty again: this step follows from ` +
-        `the same board as the step that filled it.`
-      : `${capitalised(cellsIn(line, cells))} are shown empty again: this step follows from ` +
-        `the same board as the steps that filled them.`,
-  sameCell: ({ line, cells }) =>
-    cells.length === 1
-      ? `${capitalised(cellsIn(line, cells))} is still empty for this step, which follows from ` +
-        `the same board as the step that filled it.`
-      : `${capitalised(cellsIn(line, cells))} are still empty for this step, which follows from ` +
-        `the same board as the steps that filled them.`,
+  sameBoard: ({ line, cells, steps }) =>
+    `${capitalised(cellsIn(line, cells))} ${cells.length === 1 ? "is" : "are"} shown empty ` +
+    `again: this step follows from ${boardBefore(cells, steps)}.`,
+  sameCell: ({ line, cells, steps }) =>
+    `${capitalised(cellsIn(line, cells))} ${cells.length === 1 ? "is" : "are"} still empty ` +
+    `for this step, which follows from ${boardBefore(cells, steps)}.`,
   contradictionTitle: "Contradiction",
   conclusionTitle: "Conclusion",
   assume: ({ cell, hand }) =>

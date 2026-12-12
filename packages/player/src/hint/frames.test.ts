@@ -355,16 +355,30 @@ describe("what-if steps", () => {
             .sort((a, b) => place(a) - place(b));
         const hidden = cellsOf((cell) => !fills(cell));
         const refilled = cellsOf(fills);
+        // The frames before this one that filled such cells: one frame can
+        // have filled several of them.
+        const stepsOf = (cells: Cell[]) =>
+          moves
+            .slice(0, index)
+            .filter((move) =>
+              move.some(
+                (implication) =>
+                  implication.round === round &&
+                  cells.some((cell) => sameValue(cell, implication.action.cell)),
+              ),
+            ).length;
         const { hints } = defaultMessages;
-        expect(texts(frame).includes(hints.sameBoard({ line, cells: hidden }))).toBe(
-          hidden.length > 0,
-        );
+        expect(
+          texts(frame).includes(hints.sameBoard({ line, cells: hidden, steps: stepsOf(hidden) })),
+        ).toBe(hidden.length > 0);
         expect(texts(frame).filter((text) => text.includes("shown empty again"))).toHaveLength(
           hidden.length > 0 ? 1 : 0,
         );
-        expect(texts(frame).includes(hints.sameCell({ line, cells: refilled }))).toBe(
-          refilled.length > 0,
-        );
+        expect(
+          texts(frame).includes(
+            hints.sameCell({ line, cells: refilled, steps: stepsOf(refilled) }),
+          ),
+        ).toBe(refilled.length > 0);
         expect(texts(frame).filter((text) => text.includes("still empty for this"))).toHaveLength(
           refilled.length > 0 ? 1 : 0,
         );
@@ -675,7 +689,7 @@ describe("what-if steps", () => {
     expect([frame.title, ...texts(frame)]).toEqual([
       "Then… (7 of 7)",
       "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
-        "board as the steps that filled them.",
+        "board as the step that filled them.",
       "Row 1 needs exactly one more paper; its other empty cells will be rock.",
       "Not in column 1: columns 2 to 4 would then be rock three times in a row.",
       "So the cell in column 1 must be rock.",
@@ -691,6 +705,61 @@ describe("what-if steps", () => {
     ]);
     expect(texts(defined(frames.at(-2)))).toEqual([
       "Now row 1 holds rock three times in a row, in columns 1 to 3.",
+    ]);
+  });
+
+  test("cells that two moves of a round filled are shown empty again as filled by steps", () => {
+    const sample = sampleSteps.whatIfNoRoom;
+    // One move fills columns 2 and 3 of the first row, so the last frame
+    // speaks of the step that filled them.
+    const told = (step: Step) => texts(defined(framesOf(sample, step).at(-3)))[0];
+    expect(told(sample.step)).toBe(
+      "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
+        "board as the step that filled them.",
+    );
+
+    // The same round as three moves: the last paper is also ruled out in
+    // column 3 by the reason of the last move, which then stands on both
+    // sides of the move into column 2. Every move still follows from the
+    // board before the round.
+    const step = structuredClone(sample.step);
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    const last = defined(step.reason.chain.at(-1));
+    const round = step.reason.chain.filter((item) => item.round === last.round);
+    const [second] = round;
+    expect(round.map((item) => item.action.cell)).toEqual([at(0, 1), at(0, 2), at(0, 0)]);
+    const earlier = step.reason.chain.filter((item) => item.round < last.round);
+    step.reason.chain = [
+      ...earlier,
+      { ...last, action: { kind: "place", cell: at(0, 2), hand: 0 } },
+      defined(second),
+      last,
+    ];
+    const board = sample.cells.map((row) => [...row]);
+    for (const { cell, hand } of [
+      { cell: step.reason.cell, hand: step.reason.assumed },
+      ...earlier.map((item) => item.action),
+    ]) {
+      defined(board[cell.row])[cell.col] = hand;
+    }
+    for (const implication of step.reason.chain.slice(earlier.length)) {
+      expect(() => {
+        verifyImplication(sample.fixture.puzzle, board, implication);
+      }).not.toThrow();
+    }
+
+    const frames = framesOf(sample, step).slice(-5, -2);
+    expect(frames.map((frame) => frame.highlight.targets)).toEqual([
+      [at(0, 2)],
+      [at(0, 1)],
+      [at(0, 0)],
+    ]);
+    expect(frames.map((frame) => texts(frame)[0])).toEqual([
+      "Row 1 needs exactly one more paper; its other empty cells will be rock.",
+      "The cell in column 3 is shown empty again: this step follows from the same board as " +
+        "the step that filled it.",
+      "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
+        "board as the steps that filled them.",
     ]);
   });
 
