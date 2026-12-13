@@ -392,7 +392,11 @@ fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
 /// hand cannot go into that very cell; what stops the hand elsewhere says
 /// nothing about it. Such moves are told with their own cells alone. That
 /// also holds where no cell at all is left for the hand: the moves are
-/// sound each by itself, and the text says that the line is beyond help.
+/// sound each by itself. The text says that the line is beyond help only
+/// where the moves are all its empty cells, so that it has told for each
+/// of them what stops the hand there. Of a cell that it does not name it
+/// claims nothing: the reader could not check the claim, and the chain
+/// does not rest on it.
 fn link_premise(puzzle: &Puzzle, reason: &Reason, moves: &[Action]) -> String {
     let Reason::LastOne {
         line,
@@ -410,20 +414,11 @@ fn link_premise(puzzle: &Puzzle, reason: &Reason, moves: &[Action]) -> String {
     }
     let shown: Vec<&Blocked> = blocked.iter().filter(|b| filled(b.cell)).collect();
     let mut text = last_one(puzzle, *line, *hand, &shown);
-    if free.is_empty() {
-        text += &if shown.len() == blocked.len() {
-            format!(
-                " No cell is left for it, so the {} cannot be completed at all.",
-                noun(*line)
-            )
-        } else {
-            format!(
-                " No other empty cell of the {} can take it either, \
-                 so the {} cannot be completed at all.",
-                noun(*line),
-                noun(*line)
-            )
-        };
+    if free.is_empty() && shown.len() == blocked.len() {
+        text += &format!(
+            " No cell is left for it, so the {} cannot be completed at all.",
+            noun(*line)
+        );
     }
     text
 }
@@ -1830,7 +1825,8 @@ mod tests {
         );
 
         // No cell of row 2 can take its last paper. The chain needs the
-        // rock in columns 3 and 4, which rests on these two cells alone.
+        // rock in columns 3 and 4, which rests on these two cells alone,
+        // so the text says nothing about the other empty cells of the row.
         let none = told(
             "
             +-----------------+
@@ -1868,11 +1864,83 @@ mod tests {
                 "  - In row 2, columns 3 and 4 are rock: row 2 needs exactly one more paper; \
                  its other empty cells will be rock. The paper cannot go into column 3: \
                  columns 4 to 6 would then hold rock three times in a row. It cannot go \
-                 into column 4: that would break the = sign between columns 4 and 5. No \
-                 other empty cell of the row can take it either, so the row cannot be \
-                 completed at all.",
+                 into column 4: that would break the = sign between columns 4 and 5.",
                 "Now row 2 holds rock three times in a row, in columns 2 to 4.",
                 "So row 2, column 7 cannot hold paper: it is rock.",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_beyond_help_is_called_so_only_where_every_cell_was_told() {
+        // No cell of column 1 can take its last rock, and the chain ends
+        // with a paper too many in that column: it needs all four cells.
+        // The text has told what stops the rock in each of them, so it can
+        // say that none is left.
+        let all = told(
+            "
+            +-------------+
+            | . . .x. R P |
+            |             |
+            | . . . . P . |
+            | x       =   |
+            | . R . . P . |
+            | x   x       |
+            | . . . . R P |
+            |     x       |
+            | . . . . . R |
+            | x         = |
+            | . . .x. . R |
+            +-------------+",
+        );
+        assert_eq!(all.len(), 10);
+        assert_eq!(
+            all[7..],
+            [
+                "  - In column 1, rows 2, 3, 5 and 6 are paper: column 1 needs exactly one \
+                 more rock; its other empty cells will be paper. The rock cannot go into row \
+                 2: that would break the x sign between rows 5 and 6. It cannot go into row \
+                 3: that would break the x sign between rows 3 and 4. It cannot go into row \
+                 5: that would break the x sign between rows 2 and 3. It cannot go into row \
+                 6: that would break the x sign between rows 2 and 3. No cell is left for \
+                 it, so the column cannot be completed at all.",
+                "Now column 1 holds paper in 4 cells, but it may hold it in 3 only.",
+                "So row 2, column 2 cannot hold rock: it is paper.",
+            ]
+        );
+
+        // Column 2 has no cell for its last paper either, but the chain
+        // needs one of its cells only, as one of the two hands that the
+        // cell would have to take. What stops the paper there is all that
+        // the text says: a claim about the other cells would be one that
+        // the reader cannot check, and the chain does not rest on it.
+        let one = told(
+            "
+            +-------------+
+            | . . . . . . |
+            |       =   x |
+            | . . . . . . |
+            |           x |
+            | . .=. . . . |
+            |   =         |
+            | P . . . . . |
+            |           x |
+            | . . . .x. . |
+            |   = x       |
+            | .x. . .x. . |
+            +-------------+",
+        );
+        assert_eq!(one.len(), 10);
+        assert_eq!(
+            one[6..],
+            [
+                "Now row 4, column 2 would have to be paper and rock at once:",
+                "  - paper, because in column 2, an = sign joins the cells in rows 3 and 4: \
+                 they hold the same hand. The cell in row 3 holds paper.",
+                "  - rock, because column 2 needs exactly one more paper; its other empty \
+                 cells will be rock. The paper cannot go into row 4: that would break the = \
+                 sign between rows 5 and 6.",
+                "So row 5, column 1 cannot hold paper: it is rock.",
             ]
         );
     }

@@ -231,8 +231,10 @@ So row 4, column 5 cannot hold rock: it is paper.
 
 A move of a chain is told with what that move itself rests on. Where a row or column lacks
 one hand and the chain fills a cell that cannot take it, the text names what stops the hand in
-that cell and leaves the other cells out; where no cell at all can take the hand, it says that
-the line cannot be completed.
+that cell and says nothing about the other cells: the hand in that cell follows from this
+alone. Only where the chain fills every empty cell of the line in this way, so that the text
+has told what stops the hand in each of them, does it add that no cell is left and the line
+cannot be completed.
 
 A hint can show a longer chain than `rate` ever counts. The solver follows a what-if for 12
 deductions at most, and a puzzle is rated by what the solver does. On a board where every what-if is
