@@ -125,11 +125,26 @@ caller comes in as a callback, so the crate needs no random number generator.
   that moves the boards of `golden.rs` also raises `GENERATOR_VERSION`.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
-- `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`
-  and `next_step`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which refuses the
-  three-hand game. The driver takes the first instance of the cheapest technique that looks at
-  one line, or else the what-if with the shortest chain, applies it and starts over; the
-  difficulty is the highest tier among the steps.
+- `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`,
+  `next_step` and `instances`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which
+  refuses the three-hand game. The driver takes the first instance of the cheapest technique
+  that looks at one line, or else the what-if with the shortest chain, applies it and starts
+  over; the difficulty is the highest tier among the steps. `instances` lists every instance
+  of the techniques of a line on a board as steps, in the order of the driver; its first entry
+  is the step of `next_step` whenever it has one.
+- `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
+  on easy and medium puzzles, for the techniques of a line up to the tier of the solver. A
+  *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
+  givens open at least three cells (all of them when fewer are empty) and two walks through it
+  reach the full board without a bottleneck, which is a board with two or more empty cells on
+  which every instance fills the same cells: the walk that always takes the first instance of
+  the order of the driver, which is the path of the solver, and the walk that always takes the
+  last one. The module does not list the instances of a board: it scans forwards or backwards
+  until it knows the instance to take and whether a second place exists.
+  `logic/comfort/tests.rs` holds that scan to the full list on many boards;
+  `tests/logic/comfort.rs` compares the answer with the definition written out plainly on
+  puzzles of the generator in every style and on puzzles with a clue less, and has a fixture
+  for a comfortable puzzle and for one that fails on each part alone.
 - `logic/hint.rs`: `LogicSolver::hint(puzzle, board)` with `Hint`, `HintError` and
   `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
   lists the filled cells that differ from the solution, in row-major order, or says that the
@@ -203,8 +218,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   certificates of every kind, built by hand, and copies of them that are wrong in one detail.
 - `logic/verify/definition.rs`: `first_step`, the definition of the solver followed to the
   letter on top of the reader: every instance of every technique in the order of its scan, and
-  every assumption round by round on a board that is read anew. It is slow and exists to be
-  compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
+  every assumption round by round on a board that is read anew; `instances` is the list of
+  all instances of the techniques of a line from the same definition. It is slow and exists to
+  be compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
   on lines that break a rule, and `Search::explain` for every assumption on boards with and
   without mistakes and on boards full of signs. `definition/lists.rs` pins the complete list
   of the instances of a few boards in the order of the solver, each written out by hand, for
@@ -219,8 +235,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   other limits, and checks what a cap does to the steps, to the rating and to `solvable`.
   `hints.rs` plays generated puzzles from the givens to the end by following the hints, with
   the solution and the reader as judges of every step, and shows every board of a game with
-  wrong entries and with notes as well. The generator is a dev-dependency for these tests; it
-  depends on this crate itself, which a dev-dependency may do. `common.rs` makes the puzzles
+  wrong entries and with notes as well. `comfort.rs` is described with the module above. The
+  generator is a dev-dependency for these tests; it depends on this crate itself, which a
+  dev-dependency may do. `common.rs` makes the puzzles
   of a seed from the parts of the generator, `sample_solution` and `reduce`, and not with
   `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
   techniques, which the tests need and which `generate` never returns.
@@ -257,13 +274,22 @@ never add `rand` or `getrandom` to it.
   puzzles can be beyond the techniques. `reduce_within` also asks the logic solver with the
   techniques up to a tier, the *cap*, whether it still solves the puzzle, after the cheaper
   test of the uniqueness, and repeats its passes over the clues until one removes nothing.
-  The repetition is needed for a result that is minimal under the cap: a what-if counts the
-  moves up to the first contradiction, so one clue more can make a puzzle harder for the
-  solver, and a clue that could not go at first can sometimes go later. Both share `Removal`;
-  a further condition on a removal belongs into the test that `reduce_within` hands to it.
+  Under the caps `easy` and `medium` it asks for a comfortable puzzle as well
+  (`LogicSolver::comfortable`); such a puzzle with one solution is solved by the solver, so
+  the test under these caps is one solution and comfort. Comfort draws no random number and
+  changes nothing about the order or the passes. The repetition is needed for a result that
+  is minimal under the cap: a what-if counts the deductions up to the first contradiction, so
+  one clue more can make a puzzle harder for the solver, and one clue more can take a place to
+  look away; a clue that could not go at first can therefore go later, rarely under the caps
+  above `medium` and often under the two with comfort. Both functions share `Removal`; a
+  further condition on a removal belongs into the test that `reduce_within` hands to it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
-  every game, size and style. It is measured, not derived: a difficulty is listed where at
-  least five in a hundred attempts reach it, counted by the example `difficulty_stats`.
+  every game, size and style. The table is a decision, and a rule is its reason: a difficulty
+  is listed where at least five in a hundred attempts under that cap are rated with it and a
+  puzzle of it takes at most 50 milliseconds on average, with a margin from 40 to 60
+  milliseconds within which the table decides. The example `difficulty_stats` measures both
+  numbers. Nobody changes the table on the strength of a measurement alone: a line on which
+  the rule and the table disagree is reported and decided first.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
   the table does not list is refused before a random number is drawn
@@ -282,14 +308,21 @@ never add `rand` or `getrandom` to it.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
   with its rating and its number of attempts. A change that gives a seed another puzzle raises
   `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
-  change to the ladder of the logic solver, to a technique or to a limit of `LogicConfig`
-  moves the puzzles as well, because the removal asks the solver.
-- `examples/generate_stats.rs`: the average numbers of givens and signs per size and style and
-  the time per puzzle. Run it in release mode.
-- `examples/difficulty_stats.rs`: for every size, style and tier, how many first attempts
-  reach the tier, how the others are rated and how long an attempt takes; then the time and
-  the attempts of `generate` for everything that the table offers. Run it in release mode
-  after a change to the removal or to the logic solver and adjust the table to what it finds.
+  change to the ladder of the logic solver, to a technique, to a limit of `LogicConfig` or to
+  the comfort condition moves the puzzles as well, because the removal asks the solver.
+- `examples/generate_stats.rs`: the average, the smallest and the largest number of givens and
+  of signs and the time per puzzle, per size and style, for a request without a difficulty and
+  for every difficulty that is offered. Run it in release mode.
+- `examples/difficulty_stats.rs`: for every size, style and tier, how many first attempts are
+  rated with the tier, how the others are rated, how long an attempt and a puzzle of the tier
+  take, what the rule of the table says and whether the table says the same; then the time
+  and the attempts of `generate` for everything that the table offers. Run it in release mode
+  after a change to the removal or to the logic solver, and report a line on which the rule
+  and the table disagree instead of changing the table.
+- `examples/comfort_stats.rs`: plays the easy and the medium puzzles of 6x6 and 8x8 in random
+  orders, with the instance of every board drawn from `LogicSolver::instances`, and counts
+  the boards that leave a single place to look. It measures what the comfort condition, which
+  speaks of two orders only, leaves for the others. Run it in release mode.
 
 ### WebAssembly module (`guchopa-wasm`)
 

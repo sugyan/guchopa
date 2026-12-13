@@ -29,7 +29,7 @@ logic solver find.
 |---|---|---|
 | `--size` | `4`, `6`, `8` | The number of rows and columns of the board. |
 | `--seed` | 0 to 18446744073709551615 | The same seed, size, style and difficulty give the same puzzle. Without the option, a seed is taken from the clock and printed to standard error as `seed: <number>`. |
-| `--style` | `mixed` (default), `sign-heavy`, `classic` | Which clues the puzzle keeps: given hands and signs, a single given hand and many signs, or given hands only. |
+| `--style` | `mixed` (default), `sign-heavy`, `classic` | Which clues the puzzle keeps: given hands and signs, hardly more than one given hand and many signs, or given hands only. |
 | `--difficulty` | `easy`, `medium`, `hard`, `expert`, `master` | The rating that the puzzle has: the tier of the hardest technique that it needs, as `guchopa rate` prints it. Without the option, the puzzle has whatever rating it happens to get. |
 | `--format` | `text` (default), `json` | How the puzzle is printed. |
 
@@ -42,6 +42,11 @@ Not every difficulty can be had on every board:
 | 8 | easy to master | easy to master | easy, medium |
 
 A request outside this table fails with a message that lists what is offered.
+
+An easy or a medium puzzle is made to be comfortable as well: it opens with at least three
+cells that can be deduced, and it keeps the clues that give a player more than one place to
+look on the way. The README of `guchopa-generator` tells what that means and what it does not
+promise.
 
 The text format is the one of `guchopa-core`, where `.` is an empty cell, `R` and `P` are rock and
 paper, and `=` and `x` join equal and different hands. The rating of the puzzle is printed to

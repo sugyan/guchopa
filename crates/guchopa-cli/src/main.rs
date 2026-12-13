@@ -68,7 +68,7 @@ struct GenerateArgs {
 enum StyleArg {
     /// Given hands and signs
     Mixed,
-    /// A single given hand and many signs
+    /// Hardly more than one given hand, and many signs
     SignHeavy,
     /// Given hands and no signs
     Classic,

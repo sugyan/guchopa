@@ -58,12 +58,13 @@ pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
 pub enum Style {
     /// Hands and signs are tried in one random order. A puzzle usually
     /// keeps some of both. On a small board the signs can all go: about
-    /// two in a hundred puzzles of size 4 show hands only, like a classic
-    /// one.
+    /// two in a hundred puzzles of size 4 that are made without a
+    /// difficulty show hands only, like a classic one, and about nine in a
+    /// hundred of the easy ones.
     #[default]
     Mixed,
-    /// All hands are tried before the signs. A puzzle keeps few hands and
-    /// many signs.
+    /// All hands are tried before the signs. A puzzle keeps one hand,
+    /// now and then two when it is an easy one, and many signs.
     SignHeavy,
     /// All signs are removed first. A puzzle has given hands only.
     Classic,
