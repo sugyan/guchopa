@@ -728,6 +728,18 @@ fn the_calls_show_every_shape_of_an_answer() {
         .filter_map(|(_, hint)| hint["step"]["reason"]["kind"].as_str())
         .collect();
     assert_eq!(top, reasons);
+    // A count of groups with every kind of group: a pair of `x`, a pair
+    // beside a cell with the other hand, and three empty cells in a row.
+    for groups in ["pairs", "capped", "triples"] {
+        let shown = hints().any(|(_, hint)| {
+            let reason = &hint["step"]["reason"];
+            reason["kind"] == "group-count"
+                && reason[groups]
+                    .as_array()
+                    .is_some_and(|list| !list.is_empty())
+        });
+        assert!(shown, "{groups}");
+    }
     assert_eq!(found(&entries, "witness", "kind"), set(["sign", "triple"]));
     assert_eq!(
         found(&entries, "contradiction", "kind"),
