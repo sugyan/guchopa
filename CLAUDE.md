@@ -351,10 +351,11 @@ for the target `wasm32` only.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   replays it on the built module (`packages/web/contract/`). The calls cover every kind of
-  hint, a step of every technique and kind of reason, and every error code that a caller can
-  provoke; a second test holds the file to that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p
-  guchopa-wasm --test contract` writes the file anew after a change that is meant to move an
-  answer, such as a new `GENERATOR_VERSION`.
+  hint, a step of every technique and kind of reason, a move of every technique that a chain
+  follows, and every error code that a caller can provoke; a second test holds the file to
+  that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the
+  file anew after a change that is meant to move an answer, such as a new
+  `GENERATOR_VERSION`.
 
 After a change to this crate, build it for its target as well, which the tests do not do:
 

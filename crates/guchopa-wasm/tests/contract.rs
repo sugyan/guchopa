@@ -128,7 +128,7 @@ impl StepCase {
 /// by a search through the puzzles of the first seeds; each is the one with
 /// the shortest answer on the smallest board. The comments tell what the
 /// reason of a step shows beyond its kind.
-const STEPS: [StepCase; 21] = [
+const STEPS: [StepCase; 22] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -262,6 +262,14 @@ const STEPS: [StepCase; 21] = [
         5,
         Technique::WhatIfShort,
     ),
+    // A move of the chain is a last-pair, the last technique that a chain
+    // follows: it gives the cell of the conflict one of its two hands.
+    StepCase::new(
+        "what-if-with-a-last-pair-in-the-chain",
+        (6, Style::SignHeavy, Some(Difficulty::Expert), 38),
+        6,
+        Technique::WhatIfShort,
+    ),
 ];
 
 /// The puzzle that the generator makes for the parameters.
@@ -366,8 +374,9 @@ fn generate_calls() -> Vec<Call> {
         .collect()
 }
 
-/// The calls for a hint that succeed: every kind of hint, and a step of
-/// every technique and with every kind of reason.
+/// The calls for a hint that succeed: every kind of hint, a step of every
+/// technique and with every kind of reason, and chains with a move of every
+/// technique that a what-if follows.
 fn hint_calls() -> Vec<Call> {
     let mut calls = Vec::new();
     for case in &STEPS {
@@ -740,6 +749,22 @@ fn the_calls_show_every_shape_of_an_answer() {
         });
         assert!(shown, "{groups}");
     }
+    // Inside the chains, a move of every technique that a what-if follows:
+    // the first nine of the ladder and no other.
+    let followed = set(Technique::LADDER[..9]
+        .iter()
+        .map(|technique| technique.name()));
+    let mut links = BTreeSet::new();
+    for (_, hint) in hints() {
+        for link in hint["step"]["reason"]["chain"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            links.extend(link["reason"]["kind"].as_str());
+        }
+    }
+    assert_eq!(links, followed);
     assert_eq!(found(&entries, "witness", "kind"), set(["sign", "triple"]));
     assert_eq!(
         found(&entries, "contradiction", "kind"),
