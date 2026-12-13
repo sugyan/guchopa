@@ -220,6 +220,16 @@ impl State {
             .all(|held| (held[0] | held[1]).count_ones() == u32::from(self.n))
     }
 
+    /// The number of empty cells.
+    pub(crate) fn empty_cells(&self) -> u32 {
+        let rows = &self.held[..usize::from(self.n)];
+        let placed: u32 = rows
+            .iter()
+            .map(|held| (held[0] | held[1]).count_ones())
+            .sum();
+        u32::from(self.n) * u32::from(self.n) - placed
+    }
+
     /// The hand in `cell`, or `None` when the cell is empty.
     pub(crate) fn get(&self, cell: Cell) -> Option<Hand> {
         self.view(Line::Row(cell.row)).hand(cell.col)
@@ -438,8 +448,11 @@ mod tests {
                 // The copy that was taken before did not change.
                 assert_eq!(before.get(cell), None);
                 assert_eq!(state.is_full(), cells.is_full());
+                let empty = usize::from(n) * usize::from(n) - cells.count();
+                assert_eq!(state.empty_cells() as usize, empty);
             }
             assert!(state.is_full());
+            assert_eq!(state.empty_cells(), 0);
         }
     }
 

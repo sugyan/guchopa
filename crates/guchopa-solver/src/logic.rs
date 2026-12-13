@@ -36,6 +36,7 @@ use std::ops::ControlFlow;
 use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
 
 mod chain;
+mod comfort;
 mod hint;
 #[cfg(feature = "serde")]
 mod serde_impl;

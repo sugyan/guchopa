@@ -183,11 +183,13 @@ The feature `testing` adds the module `logic::verify`, which does that check. It
 tests. `verify_step` and `verify_reason` read a reason as a certificate on the board that the
 step was found on, with nothing but the puzzle and the placed cells and with no code of the
 solver, down to every move of a what-if. `first_step` follows the definition of the solver to
-the letter and returns the step that a solver has to take first on a board; it is slow and
-exists to be compared with. The tests of this crate hold every step of the solver on generated
-puzzles to both.
+the letter and returns the step that a solver has to take first on a board, and `instances`
+lists every instance of the techniques 1 to 12 on a board by the same definition; both are slow
+and exist to be compared with. The tests of this crate hold every step of the solver on
+generated puzzles to the reader and to `first_step`, and the comfort condition to its
+definition written out on these lists.
 
-The solver answers four questions:
+The solver answers six questions:
 
 - `solve_with_difficulty(puzzle)`: every step from the givens on, the solution if the steps
   reach it, and the `Difficulty`, which is the highest tier among the techniques of the steps. A
@@ -195,6 +197,11 @@ The solver answers four questions:
 - `solvable(puzzle)`: whether the techniques solve the puzzle. It builds no steps and no
   reasons and stops at the first board where no technique applies.
 - `next_step(puzzle, placed)`: the first step on a board in progress.
+- `instances(puzzle, placed)`: every place on a board in progress where one of the techniques
+  1 to 12 applies, each as the step that it would make, in the search order. The first of them
+  is the step of `next_step`; a what-if is never among them.
+- `comfortable(puzzle)`: whether the puzzle leaves more than one place to look on two ways
+  through it; see [Comfort](#comfort).
 - `hint(puzzle, board)`: what a player should do next; see [Hints](#hints).
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
@@ -283,6 +290,34 @@ can refute, and it gives an assumption up once its rounds are as many as the bes
 has deductions, where that is known to be safe: a contradiction of the second or a later round
 has at least as many deductions as rounds, unless a line of the board has three separate pairs
 of empty cells with an `x` between them. Neither changes the step that is found.
+
+### Comfort
+
+A puzzle that keeps as few clues as its difficulty allows often has a single place to go on at
+a time, and a player who does not see it is stuck. `LogicSolver::comfortable(puzzle)` asks for
+more. It speaks of the *instances* of a board, which are the entries of `instances`: the
+techniques 1 to 12 as far as the configuration allows them.
+
+- The *width* of a board is the number of cells that at least one instance fills.
+- A board is a *bottleneck* when it has two or more empty cells and every instance fills the
+  same set of cells. One instance that fills two cells is one place to look, and so are two
+  techniques that fill the same cells. Two instances that fill different sets are two places,
+  also when one set contains the other.
+- A *walk* starts at the givens and applies one instance after the other. It fails on a board
+  that is not full and has no instance, and on a bottleneck.
+
+A puzzle is comfortable when the width of its givens is at least three, or the number of its
+empty cells if that is smaller, and two walks fill the board: the one that takes the first
+instance of every board, which is the path of the solver, and the one that takes the last
+instance, which belongs to the last technique of the ladder that has one, in the last line that
+has one.
+
+This is a filter on two orders of play and not a property of every order. A player who takes
+the deductions in another order can still come to a board with one place to look. A what-if
+takes no part in it: a board where only a what-if helps has no instance, so a puzzle that needs
+one is never comfortable. The answer depends on the cap of the configuration, because a
+technique of a higher tier can be the second place to look. `guchopa-generator` asks for
+comfort in its easy and its medium puzzles, with a solver that stops at that tier.
 
 ### Hints
 

@@ -4,6 +4,7 @@
 //! techniques.
 
 mod certificates;
+mod comfort;
 mod common;
 mod driver;
 mod examples;
