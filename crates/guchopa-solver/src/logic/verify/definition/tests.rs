@@ -6,7 +6,6 @@
 //! one of the two hands into it, with every way to put signs between the
 //! cells. Lines that break a rule are among them; a solver meets those on
 //! a board with a mistake.
-
 //!
 //! The what-if is compared in the same way: for every assumption on a
 //! board, the search of the solver has to find the chain of the
