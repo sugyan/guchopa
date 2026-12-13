@@ -116,9 +116,12 @@ its size and its style are listed and its difficulty, if it has one, is among `d
 
 `difficulties` lists what a request can ask for, which is what the generator reaches often
 enough. It does not list every rating that an answer can have: a puzzle that is made without a
-difficulty keeps the rating that it happens to get, and for a few in a hundred that is one that
-the list of its size and style lacks, such as a master puzzle among the mixed ones of size 4. Do
-not look the `difficulty` of an answer up in the list of `info`.
+difficulty keeps the rating that it happens to get, and now and then that is one that the list
+of its size and style lacks. About 11 in a hundred classic puzzles of size 8 are rated above
+medium, and so is about 1 in seventy of size 6; about 1 in a hundred sign-heavy puzzles of
+size 4 and about 1 in 600 mixed puzzles of that size are master puzzles. The other lists have
+every rating that their puzzles get. Do not look the `difficulty` of an answer up in the list
+of `info`.
 
 ## Errors
 
@@ -161,15 +164,30 @@ and must not be called again: load a new one, which in a browser means a new wor
 
 ## Time
 
-The module runs the same code as the native engine, about two times slower. Measured with
-Node.js on a desktop machine over 200 seeds per request, `generate` takes less than 10
-milliseconds on average on boards of size 4 and 6, and never more than 40. At size 8 it takes
-12 to 50 milliseconds on average. An easy or a medium puzzle of that size takes 21 or less,
-and less than 0.1 seconds for every seed. The slowest requests are a master and a hard puzzle
-in the mixed style at size 8, which take three attempts on average: 50 and 42 milliseconds on
-average, more than 0.1 seconds for one seed in twenty, and about 0.24 and 0.4 seconds for the
-slowest seed. A device that is a few times slower than a desktop machine takes a second or
-more for such a seed, and a call cannot be cancelled, so a caller should show that it is
+The module runs the same code as the native engine, about two times slower. The numbers of
+this section were measured with Node.js on a desktop machine over 400 seeds per request. They
+are what these seeds took and no bounds: a call makes attempts until one has the difficulty
+that was asked for, the seed decides how many, and the time grows with their number.
+`generate` gives up after 300 attempts and no sooner.
+
+On boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for every
+request, and no call of these seeds took 20, except for a hard and a master puzzle in the
+mixed style at size 6. These need 7 and 8.5 attempts on average, one master puzzle in twenty
+took more than 20 milliseconds, and the slowest calls took 53 and 48 milliseconds, with 74
+and 53 attempts. Over 10,000 seeds the number of their attempts falls off as it does for
+independent attempts: one call in 450 and one in 135 makes more than 40 attempts, and the
+most were 74 and 106, which took 53 and about 85 milliseconds.
+
+At size 8 an attempt takes 12 to 27 milliseconds on average and `generate` 12 to 50. An easy
+or a medium puzzle of that size takes 21 or less on average. With signs it is nearly always
+the first attempt, and the slowest call of these seeds took 71 milliseconds. Without signs a
+medium puzzle needs an attempt and a half on average, and one of these seeds needed seven
+attempts and 0.13 seconds; no other easy or medium call took 0.1 seconds. The slowest
+requests are a master and a hard puzzle in the mixed style at size 8, which take three
+attempts on average: 49 and 41 milliseconds on average, more than 0.1 seconds for one seed in
+ten and for one in fourteen, and 0.28 and 0.35 seconds for the slowest of these seeds, with
+14 and 20 attempts. A device that is a few times slower than a desktop machine takes a second
+or more for such a seed, and a call cannot be cancelled, so a caller should show that it is
 working. The README of `guchopa-generator` tells where the time goes.
 
 ## Layout
