@@ -526,6 +526,89 @@ fn a_chain_can_be_shorter_than_its_rounds_on_a_board_that_is_not_steady() {
 }
 
 #[test]
+fn a_hand_that_breaks_a_rule_by_itself_is_refuted_without_a_deduction() {
+    // One cell is empty. With a paper in it the board is full, so the
+    // first round has no instance and makes no move. Its end is looked at
+    // all the same: the paper is the third in a row, and nobody has to
+    // follow a deduction to see that.
+    let alone = "
+        +---------+
+        | R P P . |
+        |         |
+        | R P P R |
+        |         |
+        | P R R P |
+        |         |
+        | P R R P |
+        +---------+";
+    // With another cell empty the first round has an instance, a paper
+    // next to two rocks in the last row, which has nothing to do with the
+    // assumed hand. The answer must not depend on it.
+    let beside = "
+        +---------+
+        | R P P . |
+        |         |
+        | R P P R |
+        |         |
+        | P R R P |
+        |         |
+        | . R R P |
+        +---------+";
+    let cell = Cell::new(0, 3);
+    let triple = Violation::Triple {
+        line: guchopa_core::Line::Row(0),
+        start: 1,
+        hand: Hand::Paper,
+    };
+    let expected = Reason::WhatIf {
+        cell,
+        assumed: Hand::Paper,
+        chain: Vec::new(),
+        contradiction: Contradiction::Rule { violation: triple },
+    };
+    for (text, instances) in [(alone, false), (beside, true)] {
+        let puzzle: Puzzle = text.parse().expect("the text draws a board");
+        let placed = puzzle.givens();
+        let state = State::new(&puzzle, placed);
+
+        // What the first round finds on the board with the assumed hand.
+        let mut after = state.clone();
+        after.place(cell, Hand::Paper);
+        let mut found = false;
+        for &technique in IN_CHAIN {
+            for view in after.lines() {
+                let flow = scan_line(technique, &view, 0, &mut |_| {
+                    found = true;
+                    ControlFlow::Continue(())
+                });
+                assert_eq!(flow, ControlFlow::Continue(()));
+            }
+        }
+        assert_eq!(found, instances, "{text}");
+
+        assert_eq!(
+            explain(&puzzle, placed, cell, Hand::Paper).as_ref(),
+            Some(&expected),
+            "{text}"
+        );
+        let mut search = Search::new(&puzzle);
+        assert_eq!(
+            search.explain(&state, cell, Hand::Paper).as_ref(),
+            Some(&expected),
+            "{text}"
+        );
+        // The rock is the hand of the solution: nothing breaks, and where
+        // the moves run out the assumption shows nothing.
+        assert_eq!(explain(&puzzle, placed, cell, Hand::Rock), None, "{text}");
+        assert_eq!(search.explain(&state, cell, Hand::Rock), None, "{text}");
+
+        let mut seen = Seen::default();
+        compare(&puzzle, placed, &mut seen);
+        assert!(seen.lengths[0] >= 1, "{seen:?}");
+    }
+}
+
+#[test]
 fn a_line_with_more_pairs_than_room_can_fail_in_one_deduction() {
     // The board of the test above with ten cells in a line: the third row
     // holds three papers and three `x` between empty cells, and the last

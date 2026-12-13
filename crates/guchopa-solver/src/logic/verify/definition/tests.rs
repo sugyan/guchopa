@@ -14,12 +14,12 @@
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Rules, Sign, Signs};
+use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Rules, Sign, Signs, Violation};
 
 use super::{HANDS, IN_LINE, instances_in, refute, shortest};
 use crate::logic::chain::Search;
 use crate::logic::state::State;
-use crate::logic::step::{Action, Reason, Step, Technique};
+use crate::logic::step::{Action, Contradiction, Reason, Step, Technique};
 use crate::logic::techniques::scan_line;
 use crate::logic::{LogicSolver, verify::verify_reason};
 use crate::testing::{Lcg, cut, full_board, minimal_puzzle};
@@ -294,6 +294,90 @@ fn chain_of(text: &str, row: u8, col: u8, assumed: Hand) -> (usize, usize) {
         panic!("the reason of a what-if is a chain");
     };
     (length, chain.len())
+}
+
+#[test]
+fn the_first_round_is_checked_even_without_an_instance() {
+    // One cell is empty, and with a paper in it the board is full: no
+    // technique has an instance, so the first round makes no move. The
+    // definition looks at the end of that round like at the end of any
+    // other, and the paper is the third in a row. The assumption is
+    // refuted, and its chain has no deduction.
+    let alone = "
+        +---------+
+        | R P P . |
+        |         |
+        | R P P R |
+        |         |
+        | P R R P |
+        |         |
+        | P R R P |
+        +---------+";
+    // With the first cell of the last row empty as well, the first round
+    // has a move that has nothing to do with the assumed hand: a paper
+    // next to two rocks. A reading that gave an assumption up wherever a
+    // round has no instance would refute the paper on this board and not
+    // on the one above.
+    let beside = "
+        +---------+
+        | R P P . |
+        |         |
+        | R P P R |
+        |         |
+        | P R R P |
+        |         |
+        | . R R P |
+        +---------+";
+    let cell = Cell::new(0, 3);
+    let triple = Violation::Triple {
+        line: Line::Row(0),
+        start: 1,
+        hand: Hand::Paper,
+    };
+    let expected = Reason::WhatIf {
+        cell,
+        assumed: Hand::Paper,
+        chain: Vec::new(),
+        contradiction: Contradiction::Rule { violation: triple },
+    };
+    for text in [alone, beside] {
+        assert_eq!(chain_of(text, 0, 3, Hand::Paper), (0, 0), "{text}");
+        let puzzle: Puzzle = text.parse().expect("the text draws a board");
+        let placed = puzzle.givens();
+        assert_eq!(
+            refute(&puzzle, placed, cell, Hand::Paper),
+            Some((0, expected.clone())),
+            "{text}"
+        );
+        // It is a certificate for a reader who knows nothing of rounds.
+        let actions = [Action::Place {
+            cell,
+            hand: Hand::Rock,
+        }];
+        assert_eq!(
+            verify_reason(&puzzle, placed, &actions, &expected),
+            Ok(()),
+            "{text}"
+        );
+        // The rock is the hand of the solution. Nothing breaks, and where
+        // the moves run out without a contradiction nothing is shown.
+        assert_eq!(refute(&puzzle, placed, cell, Hand::Rock), None, "{text}");
+        let state = State::new(&puzzle, placed);
+        let found = Search::new(&puzzle).explain(&state, cell, Hand::Rock);
+        assert_eq!(found, None, "{text}");
+    }
+
+    // The solver itself never asks: on a board that breaks no rule, a
+    // hand that breaks one by itself is ruled out by a technique of a
+    // line, here by the two papers next to the cell.
+    for text in [alone, beside] {
+        let puzzle: Puzzle = text.parse().expect("the text draws a board");
+        let step = LogicSolver::default()
+            .next_step(&puzzle, puzzle.givens())
+            .expect("a puzzle of two hands")
+            .expect("the board has a step");
+        assert_eq!(step.technique, Technique::Pair, "{text}");
+    }
 }
 
 #[test]

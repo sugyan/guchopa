@@ -22,14 +22,20 @@
 //!    their cells in row-major order, then the broken rules as
 //!    [`guchopa_core::violations`] lists them. The first round is the
 //!    first that can end in one: the board with the assumed hand is not
-//!    looked at before its moves are made. On a board without a mistake
-//!    this changes nothing, because a hand that breaks a rule by itself
-//!    is one that a technique of a line would have ruled out. A board
-//!    that breaks a rule before anything is assumed is outside of the
+//!    looked at before its moves are made. The end of the first round is
+//!    looked at like that of any other, also when the round has no
+//!    instance and makes no move: a hand that breaks a rule by itself is
+//!    refuted there, with a chain of no deduction, whether or not another
+//!    line of the board has an instance. On a board without a mistake the
+//!    solver never asks about such a hand, because it is one that `pair`,
+//!    `sandwich`, `sign` or `quota-full` rules out, and a what-if is
+//!    tried only where no technique of a line applies. A board that
+//!    breaks a rule before anything is assumed is outside of the
 //!    definition: every assumption ends in the first round there, and the
 //!    violation that it names may have nothing to do with its cell.
 //! 4. A round without a contradiction and without an instance ends the
-//!    search for this assumption: nothing follows from it.
+//!    search for this assumption: nothing follows from it. The
+//!    contradiction is asked for first, in every round.
 //! 5. The *chain* of a contradiction is what a reader has to follow to see
 //!    it. It is made of *deductions*, each of which is one instance of one
 //!    round with the pairs that the chain takes from it, and it is built

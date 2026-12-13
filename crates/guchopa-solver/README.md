@@ -247,11 +247,17 @@ another implementation of the definition finds the same one:
    can fill the same cell, and both are kept. The moves of a round are made together.
 3. A round ends in a contradiction when two of its moves put different hands into one cell,
    which then stays empty, or when the placed cells break a rule. The first round is the
-   first that can end in one. An assumption whose moves run out without a contradiction
-   shows nothing. A board that breaks a rule before anything is assumed is outside of this
-   definition: every assumption "ends" in its first round there, with a violation that need
-   not concern its cell. `hint` never looks for a step on such a board, because it reports
-   the wrong entries first.
+   first that can end in one, and its end is looked at like that of any other round, also
+   when it has no instance and makes no move: an assumed hand that breaks a rule by itself is
+   refuted there, with a chain of no deduction. Only a round that ends without a
+   contradiction is asked whether it had an instance: where the moves run out in this way,
+   the assumption shows nothing. So the answer for a hand never depends on whether some other
+   line of the board happens to have an instance. The solver itself never asks about such a
+   hand: on a board that breaks no rule, `pair`, `sandwich`, `sign` or `quota-full` rules it
+   out before any what-if is tried. A board that breaks a rule before anything is assumed is
+   outside of this definition: every assumption "ends" in its first round there, with a
+   violation that need not concern its cell. `hint` never looks for a step on such a board,
+   because it reports the wrong entries first.
 4. The *chain* of a contradiction is what a reader has to follow to see it. It is built from
    the contradiction backwards. Needed at first are the moves that fill the cells of the
    contradiction: both hands of a cell that two moves disagree on, three equal hands in a row,
