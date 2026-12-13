@@ -104,7 +104,7 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
         }
         reason => format!(
             "{technique} ({tier})\n{}\nSo {}.",
-            capitalised(&premise(puzzle, reason)),
+            capitalised(&premise(puzzle, reason, &step.actions)),
             placements(line_of(reason), &step.actions)
         ),
     }
@@ -166,8 +166,8 @@ fn line_of(reason: &Reason) -> Line {
 }
 
 /// What a reason other than a what-if rests on, as one or more sentences
-/// that start with a small letter.
-fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
+/// that start with a small letter. `actions` are the moves of its step.
+fn premise(puzzle: &Puzzle, reason: &Reason, actions: &[Action]) -> String {
     let quota = usize::from(puzzle.rules().quota(puzzle.size()));
     match reason {
         Reason::Pair { line, cells, hand } => format!(
@@ -353,23 +353,27 @@ fn premise(puzzle: &Puzzle, reason: &Reason) -> String {
             total,
             completions,
         } => {
+            let rules = restrictions(puzzle, *line, completions, actions);
             let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
             let direction = match line {
                 Line::Row(_) => "from left to right",
                 Line::Col(_) => "from top to bottom",
             };
             // A step lists every completion of its line, so the list is
-            // all there is, and the text says so.
+            // all there is. The text says so and names what rules the
+            // other ways out, so that the reader knows what to check.
             match total {
                 1 => format!(
-                    "{} can be completed in one way only, {direction}: {}.",
+                    "{} can be completed in one way only, {direction}: {}. \
+                     Every other way to fill the {} breaks a rule: {rules}.",
                     line_name(*line),
-                    listed(&completions)
+                    listed(&completions),
+                    noun(*line)
                 ),
                 total => format!(
                     "{} can be completed in {total} ways, {direction}: {}. \
-                     These are all the ways to fill the {} without breaking a rule, \
-                     so a cell that holds the same hand in all of them is certain.",
+                     These are all the ways to fill the {} without breaking a rule: {rules}. \
+                     A cell that holds the same hand in all of them is certain.",
                     line_name(*line),
                     listed(&completions),
                     noun(*line)
@@ -406,11 +410,11 @@ fn link_premise(puzzle: &Puzzle, reason: &Reason, moves: &[Action]) -> String {
         ..
     } = reason
     else {
-        return premise(puzzle, reason);
+        return premise(puzzle, reason, moves);
     };
     let filled = |cell: Cell| moves.iter().any(|action| action.cell() == cell);
     if free.iter().any(|&cell| filled(cell)) {
-        return premise(puzzle, reason);
+        return premise(puzzle, reason, moves);
     }
     let shown: Vec<&Blocked> = blocked.iter().filter(|b| filled(b.cell)).collect();
     let mut text = last_one(puzzle, *line, *hand, &shown);
@@ -421,6 +425,75 @@ fn link_premise(puzzle: &Puzzle, reason: &Reason, moves: &[Action]) -> String {
         );
     }
     text
+}
+
+/// What the completions of a `line-enumeration` have to respect, as the
+/// parts of one sentence: how many cells of `line` each hand still needs,
+/// the signs at its empty cells, and the rule against three equal hands.
+/// Every way to fill the line that is not listed breaks one of them.
+///
+/// The step does not name the empty cells of its line, but it shows them:
+/// they are the cells that it fills and the cells in which its completions
+/// differ, since it fills every empty cell that holds one hand in all of
+/// them.
+fn restrictions(
+    puzzle: &Puzzle,
+    line: Line,
+    completions: &[Vec<Hand>],
+    actions: &[Action],
+) -> String {
+    let no_three = "no three equal hands may stand in a row";
+    let Some(first) = completions.first() else {
+        return String::from(no_three);
+    };
+    let n = puzzle.size();
+    let hand_at = |hands: &[Hand], pos: u8| hands.get(usize::from(pos)).copied();
+    let empty = |pos: u8| {
+        let differs = |hands: &Vec<Hand>| hand_at(hands, pos) != hand_at(first, pos);
+        let filled = |action: &Action| action.cell() == line.cell(pos);
+        completions.iter().any(differs) || actions.iter().any(filled)
+    };
+    // Every completion holds as many of each hand, so the hands that the
+    // first one puts into the empty cells are what the line still needs.
+    let needed = |hand: Hand| {
+        let cells = (0..n).filter(|&pos| empty(pos) && hand_at(first, pos) == Some(hand));
+        match cells.count() {
+            0 => format!("no more {hand}"),
+            count => format!("{count} more {hand}"),
+        }
+    };
+    let mut rules = vec![format!(
+        "the {} needs {} and {}",
+        noun(line),
+        needed(Hand::Rock),
+        needed(Hand::Paper)
+    )];
+    // A sign between two placed cells holds already and rules nothing out.
+    // The signs of a kind are told together, the kind first that comes
+    // first in the line.
+    let mut signs: Vec<(Sign, Vec<String>)> = Vec::new();
+    for pos in 0..n.saturating_sub(1) {
+        let edge = line.edge(pos);
+        let Some(sign) = puzzle.signs().get(edge) else {
+            continue;
+        };
+        if empty(pos) || empty(pos + 1) {
+            let joined = format!("in {}", places(line, &ends(edge)));
+            match signs.iter_mut().find(|(kind, _)| *kind == sign) {
+                Some((_, all)) => all.push(joined),
+                None => signs.push((sign, vec![joined])),
+            }
+        }
+    }
+    for (sign, joined) in &signs {
+        let symbol = symbol(Some(*sign));
+        rules.push(match joined.as_slice() {
+            [one] => format!("an {symbol} sign joins the cells {one}"),
+            all => format!("{symbol} signs join the cells {}", listed(all)),
+        });
+    }
+    // The parts hold an "and" themselves.
+    format!("{}, and {no_three}", rules.join(", "))
 }
 
 /// The start of the reason of a `last-one`: what the line needs, and why
@@ -1469,8 +1542,10 @@ mod tests {
                 "line-enumeration (hard)",
                 "Column 4 can be completed in 2 ways, from top to bottom: \
                  R R P P R P and P P R P R R. \
-                 These are all the ways to fill the column without breaking a rule, \
-                 so a cell that holds the same hand in all of them is certain.",
+                 These are all the ways to fill the column without breaking a rule: \
+                 the column needs 3 more rock and 2 more paper, an = sign joins the cells \
+                 in rows 1 and 2, and no three equal hands may stand in a row. \
+                 A cell that holds the same hand in all of them is certain.",
                 "So row 5, column 4 is rock.",
             ]
         );
@@ -1502,8 +1577,10 @@ mod tests {
                 "line-enumeration (hard)",
                 "Row 1 can be completed in 3 ways, from left to right: \
                  R R P R P R P P, R P R R P R P P and R P P R P P R R. \
-                 These are all the ways to fill the row without breaking a rule, \
-                 so a cell that holds the same hand in all of them is certain.",
+                 These are all the ways to fill the row without breaking a rule: \
+                 the row needs 2 more rock and 4 more paper, an = sign joins the cells \
+                 in columns 7 and 8, and no three equal hands may stand in a row. \
+                 A cell that holds the same hand in all of them is certain.",
                 "So row 1, column 5 is paper.",
             ]
         );
@@ -1532,9 +1609,71 @@ mod tests {
             one,
             [
                 "line-enumeration (hard)",
-                "Row 1 can be completed in one way only, from left to right: R R P P R P P R.",
+                "Row 1 can be completed in one way only, from left to right: R R P P R P P R. \
+                 Every other way to fill the row breaks a rule: the row needs 3 more rock \
+                 and 4 more paper, = signs join the cells in columns 3 and 4 and in columns \
+                 6 and 7, and no three equal hands may stand in a row.",
                 "So in row 1, columns 2, 5 and 8 are rock and columns 3, 4, 6 and 7 are paper.",
             ]
+        );
+    }
+
+    #[test]
+    fn a_line_enumeration_names_what_its_completions_have_to_respect() {
+        // The third column needs three of each hand and has two signs of
+        // different kinds between its empty cells. The sign between the
+        // two hands at its top holds already and is not named.
+        let signs = told(
+            "
+            +-----------------+
+            | P P R . . . . . |
+            |   x x           |
+            | R=R P . . PxRxP |
+            | x               |
+            | P . . . . .=. . |
+            | x               |
+            | R . . .x. . . . |
+            |                 |
+            | . .=. . . .x. . |
+            |     x           |
+            | . . . . . . . . |
+            | =         x =   |
+            | . . . .x.x. . . |
+            |     = =       x |
+            | . . . . . . . . |
+            +-----------------+",
+        );
+        assert_eq!(
+            signs,
+            [
+                "line-enumeration (hard)",
+                "Column 3 can be completed in one way only, from top to bottom: \
+                 R P R R P R P P. Every other way to fill the column breaks a rule: \
+                 the column needs 3 more rock and 3 more paper, an x sign joins the cells \
+                 in rows 5 and 6, an = sign joins the cells in rows 7 and 8, and no three \
+                 equal hands may stand in a row.",
+                "So in column 3, rows 3, 4 and 6 are rock and rows 5, 7 and 8 are paper.",
+            ]
+        );
+
+        // Without a sign at an empty cell, the count and the rule against
+        // three in a row are all there is.
+        let line = Line::Row(0);
+        let step = Step {
+            technique: Technique::LineEnumeration,
+            actions: vec![place(0, 3, P)],
+            reason: Reason::LineEnumeration {
+                line,
+                total: 2,
+                completions: vec![vec![R, P, P, R, P, R], vec![R, R, P, P, R, P]],
+            },
+        };
+        assert_eq!(
+            told_of(&empty(6), step)[1],
+            "Row 1 can be completed in 2 ways, from left to right: R P P R P R and \
+             R R P P R P. These are all the ways to fill the row without breaking a rule: \
+             the row needs 2 more rock and 2 more paper, and no three equal hands may stand \
+             in a row. A cell that holds the same hand in all of them is certain."
         );
     }
 

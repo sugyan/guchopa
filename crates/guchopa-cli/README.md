@@ -236,6 +236,32 @@ alone. Only where the chain fills every empty cell of the line in this way, so t
 has told what stops the hand in each of them, does it add that no cell is left and the line
 cannot be completed.
 
+A `line-enumeration` lists every way to complete its row or column, of which there are at most
+three, and names what rules all other ways out: how many cells each hand still needs there,
+the signs at its empty cells and the rule against three equal hands in a row. It does not go
+through the other ways one by one; that check is left to the reader.
+
+```text
+$ cat hard.txt
++-------------+
+| . . . . . . |
+|       =     |
+| . . . . . . |
+|             |
+| .=. . . . . |
+|             |
+| . . R P . . |
+|             |
+| . . .=. . . |
+|   =         |
+| . . . .x. . |
++-------------+
+$ guchopa hint hard.txt
+line-enumeration (hard)
+Column 4 can be completed in 2 ways, from top to bottom: R R P P R P and P P R P R R. These are all the ways to fill the column without breaking a rule: the column needs 3 more rock and 2 more paper, an = sign joins the cells in rows 1 and 2, and no three equal hands may stand in a row. A cell that holds the same hand in all of them is certain.
+So row 5, column 4 is rock.
+```
+
 A hint can show a longer chain than `rate` ever counts. The solver follows a what-if for 12
 deductions at most, and a puzzle is rated by what the solver does. On a board where every what-if is
 longer, which right entries can bring about on a puzzle rated master, `hint` prints the
