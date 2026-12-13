@@ -244,10 +244,11 @@ const STEPS: [StepCase; 21] = [
         0,
         Technique::WhatIfShort,
     ),
-    // A step of the highest tier.
+    // A step of the highest tier, on a board of a size at which that tier
+    // cannot be asked for: the puzzle was made without a difficulty.
     StepCase::new(
         "what-if-long",
-        (4, Style::SignHeavy, Some(Difficulty::Master), 140),
+        (4, Style::SignHeavy, None, 1194),
         0,
         Technique::WhatIfLong,
     ),

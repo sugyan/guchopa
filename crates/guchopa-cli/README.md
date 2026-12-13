@@ -37,9 +37,9 @@ Not every difficulty can be had on every board:
 
 | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|
-| 4 | easy, medium, expert | easy, medium, expert, master | easy |
+| 4 | easy, medium, expert | easy, medium, expert | easy |
 | 6 | easy to master | easy to master | easy, medium |
-| 8 | easy to master | easy to master | easy, medium, expert |
+| 8 | easy to master | easy to master | easy, medium |
 
 A request outside this table fails with a message that lists what is offered.
 

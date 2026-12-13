@@ -74,9 +74,9 @@ a line:
 
 | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|
-| 4 | easy, medium, expert | easy, medium, expert, master | easy |
+| 4 | easy, medium, expert | easy, medium, expert | easy |
 | 6 | easy to master | easy to master | easy, medium |
-| 8 | easy to master | easy to master | easy, medium, expert |
+| 8 | easy to master | easy to master | easy, medium |
 
 Everything else is refused with `GenerateError::Unsupported` before a random number is drawn.
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.

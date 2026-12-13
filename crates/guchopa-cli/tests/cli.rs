@@ -217,7 +217,8 @@ fn generate_prints_the_puzzle_of_a_seed() {
 #[test]
 fn generate_makes_a_puzzle_of_the_difficulty_that_is_asked_for() {
     let cases = [
-        ("4", "sign-heavy", "master"),
+        ("4", "sign-heavy", "expert"),
+        ("6", "sign-heavy", "master"),
         ("6", "mixed", "easy"),
         ("6", "classic", "medium"),
         ("6", "mixed", "hard"),
@@ -407,11 +408,11 @@ fn generate_without_a_seed_announces_the_seed_it_took() {
 /// not serve lists it.
 const OFFERED: &str = "\
 offered:
-  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
 ";
 
 #[test]

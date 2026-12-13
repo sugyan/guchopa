@@ -327,13 +327,7 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
                         style: entry.style,
                         difficulty,
                     };
-                    // The generator gives a rare difficulty up after a
-                    // number of attempts: the game then starts from the
-                    // next seed that reaches it.
-                    let mut seeds = (seed..).step_by(1_000);
-                    let made = seeds
-                        .find_map(|seed| generate_seeded(seed, &params).ok())
-                        .expect("an offered request");
+                    let made = generate_seeded(seed, &params).expect("an offered request");
                     let open: Vec<Cell> = Cell::all(size)
                         .filter(|&cell| made.puzzle.givens().get(cell).is_none())
                         .collect();

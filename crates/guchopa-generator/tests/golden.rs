@@ -60,21 +60,21 @@ const CASES: [Case; 10] = [
     Case {
         size: 4,
         style: Style::SignHeavy,
-        target: Some(Master),
+        target: Some(Expert),
         seed: 7,
         text: "\
 +---------+
-| R .x. . |
+| . .x. R |
 |         |
+| . .x.x. |
+|   x   x |
+| . . . . |
+|     x   |
 | .x. . . |
-|   x =   |
-| . . . . |
-|   x     |
-| . . . . |
 +---------+",
-        rating: Master,
-        clues: (1, 5),
-        attempts: 115,
+        rating: Expert,
+        clues: (1, 7),
+        attempts: 1,
     },
     Case {
         size: 6,
@@ -221,7 +221,9 @@ const CASES: [Case; 10] = [
     Case {
         size: 8,
         style: Style::Classic,
-        target: Some(Expert),
+        // A rating that cannot be asked for at this size and in this
+        // style.
+        target: None,
         seed: 1,
         text: "\
 +-----------------+
