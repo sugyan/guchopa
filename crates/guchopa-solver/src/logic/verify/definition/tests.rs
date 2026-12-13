@@ -16,7 +16,7 @@ use std::ops::ControlFlow;
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Rules, Sign, Signs};
 
-use super::{HANDS, IN_LINE, instances, refute, shortest};
+use super::{HANDS, IN_LINE, instances_in, refute, shortest};
 use crate::logic::chain::Search;
 use crate::logic::state::State;
 use crate::logic::step::{Action, Reason, Step, Technique};
@@ -74,7 +74,7 @@ fn compare(puzzle: &Puzzle, line: Line, max_completions: u8, tally: &mut Tally) 
             },
         );
         assert!(flow.is_continue());
-        let expected: Vec<Step> = instances(puzzle, placed, line, technique, max_completions)
+        let expected: Vec<Step> = instances_in(puzzle, placed, line, technique, max_completions)
             .into_iter()
             .map(|(reason, actions)| Step {
                 technique,

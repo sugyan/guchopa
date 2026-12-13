@@ -83,7 +83,7 @@ use super::step::{Action, Contradiction, Implication, Reason, Step, Technique, W
 
 mod definition;
 
-pub use definition::first_step;
+pub use definition::{first_step, instances};
 
 /// Checks a step that a solver with the configuration `config` found on
 /// the board `placed` of `puzzle`: the technique is the one of the reason

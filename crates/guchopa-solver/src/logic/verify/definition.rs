@@ -79,7 +79,7 @@ pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Optio
             continue;
         }
         let first = Line::all(puzzle.size()).find_map(|line| {
-            let found = instances(puzzle, placed, line, technique, config.max_completions);
+            let found = instances_in(puzzle, placed, line, technique, config.max_completions);
             found.into_iter().next()
         });
         if let Some((reason, actions)) = first {
@@ -104,6 +104,50 @@ pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Optio
         actions,
         reason,
     })
+}
+
+/// Every instance of the techniques that look at a single line and that
+/// `config` allows on the board of `puzzle` when the cells of `placed` are
+/// known, each as the step that it makes, in the order of the solver: by
+/// technique in the order of the ladder, then by line with the rows before
+/// the columns, then in the order in which the technique scans the line.
+///
+/// This is the list that [`LogicSolver::instances`] has to return, written
+/// down by the definition of each technique and without the code of the
+/// solver.
+///
+/// [`LogicSolver::instances`]: crate::logic::LogicSolver::instances
+///
+/// # Panics
+///
+/// Panics if the puzzle is one of the three-hand game or if `placed` and
+/// the puzzle differ in size.
+pub fn instances(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Vec<Step> {
+    assert_eq!(
+        puzzle.rules().hands,
+        Hands::Two,
+        "the definition is the one of the two-hand game"
+    );
+    assert_eq!(
+        placed.size(),
+        puzzle.size(),
+        "the board and the puzzle differ in size"
+    );
+    let mut steps = Vec::new();
+    for technique in IN_LINE {
+        if technique.difficulty() > config.max_tier {
+            continue;
+        }
+        for line in Line::all(puzzle.size()) {
+            let found = instances_in(puzzle, placed, line, technique, config.max_completions);
+            steps.extend(found.into_iter().map(|(reason, actions)| Step {
+                technique,
+                actions,
+                reason,
+            }));
+        }
+    }
+    steps
 }
 
 /// The what-if of the board, however long its chain: of the assumptions
@@ -132,7 +176,7 @@ fn shortest(puzzle: &Puzzle, placed: &Grid) -> Option<(usize, Vec<Action>, Reaso
 /// The instances of `technique` in `line` that fill a cell, in the order in
 /// which the technique scans the line: the reason of each and the actions
 /// that follow from it.
-fn instances(
+fn instances_in(
     puzzle: &Puzzle,
     placed: &Grid,
     line: Line,
@@ -465,7 +509,7 @@ fn refute(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand) -> Option<(
         let start = log.len();
         for technique in &IN_LINE[..IN_CHAIN] {
             for line in Line::all(n) {
-                for (reason, actions) in instances(puzzle, &state, line, *technique, 0) {
+                for (reason, actions) in instances_in(puzzle, &state, line, *technique, 0) {
                     let premises = relied_on(puzzle, &state, &reason);
                     log.push(Instance {
                         round,

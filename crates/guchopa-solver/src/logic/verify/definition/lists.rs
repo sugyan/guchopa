@@ -4,18 +4,15 @@
 //! what-if speaks of every instance of a round. Each test here draws a
 //! board and lists all its instances from the rules of the techniques
 //! alone, in the order of the driver: the technique, the line, the hand of
-//! the premise and the cells that the instance fills. The scans of the
-//! solver and the definition both have to give exactly that list.
-
-use std::ops::ControlFlow;
+//! the premise and the cells that the instance fills. The solver
+//! ([`LogicSolver::instances`]) and the definition both have to give
+//! exactly that list, reasons included.
 
 use guchopa_core::{Dir, Hand, Line, Puzzle};
 
-use super::{IN_LINE, instances};
-use crate::logic::LogicConfig;
-use crate::logic::state::State;
+use super::instances;
 use crate::logic::step::{Difficulty, Reason, Step};
-use crate::logic::techniques::scan;
+use crate::logic::{LogicConfig, LogicSolver};
 
 /// One instance on one line of text, with rows and columns counted from 1:
 /// the technique, the line, the hand of the premise, which a
@@ -72,8 +69,7 @@ fn told(step: &Step) -> String {
 ///
 /// # Panics
 ///
-/// Panics if the scans of the solver and the definition give different
-/// lists.
+/// Panics if the solver and the definition give different lists.
 fn listed(text: &str, max_tier: Difficulty) -> Vec<String> {
     let puzzle: Puzzle = text.parse().expect("the text draws a board");
     let placed = puzzle.givens();
@@ -82,31 +78,19 @@ fn listed(text: &str, max_tier: Difficulty) -> Vec<String> {
         ..LogicConfig::default()
     };
 
-    let mut scanned = Vec::new();
-    let flow = scan(&State::new(&puzzle, placed), &config, &mut |instance| {
-        scanned.push(told(&instance.step()));
-        ControlFlow::Continue(())
-    });
-    assert!(flow.is_continue());
-
-    let mut defined = Vec::new();
-    for technique in IN_LINE {
-        if technique.difficulty() > max_tier {
-            continue;
-        }
-        for line in Line::all(puzzle.size()) {
-            let found = instances(&puzzle, placed, line, technique, config.max_completions);
-            for (reason, actions) in found {
-                defined.push(told(&Step {
-                    technique,
-                    actions,
-                    reason,
-                }));
-            }
-        }
-    }
+    let solver = LogicSolver::new(config);
+    let scanned = solver.instances(&puzzle, placed).expect("two hands");
+    let defined = instances(&puzzle, placed, &config);
     assert_eq!(scanned, defined, "{puzzle}");
-    scanned
+    // The first of them is the step of the solver.
+    assert_eq!(
+        solver
+            .next_step(&puzzle, placed)
+            .expect("two hands")
+            .as_ref(),
+        scanned.first()
+    );
+    scanned.iter().map(told).collect()
 }
 
 #[test]

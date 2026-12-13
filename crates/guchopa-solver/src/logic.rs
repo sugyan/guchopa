@@ -207,6 +207,39 @@ impl LogicSolver {
         Ok(self.step_on(puzzle, placed, false))
     }
 
+    /// Every place on the board of `puzzle` where a technique that looks
+    /// at one line applies when the cells of `placed` are known: each
+    /// instance of these techniques as the step that it would make, in
+    /// the order of the solver. That order is by technique from the
+    /// cheapest on, then by line with the rows before the columns, then
+    /// the order in which the technique goes through the line.
+    ///
+    /// The first entry is the step of [`LogicSolver::next_step`]. Where
+    /// the list is empty, that step is a what-if or there is none; a
+    /// what-if is never listed here. Every entry is found on the board as
+    /// it is, so several of them can fill the same cell. The techniques
+    /// are those that the configuration allows, and a line with more
+    /// completions than it allows has no `line-enumeration`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` and the puzzle differ in size, or if `placed`
+    /// holds a hand that is not in play.
+    pub fn instances(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Vec<Step>, Unsupported> {
+        check_rules(puzzle)?;
+        let state = State::new(puzzle, placed);
+        let mut steps = Vec::new();
+        let _ = techniques::scan(&state, &self.config, &mut |instance| {
+            steps.push(instance.step());
+            ControlFlow::Continue(())
+        });
+        Ok(steps)
+    }
+
     /// The step of [`LogicSolver::next_step`] on a board of the two-hand
     /// game. With `any_chain`, a board on which the solver finds nothing
     /// gets a second look, for a hint: the what-if with the shortest chain
@@ -439,6 +472,7 @@ mod tests {
         assert_eq!(solver.solve_with_difficulty(&puzzle), Err(refused));
         assert_eq!(solver.solvable(&puzzle), Err(refused));
         assert_eq!(solver.next_step(&puzzle, &Grid::new(6)), Err(refused));
+        assert_eq!(solver.instances(&puzzle, &Grid::new(6)), Err(refused));
         assert_eq!(
             refused.to_string(),
             "the logic solver does not support the game with 3 hands"
@@ -645,6 +679,87 @@ mod tests {
         assert_eq!(
             Some(placed),
             result.solution.map(|solution| solution.to_grid())
+        );
+    }
+
+    #[test]
+    fn the_instances_of_a_board_start_with_its_next_step() {
+        let puzzle = puzzle(SMALL);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        let mut placed = puzzle.givens().clone();
+        let mut most = 0;
+        for step in &result.steps {
+            let instances = solver.instances(&puzzle, &placed).unwrap();
+            assert_eq!(instances.first(), Some(step));
+            // Each is found on the board as it is and fills empty cells.
+            for instance in &instances {
+                assert!(!instance.actions.is_empty());
+                for action in &instance.actions {
+                    assert_eq!(placed.get(action.cell()), None);
+                }
+            }
+            most = most.max(instances.len());
+            apply(&mut placed, step);
+        }
+        assert!(most > 1);
+        assert_eq!(solver.instances(&puzzle, &placed), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_instances_are_those_of_the_allowed_techniques_of_a_line() {
+        // The pair of `=` beside the rock holds two papers, and three
+        // techniques say so: the rock is its cap; the row lacks two
+        // rocks, which would stand in a row with the first as the pair;
+        // and the row has two completions, R P P R R P and R P P R P R,
+        // which also agree on the rock behind the pair.
+        let capped = puzzle(
+            "
+            +-------------+
+            | R .=. . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let listed = |max_tier| {
+            let solver = LogicSolver::new(LogicConfig {
+                max_tier,
+                ..LogicConfig::default()
+            });
+            let found = solver.instances(&capped, capped.givens()).unwrap();
+            let rows: Vec<_> = found
+                .iter()
+                .map(|step| (step.technique, step.actions.len()))
+                .collect();
+            rows
+        };
+        let all = [
+            (Technique::EqualPairCapped, 2),
+            (Technique::LastPair, 2),
+            (Technique::LineEnumeration, 3),
+        ];
+        assert_eq!(listed(Difficulty::Master), all);
+        assert_eq!(listed(Difficulty::Hard), all);
+        assert_eq!(listed(Difficulty::Medium), all[..2]);
+        assert_eq!(listed(Difficulty::Easy), []);
+
+        // A what-if is a step of the solver and no instance of a line.
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let solver = LogicSolver::default();
+        assert_eq!(solver.instances(&puzzle, puzzle.givens()), Ok(vec![]));
+        assert!(
+            solver
+                .next_step(&puzzle, puzzle.givens())
+                .unwrap()
+                .is_some()
         );
     }
 
