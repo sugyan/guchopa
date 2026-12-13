@@ -84,7 +84,8 @@ const TABLE: [Capability; 9] = [
 ///     .iter()
 ///     .find(|entry| entry.size == 6 && entry.style == Style::Classic)
 ///     .expect("the generator makes classic puzzles of size 6");
-/// // Without signs, a board of this size never needs a what-if.
+/// // Without signs, too few boards of this size need more than the medium
+/// // techniques for a harder puzzle to be offered.
 /// assert_eq!(classic.difficulties, [Difficulty::Easy, Difficulty::Medium]);
 /// ```
 pub const fn capabilities() -> &'static [Capability] {
