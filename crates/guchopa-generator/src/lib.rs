@@ -473,7 +473,7 @@ mod tests {
     }
 
     #[test]
-    fn a_puzzle_loses_its_solution_or_its_tier_with_any_of_its_clues() {
+    fn a_puzzle_fails_a_test_of_the_removal_without_any_of_its_clues() {
         let exact = ExactSolver::new();
         for entry in capabilities().iter().filter(|entry| entry.size <= 6) {
             let targets = entry.difficulties.iter().copied().map(Some);
@@ -484,8 +484,13 @@ mod tests {
                     max_tier: difficulty.unwrap_or(Difficulty::Master),
                     ..LogicConfig::default()
                 });
+                // One solution within the tier, and a comfortable puzzle
+                // when an easy or a medium one is asked for.
+                let comfort = matches!(difficulty, Some(Difficulty::Easy | Difficulty::Medium));
                 let within = |puzzle: &Puzzle| {
-                    exact.count(puzzle, 2) == 1 && capped.solvable(puzzle) == Ok(true)
+                    exact.count(puzzle, 2) == 1
+                        && capped.solvable(puzzle) == Ok(true)
+                        && (!comfort || capped.comfortable(puzzle) == Ok(true))
                 };
                 assert!(within(&puzzle), "{params:?}");
                 for (cell, _) in puzzle.givens().filled() {

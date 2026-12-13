@@ -146,27 +146,38 @@ pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -
 ///
 /// The removal starts like [`reduce`], from every clue of the board in the
 /// order of the `style`, and takes the same random numbers. A clue stays
-/// away when the puzzle without it passes two tests, and is put back
+/// away when the puzzle without it passes these tests, and is put back
 /// otherwise:
 ///
 /// 1. the puzzle still has exactly one solution, which the [`ExactSolver`]
-///    decides. This test is the cheaper one and comes first;
+///    decides. This test is the cheapest one and comes first;
 /// 2. the [`LogicSolver`] with the default limits and the techniques up to
-///    `max_tier` solves the puzzle ([`LogicSolver::solvable`]).
+///    `max_tier` solves the puzzle ([`LogicSolver::solvable`]);
+/// 3. under the caps [`Difficulty::Easy`] and [`Difficulty::Medium`] only:
+///    the puzzle is *comfortable* for that solver
+///    ([`LogicSolver::comfortable`]). The givens then open with at least
+///    three cells that can be deduced, and on two ways through the puzzle
+///    there is always more than one place to look. A puzzle that is only
+///    asked to be solved with easy techniques often leaves a single place
+///    at a time, which is no pleasure to play. A comfortable puzzle with
+///    one solution is solved by the solver, so under these two caps the
+///    third test answers the second one as well.
 ///
 /// After the first pass over all clues, the clues that are left are tried
 /// again in the same order, pass after pass, until a pass takes none. The
 /// result is therefore *minimal under the cap*: without any one of its
-/// clues it has several solutions or is beyond the techniques up to
-/// `max_tier`. Its rating is at most `max_tier` and can be lower.
+/// clues it fails one of the tests. Its rating is at most `max_tier` and
+/// can be lower.
 ///
-/// The second test is why one pass is not always enough. A clue more makes
-/// a puzzle easier nearly always, but not always: a what-if counts the
-/// moves up to the first contradiction, and one more sign can bring an
-/// earlier contradiction that rests on more moves than the solver follows.
-/// So a clue that could not go at first can sometimes go once others are
-/// gone. This is rare, and a later pass usually only confirms the result of
-/// the first.
+/// The tests after the first are why one pass is not always enough. A clue
+/// more makes a puzzle easier nearly always, but not always: a what-if
+/// counts the deductions up to the first contradiction, and one more sign
+/// can bring an earlier contradiction that rests on more deductions than
+/// the solver follows. And a clue more can take a place to look away, by
+/// giving a cell that was one. So a clue that could not go at first can
+/// sometimes go once others are gone. Under the caps above the tier
+/// medium this is rare, and a later pass usually only confirms the result
+/// of the first.
 ///
 /// # Errors
 ///
@@ -203,12 +214,26 @@ pub fn reduce_within<R: Rng + ?Sized>(
     logic.solvable(&Puzzle::from_solution(solution))?;
 
     let mut removal = Removal::start(rng, solution, style);
-    // A further condition on a removal joins the two tests here, after
-    // them if it costs more.
-    let acceptable =
-        |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
+    // The test of one solution is the cheapest and comes first. A
+    // comfortable puzzle with one solution is solved by the solver, so
+    // one of the two other tests is enough.
+    let comfort = asks_for_comfort(max_tier);
+    let acceptable = |puzzle: &Puzzle| {
+        has_one_solution(&exact, puzzle)
+            && if comfort {
+                is_comfortable(&logic, puzzle)
+            } else {
+                is_solved_by(&logic, puzzle)
+            }
+    };
     while removal.pass(acceptable) {}
     Ok(removal.puzzle)
+}
+
+/// Whether the removal under the cap `max_tier` asks for a comfortable
+/// puzzle: under the two lowest tiers it does.
+fn asks_for_comfort(max_tier: Difficulty) -> bool {
+    max_tier <= Difficulty::Medium
 }
 
 /// Whether a puzzle that lost a clue still has exactly one solution. Every
@@ -222,6 +247,18 @@ fn has_one_solution(exact: &ExactSolver, puzzle: &Puzzle) -> bool {
 fn is_solved_by(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
     logic
         .solvable(puzzle)
+        .expect("the solver knows the game of the board")
+}
+
+/// Whether a puzzle of the two-hand game with one solution is comfortable
+/// for the techniques of `logic`, which are those of a single line.
+///
+/// Such a puzzle is also solved by `logic`: one of the two ways through
+/// the puzzle that the condition follows is the path of the solver, and
+/// on a puzzle with one solution that path ends on the solution.
+fn is_comfortable(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
+    logic
+        .comfortable(puzzle)
         .expect("the solver knows the game of the board")
 }
 
@@ -297,11 +334,20 @@ mod tests {
         })
     }
 
-    /// The first clue of `puzzle` without which it still has one solution
-    /// that `logic` finds, if there is one.
+    /// The first clue of `puzzle` without which it still passes the tests
+    /// of the removal under the cap of `logic`, if there is one: one
+    /// solution, which `logic` finds, and under the caps easy and medium a
+    /// comfortable puzzle.
     fn spare_clue(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> Option<Clue> {
-        let within =
-            |puzzle: &Puzzle| has_one_solution(exact, puzzle) && is_solved_by(logic, puzzle);
+        let comfort = matches!(
+            logic.config().max_tier,
+            Difficulty::Easy | Difficulty::Medium
+        );
+        let within = |puzzle: &Puzzle| {
+            has_one_solution(exact, puzzle)
+                && is_solved_by(logic, puzzle)
+                && (!comfort || logic.comfortable(puzzle) == Ok(true))
+        };
         let givens = puzzle.givens().filled().map(|(cell, _)| Clue::Given(cell));
         let signs = puzzle.signs().placed().map(|(edge, _)| Clue::Sign(edge));
         givens.chain(signs).find(|&clue| {
@@ -334,6 +380,9 @@ mod tests {
                             "{context}"
                         );
                         assert_eq!(logic.solvable(&puzzle), Ok(true), "{context}");
+                        if matches!(max_tier, Difficulty::Easy | Difficulty::Medium) {
+                            assert_eq!(logic.comfortable(&puzzle), Ok(true), "{context}");
+                        }
                         let rated = rater.solve_with_difficulty(&puzzle).unwrap();
                         assert_eq!(rated.solution, Some(solution), "{context}");
                         let rating = rated.difficulty.expect("a solved puzzle is rated");
@@ -341,7 +390,8 @@ mod tests {
                         ratings[rating as usize] += 1;
 
                         // No clue can go: without it the puzzle has more
-                        // solutions or is beyond the tier.
+                        // solutions, is beyond the tier, or is no longer
+                        // comfortable where that is asked.
                         assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{context}");
                         assert!(puzzle.givens().count() >= 1, "{context}");
                         if style == Style::Classic {
@@ -413,6 +463,108 @@ mod tests {
         assert!(clues(&puzzle) < clues(&removal.puzzle));
         while removal.pass(acceptable) {}
         assert_eq!(removal.puzzle, puzzle);
+    }
+
+    #[test]
+    fn the_caps_easy_and_medium_ask_for_comfort() {
+        // The removal that only asks for one solution within the tier,
+        // on the same boards and in the same order of the clues, leaves
+        // more puzzles that are not comfortable than ones that are. The
+        // removal under the two lowest caps leaves only comfortable ones,
+        // and keeps more clues for it in every style.
+        let exact = ExactSolver::new();
+        let clues = |puzzle: &Puzzle| puzzle.givens().count() + puzzle.signs().count();
+        for max_tier in [Difficulty::Easy, Difficulty::Medium] {
+            let logic = capped(max_tier);
+            let plain =
+                |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
+            let mut uncomfortable = 0;
+            for style in Style::ALL {
+                let (mut fewer, mut more) = (0, 0);
+                for seed in 0..12 {
+                    let mut rng = GameRng::new(seed);
+                    let solution = sample_solution(&mut rng, TWO, 6).unwrap();
+                    let after_the_board = rng.clone();
+                    let mut removal = Removal::start(&mut rng, &solution, style);
+                    while removal.pass(plain) {}
+                    if logic.comfortable(&removal.puzzle) == Ok(false) {
+                        uncomfortable += 1;
+                    }
+                    fewer += clues(&removal.puzzle);
+
+                    let mut rng = after_the_board;
+                    let puzzle = reduce_within(&mut rng, &solution, style, max_tier).unwrap();
+                    let context = format!("{style:?}, {max_tier}, seed {seed}:\n{puzzle}");
+                    assert_eq!(logic.comfortable(&puzzle), Ok(true), "{context}");
+                    assert_eq!(logic.solvable(&puzzle), Ok(true), "{context}");
+                    more += clues(&puzzle);
+                }
+                assert!(more > fewer, "{style:?}, {max_tier}: {more}, {fewer}");
+            }
+            assert!(uncomfortable > 3 * 12 / 2, "{max_tier}: {uncomfortable}");
+        }
+    }
+
+    #[test]
+    fn the_caps_above_medium_do_not_ask_for_comfort() {
+        // Under these caps a clue goes whenever the puzzle keeps its one
+        // solution within the tier, and a good part of the puzzles is not
+        // comfortable for the techniques of a line up to the cap.
+        let exact = ExactSolver::new();
+        for max_tier in [Difficulty::Hard, Difficulty::Expert, Difficulty::Master] {
+            let logic = capped(max_tier);
+            let plain =
+                |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
+            let mut uncomfortable = 0;
+            for style in Style::ALL {
+                for seed in 0..6 {
+                    let mut rng = GameRng::new(seed);
+                    let solution = sample_solution(&mut rng, TWO, 6).unwrap();
+                    let after_the_board = rng.clone();
+                    let mut removal = Removal::start(&mut rng, &solution, style);
+                    while removal.pass(plain) {}
+
+                    let mut rng = after_the_board;
+                    let puzzle = reduce_within(&mut rng, &solution, style, max_tier).unwrap();
+                    assert_eq!(puzzle, removal.puzzle, "{style:?}, {max_tier}, seed {seed}");
+                    if logic.comfortable(&puzzle) == Ok(false) {
+                        uncomfortable += 1;
+                    }
+                }
+            }
+            assert!(uncomfortable >= 3 * 6 / 3, "{max_tier}: {uncomfortable}");
+        }
+    }
+
+    #[test]
+    fn a_later_pass_under_a_cap_with_comfort_often_takes_a_clue() {
+        // A clue more can take a place to look away, so a clue that had
+        // to stay in the first pass can go once others are gone. Under
+        // the cap easy this happens on a good part of the boards.
+        let exact = ExactSolver::new();
+        let logic = capped(Difficulty::Easy);
+        let acceptable =
+            |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_comfortable(&logic, puzzle);
+        let boards = 40;
+        let mut later = 0;
+        for seed in 0..boards {
+            let mut rng = GameRng::new(seed);
+            let solution = sample_solution(&mut rng, TWO, 6).unwrap();
+            let after_the_board = rng.clone();
+            let mut removal = Removal::start(&mut rng, &solution, Style::Mixed);
+            assert!(removal.pass(acceptable));
+            let after_one_pass = removal.puzzle.clone();
+            if removal.pass(acceptable) {
+                later += 1;
+                while removal.pass(acceptable) {}
+                assert_ne!(removal.puzzle, after_one_pass);
+            }
+            let mut rng = after_the_board;
+            let puzzle =
+                reduce_within(&mut rng, &solution, Style::Mixed, Difficulty::Easy).unwrap();
+            assert_eq!(puzzle, removal.puzzle, "seed {seed}");
+        }
+        assert!((boards / 8..boards / 2).contains(&later), "{later}");
     }
 
     #[test]
