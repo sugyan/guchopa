@@ -574,7 +574,13 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         return [
           {
             kind: "text",
-            text: hints.lineEnumeration({ line, total: reason.total, needs, signs }),
+            text: hints.lineEnumeration({
+              line,
+              total: reason.total,
+              needs,
+              signs,
+              agreeing: targets.size,
+            }),
           },
           {
             kind: "completions",

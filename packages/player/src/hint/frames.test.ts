@@ -382,6 +382,15 @@ describe("simple steps", () => {
     expect(frame.highlight.edges).toEqual([{ row: 6, col: 1, dir: "right" }]);
   });
 
+  test("an enumeration that settles one cell speaks of one marked cell", () => {
+    const step = structuredClone(sampleSteps.lineEnumeration.step);
+    step.actions = step.actions.slice(0, 1);
+    const frame = defined(framesOf(sampleSteps.lineEnumeration, step)[1]);
+    expect(texts(frame)[0]).toMatch(/ways only\. They agree in the marked cell\.$/);
+    expect(texts(frame).at(-1)).toBe("So the cell in column 1 must be paper.");
+    expect(frame.highlight.targets).toHaveLength(1);
+  });
+
   test("an enumeration names and marks the signs of its line that have an empty end, and no other", () => {
     // Row 8 of the fixture has an = sign and an × sign. A sign with both of
     // its ends filled says nothing more about the row. The frame tells what

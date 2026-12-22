@@ -391,8 +391,8 @@ three equal hands in a row or a sign. `cappedPairs` and `emptyTriples` introduce
 `group-count` that have no sign, the first with a `HintCappedPair` for every pair and the filled
 cell next to it, `crossPairs` tells the pairs under an `x`, there as in the other counts, and
 `groupCount` counts all of them against the quota of the line. `lineEnumeration` is given what
-limits the completions: how many cells each hand still needs, and a `HintSign` for every sign with
-an empty end. The three types are exported.
+limits the completions, how many cells each hand still needs and a `HintSign` for every sign with
+an empty end, and in how many cells they agree. The three types are exported.
 
 `guchopa-player/testing` has support for tests and demos:
 

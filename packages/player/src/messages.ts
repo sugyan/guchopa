@@ -193,13 +193,15 @@ export interface HintMessages {
    * well, so that a reader can go through them: how many cells each hand
    * still `needs`, the `signs` of the line with an empty end, which can be
    * none and are marked on the board, and the rule against three equal hands
-   * in a row.
+   * in a row. `agreeing` counts the empty cells that hold the same hand in
+   * every way, which are marked as well; there is at least one.
    */
   lineEnumeration(parts: {
     line: Line;
     total: number;
     needs: readonly { hand: string; count: number }[];
     signs: readonly HintSign[];
+    agreeing: number;
   }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
   completion(hands: readonly string[]): string;
@@ -711,7 +713,7 @@ const hints: HintMessages = {
       `and no other cell of the ${lineNoun(line)} can be ${hand}.`
     );
   },
-  lineEnumeration: ({ line, total, needs, signs }) => {
+  lineEnumeration: ({ line, total, needs, signs, agreeing }) => {
     const missing = listed(needs.map(({ hand, count }) => `${count} more ${hand}`));
     const joined = signs.map(
       ({ sign, pair }) => `the ${SIGNS[sign]}\u00a0sign between ${placesIn(line, pair)}`,
@@ -723,7 +725,8 @@ const hints: HintMessages = {
     const ways =
       total === 1
         ? "it can be completed in one way only."
-        : `it can be completed in ${total} ways only. They agree in the marked cells.`;
+        : `it can be completed in ${total} ways only. ` +
+          `They agree in the marked ${agreeing === 1 ? "cell" : "cells"}.`;
     return `${capitalised(lineName(line))} needs ${missing}. ${limits}, ${ways}`;
   },
   completion: (hands) => hands.join(", "),
