@@ -80,10 +80,11 @@ player on a board that the solver would never have come to, and it touches no ra
 
 **A `line-enumeration` lists at most 3 completions.** Two or three ways to complete a row are a case
 by case argument that can be followed. A longer list is a table that has to be believed. At 4x4 and
-6x6 the limit makes no difference: the ratings of the minimal puzzles are the same with 2, with 3,
-with 4 and without a limit. At 8x8 it moves a few puzzles between hard and expert. With 3, 5.2 % of
-the minimal puzzles are hard. With 2 it would be 4.8 %, with 4 it would be 5.8 %, and without a
-limit 6.1 %.
+6x6 it makes no difference whether the limit is 2, 3 or 4, or whether there is one: the ratings of
+the minimal puzzles are the same. A limit of 1 would do away with the argument by cases, and then
+2.8 % of the puzzles of 6x6 would be hard and not 4.6 %. At 8x8 every value moves a few puzzles
+between hard and expert. With 3, 5.2 % of the minimal puzzles are hard. With 2 it would be 4.8 %,
+with 4 it would be 5.8 %, and without a limit 6.1 %.
 
 A row with more completions is left to the what-if, also where all of them agree on a cell. So a
 what-if does not mean that no row and no column decides a cell. In the puzzles of 4x4 and 6x6 behind
@@ -892,8 +893,9 @@ then it has a rating that its list lacks.
   the 5 % of the rule. See [the limits](#the-three-limits).
 - **Another `long_chain`.** With 10, more of the minimal puzzles are unrated, and 14 brings little
   at 6x6 and longer chains to the puzzles of 8x8. See the same section.
-- **Another `max_completions`, or none.** It only matters at 8x8, and there a longer list would move
-  less than one puzzle in a hundred from expert to hard.
+- **Another `max_completions`, or none.** From 2 on it only matters at 8x8, and there a longer list
+  would move less than one puzzle in a hundred from expert to hard. A limit of 1 would make hard
+  puzzles rarer at 6x6 as well.
 - **Comfort on random orders of play.** The table shows that random orders are where the filter
   ends, so asking for them is the obvious next step. It was not taken. The filter would need random
   numbers of its own and many walks for every clue that is tried, it would keep more clues, and it
