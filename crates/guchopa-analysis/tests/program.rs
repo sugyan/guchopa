@@ -182,7 +182,9 @@ fn the_quick_report_has_every_table() {
     let long = usize::from(LogicConfig::default().long_chain);
     assert_eq!(rows(what_ifs), [hard, hard, long, followed]);
     let low = 2 * listed(&|difficulty| difficulty <= Difficulty::Medium);
-    assert_eq!(rows(comfort), [low, low]);
+    // The third table is about the easy and the medium puzzles that were
+    // made without a difficulty.
+    assert_eq!(rows(comfort), [low, low, 2 * lines]);
     assert_eq!(rows(texture), [lines + listed(&|_| true)]);
 
     // Under the limit as it is, the master puzzles of the second table are

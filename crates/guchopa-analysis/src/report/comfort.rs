@@ -1,7 +1,10 @@
 //! What the comfort condition does to the easy and the medium puzzles.
 
+use guchopa_solver::logic::Difficulty;
+
 use super::{first_seed, request_cells, shown};
-use crate::markdown::{Align, NOTHING, Table, mean, percent, wrapped};
+use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
+use crate::profile::Profile;
 use crate::samples::{Played, Samples};
 
 /// Makes the part of the report.
@@ -47,8 +50,8 @@ pub fn part(samples: &Samples<'_>) -> String {
     }
 
     let text = wrapped(&format!(
-        "The generator asks its easy and its medium puzzles to be comfortable: the givens open \
-         at least three cells, and on two ways through the puzzle, the one that always takes \
+        "The generator sees to it that a puzzle is comfortable when it is asked for an easy or a \
+         medium one: the givens open at least three cells, and on two ways through the puzzle, the one that always takes \
          the first deduction of the solver's order and the one that always takes the last, no \
          board leaves a single place to look. The lines *without* are about the same requests \
          with a removal that does not ask for it. The first table shows what the condition \
@@ -75,8 +78,55 @@ pub fn part(samples: &Samples<'_>) -> String {
         scope.amounts.orders,
     ));
     format!(
-        "### Comfort\n\n{text}\n{}\n{more}\n{}",
+        "### Comfort\n\n{text}\n{}\n{more}\n{}\n{}",
         shown(&cost),
-        shown(&orders)
+        shown(&orders),
+        without_a_request(samples)
     )
+}
+
+/// The easy and the medium puzzles that nobody asked for: those among the
+/// puzzles that were made without a difficulty, which the generator does
+/// not hold to the condition.
+fn without_a_request(samples: &Samples<'_>) -> String {
+    let mut table = Table::new([
+        ("Size", Align::Left),
+        ("Style", Align::Left),
+        ("Rating", Align::Left),
+        ("Puzzles", Align::Right),
+        ("Not comfortable", Align::Right),
+        ("Fewer than three cells", Align::Right),
+    ]);
+    for made in samples.generated() {
+        if made.request.difficulty.is_some() {
+            continue;
+        }
+        for rating in [Difficulty::Easy, Difficulty::Medium] {
+            let puzzles = made.having(|profile| profile.rating == Some(rating));
+            let lacking = |lacks: &dyn Fn(&Profile) -> bool| {
+                let lacking =
+                    made.having(|profile| profile.rating == Some(rating) && lacks(profile));
+                percent(lacking, puzzles)
+            };
+            table.row(vec![
+                board(made.request.size),
+                made.request.style.to_string(),
+                rating.to_string(),
+                puzzles.to_string(),
+                lacking(&|profile| !profile.comfortable),
+                lacking(&|profile| profile.path.first < 3),
+            ]);
+        }
+    }
+    let scope = samples.scope;
+    let text = wrapped(&format!(
+        "A puzzle that is made without a difficulty is made under the cap master, which does not \
+         ask for comfort, and its rating can be easy or medium all the same. The third table \
+         shows how many of {} for every size and style have these ratings, and how many of them \
+         are not comfortable for the techniques up to their rating: the share of those that \
+         fail the condition in any of its parts, and of those whose givens open fewer than \
+         three cells.",
+        scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
+    ));
+    format!("{text}\n{}", shown(&table))
 }

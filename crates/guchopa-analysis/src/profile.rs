@@ -26,6 +26,10 @@ pub struct Profile {
     pub chains: Vec<Chain>,
     /// How many places to look the boards on the way have.
     pub path: Path,
+    /// Whether the puzzle is comfortable for the techniques up to its
+    /// rating. The generator sees to that when it is asked for an easy or
+    /// a medium puzzle, and not otherwise.
+    pub comfortable: bool,
 }
 
 /// The chain of a what-if step.
@@ -77,6 +81,9 @@ impl Profile {
             steps: [0; TECHNIQUES],
             chains: Vec::new(),
             path: Path::along(puzzle, result.difficulty, &result.steps),
+            comfortable: capped(result.difficulty.unwrap_or(Difficulty::Master))
+                .comfortable(puzzle)
+                .expect("a puzzle of the two-hand game"),
         };
         for step in &result.steps {
             // The ladder is in the order of the declaration.
@@ -266,6 +273,27 @@ mod tests {
             }
         }
         assert!(chains > 10, "{chains} what-if steps");
+    }
+
+    #[test]
+    fn only_a_request_for_an_easy_or_a_medium_puzzle_gives_comfort() {
+        let rated = |cap: Difficulty, rating: Difficulty| -> Vec<Profile> {
+            let puzzles = (0..40).map(|seed| attempt(seed, 6, Style::Mixed, cap));
+            let profiles = puzzles.map(|puzzle| Profile::of(&puzzle));
+            profiles
+                .filter(|profile| profile.rating == Some(rating))
+                .collect()
+        };
+        for asked in [Difficulty::Easy, Difficulty::Medium] {
+            for profile in rated(asked, asked) {
+                assert!(profile.comfortable && profile.path.first >= 3, "{asked}");
+            }
+        }
+        // The attempts of a request without a difficulty.
+        let medium = rated(Difficulty::Master, Difficulty::Medium);
+        let without = medium.iter().filter(|profile| !profile.comfortable).count();
+        assert!(2 * without > medium.len(), "{without} of {}", medium.len());
+        assert!(medium.iter().any(|profile| profile.path.first < 3));
     }
 
     #[test]
