@@ -79,5 +79,11 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      # The tests of the layout run a second time in this font, whose letters
+      # are wide. Without it they would repeat the first run and say so only
+      # by a skipped test.
+      - name: Install the font of the layout tests
+        run: sudo apt-get update && sudo apt-get install --yes fonts-dejavu-core
+
       - name: Run the browser tests
         run: npm run e2e

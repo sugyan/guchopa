@@ -223,6 +223,21 @@ build. Set `E2E_PORT` when the ports are taken; the second server takes the next
 E2E_PORT=4273 npm run e2e
 ```
 
+The page is drawn in the font of the system, whichever that is, so its layout may not depend on
+the width of the letters. The tests that measure it, where things are, how large they are and
+whether they fit, carry the tag `@layout` (`e2e/layout.ts`) and run a second time in the project
+`chromium-wide-font`, in DejaVu Sans, whose letters are among the widest. The other tests ask what
+the page does, which no font changes, and run once. A new test that measures a box takes the tag.
+The font comes from `e2e/wide-font.conf`, a configuration for fontconfig, which chooses the fonts
+of the browser on Linux. On a machine without fontconfig or without DejaVu Sans (the package
+`fonts-dejavu-core` of Debian and Ubuntu), or with a `FONTCONFIG_FILE` of its own, the second run
+repeats the first one in the same font, and the test in `wide-font.spec.ts` that looks for the
+wide font is skipped. To run every test in the wide font:
+
+```bash
+FONTCONFIG_FILE="$PWD/packages/web/e2e/wide-font.conf" npm run e2e
+```
+
 The production build uses the built player package, as another app would. The bundler gives the
 worker and the `.wasm` file addresses of their own and writes them into the code that loads
 them. Set `BASE_PATH` for a host that does not serve the app from the root of its domain:
@@ -232,4 +247,5 @@ BASE_PATH=/guchopa/ npm run build
 ```
 
 The workflow `web` in `.github/workflows/` runs `build:wasm`, `check`, `build` and `e2e` in this
-order for every push to `main` and every pull request.
+order for every push to `main` and every pull request. It installs DejaVu Sans for the browser
+tests.

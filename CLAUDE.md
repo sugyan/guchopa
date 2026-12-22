@@ -422,7 +422,10 @@ An npm workspace with two packages; both have a README.
   it again and marks its answer as `fatal`, and the page stops the worker and starts a new one
   with the next call. `contract/` replays the contract file on the built module and checks the
   hints of the engine against the player; `scripts/require-wasm.js` stops a script when the
-  module is missing or stale. Its browser tests are in `e2e/`.
+  module is missing or stale. Its browser tests are in `e2e/`. The page is drawn in the font of
+  the system, so the layout may not depend on the width of a word: the tests that measure it
+  carry the tag `@layout` and run twice, the second time in a font with wide letters
+  (`e2e/wide-font.conf`), and a new test that measures a box takes the tag as well.
 - A change to the solver or to the generator also moves data of these packages that is no part
   of the contract file: the two sample steps that are answers of the engine and the ratings of
   the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that

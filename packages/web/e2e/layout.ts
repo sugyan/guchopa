@@ -1,6 +1,7 @@
 /*
  * What the tests of the layout measure on the page. They carry the tag
- * `LAYOUT`, so that they can be run on their own.
+ * `LAYOUT`, by which the project `chromium-wide-font` finds them: it runs
+ * them once more in a font with wide letters.
  */
 import { expect, type Page } from "@playwright/test";
 
