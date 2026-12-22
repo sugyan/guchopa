@@ -1,4 +1,4 @@
-//! What the solver meets on its way through one puzzle.
+//! What the solver does with one puzzle and what it meets on the way.
 
 use std::collections::BTreeSet;
 
@@ -22,11 +22,26 @@ pub struct Profile {
     /// The steps of each technique, in the order of the ladder. For a
     /// puzzle that the solver gives up, these are the steps up to there.
     pub steps: [u64; TECHNIQUES],
-    /// The number of deductions of every what-if step, in the order of the
-    /// steps.
-    pub chains: Vec<u64>,
+    /// The chain of every what-if step, in the order of the steps.
+    pub chains: Vec<Chain>,
     /// How many places to look the boards on the way have.
     pub path: Path,
+}
+
+/// The chain of a what-if step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chain {
+    /// The technique of every deduction, in the order of the chain.
+    pub deductions: Vec<Technique>,
+    /// The number of cells that the deductions fill.
+    pub cells: u64,
+}
+
+impl Chain {
+    /// The length of the chain, which is the number of its deductions.
+    pub fn length(&self) -> u64 {
+        self.deductions.len() as u64
+    }
 }
 
 /// The boards on the path of the solver, from the givens on, as far as two
@@ -67,7 +82,12 @@ impl Profile {
             // The ladder is in the order of the declaration.
             profile.steps[step.technique as usize] += 1;
             if let Reason::WhatIf { chain, .. } = &step.reason {
-                profile.chains.push(deductions(chain).count() as u64);
+                profile.chains.push(Chain {
+                    deductions: deductions(chain)
+                        .map(|deduction| technique_of(&deduction[0].reason))
+                        .collect(),
+                    cells: chain.len() as u64,
+                });
             }
         }
         profile
@@ -111,6 +131,36 @@ impl Path {
             apply(&mut placed, step);
         }
         path
+    }
+}
+
+/// The length of the longest chain among some steps, or zero when none of
+/// them is a what-if.
+pub fn longest_chain(steps: &[Step]) -> usize {
+    let lengths = steps.iter().filter_map(|step| match &step.reason {
+        Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+        _ => None,
+    });
+    lengths.max().unwrap_or(0)
+}
+
+/// The technique whose reason `reason` is. The two what-if techniques
+/// share one; a deduction of a chain is never of that kind.
+pub fn technique_of(reason: &Reason) -> Technique {
+    match reason {
+        Reason::Pair { .. } => Technique::Pair,
+        Reason::Sandwich { .. } => Technique::Sandwich,
+        Reason::Sign { .. } => Technique::Sign,
+        Reason::QuotaFull { .. } => Technique::QuotaFull,
+        Reason::EqualPairCapped { .. } => Technique::EqualPairCapped,
+        Reason::EqualPairQuota { .. } => Technique::EqualPairQuota,
+        Reason::CrossPairCount { .. } => Technique::CrossPairCount,
+        Reason::LastOne { .. } => Technique::LastOne,
+        Reason::LastPair { .. } => Technique::LastPair,
+        Reason::GroupCount { .. } => Technique::GroupCount,
+        Reason::BalancedBlock { .. } => Technique::BalancedBlock,
+        Reason::LineEnumeration { .. } => Technique::LineEnumeration,
+        Reason::WhatIf { .. } => Technique::WhatIfShort,
     }
 }
 
@@ -195,8 +245,14 @@ mod tests {
                     let context = format!("size {size}, {style}, seed {seed}:\n{puzzle}");
                     let whatifs = profile.steps[12] + profile.steps[13];
                     assert_eq!(whatifs, profile.chains.len() as u64, "{context}");
-                    let short = profile.chains.iter().filter(|&&chain| chain <= 4).count();
-                    assert_eq!(profile.steps[12], short as u64, "{context}");
+                    let short = profile.chains.iter().filter(|chain| chain.length() <= 4);
+                    assert_eq!(profile.steps[12], short.count() as u64, "{context}");
+                    for chain in &profile.chains {
+                        // A deduction of a chain fills a cell or more.
+                        assert!(chain.cells >= chain.length(), "{context}");
+                        let mut techniques = chain.deductions.iter();
+                        assert!(techniques.all(|technique| technique.is_followed()));
+                    }
                     assert!(profile.steps_of_the_tier() >= 1, "{context}");
 
                     let path = &profile.path;

@@ -14,7 +14,7 @@ use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
 use crate::making::{TWO, attempt, generated, generated_without_comfort, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
-use crate::profile::Profile;
+use crate::profile::{Profile, longest_chain};
 use crate::scope::Scope;
 
 /// Minimal puzzles of one size and style: the removal asked for one
@@ -93,6 +93,9 @@ pub struct Attempts {
     pub cap: Difficulty,
     /// The number of attempts with each rating.
     pub rated: [u64; 5],
+    /// The number of attempts by the length of the longest chain in the
+    /// puzzle, from zero, which stands for a puzzle without a what-if.
+    pub longest: Vec<u64>,
 }
 
 impl Attempts {
@@ -104,6 +107,12 @@ impl Attempts {
     /// The number of attempts that are rated with the difficulty.
     pub fn reached(&self) -> u64 {
         self.rated[self.cap as usize]
+    }
+
+    /// The number of attempts whose puzzle has a chain with more than
+    /// `length` deductions.
+    pub fn with_longer_chain(&self, length: u8) -> u64 {
+        self.longest.iter().skip(usize::from(length) + 1).sum()
     }
 }
 
@@ -300,17 +309,24 @@ impl Samples<'_> {
             self.scope.first_seed,
             &groups,
             |&(size, style, cap), seed| {
-                let rating = rating(&rater, &attempt(seed, size, style, cap));
-                rating.expect("the removal keeps a puzzle within reach of the techniques")
+                let result = rater
+                    .solve_with_difficulty(&attempt(seed, size, style, cap))
+                    .expect("a puzzle of the two-hand game");
+                let rating = result.difficulty;
+                let rating =
+                    rating.expect("the removal keeps a puzzle within reach of the techniques");
+                (rating, longest_chain(&result.steps))
             },
         );
         groups
             .iter()
             .zip(results)
-            .map(|(&((size, style, cap), _), ratings)| {
+            .map(|(&((size, style, cap), _), results)| {
                 let mut rated = [0; 5];
-                for rating in ratings {
+                let mut longest = vec![0; usize::from(rater.config().long_chain) + 1];
+                for (rating, length) in results {
                     rated[rating as usize] += 1;
+                    longest[length] += 1;
                 }
                 Attempts {
                     request: GeneratorParams {
@@ -321,6 +337,7 @@ impl Samples<'_> {
                     },
                     cap,
                     rated,
+                    longest,
                 }
             })
             .collect()

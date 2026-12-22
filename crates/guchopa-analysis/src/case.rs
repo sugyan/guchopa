@@ -6,7 +6,7 @@ use guchopa_solver::logic::{
 };
 
 use crate::markdown::{Align, Table, board, mean};
-use crate::profile::Profile;
+use crate::profile::{Profile, technique_of};
 use crate::report::texture;
 
 /// Describes a puzzle of the two-hand game in Markdown: the numbers that
@@ -126,24 +126,4 @@ fn shown(action: &Action) -> String {
 /// Some actions, one after the other.
 fn shown_all(actions: &[Action]) -> String {
     actions.iter().map(shown).collect::<Vec<_>>().join(" ")
-}
-
-/// The technique whose reason `reason` is. The two what-if techniques
-/// share one; a deduction of a chain is never of that kind.
-fn technique_of(reason: &Reason) -> Technique {
-    match reason {
-        Reason::Pair { .. } => Technique::Pair,
-        Reason::Sandwich { .. } => Technique::Sandwich,
-        Reason::Sign { .. } => Technique::Sign,
-        Reason::QuotaFull { .. } => Technique::QuotaFull,
-        Reason::EqualPairCapped { .. } => Technique::EqualPairCapped,
-        Reason::EqualPairQuota { .. } => Technique::EqualPairQuota,
-        Reason::CrossPairCount { .. } => Technique::CrossPairCount,
-        Reason::LastOne { .. } => Technique::LastOne,
-        Reason::LastPair { .. } => Technique::LastPair,
-        Reason::GroupCount { .. } => Technique::GroupCount,
-        Reason::BalancedBlock { .. } => Technique::BalancedBlock,
-        Reason::LineEnumeration { .. } => Technique::LineEnumeration,
-        Reason::WhatIf { .. } => Technique::WhatIfShort,
-    }
 }

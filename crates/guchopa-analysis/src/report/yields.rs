@@ -2,7 +2,7 @@
 //! the capability table.
 
 use guchopa_generator::GeneratorParams;
-use guchopa_solver::logic::Difficulty;
+use guchopa_solver::logic::{Difficulty, LogicConfig};
 
 use super::{first_seed, request_cells, yes_or_no};
 use crate::markdown::{Align, NOTHING, Table, board, enumerated, mean, percent, wrapped};
@@ -60,7 +60,47 @@ pub fn part(samples: &Samples<'_>) -> String {
         part.push('\n');
         part += &wrapped(&failures);
     }
+    part += &format!("\n{}", masters(samples.attempts()));
     part
+}
+
+/// The values of `short_chain` that the table on master puzzles compares.
+const SHORT_CHAINS: [u8; 4] = [3, 4, 5, 6];
+
+/// How many of the attempts under the cap `master` would be rated with it
+/// under other values of `short_chain`.
+///
+/// The solver takes the shortest chain that a board has, whatever it is
+/// called, and the removal under this cap allows every chain up to
+/// `long_chain`. So the limit decides nothing but the rating: the puzzle is
+/// a master puzzle when its longest chain is longer.
+fn masters(all: &[Attempts]) -> String {
+    let limits = LogicConfig::default();
+    let columns = SHORT_CHAINS.map(|limit| (format!("`short_chain` {limit}"), Align::Right));
+    let mut table = Table::new(
+        ["Size", "Style"]
+            .map(|name| (String::from(name), Align::Left))
+            .into_iter()
+            .chain(columns),
+    );
+    for attempts in all.iter().filter(|made| made.cap == Difficulty::Master) {
+        let request = &attempts.request;
+        let mut row = vec![board(request.size), request.style.to_string()];
+        row.extend(SHORT_CHAINS.map(|limit| {
+            let master = attempts.with_longer_chain(limit);
+            percent(master, attempts.all())
+        }));
+        table.row(row);
+    }
+    let text = wrapped(&format!(
+        "The limit `short_chain` moves the border between expert and master. It is {} now, and \
+         it changes nothing about the puzzles that are made under the cap master, for which \
+         every chain of at most {} deductions will do: it only decides which of them are rated \
+         master, namely those with a longer chain. The table shows the share of the same \
+         attempts under this cap that other values of the limit would leave there.",
+        limits.short_chain, limits.long_chain,
+    ));
+    format!("{text}\n{table}")
 }
 
 /// The mean and the largest number of attempts of `generate`.
@@ -173,7 +213,30 @@ mod tests {
             },
             cap,
             rated,
+            longest: vec![100],
         }
+    }
+
+    #[test]
+    fn the_masters_are_the_attempts_with_a_chain_beyond_the_limit() {
+        let mut master = attempts(6, Style::Mixed, Difficulty::Master, 30);
+        // Thirty attempts without a what-if, forty with a chain of three
+        // deductions, twenty with one of five and ten with one of seven.
+        master.longest = vec![30, 0, 0, 40, 0, 20, 0, 10];
+        assert_eq!(
+            [2, 3, 4, 5, 6, 7].map(|limit| master.with_longer_chain(limit)),
+            [70, 30, 30, 10, 10, 0]
+        );
+        let hard = attempts(6, Style::Mixed, Difficulty::Hard, 50);
+        let text = masters(&[hard, master]);
+        let rows = text.lines().filter(|line| line.starts_with("| 6x6"));
+        let cells: Vec<&str> = rows.flat_map(|row| row.split('|').map(str::trim)).collect();
+        assert_eq!(
+            cells,
+            [
+                "", "6x6", "mixed", "30.0 %", "30.0 %", "10.0 %", "10.0 %", ""
+            ]
+        );
     }
 
     #[test]

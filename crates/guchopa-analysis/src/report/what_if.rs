@@ -1,9 +1,11 @@
-//! The what-if steps: the lengths of their chains and their number.
+//! The what-if steps: the lengths of their chains, their number, and what
+//! the deductions of a chain are.
 
-use guchopa_solver::logic::{Difficulty, LogicConfig};
+use guchopa_solver::logic::{Difficulty, LogicConfig, Technique};
 
 use super::{first_seed, request_cells, shown};
-use crate::markdown::{Align, NOTHING, Table, mean, percent, wrapped};
+use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
+use crate::profile::Chain;
 use crate::samples::{Generated, Samples};
 
 /// The numbers of what-if steps in a puzzle that have a column of their
@@ -48,12 +50,12 @@ pub fn part(samples: &Samples<'_>) -> String {
             .chain((1..=COUNTED).map(|number| (number.to_string(), Align::Right)))
             .chain([(String::from("More"), Align::Right)]),
     );
-    for made in requests {
-        let all = || made.puzzles.iter().flat_map(|(_, profile)| &profile.chains);
+    for &made in &requests {
+        let all = || chains_of(made);
         let mut row = request_cells(&made.request);
         row.push(all().count().to_string());
         row.extend(lengths.clone().map(|length| {
-            let count = all().filter(|&&chain| chain == length).count();
+            let count = all().filter(|chain| chain.length() == length).count();
             count.to_string()
         }));
         chains.row(row);
@@ -68,7 +70,7 @@ pub fn part(samples: &Samples<'_>) -> String {
             .iter()
             .map(|(_, profile)| profile.chains.len() as u64);
         row.push(or_nothing(most.max()));
-        row.push(or_nothing(all().max().copied()));
+        row.push(or_nothing(all().map(Chain::length).max()));
         for number in 0..=COUNTED {
             let having = made.having(|profile| profile.chains.len() == number);
             row.push(percent(having, made.count()));
@@ -94,9 +96,80 @@ pub fn part(samples: &Samples<'_>) -> String {
          number in a puzzle, the longest chain in deductions, and the shares of the puzzles \
          without such a step, with one to {COUNTED} and with more."
     ));
-    format!(
+    let mut part = format!(
         "### What-ifs\n\n{text}\n{}\n{more}\n{}",
         shown(&chains),
         shown(&numbers)
-    )
+    );
+    if !requests.is_empty() {
+        part += &format!("\n{}", inside(&requests, limits.long_chain));
+    }
+    part
+}
+
+/// The chains of the what-if steps in the puzzles of a request.
+fn chains_of(made: &Generated) -> impl Iterator<Item = &Chain> {
+    made.puzzles.iter().flat_map(|(_, profile)| &profile.chains)
+}
+
+/// Two tables on the deductions of the chains, with a column for every
+/// board size: how many cells they fill, and which techniques they are.
+fn inside(requests: &[&Generated], long_chain: u8) -> String {
+    let mut sizes: Vec<u8> = requests.iter().map(|made| made.request.size).collect();
+    sizes.dedup();
+    let chains: Vec<Vec<&Chain>> = sizes
+        .iter()
+        .map(|&size| {
+            let made = requests.iter().filter(|made| made.request.size == size);
+            made.flat_map(|made| chains_of(made)).collect()
+        })
+        .collect();
+    let table = |name: &str| {
+        let boards = sizes.iter().map(|&size| (board(size), Align::Right));
+        Table::new(
+            [(String::from(name), Align::Left)]
+                .into_iter()
+                .chain(boards),
+        )
+    };
+
+    let mut cells = table("Deductions");
+    for length in 1..=u64::from(long_chain) {
+        let mut row = vec![length.to_string()];
+        row.extend(chains.iter().map(|chains| {
+            let filled = chains.iter().filter(|chain| chain.length() == length);
+            let filled: Vec<u64> = filled.map(|chain| chain.cells).collect();
+            match (filled.iter().min(), filled.iter().max()) {
+                (Some(least), Some(most)) => {
+                    let mean = mean(filled.iter().sum(), filled.len() as u64);
+                    format!("{mean} ({least}–{most})")
+                }
+                _ => String::from(NOTHING),
+            }
+        }));
+        cells.row(row);
+    }
+
+    let mut techniques = table("Technique");
+    let followed = Technique::LADDER.into_iter();
+    for technique in followed.filter(|technique| technique.is_followed()) {
+        let mut row = vec![format!("`{technique}`")];
+        row.extend(chains.iter().map(|chains| {
+            let all = || chains.iter().flat_map(|chain| &chain.deductions);
+            let of_it = all().filter(|&&deduction| deduction == technique);
+            percent(of_it.count() as u64, all().count() as u64)
+        }));
+        techniques.row(row);
+    }
+
+    let text = wrapped(
+        "The chains of all these lines together, by their length: how many cells the deductions \
+         of a chain fill, on average and with the smallest and the largest number. A deduction \
+         counts once, however many cells of the chain it fills.",
+    );
+    let more = wrapped(
+        "The deductions of the same chains by their technique, as shares of all deductions at \
+         the size.",
+    );
+    format!("{text}\n{cells}\n{more}\n{techniques}")
 }

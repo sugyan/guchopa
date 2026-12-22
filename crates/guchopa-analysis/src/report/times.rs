@@ -275,6 +275,7 @@ mod tests {
             request: GeneratorParams::new(TWO, 6),
             cap: Difficulty::Hard,
             rated: [10 - reached, 0, reached, 0, 0],
+            longest: vec![10],
         };
         assert_eq!(per_puzzle(3.0, &attempts(2)), 15.0);
         assert_eq!(per_puzzle(3.0, &attempts(10)), 3.0);

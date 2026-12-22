@@ -8,7 +8,7 @@ use std::process::{Command, Output, Stdio};
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::{GeneratorParams, capabilities, generate_seeded, supported_sizes};
-use guchopa_solver::logic::{Difficulty, LogicSolver, Reason, Technique, deductions};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique, deductions};
 
 const BEGIN: &str = "<!-- guchopa-analysis report: begin -->";
 const END: &str = "<!-- guchopa-analysis report: end -->";
@@ -174,13 +174,33 @@ fn the_quick_report_has_every_table() {
     assert_eq!(rows(minimal), [3 * sizes]);
     assert_eq!(rows(limits).len(), 1);
     assert_eq!(rows(limits)[0] % sizes, 0);
-    assert_eq!(rows(yields), [15 * sizes]);
+    assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
     assert_eq!(rows(techniques), vec![Technique::LADDER.len(); sizes]);
     let hard = lines + listed(&|difficulty| difficulty >= Difficulty::Expert);
-    assert_eq!(rows(what_ifs), [hard, hard]);
+    let followed = Technique::LADDER.into_iter();
+    let followed = followed.filter(|technique| technique.is_followed()).count();
+    let long = usize::from(LogicConfig::default().long_chain);
+    assert_eq!(rows(what_ifs), [hard, hard, long, followed]);
     let low = 2 * listed(&|difficulty| difficulty <= Difficulty::Medium);
     assert_eq!(rows(comfort), [low, low]);
     assert_eq!(rows(texture), [lines + listed(&|_| true)]);
+
+    // Under the limit as it is, the master puzzles of the second table are
+    // those of the first.
+    let short = LogicConfig::default().short_chain;
+    let limits = &yields.tables[1][0];
+    let column = limits
+        .iter()
+        .position(|name| *name == format!("`short_chain` {short}"));
+    let column = column.expect("the limit has a column");
+    let masters: Vec<&String> = yields.tables[1][1..]
+        .iter()
+        .map(|row| &row[column])
+        .collect();
+    let reached = yields.tables[0][1..]
+        .iter()
+        .filter(|row| row[2] == "master");
+    assert_eq!(masters, reached.map(|row| &row[3]).collect::<Vec<_>>());
 
     // Every combination that the generator offers is marked as listed.
     let marked = yields.tables[0][1..]
