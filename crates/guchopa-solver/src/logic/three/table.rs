@@ -46,7 +46,8 @@
 //!
 //! Round `r` from 2 on (reach `r`) has `linked` alone, with a hand that is
 //! excluded in the neighbour with the reach `r - 1` exactly. The first round
-//! that finds nothing ends the table.
+//! after round 0 that finds nothing ends the table. Round 1 is made in any
+//! case: the pairs look at placed cells and need no exclusion before them.
 //!
 //! A link with a placed end excludes nothing: it is an instance of the
 //! technique `sign`. A `differ` is never a link.

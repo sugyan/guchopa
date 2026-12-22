@@ -82,14 +82,12 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
     }
 
     // Every certificate that is no mark, as if it were one.
-    let entries = |reason: &mut Reason| -> usize {
-        match reason {
-            Reason::LastHand { excluded, .. } => excluded.len(),
-            Reason::LastPlace { blocked, .. } => blocked.len(),
-            _ => 0,
-        }
+    let entries = match &step.reason {
+        Reason::LastHand { excluded, .. } => excluded.len(),
+        Reason::LastPlace { blocked, .. } => blocked.len(),
+        _ => 0,
     };
-    for index in 0..entries(&mut step.reason.clone()) {
+    for index in 0..entries {
         let mut copy = step.clone();
         let entry: &mut Excluded = match &mut copy.reason {
             Reason::LastHand { excluded, .. } => &mut excluded[index],
