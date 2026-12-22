@@ -256,26 +256,51 @@ describe("sample steps", () => {
     },
   );
 
-  test("one chain is longer than the twelve moves that a rating follows", () => {
+  test("one chain is longer than the twelve deductions that a rating follows", () => {
     const { step } = sampleSteps.whatIfBeyond;
     if (step.reason.kind !== "what-if") throw new Error("not a what-if");
     expect(step.technique).toBe("what-if-long");
-    expect(step.reason.chain.map((item) => item.round)).toEqual([
-      1, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+    const deductions = deductionsOf(step.reason.chain);
+    expect(deductions.map(([{ round }, ...more]) => [round, more.length + 1])).toEqual([
+      [1, 1],
+      [2, 1],
+      [2, 2],
+      [3, 2],
+      [3, 1],
+      [4, 1],
+      [4, 1],
+      [5, 1],
+      [5, 1],
+      [6, 1],
+      [6, 1],
+      [7, 1],
+      [7, 1],
     ]);
-    expect(step.reason.contradiction).toEqual({ kind: "conflict", cell: { row: 4, col: 3 } });
+    expect(step.reason.contradiction).toEqual({ kind: "conflict", cell: { row: 3, col: 0 } });
   });
 
   test("one chain has a last-one whose hand fits no cell, and one that still has room", () => {
-    const { reason } = sampleSteps.whatIfNoRoom.step;
-    if (reason.kind !== "what-if") throw new Error("not a what-if");
-    const lastOnes = reason.chain.flatMap((item) =>
-      item.reason.kind === "last-one" ? [item.reason] : [],
-    );
-    expect(lastOnes.map(({ free }) => free.length)).toEqual([2, 2, 0]);
-    // None of them places its hand: each move fills a cell that is blocked.
-    expect(reason.chain.at(-1)?.reason).toBe(lastOnes[2]);
-    expect(lastOnes[2]?.blocked.length).toBeGreaterThan(1);
+    const { step } = sampleSteps.whatIfNoRoom;
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    const deductions = deductionsOf(step.reason.chain);
+    expect(deductions).toHaveLength(4);
+    expect(step.technique).toBe("what-if-short");
+    const lastOnes = deductions.flatMap((implications) => {
+      const [{ reason }] = implications;
+      return reason.kind === "last-one" ? [{ reason, implications }] : [];
+    });
+    // Neither of them places its hand: every cell that they fill is blocked.
+    expect(
+      lastOnes.map(({ reason, implications }) => ({
+        fills: implications.length,
+        blocked: reason.blocked.length,
+        free: reason.free.length,
+      })),
+    ).toEqual([
+      { fills: 1, blocked: 2, free: 2 },
+      { fills: 3, blocked: 4, free: 0 },
+    ]);
+    expect(deductions.at(-1)).toBe(lastOnes[1]?.implications);
   });
 
   test("the long chain has several rounds", () => {
@@ -446,24 +471,22 @@ describe("verifyStep", () => {
     expect(check(whatIfLong, unsorted)).toThrow("the chain is not sorted by round");
   });
 
-  test("reads a chain of more than twelve moves to its end", () => {
+  test("reads a chain of more than twelve deductions to its end", () => {
     const { whatIfBeyond } = sampleSteps;
-    const length =
-      whatIfBeyond.step.reason.kind === "what-if" ? whatIfBeyond.step.reason.chain.length : 0;
-    expect(length).toBeGreaterThan(12);
     expect(check(whatIfBeyond, whatIfBeyond.step)).not.toThrow();
 
-    // A flaw in the thirteenth move is found, and so is a move that is missing before it.
+    // A flaw in the last round is found, and so is a move that is missing before it.
     const late = copyOf(whatIfBeyond);
     if (late.reason.kind !== "what-if") throw new Error("not a what-if");
-    const thirteenth = late.reason.chain[12];
-    if (thirteenth?.reason.kind !== "sandwich") throw new Error("not the sandwich");
-    thirteenth.reason.hand = 0;
-    expect(check(whatIfBeyond, late)).toThrow("the cells of a sandwich do not hold the hand");
+    expect(deductionsOf(late.reason.chain)).toHaveLength(13);
+    const pair = late.reason.chain.at(-2);
+    if (pair?.reason.kind !== "pair") throw new Error("not the pair");
+    pair.reason.hand = 0;
+    expect(check(whatIfBeyond, late)).toThrow("the cells of a pair do not hold the hand");
 
     const gap = copyOf(whatIfBeyond);
     if (gap.reason.kind !== "what-if") throw new Error("not a what-if");
-    gap.reason.chain.splice(10, 1);
+    gap.reason.chain.splice(-4, 1);
     expect(check(whatIfBeyond, gap)).toThrow("hint step:");
 
     const short = copyOf(whatIfBeyond);
@@ -479,8 +502,10 @@ describe("verifyStep", () => {
     // The other last-one of the chain has two free cells; it may not hide them.
     const none = copyOf(whatIfNoRoom);
     if (none.reason.kind !== "what-if") throw new Error("not a what-if");
-    const open = none.reason.chain[1]?.reason;
-    if (open?.kind !== "last-one") throw new Error("not a last-one");
+    const [open] = none.reason.chain.flatMap(({ reason }) =>
+      reason.kind === "last-one" && reason.free.length > 0 ? [reason] : [],
+    );
+    if (open === undefined) throw new Error("no last-one with a free cell");
     open.free = [];
     expect(check(whatIfNoRoom, none)).toThrow(
       "blocked and free cells are not the empty cells of the line",

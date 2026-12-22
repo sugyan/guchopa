@@ -41,7 +41,8 @@ import {
 } from "guchopa-player";
 import { verifyImplication, verifyStep } from "guchopa-player/testing";
 import { beforeAll, describe, expect, it } from "vitest";
-import { answered, readContract } from "./fixture.js";
+import { chainLength, RATED } from "./chains.js";
+import { answered } from "./fixture.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
 import { strays } from "./places.js";
@@ -374,12 +375,9 @@ describe("a puzzle that is made without a difficulty", () => {
 });
 
 describe("the hints of the contract file", () => {
-  /** The longest chain that the solver follows when it rates a puzzle. */
-  const RATED = 12;
   const steps = answered("hint").flatMap(([name, { params, result }]) =>
     result.kind === "step" ? [{ name, ...params, step: result.step }] : [],
   );
-  const lengthOf = (step: Step) => (step.reason.kind === "what-if" ? step.reason.chain.length : 0);
 
   /** The solution of a puzzle, as the hints of the engine reach it from the givens. */
   function solutionOf(puzzle: Puzzle): Hand[][] {
@@ -409,13 +407,12 @@ describe("the hints of the contract file", () => {
     );
   }
 
-  it("is the file that the Rust side pins, with a chain that no rating follows", () => {
-    expect(Object.keys(readContract())).toHaveLength(47);
-    const beyond = steps.filter(
-      ({ name }) => name === "hint-what-if-beyond-the-limit-of-the-solver",
-    );
-    expect(beyond.map(({ step }) => step.technique)).toEqual(["what-if-long"]);
-    expect(beyond.map(({ step }) => lengthOf(step) > RATED)).toEqual([true]);
+  it("have a step of every technique, and one chain that no rating follows", () => {
+    expect(new Set(steps.map(({ step }) => step.technique))).toEqual(new Set(ladder));
+    const beyond = steps.filter(({ step }) => chainLength(step) > RATED);
+    expect(beyond.map(({ name, step }) => [name, step.technique])).toEqual([
+      ["hint-what-if-beyond-the-limit-of-the-solver", "what-if-long"],
+    ]);
   });
 
   it.each(steps)("$name is a certificate that the player can read and show", (call) => {
@@ -424,13 +421,15 @@ describe("the hints of the contract file", () => {
     checkStep(game, call.step, call.name);
   });
 
-  it.each(steps.filter(({ step }) => lengthOf(step) > RATED))(
-    "$name: the game goes on to its end after a chain of more than twelve moves",
+  it.each(steps.filter(({ step }) => chainLength(step) > RATED))(
+    "$name: the game goes on to its end after a chain that is longer than rated",
     (call) => {
       const game = gameOf(call.puzzle, call.board.cells);
       const used = play(game, call.name);
       expect(used[0]).toBe("what-if-long");
-      // Every move of the chain has a frame of its own or shares one with its instance.
+      // Every deduction of the chain has a frame, which shows every cell that it fills.
+      const { reason } = call.step;
+      if (reason.kind !== "what-if") throw new Error("not a what-if");
       const frames = hintFrames(call.step, {
         puzzle: call.puzzle,
         cells: game.cells,
@@ -438,8 +437,9 @@ describe("the hints of the contract file", () => {
         messages: defaultMessages,
       });
       const told = frames.filter((frame) => frame.kind === "implication");
-      expect(told.flatMap((frame) => frame.highlight.targets ?? [])).toHaveLength(
-        lengthOf(call.step),
+      expect(told).toHaveLength(chainLength(call.step));
+      expect(told.flatMap((frame) => frame.highlight.targets ?? [])).toEqual(
+        reason.chain.map(({ action }) => action.cell),
       );
       expect(told.at(-1)?.title).toBe(
         defaultMessages.hints.implicationTitle(told.length, told.length),

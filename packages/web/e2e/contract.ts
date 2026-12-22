@@ -90,40 +90,49 @@ export function allGenerated(): (Generated & { name: string })[] {
 }
 
 /**
- * Two puzzles that the contract file does not hold. Each shows something
- * that only some seeds show, so the tests name the seed; both were found
- * with one version of the generator, and `foundPuzzles` says so plainly
- * when the engine has another one, instead of letting a test fail on a
- * board that is no longer there.
+ * Puzzles that the contract file does not hold. Each shows something that
+ * only some seeds show, so the tests name the seed; all were found with one
+ * version of the generator, and `foundPuzzles` says so plainly when the
+ * engine has another one, instead of letting a test fail on a board that is
+ * no longer there.
  */
 const FOUND = {
-  generatorVersion: 2,
+  generatorVersion: 3,
   /**
-   * A puzzle that is made without a difficulty and rated with one that
-   * cannot be asked for with its size and style.
+   * Puzzles that are made without a difficulty and rated with one that
+   * cannot be asked for with their size and style. They were found by
+   * generating the seeds from 0 on for every size and style, 3,000 of them
+   * for the sizes 4 and 6 and 400 for the size 8: such a rating comes up for
+   * 4x4 mixed (3 seeds), 4x4 sign-heavy (34), 6x6 classic (44) and 8x8
+   * classic (43). These are the first seeds of the smallest and of the
+   * largest board.
    */
-  unlisted: {
-    request: { rules: { hands: 2 }, size: 4, style: "mixed", seed: "1025" },
-    rating: "master",
-  },
+  unlisted: [
+    { request: { rules: { hands: 2 }, size: 4, style: "sign-heavy", seed: "0" }, rating: "master" },
+    { request: { rules: { hands: 2 }, size: 8, style: "classic", seed: "1" }, rating: "expert" },
+  ],
   /**
    * A puzzle and a right entry after which every what-if of the board is
-   * longer than the chains that a rating follows: the hint is a chain of
-   * `moves` moves all the same, and it places `placed`.
+   * longer than the 12 deductions that a rating follows: the hint is a
+   * chain of `deductions` all the same, and it places `placed`. Found by
+   * asking for the hint after every single right entry of the 6x6 master
+   * puzzles of the seeds from 0 to 4,999: 4 of the mixed puzzles have such
+   * an entry, and 20 of the sign-heavy ones. The player has this one as its
+   * fixture `master6`.
    */
   beyond: {
-    request: { rules: { hands: 2 }, size: 6, difficulty: "master", style: "mixed", seed: "214" },
-    entry: { cell: { row: 2, col: 5 }, hand: 1 },
-    moves: 14,
-    placed: { cell: { row: 4, col: 4 }, hand: 0 },
+    request: { rules: { hands: 2 }, size: 6, difficulty: "master", style: "mixed", seed: "3891" },
+    entry: { cell: { row: 3, col: 2 }, hand: 1 },
+    deductions: 13,
+    placed: { cell: { row: 0, col: 0 }, hand: 1 },
   },
 } as const satisfies {
   generatorVersion: number;
-  unlisted: { request: GenerateRequest; rating: Difficulty };
+  unlisted: readonly { request: GenerateRequest; rating: Difficulty }[];
   beyond: {
     request: GenerateRequest;
     entry: { cell: Cell; hand: Hand };
-    moves: number;
+    deductions: number;
     placed: { cell: Cell; hand: Hand };
   };
 };

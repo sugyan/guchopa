@@ -81,27 +81,29 @@ const medium6: Fixture = {
 };
 
 /**
- * A 6x6 puzzle with two givens, which an engine rates `master`. It carries
- * the sample steps that are answers of an engine.
+ * A 6x6 puzzle with one given and five signs, which an engine rates
+ * `master`. It carries the sample steps that are answers of an engine, and
+ * it is one itself: `generate` for mixed clues, the difficulty `master` and
+ * the seed 3891 with version 3 of the generator.
  */
 const master6: Fixture = {
   name: "6x6 master",
   puzzle: parsePuzzle(`
     +-------------+
-    | . .=. . . . |
-    |   x         |
-    | . . P . . R |
-    |   x         |
     | . . . . . . |
-    |         x   |
+    | =           |
+    | .=. . . .x. |
+    |           = |
     | . . . . . . |
     |             |
     | . . . . . . |
-    |     x   = x |
-    | . . . .x. . |
+    |             |
+    | . P . . . . |
+    |             |
+    | . . . . .=. |
     +-------------+
   `),
-  solution: parseSolution("RPPRPR / PRPRPR / RPRPRP / RPRRPP / PRPPRR / PRRPRP"),
+  solution: parseSolution("PRRPRP / PPRRPR / RPPRPR / RRPPRP / PPRPRR / RRPRPP"),
 };
 
 /**

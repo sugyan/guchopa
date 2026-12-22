@@ -176,13 +176,13 @@ test.describe("the hints of the engine", () => {
     expect(problems).toEqual([]);
   });
 
-  test("tell a chain that no rating follows move by move, and lead on to the end", async ({
+  test("tell a chain that no rating follows deduction by deduction, and lead on to the end", async ({
     page,
   }) => {
     // One right entry of a player can leave a board on which every what-if
     // is longer than the chains that the engine rates a puzzle with. The
     // hint is then the shortest of them, however long.
-    const { request, entry, moves, placed } = foundPuzzles().beyond;
+    const { request, entry, deductions, placed } = foundPuzzles().beyond;
     const problems = consoleProblems(page);
     await page.goto(`./${queryOf(request)}`);
     await expect(page.getByRole("grid")).toBeVisible();
@@ -196,27 +196,28 @@ test.describe("the hints of the engine", () => {
     const panel = page.getByRole("region", { name: "Hint" });
     const title = panel.locator(".guchopa-hint-title");
     await expect(title).toHaveText("What if? Long chain");
-    expect(moves).toBeGreaterThan(12);
-    // The technique, the assumption, every move, the contradiction and the conclusion.
-    await expect(panel).toContainText(`Step 1 of ${moves + 4}`);
+    expect(deductions).toBeGreaterThan(12);
+    // The technique, the assumption, every deduction, the contradiction and the conclusion.
+    await expect(panel).toContainText(`Step 1 of ${deductions + 4}`);
     await panel.getByRole("button", { name: "Next" }).click();
     await expect(title).toHaveText("Suppose…");
-    for (let move = 1; move <= moves; move += 1) {
+    for (let told = 1; told <= deductions; told += 1) {
       await panel.getByRole("button", { name: "Next" }).click();
-      await expect(title).toHaveText(`Then… (${move} of ${moves})`);
+      await expect(title).toHaveText(`Then… (${told} of ${deductions})`);
       await expect(panel.locator(".guchopa-hint-frame")).toHaveAttribute(
         "data-kind",
         "implication",
       );
-      // Every move shows the cell that it fills, and the hands before it stay on the board.
-      await expect(page.locator(".guchopa-cell[data-highlight='target']")).toHaveCount(1);
-      expect(await page.locator(".guchopa-hand[data-ghost]").count()).toBeGreaterThan(move / 2);
+      // Every deduction shows the cells that it fills, one at least, and the
+      // hands before it stay on the board.
+      await expect(page.locator(".guchopa-cell[data-highlight='target']").first()).toBeVisible();
+      expect(await page.locator(".guchopa-hand[data-ghost]").count()).toBeGreaterThan(told / 2);
     }
     await panel.getByRole("button", { name: "Next" }).click();
     await expect(title).toHaveText("Contradiction");
     await panel.getByRole("button", { name: "Next" }).click();
     await expect(title).toHaveText("Conclusion");
-    await expect(panel).toContainText(`Step ${moves + 4} of ${moves + 4}`);
+    await expect(panel).toContainText(`Step ${deductions + 4} of ${deductions + 4}`);
     await panel.getByRole("button", { name: "Apply" }).click();
     await expect(panel).toBeHidden();
     await expect(cellAt(page, placed.cell)).toHaveAccessibleName(

@@ -22,16 +22,14 @@ import {
   sampleSteps,
 } from "guchopa-player/testing";
 import { describe, expect, it } from "vitest";
+import { chainLength, RATED } from "./chains.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
-import { pendingTechniques } from "./pending.js";
 import { strays } from "./places.js";
 
 const engine = loadEngine();
 const info = engine.info();
-/** The ladder of the player, which the sample steps are written for. */
-const canned = await createFixtureEngine().info();
-const ladder = canned.techniques.map(({ technique }) => technique);
+const ladder = info.techniques.map(({ technique }) => technique);
 
 /** The tier of the hardest technique among the steps of a game. */
 function hardest(used: readonly Technique[]): Difficulty | undefined {
@@ -40,15 +38,9 @@ function hardest(used: readonly Technique[]): Difficulty | undefined {
 }
 
 describe("the fixture engine of the player", () => {
-  it("has the ladder of the real engine, and the techniques that the engine does not produce yet", () => {
-    const produced = canned.techniques.filter(
-      ({ technique }) => !pendingTechniques.includes(technique),
-    );
-    expect(produced).toEqual(info.techniques);
-    // A name leaves the list of what is pending as soon as the engine lists it.
-    const listed = info.techniques.map(({ technique }) => technique);
-    expect(pendingTechniques.filter((technique) => listed.includes(technique))).toEqual([]);
-    expect(pendingTechniques.filter((technique) => !ladder.includes(technique))).toEqual([]);
+  it("has the ladder of the real engine", async () => {
+    const canned = await createFixtureEngine().info();
+    expect(canned.techniques).toEqual(info.techniques);
   });
 });
 
@@ -101,9 +93,11 @@ describe.each(allSampleSteps)("the sample step $name", (sample) => {
 
 /*
  * Two samples are no work of a hand: they are what the engine answers on
- * their boards, kept in the player because no smaller board shows the same.
- * One has a chain that is longer than a rating follows, the other a move
- * that rests on a line whose last hand fits no cell.
+ * their boards, kept in the player because no board that is made by hand
+ * shows the same. One has a chain that is longer than a rating follows, the
+ * other a deduction from a line whose last hand fits no cell. After a change
+ * to the solver that moves them, take new ones from what the engine answers
+ * and say in the player where they come from.
  */
 describe.each([sampleSteps.whatIfNoRoom, sampleSteps.whatIfBeyond])(
   "the sample step $name",
@@ -114,7 +108,7 @@ describe.each([sampleSteps.whatIfNoRoom, sampleSteps.whatIfBeyond])(
         kind: "step",
         step: sample.step,
       });
-      // The entries of the board are right ones, on a puzzle with two clues fewer.
+      // The board has an entry of a player, a right one.
       expect(sample.cells).not.toEqual(puzzle.givens);
     });
   },
@@ -123,13 +117,18 @@ describe.each([sampleSteps.whatIfNoRoom, sampleSteps.whatIfBeyond])(
 describe("the sample step with the longest chain", () => {
   it("is longer than the chains that the engine rates a puzzle with", () => {
     const { fixture, step } = sampleSteps.whatIfBeyond;
-    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
-    // From the givens alone the hint is a shorter what-if: the puzzle is rated without the long one.
-    const first = engine.hint(fixture.puzzle, { cells: fixture.puzzle.givens });
-    if (first.kind !== "step" || first.step.reason.kind !== "what-if") {
-      throw new Error(`the first hint is ${JSON.stringify(first)}`);
+    expect(chainLength(step)).toBeGreaterThan(RATED);
+    // The puzzle is rated without it: the hints from the givens alone, which
+    // are the steps of the rating, have no chain of that length.
+    let game = createGame(fixture.puzzle, fixture.solution);
+    const lengths: number[] = [];
+    while (game.status !== "solved") {
+      const hint = engine.hint(fixture.puzzle, toBoard(game));
+      if (hint.kind !== "step") throw new Error(`the hint is ${JSON.stringify(hint)}`);
+      lengths.push(chainLength(hint.step));
+      game = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
     }
-    expect(first.step.reason.chain.length).toBeLessThanOrEqual(12);
-    expect(step.reason.chain.length).toBeGreaterThan(12);
+    expect(Math.max(...lengths)).toBeGreaterThan(0);
+    expect(Math.max(...lengths)).toBeLessThanOrEqual(RATED);
   });
 });
