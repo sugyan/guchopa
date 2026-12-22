@@ -14,7 +14,7 @@ use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
 use crate::making::{TWO, attempt, generated, generated_without_comfort, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
-use crate::profile::{Profile, longest_chain};
+use crate::profile::{Profile, chain_lengths};
 use crate::scope::Scope;
 
 /// Minimal puzzles of one size and style: the removal asked for one
@@ -30,6 +30,9 @@ pub struct Minimal {
     /// For each of the [`limits`] of the solver the number of puzzles with
     /// each rating and, last, the number without one.
     pub rated: Vec<[u64; 6]>,
+    /// The number of what-if steps by the length of their chains, from
+    /// zero on, of a solver that follows a chain of any length.
+    pub chains: Vec<u64>,
 }
 
 /// Limits of the logic solver under which the minimal puzzles are rated.
@@ -258,6 +261,10 @@ impl Samples<'_> {
             .into_iter()
             .map(|limits| LogicSolver::new(limits.config))
             .collect();
+        let any_length = LogicSolver::new(LogicConfig {
+            long_chain: u8::MAX,
+            ..LogicConfig::default()
+        });
         let amount = self.scope.amounts.minimal;
         let groups: Vec<_> = self
             .boards()
@@ -271,26 +278,37 @@ impl Samples<'_> {
             |&(size, style), seed| {
                 let puzzle = minimal(seed, size, style);
                 let rate = |solver: &LogicSolver| rating_index(rating(solver, &puzzle));
-                solvers.iter().map(rate).collect::<Vec<usize>>()
+                let ratings: Vec<usize> = solvers.iter().map(rate).collect();
+                let result = any_length
+                    .solve_with_difficulty(&puzzle)
+                    .expect("a puzzle of the two-hand game");
+                (ratings, chain_lengths(&result.steps))
             },
         );
-        let tally = |ratings: Vec<Vec<usize>>| {
-            let mut rated = vec![[0; 6]; solvers.len()];
-            for ratings in ratings {
-                for (rated, rating) in rated.iter_mut().zip(ratings) {
-                    rated[rating] += 1;
-                }
-            }
-            rated
-        };
         groups
             .iter()
             .zip(results)
-            .map(|(&((size, style), puzzles), ratings)| Minimal {
-                size,
-                style,
-                puzzles,
-                rated: tally(ratings),
+            .map(|(&((size, style), puzzles), results)| {
+                let mut rated = vec![[0; 6]; solvers.len()];
+                let mut chains = Vec::new();
+                for (ratings, lengths) in results {
+                    for (rated, rating) in rated.iter_mut().zip(ratings) {
+                        rated[rating] += 1;
+                    }
+                    for length in lengths {
+                        if chains.len() <= length {
+                            chains.resize(length + 1, 0);
+                        }
+                        chains[length] += 1;
+                    }
+                }
+                Minimal {
+                    size,
+                    style,
+                    puzzles,
+                    rated,
+                    chains,
+                }
             })
             .collect()
     }
@@ -315,7 +333,8 @@ impl Samples<'_> {
                 let rating = result.difficulty;
                 let rating =
                     rating.expect("the removal keeps a puzzle within reach of the techniques");
-                (rating, longest_chain(&result.steps))
+                let longest = chain_lengths(&result.steps).into_iter().max();
+                (rating, longest.unwrap_or(0))
             },
         );
         groups

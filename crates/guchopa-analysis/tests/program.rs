@@ -172,8 +172,9 @@ fn the_quick_report_has_every_table() {
     };
     assert_eq!(rows(ladder), [Technique::LADDER.len()]);
     assert_eq!(rows(minimal), [3 * sizes]);
-    assert_eq!(rows(limits).len(), 1);
+    assert_eq!(rows(limits).len(), 2);
     assert_eq!(rows(limits)[0] % sizes, 0);
+    assert_eq!(rows(limits)[1], 3 * sizes);
     assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
     assert_eq!(rows(techniques), vec![Technique::LADDER.len(); sizes]);
     let hard = lines + listed(&|difficulty| difficulty >= Difficulty::Expert);

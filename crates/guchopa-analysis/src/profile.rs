@@ -156,14 +156,13 @@ impl Path {
     }
 }
 
-/// The length of the longest chain among some steps, or zero when none of
-/// them is a what-if.
-pub fn longest_chain(steps: &[Step]) -> usize {
+/// The lengths of the chains of the what-ifs among some steps.
+pub fn chain_lengths(steps: &[Step]) -> Vec<usize> {
     let lengths = steps.iter().filter_map(|step| match &step.reason {
         Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
         _ => None,
     });
-    lengths.max().unwrap_or(0)
+    lengths.collect()
 }
 
 /// The technique whose reason `reason` is. The two what-if techniques

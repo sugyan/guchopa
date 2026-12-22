@@ -2,11 +2,11 @@
 //! others.
 
 use guchopa_generator::Style;
-use guchopa_solver::logic::Difficulty;
+use guchopa_solver::logic::{Difficulty, LogicConfig};
 
 use super::first_seed;
-use crate::markdown::{Align, Table, board, enumerated, percent, wrapped};
-use crate::samples::{Limit, Limits, Samples, limits};
+use crate::markdown::{Align, NOTHING, Table, board, enumerated, percent, wrapped};
+use crate::samples::{Limit, Limits, Minimal, Samples, limits};
 
 /// Two columns with the given names and the columns of the ratings.
 fn columns(first: &str, second: &str) -> Vec<(String, Align)> {
@@ -72,7 +72,56 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
         scope.first_seed,
         u8::MAX,
     ));
-    format!("### Ratings under other limits\n\n{text}\n{table}")
+    format!(
+        "### Ratings under other limits\n\n{text}\n{table}\n{}",
+        chains(samples.minimal())
+    )
+}
+
+/// The lengths of the chains in the minimal puzzles when no limit ends
+/// them.
+fn chains(all: &[Minimal]) -> String {
+    let limits = LogicConfig::default();
+    let (short, long) = (
+        usize::from(limits.short_chain),
+        usize::from(limits.long_chain),
+    );
+    let mut table = Table::new(
+        [
+            (String::from("Size"), Align::Left),
+            (String::from("Style"), Align::Left),
+            (String::from("Steps"), Align::Right),
+            (format!("Above {short}"), Align::Right),
+        ]
+        .into_iter()
+        .chain((1..=long).map(|length| (length.to_string(), Align::Right)))
+        .chain(["More", "Longest"].map(|name| (String::from(name), Align::Right))),
+    );
+    for minimal in all {
+        let beyond = |length: usize| minimal.chains.iter().skip(length + 1).sum::<u64>();
+        let steps: u64 = minimal.chains.iter().sum();
+        let mut row = vec![board(minimal.size), minimal.style.to_string()];
+        row.push(steps.to_string());
+        row.push(percent(beyond(short), steps));
+        row.extend((1..=long).map(|length| {
+            let count = minimal.chains.get(length).copied();
+            count.unwrap_or(0).to_string()
+        }));
+        row.push(beyond(long).to_string());
+        // The list ends with the longest chain.
+        row.push(match minimal.chains.len().checked_sub(1) {
+            Some(longest) => longest.to_string(),
+            None => String::from(NOTHING),
+        });
+        table.row(row);
+    }
+    let text = wrapped(&format!(
+        "The what-if steps of the same puzzles by the number of deductions in their chains, for a \
+         solver that follows a chain of any length. No limit has shaped these lengths, neither \
+         one of the removal nor one of the solver. *Above {short}* is the share of the \
+         steps with a chain of more than {short} deductions."
+    ));
+    format!("{text}\n{table}")
 }
 
 /// How a set of limits is named in the table.

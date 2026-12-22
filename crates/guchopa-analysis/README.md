@@ -33,7 +33,7 @@ guchopa-analysis report [PART]... [--times] [--write <FILE>] [--quick] [--thread
 |---|---|
 | `ladder` | The techniques with their tiers, whether a what-if follows them, and the limits of the solver. |
 | `minimal` | How the solver rates puzzles that the removal made for a single solution and nothing else, unrated ones included. |
-| `limits` | The same ratings with one limit of the solver changed at a time. |
+| `limits` | The same ratings with one limit of the solver changed at a time, and the lengths of the chains in these puzzles without a limit. |
 | `yield` | For every size, style and difficulty the share of the attempts that reach the difficulty, next to the capability table, the number of attempts of `generate`, and how many attempts would be master puzzles under other values of `short_chain`. |
 | `techniques` | The steps of every technique in the puzzles of every difficulty. |
 | `what-if` | The lengths of the chains, in deductions, the number of what-if steps in a puzzle, how many of them stand on a board where a single line decides a cell but has too many completions to list, the cells that a chain fills, and the techniques of the deductions. |
