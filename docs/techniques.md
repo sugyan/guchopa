@@ -380,10 +380,14 @@ Column 5 is a rock both times.
 
 ### 13. What if? (`what-if-short`) and 14. What if? Long chain (`what-if-long`)
 
-Now no row and no column gives anything away by itself. So you ask: what if this cell were a
+Now none of the twelve techniques above gets you any further. So you ask: what if this cell were a
 paper? You follow what that forces, step by step, until something breaks. Then the cell is not a
 paper. It is a rock. This is no guess. You do not hope that you were right; you prove that you
 would be wrong.
+
+On a board of 8x8 you may still find a row that gives something away here: it has more than three
+completions, and all of them agree on a cell. Nobody asks you to list that many. If you do it all
+the same, you need no "what if?" at this point.
 
 ```text
 +---------+

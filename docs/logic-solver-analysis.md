@@ -77,10 +77,13 @@ with 4 and without a limit. At 8x8 it moves a few puzzles between hard and exper
 the minimal puzzles are hard. With 2 it would be 4.8 %, with 4 it would be 5.8 %, and without a
 limit 6.1 %.
 
-A row with more completions is left to the what-if, also where all of them agree on a cell. Such a
-what-if can be very short. The tables have chains of one and of two deductions at 8x8 and at no
-smaller size. So nothing may rely on a least length of a chain, and an expert step is not always
-harder to follow than a hard one.
+A row with more completions is left to the what-if, also where all of them agree on a cell. So a
+what-if does not mean that no row and no column decides a cell. In the puzzles of 4x4 and 6x6 behind
+the tables it never happened that one did. At 8x8 a row or a column decides a cell at 11.4 % of the
+what-ifs in expert puzzles with mixed clues and at 14.7 % with many signs, and in 5.7 % and 5.0 % of
+these puzzles that is so at every what-if. Such a what-if can be very short. The tables have chains
+of one and of two deductions at 8x8 and at no smaller size. So nothing may rely on a least length of
+a chain, and an expert step is not always harder to follow than a hard one.
 
 ## The measurements
 

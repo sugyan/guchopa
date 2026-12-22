@@ -143,10 +143,10 @@ are easy ones too. It is the one step in between that makes it hard.
 - **Hard.** You have to look at a whole row or column at once. You count groups of empty cells, or
   you go through the few ways in which the row can still be completed. You still never have to
   suppose anything.
-- **Expert.** At least once, no row and no column gives anything away by itself. Then you ask
-  "what if?". You suppose a hand in one cell and follow what it forces, until something breaks.
-  So the cell holds the other hand. That is a proof and no guess, and in an expert puzzle it
-  takes at most four steps of reasoning.
+- **Expert.** At least once, none of these ideas gets you any further, neither in a row nor in a
+  column. Then you ask "what if?". You suppose a hand in one cell and follow what it forces, until
+  something breaks. So the cell holds the other hand. That is a proof and no guess, and there is
+  a way through every expert puzzle on which it never takes more than four steps of reasoning.
 - **Master.** The same, but at least once the reasoning is longer: five to twelve steps.
 
 **When you ask for an easy or a medium puzzle, you get a comfortable one.** This is what that
