@@ -493,7 +493,7 @@ pub fn diagonal_board(rules: Rules, size: u8) -> Result<Solution, RulesError> {
 }
 
 /// Whether three neighbouring places of a line are all among `places`.
-fn holds_three(places: u16) -> bool {
+pub(crate) fn holds_three(places: u16) -> bool {
     places & places >> 1 & places >> 2 != 0
 }
 

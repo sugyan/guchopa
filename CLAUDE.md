@@ -264,7 +264,8 @@ never add `rand` or `getrandom` to it.
   key in little-endian order), and the trait `Draw` with `below(n)` and `shuffle`, implemented
   for every `rand_core::Rng`. `below` is unbiased (a multiplication with rejection) and both are
   defined on `next_u32` alone. Every random choice of the generator goes through these two;
-  tests pin the start of the stream of a few seeds.
+  tests pin the start of the stream of a few seeds. `below_wide` puts a number below a bound of
+  up to 64 bits together from calls of `below`, without a bias.
 - `sample.rs`: `sample_solution` draws a random full board. At the `exact_sizes`, two hands up
   to 8x8 and three hands at 6x6, it draws by rejection, rows from the line table and starting
   over at the first row that breaks a column, and the boards are exactly uniformly distributed.
@@ -273,6 +274,13 @@ never add `rand` or `getrandom` to it.
   with `NotSampled`. `generate` offers fewer sizes than are drawn, and no size of the three-hand
   game, so a loop over what can be generated goes over `supported_sizes` or `capabilities()`,
   not over `sampled_sizes`.
+- `squares.rs`: `FrequencySquares`, the squares of 6x6 and of 9x9 that hold rock, paper and
+  scissors equally often in every line. How such a square can go on depends only on how often the
+  columns hold every hand, so the squares are counted case by case, from the last row upwards, and
+  drawn with equal probability; those without three equal hands in a row are the full boards of
+  the three-hand game. The table of the counts is built on first use and shared for the rest of
+  the process (4.6 MB at 9x9). Tests hold every entry of it to the entries below it, which proves
+  the counts, and pin the order of the draws.
 - `chain.rs`: `SwitchChain`, a Markov chain on full boards, for both games. A move is refused
   when a line would then hold three equal hands. A switch move exchanges the two hands of a
   checkerboard at the crossings of two rows and two columns. With two hands one proposal in

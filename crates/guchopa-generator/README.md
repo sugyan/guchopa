@@ -66,6 +66,7 @@ assert_eq!(generated.stats.attempts, 3);
 | `GENERATOR_VERSION` | Grows whenever a seed starts to give a different puzzle. |
 | `sample_solution`, `NotSampled` | The first step on its own: a random full board, and the error for a size that is not drawn. |
 | `sampled_sizes`, `exact_sizes` | The sizes at which full boards are drawn, and those among them at which the boards are exactly uniformly distributed. |
+| `FrequencySquares` | The squares with every hand equally often in every line, counted and drawn exactly uniformly; the full boards of the three-hand game are among them. |
 | `SwitchChain`, `diagonal_board`, `chain_proposals` | The chain of random moves that draws the large boards of both games, the board it starts from and the number of its proposals. |
 | `reduce_within` | The second step on its own: from a full board to a puzzle within a tier. |
 | `reduce` | The removal without a tier: a puzzle that has one solution and may be beyond the techniques. |
