@@ -12,14 +12,15 @@ use std::collections::BTreeMap;
 
 use guchopa_core::{Cell, Dir, Edge, Hand, Line, Sign};
 
-use super::Known;
+use super::units::{self, PerState, Run};
+use super::{Known, View};
 use crate::logic::LogicConfig;
-use crate::logic::step::{Excluded, Exclusion, Reason, Step, Technique};
+use crate::logic::step::{Excluded, Exclusion, Reason, Step, Technique, Unit, UnitStatus};
 
 /// The techniques that conclude from the board as it is, in the order of
 /// the ladder. The two families of three are told apart by the largest
 /// reach that each of them looks at.
-const ON_BOARD: [(Technique, Scan); 7] = [
+const ON_BOARD: [(Technique, Scan); 9] = [
     (Technique::Sign, Scan::Sign),
     (Technique::LastHand, Scan::LastHand(DIRECT)),
     (Technique::LastPlace, Scan::LastPlace(DIRECT)),
@@ -27,6 +28,8 @@ const ON_BOARD: [(Technique, Scan); 7] = [
     (Technique::LinkedLastPlace, Scan::LastPlace(NEAR)),
     (Technique::ChainedLastHand, Scan::LastHand(FULL)),
     (Technique::ChainedLastPlace, Scan::LastPlace(FULL)),
+    (Technique::LineCount, Scan::LineCount),
+    (Technique::HandFit, Scan::HandFit),
 ];
 
 /// How a technique goes through the board.
@@ -35,6 +38,8 @@ enum Scan {
     Sign,
     LastHand(Level),
     LastPlace(Level),
+    LineCount,
+    HandFit,
 }
 
 /// A level of the table: the largest reach that counts, and the largest one
@@ -98,6 +103,8 @@ pub(in crate::logic::verify) fn instances(known: Known<'_>, config: &LogicConfig
             Scan::Sign => known.signs(),
             Scan::LastHand(level) => known.last_hands(&table, level),
             Scan::LastPlace(level) => known.last_places(&table, level),
+            Scan::LineCount => known.line_counts(&table),
+            Scan::HandFit => known.hand_fits(&table, usize::from(config.max_fits)),
         };
         for reason in reasons {
             let conclusion = known
@@ -361,6 +368,138 @@ impl Known<'_> {
             }
         }
         found
+    }
+
+    /// What `line-count` and `hand-fit` start from: the lines in order, and
+    /// in each line the hands that it still needs. A line without an empty
+    /// cell is left out, and so is one with a unit that has no live state.
+    fn drafts(&self, table: &Table) -> Vec<Draft> {
+        let mut found = Vec::new();
+        for line in Line::all(self.puzzle.size()) {
+            for hand in Hand::ALL {
+                let cells = self.holders(line, hand);
+                let view = View::read(self.puzzle, self.placed, line).expect("a line of the board");
+                let runs = self.runs(&view);
+                if cells.len() >= self.quota() || runs.is_empty() {
+                    continue;
+                }
+                // The first cell of the unit that cannot hold its hand.
+                let dead_at = |run: &Run, state: usize| {
+                    let mut hands = run.positions.iter().zip(&run.states[state]);
+                    hands
+                        .find(|&(&pos, &hand)| table.excludes(view.cell(pos), hand, FULL.reach))
+                        .map(|(&pos, &hand)| table.entry(view.cell(pos), hand))
+                };
+                let dead: Vec<[Option<Excluded>; 3]> = runs
+                    .iter()
+                    .map(|run| [0, 1, 2].map(|state| dead_at(run, state)))
+                    .collect();
+                let alive = |dead: &[Option<Excluded>; 3]| {
+                    [0, 1, 2].map(|state: usize| dead[state].is_none())
+                };
+                let live: PerState = dead.iter().map(alive).collect();
+                if live.contains(&[false; 3]) {
+                    continue;
+                }
+                found.push(Draft {
+                    line,
+                    hand,
+                    need: self.quota() - cells.len(),
+                    cells,
+                    view,
+                    runs,
+                    dead,
+                    live,
+                });
+            }
+        }
+        found
+    }
+
+    /// `line-count`: every line and hand whose count refutes a state.
+    fn line_counts(&self, table: &Table) -> Vec<Reason> {
+        let reason = |draft: Draft| {
+            let refuted = units::refuted_by_count(&draft.runs, &draft.live, draft.hand, draft.need);
+            let units = draft.written(&refuted)?;
+            Some(Reason::LineCount {
+                line: draft.line,
+                hand: draft.hand,
+                need: u8::try_from(draft.need).expect("a line is short"),
+                cells: draft.cells,
+                units,
+            })
+        };
+        self.drafts(table).into_iter().filter_map(reason).collect()
+    }
+
+    /// `hand-fit`: every line and hand with at least one fit and at most
+    /// `most` that agree with no fit in a state.
+    fn hand_fits(&self, table: &Table, most: usize) -> Vec<Reason> {
+        let reason = |draft: Draft| {
+            let Draft {
+                view,
+                runs,
+                live,
+                hand,
+                need,
+                ..
+            } = &draft;
+            let fits = units::fits(view, runs, live, *hand, *need);
+            if fits.is_empty() || fits.len() > most {
+                return None;
+            }
+            let refuted = units::refuted_by_fits(runs, live, *hand, &fits);
+            let units = draft.written(&refuted)?;
+            let cells = |fit: &Vec<usize>| fit.iter().map(|&pos| view.cell(pos)).collect();
+            Some(Reason::HandFit {
+                line: draft.line,
+                hand: *hand,
+                need: u8::try_from(*need).expect("a line is short"),
+                fits: fits.iter().map(cells).collect(),
+                cells: draft.cells,
+                units,
+            })
+        };
+        self.drafts(table).into_iter().filter_map(reason).collect()
+    }
+}
+
+/// A line and a hand that it still needs, with the units of the line.
+struct Draft {
+    line: Line,
+    hand: Hand,
+    need: usize,
+    /// The placed cells of the line with the hand.
+    cells: Vec<Cell>,
+    view: View,
+    runs: Vec<Run>,
+    /// For every unit and every state the first of its hands that the table
+    /// excludes in its cell.
+    dead: Vec<[Option<Excluded>; 3]>,
+    /// The states without such a hand.
+    live: PerState,
+}
+
+impl Draft {
+    /// The units with the states `refuted`, or `None` when nothing follows
+    /// from that or when a unit would lose every state.
+    fn written(&self, refuted: &PerState) -> Option<Vec<Unit>> {
+        let Draft {
+            view, runs, live, ..
+        } = self;
+        let actions = units::unit_actions(view, runs, live, refuted).ok()?;
+        if actions.is_empty() {
+            return None;
+        }
+        let unit = |(index, run): (usize, &Run)| {
+            let status = [0, 1, 2].map(|state: usize| match &self.dead[index][state] {
+                Some(entry) => UnitStatus::Dead(entry.clone()),
+                None if refuted[index][state] => UnitStatus::Refuted,
+                None => UnitStatus::Kept,
+            });
+            units::written(view, run, self.hand, status)
+        };
+        Some(runs.iter().enumerate().map(unit).collect())
     }
 }
 

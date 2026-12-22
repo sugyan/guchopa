@@ -43,11 +43,14 @@
 //! an exclusion is the number of signs that it looks through, and it
 //! decides how demanding a technique is.
 //!
-//! The solver knows the first seven techniques of
-//! [`Technique::THREE_HAND_LADDER`] so far. They fill cells; the techniques
-//! after them can also rule a hand out without filling the cell, which a
-//! solution carries along as [`Marks`]. A puzzle that needs one of these
-//! techniques is left unsolved and has no rating. Hints and the comfort
+//! The techniques of the hard tier that look at a line as a whole can also
+//! rule a hand out without filling the cell. A solution carries these
+//! eliminations along as [`Marks`]. They speak of the [`Unit`]s of a line,
+//! the empty cells that signs tie together.
+//!
+//! The solver knows the first nine techniques of
+//! [`Technique::THREE_HAND_LADDER`] so far. A puzzle that needs one of the
+//! others is left unsolved and has no rating. Hints and the comfort
 //! condition do not know this game yet and refuse it with [`Unsupported`].
 
 use std::fmt;
@@ -304,8 +307,9 @@ impl LogicSolver {
     /// the list is empty, that step is a what-if or there is none; a
     /// what-if is never listed here. Every entry is found on the board as
     /// it is, so several of them can fill the same cell. The techniques
-    /// are those that the configuration allows, and a line with more
-    /// completions than it allows has no `line-enumeration`.
+    /// are those that the configuration allows, and a line whose
+    /// completions, or whose ways to put a hand into it, are more than it
+    /// allows has no instance of the technique that lists them.
     ///
     /// # Errors
     ///

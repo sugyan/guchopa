@@ -24,7 +24,7 @@ const THREE: Rules = Rules {
 
 /// How many techniques of the ladder the solver knows, from the first one
 /// on.
-const KNOWN: usize = 7;
+const KNOWN: usize = 9;
 
 /// A board of a solution in progress: the placed cells and what the steps so
 /// far have ruled out.

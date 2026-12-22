@@ -1,7 +1,8 @@
 //! The solver of the three-hand game.
 //!
-//! The two games share the types of a solution ([`Step`], [`Reason`],
-//! [`Technique`] and what they are made of), the configuration and
+//! The two games share the types of a solution ([`Step`],
+//! [`Reason`](super::Reason), [`Technique`](super::Technique) and what they
+//! are made of), the configuration and
 //! [`LogicSolver`](super::LogicSolver), which hands a puzzle to the solver
 //! of its game. They share no scan, no state and no search: with three
 //! hands a cell that does not hold a hand still has two left, so the
@@ -29,16 +30,16 @@
 //! The *driver order* of the instances of a state is by technique in the
 //! order of the ladder and, within a technique, in the order of its scan:
 //! `sign` by line, the rows before the columns, and position; the
-//! `last-hand` forms by cell in row-major order; the `last-place` forms by
-//! line and then by hand. The step of the solver is the first instance in
-//! this order.
+//! `last-hand` forms by cell in row-major order; the `last-place` forms,
+//! `line-count` and `hand-fit` by line and then by hand. The step of the
+//! solver is the first instance in this order.
 //!
 //! # What is missing
 //!
-//! The solver knows the first seven techniques of
-//! [`Technique::THREE_HAND_LADDER`]. On a board where only a later one has
-//! an instance it stops, as it does under a cap that leaves that technique
-//! out, and the puzzle has no rating.
+//! The solver knows the first nine techniques of
+//! [`Technique::THREE_HAND_LADDER`](super::Technique::THREE_HAND_LADDER). On
+//! a board where only a later one has an instance it stops, as it does under
+//! a cap that leaves that technique out, and the puzzle has no rating.
 
 use std::ops::ControlFlow;
 
@@ -61,7 +62,7 @@ pub(super) use techniques::Instance;
 
 use state::State;
 use table::Table;
-use techniques::{ON_BOARD, Visit};
+use techniques::{Limits, ON_BOARD, Visit};
 
 /// A state with its exclusion table: what a player has on the sheet of
 /// paper in front of them.
@@ -92,9 +93,10 @@ impl Sheet {
     /// Visits the instances of the techniques that `config` allows, in the
     /// driver order.
     fn scan(&mut self, config: &LogicConfig, visit: Visit<'_>) -> ControlFlow<()> {
+        let limits = Limits::of(config);
         for technique in ON_BOARD {
             if technique.difficulty() <= config.max_tier {
-                techniques::scan(technique, &self.state, &mut self.table, visit)?;
+                techniques::scan(technique, &self.state, &mut self.table, limits, visit)?;
             }
         }
         ControlFlow::Continue(())
@@ -128,9 +130,7 @@ impl Sheet {
 
     /// Does what an instance of this sheet says.
     fn apply(&mut self, instance: &Instance) {
-        for (cell, hand) in instance.placements() {
-            self.state.place(cell, hand);
-        }
+        instance.apply(&mut self.state);
         self.table.clear();
     }
 }
@@ -148,7 +148,8 @@ pub(super) fn run(
     while !sheet.state.is_full() {
         let instance = sheet.first(config)?;
         record(&sheet, &instance);
-        // An instance fills at least one empty cell, so this ends.
+        // An instance fills an empty cell or takes away one of the hands
+        // that an empty cell has left, so this ends.
         sheet.apply(&instance);
     }
     let solution = Solution::new(puzzle.rules(), &sheet.state.to_grid()).ok();

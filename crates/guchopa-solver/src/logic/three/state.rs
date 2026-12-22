@@ -27,6 +27,14 @@ pub(crate) fn across(edge: Edge, cell: Cell) -> Cell {
     }
 }
 
+/// The side of a cell on which the next cell of `line` lies.
+fn along(line: Line) -> Side {
+    match line {
+        Line::Row(_) => Side::Right,
+        Line::Col(_) => Side::Down,
+    }
+}
+
 /// How many steps a hand turns on its way over an edge with `sign`: with
 /// `h` in the first cell, the second one holds `turned(h, steps)`. `None`
 /// for `differ`, which leaves two hands. A sign with a number of steps is
@@ -136,7 +144,7 @@ impl State {
             state.place(cell, hand);
         }
         for (cell, hand) in marks.iter() {
-            state.marked[hand.index()].insert(cell);
+            state.mark(cell, hand);
         }
         state
     }
@@ -176,6 +184,12 @@ impl State {
         self.counts[line.index(self.n)][hand.index()]
     }
 
+    /// How many times more `line` needs `hand` to be full. A line that holds
+    /// the hand too often needs none.
+    pub(crate) fn need(&self, line: Line, hand: Hand) -> u8 {
+        self.quota.saturating_sub(self.count(line, hand))
+    }
+
     /// The hand in `cell`, or `None` when the cell is empty.
     pub(crate) fn get(&self, cell: Cell) -> Option<Hand> {
         Hand::ALL
@@ -207,6 +221,13 @@ impl State {
         })
     }
 
+    /// The slots of `line` with a link, each by the position of its first
+    /// cell: for every number of steps, those whose link turns a hand by as
+    /// many steps on the way to the second cell.
+    pub(crate) fn link_slots(&self, line: Line) -> [u16; 3] {
+        [0, 1, 2].map(|steps| self.links(along(line), steps).line(line))
+    }
+
     /// The hand that the sign on `edge` forces in the other end when the
     /// end `cell` holds `hand`, or `None` when the edge has no link.
     pub(crate) fn forced(&self, edge: Edge, cell: Cell, hand: Hand) -> Option<Hand> {
@@ -228,6 +249,12 @@ impl State {
         for line in cell.lines() {
             self.counts[line.index(self.n)][hand.index()] += 1;
         }
+    }
+
+    /// Rules `hand` out in `cell` for the rest of the solution.
+    pub(crate) fn mark(&mut self, cell: Cell, hand: Hand) {
+        debug_assert!(cell.is_inside(self.n), "the cell is outside the board");
+        self.marked[hand.index()].insert(cell);
     }
 
     /// The placed cells as a grid.
@@ -277,6 +304,17 @@ mod tests {
                 }
                 for edge in Edge::all(n) {
                     assert_eq!(state.sign(edge), puzzle.signs().get(edge), "{edge:?}");
+                }
+                for line in Line::all(n) {
+                    for (steps, slots) in state.link_slots(line).into_iter().enumerate() {
+                        let turns = |sign: Option<Sign>| sign.and_then(steps_of) == Some(steps);
+                        let signs = puzzle.signs().line(line);
+                        let expected = signs
+                            .enumerate()
+                            .filter(|&(_, sign)| turns(sign))
+                            .fold(0, |slots, (slot, _)| slots | 1 << slot);
+                        assert_eq!(slots, expected, "{line:?} {steps}");
+                    }
                 }
             }
         }
@@ -354,6 +392,33 @@ mod tests {
         // nothing reads it.
         assert!(state.marked(R).contains(cell));
         assert!(!state.empty().contains(cell));
+    }
+
+    #[test]
+    fn a_line_needs_a_hand_until_it_has_its_quota() {
+        let puzzle = Puzzle::new(THREE, Grid::new(6), Signs::new(6)).unwrap();
+        let mut state = State::new(&puzzle, &Grid::new(6), &Marks::new(6));
+        let row = Line::Row(2);
+        // The third rock is one too many, and the row still needs none.
+        for (col, need) in [(0, 2), (3, 1), (4, 0), (5, 0)] {
+            assert_eq!(state.need(row, R), need);
+            state.place(Cell::new(2, col), R);
+        }
+        assert_eq!(state.need(row, R), 0);
+        assert_eq!((state.need(row, P), state.need(row, S)), (2, 2));
+        assert_eq!(state.need(Line::Col(3), R), 1);
+    }
+
+    #[test]
+    fn a_mark_is_added_as_if_it_had_been_there_from_the_start() {
+        let puzzle = Puzzle::new(THREE, Grid::new(6), Signs::new(6)).unwrap();
+        let cell = Cell::new(4, 5);
+        let mut state = State::new(&puzzle, &Grid::new(6), &Marks::new(6));
+        state.mark(cell, S);
+        let mut marks = Marks::new(6);
+        marks.insert(cell, S);
+        assert_eq!(state, State::new(&puzzle, &Grid::new(6), &marks));
+        assert!(state.empty().contains(cell));
     }
 
     #[test]

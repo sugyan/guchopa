@@ -4,18 +4,19 @@
 //!
 //! The boards are of every kind that a solver can meet and of some that it
 //! should not: parts of a solution with some of its signs, with and without
-//! marks that agree with it, and boards whose hands, signs and marks are
-//! drawn at random and contradict each other.
+//! marks that agree with it, boards whose hands, signs and marks are drawn at
+//! random and contradict each other, and boards with a single line.
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Grid, Hand, Puzzle};
+use guchopa_core::{Cell, Grid, Hand, Puzzle, Sign};
 
 use super::super::Known;
 use super::{DIRECT, FULL, Level as Reach, NEAR};
 use crate::logic::three::state::State;
 use crate::logic::three::table::{Level, Table};
-use crate::logic::three::techniques::{ON_BOARD, scan};
+use crate::logic::three::techniques::{Limits, ON_BOARD, scan};
+use crate::logic::three::testing::{Sketch, every_line, sampled_lines};
 use crate::logic::verify::{first_step_with_marks, instances_with_marks, verify_step_with_marks};
 use crate::logic::{Action, Difficulty, LogicConfig, LogicSolver, Marks, Step, Technique};
 use crate::testing::{Lcg, THREE, blur, cut, full_board_of, minimal_puzzle, scattered};
@@ -38,8 +39,9 @@ struct Seen {
 }
 
 /// Compares the table and the scans of the solver with the definition on
-/// the board of `puzzle` with the cells of `placed` and with `marks`.
-fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, seen: &mut Seen) {
+/// the board of `puzzle` with the cells of `placed` and with `marks`, for a
+/// solver with the configuration `config` that uses every technique.
+fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, config: LogicConfig, seen: &mut Seen) {
     let context = || format!("{placed:?}\n{marks:?}\nof\n{puzzle}");
     let known = Known::new(puzzle, placed, marks).unwrap();
     let expected = known.table();
@@ -72,13 +74,13 @@ fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, seen: &mut Seen) {
     }
 
     // The instances, technique by technique.
-    let config = LogicConfig::default();
     let listed = instances_with_marks(puzzle, placed, marks, &config);
+    let limits = Limits::of(&config);
     let mut table = Table::default();
     let mut found: Vec<Step> = Vec::new();
     for (rung, technique) in ON_BOARD.into_iter().enumerate() {
         let mut instances = Vec::new();
-        let flow = scan(technique, &state, &mut table, &mut |instance| {
+        let flow = scan(technique, &state, &mut table, limits, &mut |instance| {
             assert_eq!(instance.technique(), technique);
             instances.push(*instance);
             ControlFlow::Continue(())
@@ -87,7 +89,7 @@ fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, seen: &mut Seen) {
         seen.instances[rung] += instances.len();
         // A visitor that stops at once sees the first one and no other.
         let mut first = Vec::new();
-        let flow = scan(technique, &state, &mut table, &mut |instance| {
+        let flow = scan(technique, &state, &mut table, limits, &mut |instance| {
             first.push(*instance);
             ControlFlow::Break(())
         });
@@ -101,7 +103,7 @@ fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, seen: &mut Seen) {
     }
     assert_eq!(found, listed, "{}", context());
 
-    let solver = LogicSolver::default();
+    let solver = LogicSolver::new(config);
     let own = solver.instances_with_marks(puzzle, placed, marks);
     assert_eq!(own.as_ref(), Ok(&listed));
     let first = solver.next_step_with_marks(puzzle, placed, marks).unwrap();
@@ -128,12 +130,14 @@ fn marked(rng: &mut Lcg, n: u8, percent: usize, allowed: impl Fn(Cell, Hand) -> 
 }
 
 /// Compares boards of the sizes 6, 9 and 12, as many as `boards` says for
-/// each, that show a part of a solution, and as many that make no sense.
-fn sweep(seed: u64, boards: [usize; 3]) -> Seen {
+/// each, that show a part of a solution, and as many that make no sense, for
+/// solvers with the configurations `configs` by turns.
+fn sweep(seed: u64, boards: [usize; 3], configs: &[LogicConfig]) -> Seen {
     let mut rng = Lcg(seed);
     let mut seen = Seen::default();
     for (n, boards) in [6, 9, 12].into_iter().zip(boards) {
         for board in 0..boards {
+            let config = configs[board % configs.len()];
             let solution = full_board_of(&mut rng, THREE, n);
             let (givens, signs) = (rng.below(70), rng.below(101));
             let mut puzzle = cut(&mut rng, &solution, givens, signs);
@@ -144,13 +148,13 @@ fn sweep(seed: u64, boards: [usize; 3]) -> Seen {
             let marks = marked(&mut rng, n, percent, |cell, hand| {
                 solution.get(cell) != hand
             });
-            compare(&puzzle, puzzle.givens(), &marks, &mut seen);
+            compare(&puzzle, puzzle.givens(), &marks, config, &mut seen);
 
             let (filled, signed) = (rng.below(70), rng.below(101));
             let puzzle = scattered(&mut rng, n, filled, signed);
             let percent = (board % 2) * rng.below(40);
             let marks = marked(&mut rng, n, percent, |_, _| true);
-            compare(&puzzle, puzzle.givens(), &marks, &mut seen);
+            compare(&puzzle, puzzle.givens(), &marks, config, &mut seen);
         }
     }
     seen
@@ -158,7 +162,7 @@ fn sweep(seed: u64, boards: [usize; 3]) -> Seen {
 
 #[test]
 fn the_table_and_the_scans_follow_the_definition() {
-    let seen = sweep(61, [150, 50, 20]);
+    let seen = sweep(61, [150, 50, 20], &[LogicConfig::default()]);
     assert_eq!(seen.boards, 440);
     // Every technique and every reach were compared often.
     assert!(seen.exclusions.iter().all(|&count| count > 100), "{seen:?}");
@@ -168,7 +172,7 @@ fn the_table_and_the_scans_follow_the_definition() {
 #[test]
 #[ignore = "slow without optimization: thousands of boards of every size"]
 fn the_table_and_the_scans_follow_the_definition_on_many_boards() {
-    let seen = sweep(62, [8_000, 2_000, 500]);
+    let seen = sweep(62, [8_000, 2_000, 500], &[LogicConfig::default()]);
     assert_eq!(seen.boards, 21_000);
     assert!(
         seen.exclusions.iter().all(|&count| count > 10_000),
@@ -180,15 +184,50 @@ fn the_table_and_the_scans_follow_the_definition_on_many_boards() {
     );
 }
 
+/// Compares the boards with every `stride`-th line of six cells and nothing
+/// else, and those with `sampled` random lines of nine and of twelve cells.
+fn compare_lines(seed: u64, stride: usize, sampled: [usize; 2]) -> Seen {
+    let config = LogicConfig::default();
+    let mut seen = Seen::default();
+    let mut look = |sketch: &Sketch| {
+        let (puzzle, marks) = sketch.board();
+        compare(&puzzle, puzzle.givens(), &marks, config, &mut seen);
+    };
+    every_line(&Sign::ALL, stride, &mut look);
+    let mut rng = Lcg(seed);
+    for (n, count) in [9, 12].into_iter().zip(sampled) {
+        sampled_lines(&mut rng, n, count, &mut look);
+    }
+    seen
+}
+
+#[test]
+fn the_scans_follow_the_definition_on_a_line_alone() {
+    let seen = compare_lines(66, 20_011, [20, 5]);
+    assert!(seen.boards > 100, "{seen:?}");
+    assert!(
+        seen.instances[7..].iter().all(|&count| count > 30),
+        "{seen:?}"
+    );
+}
+
+#[test]
+#[ignore = "slow without optimization: thousands of lines"]
+fn the_scans_follow_the_definition_on_many_lines_alone() {
+    let seen = compare_lines(67, 211, [3_000, 500]);
+    assert!(seen.boards > 10_000, "{seen:?}");
+}
+
 /// Compares every state on the way of the solver through `puzzle`, whose
-/// eliminations would become marks.
+/// eliminations become marks.
 fn compare_path(puzzle: &Puzzle, seen: &mut Seen) {
-    let solver = LogicSolver::default();
+    let config = LogicConfig::default();
+    let solver = LogicSolver::new(config);
     let result = solver.solve_with_difficulty(puzzle).unwrap();
     let mut placed = puzzle.givens().clone();
     let mut marks = Marks::new(puzzle.size());
     for step in &result.steps {
-        compare(puzzle, &placed, &marks, seen);
+        compare(puzzle, &placed, &marks, config, seen);
         let next = solver.next_step_with_marks(puzzle, &placed, &marks);
         assert_eq!(next, Ok(Some(step.clone())));
         for action in &step.actions {
@@ -198,7 +237,7 @@ fn compare_path(puzzle: &Puzzle, seen: &mut Seen) {
         }
         marks.record(step);
     }
-    compare(puzzle, &placed, &marks, seen);
+    compare(puzzle, &placed, &marks, config, seen);
 }
 
 #[test]

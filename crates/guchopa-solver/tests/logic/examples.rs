@@ -256,27 +256,32 @@ fn a_puzzle_beyond_the_techniques_is_unrated() {
 }
 
 #[test]
-fn the_example_with_three_hands_needs_a_technique_that_is_missing() {
+fn the_example_with_three_hands_is_solved_by_the_techniques() {
     let puzzle: Puzzle = THREE_HANDS.parse().unwrap();
     assert_eq!(puzzle.rules().hands, Hands::Three);
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(&puzzle).unwrap();
 
-    // The puzzle has one solution. The solver knows the first seven
-    // techniques of the ladder and gets some way with them; then it needs a
-    // `line-count`.
     let unique = ExactSolver::new().uniqueness(&puzzle);
     let Uniqueness::Unique(solution) = unique else {
         panic!("the puzzle has one solution");
     };
-    assert_eq!((result.solution, result.difficulty), (None, None));
-    assert_eq!(solver.solvable(&puzzle), Ok(false));
+    assert_eq!(result.solution, Some(solution));
+    assert_eq!(result.difficulty, Some(Difficulty::Hard));
+    assert_eq!(solver.solvable(&puzzle), Ok(true));
     let uses = Technique::THREE_HAND_LADDER.map(|technique| {
         let steps = result.steps.iter();
         steps.filter(|step| step.technique == technique).count()
     });
-    assert_eq!(uses, [6, 7, 1, 2, 0, 0, 1, 0, 0, 0, 0, 0]);
-    for action in result.steps.iter().flat_map(|step| &step.actions) {
-        assert_eq!(action.hand(), solution.get(action.cell()));
-    }
+    assert_eq!(uses, [7, 17, 1, 2, 0, 0, 1, 1, 0, 0, 0, 0]);
+
+    // The techniques of the lower tiers fill cells only and stop where a
+    // whole line has to be looked at.
+    let medium = up_to(Difficulty::Medium);
+    let stuck = medium.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!((stuck.solution, stuck.difficulty), (None, None));
+    let shared = stuck.steps.len();
+    assert_eq!(stuck.steps, result.steps[..shared]);
+    let next = result.steps[shared].technique;
+    assert_eq!(next.difficulty(), Difficulty::Hard);
 }

@@ -11,21 +11,29 @@
 //! [`Level`] of the exclusion table. They are the same scan at another level,
 //! which leaves out what the level below finds: an instance belongs to the
 //! lowest level that shows it.
+//!
+//! `line-count` and `hand-fit` look at a line as a whole, by its [`units`],
+//! and use every exclusion of the table. They do not only fill cells but
+//! also rule hands out, which the solver carries along as marks.
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Cell, Hand, Line};
+use guchopa_core::{Hand, Line};
 
 use super::state::State;
 use super::table::{Level, Table};
+use crate::logic::LogicConfig;
 use crate::logic::step::{Action, Reason, Step, Technique};
 use crate::logic::techniques::bits;
 
+mod hand_fit;
 mod last_hand;
 mod last_place;
+mod line_count;
 mod sign;
 #[cfg(test)]
 mod soundness;
+mod units;
 
 /// What a scan calls with every instance that it finds. A scan stops as soon
 /// as the call returns [`ControlFlow::Break`].
@@ -33,7 +41,7 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 
 /// The techniques that conclude from the board as it is, in the order of the
 /// ladder.
-pub(crate) const ON_BOARD: [Technique; 7] = [
+pub(crate) const ON_BOARD: [Technique; 9] = [
     Technique::Sign,
     Technique::LastHand,
     Technique::LastPlace,
@@ -41,7 +49,26 @@ pub(crate) const ON_BOARD: [Technique; 7] = [
     Technique::LinkedLastPlace,
     Technique::ChainedLastHand,
     Technique::ChainedLastPlace,
+    Technique::LineCount,
+    Technique::HandFit,
 ];
+
+/// How long the lists of a reason may be. A technique leaves out an instance
+/// that would need a longer one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Limits {
+    /// The most fits of a hand in a line that a `hand-fit` lists.
+    pub(crate) fits: usize,
+}
+
+impl Limits {
+    /// The limits of `config`.
+    pub(crate) fn of(config: &LogicConfig) -> Limits {
+        Limits {
+            fits: usize::from(config.max_fits),
+        }
+    }
+}
 
 /// Visits the instances of `technique` on the board, in the order that the
 /// technique defines, and returns [`ControlFlow::Break`] when the visitor
@@ -52,6 +79,7 @@ pub(crate) fn scan(
     technique: Technique,
     state: &State,
     table: &mut Table,
+    limits: Limits,
     visit: Visit<'_>,
 ) -> ControlFlow<()> {
     match technique {
@@ -62,11 +90,13 @@ pub(crate) fn scan(
         Technique::LinkedLastPlace => last_place::scan(state, table, Level::Near, visit),
         Technique::ChainedLastHand => last_hand::scan(state, table, Level::Full, visit),
         Technique::ChainedLastPlace => last_place::scan(state, table, Level::Full, visit),
+        Technique::LineCount => line_count::scan(state, table, visit),
+        Technique::HandFit => hand_fit::scan(state, table, limits.fits, visit),
         _ => ControlFlow::Continue(()),
     }
 }
 
-/// One instance of a technique: a premise and the cells that follow from it.
+/// One instance of a technique: a premise and what follows from it.
 ///
 /// An instance is a small value without a pointer. It says which instance of
 /// the state it is and what it does; the reason is written out from the
@@ -79,9 +109,19 @@ pub(crate) struct Instance {
     /// The line of the instance. A cell of its own, as in `last-hand`, is
     /// told by its row.
     line: Line,
-    /// For every hand, by its index, the positions in the line that take
-    /// it. All of them are empty, and there is at least one.
+    /// What it does to the cells of the line.
+    effect: Effect,
+}
+
+/// What an instance does to the empty cells of its line. At least one of
+/// them takes a hand or loses a candidate. A cell that takes a hand loses
+/// none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Effect {
+    /// For every hand, by its index, the positions that take it.
     place: [u16; 3],
+    /// For every hand, the positions in which it is ruled out.
+    eliminate: [u16; 3],
 }
 
 /// The technique of an instance and what the instance looks at.
@@ -95,15 +135,19 @@ enum Kind {
     /// The line needs `hand` as often as it has empty cells with the hand
     /// as a candidate at the level.
     LastPlace { level: Level, hand: Hand },
+    /// The count of `hand` in the line refutes a state of a unit.
+    LineCount { hand: Hand },
+    /// A state of a unit agrees with none of the few fits of `hand`.
+    HandFit { hand: Hand },
 }
 
 impl Instance {
     /// The instance of `kind` in `line` that puts `hand` into the cells at
     /// `positions`.
     fn new(kind: Kind, line: Line, hand: Hand, positions: u16) -> Instance {
-        let mut place = [0; 3];
-        place[hand.index()] = positions;
-        Instance { kind, line, place }
+        let mut effect = Effect::default();
+        effect.place[hand.index()] = positions;
+        Instance { kind, line, effect }
     }
 
     /// The technique that the instance belongs to.
@@ -120,20 +164,42 @@ impl Instance {
                 Level::Near => Technique::LinkedLastPlace,
                 Level::Full => Technique::ChainedLastPlace,
             },
+            Kind::LineCount { .. } => Technique::LineCount,
+            Kind::HandFit { .. } => Technique::HandFit,
         }
     }
 
-    /// Iterates over the cells that the instance fills, with their hands,
-    /// in the order of their positions in the line.
-    pub(crate) fn placements(&self) -> impl Iterator<Item = (Cell, Hand)> + use<> {
-        let Instance { line, place, .. } = *self;
-        bits(place[0] | place[1] | place[2]).map(move |pos| {
-            let hand = Hand::ALL
-                .into_iter()
-                .find(|hand| place[hand.index()] >> pos & 1 != 0)
-                .expect("the position takes a hand");
-            (line.cell(pos), hand)
+    /// Iterates over the actions of the instance, in the order of the
+    /// positions of their cells and, for one cell, of their hands.
+    pub(crate) fn actions(&self) -> impl Iterator<Item = Action> + use<> {
+        let Instance { line, effect, .. } = *self;
+        let Effect { place, eliminate } = effect;
+        let changed = (place.iter().chain(&eliminate)).fold(0, |all, positions| all | positions);
+        bits(changed).flat_map(move |pos| {
+            let cell = line.cell(pos);
+            Hand::ALL.into_iter().filter_map(move |hand| {
+                let has = |positions: [u16; 3]| positions[hand.index()] >> pos & 1 != 0;
+                if has(place) {
+                    Some(Action::Place { cell, hand })
+                } else {
+                    has(eliminate).then_some(Action::Eliminate { cell, hand })
+                }
+            })
         })
+    }
+
+    /// Does to `state`, the one that the instance was found on, what the
+    /// actions say.
+    pub(crate) fn apply(&self, state: &mut State) {
+        let Effect { place, eliminate } = self.effect;
+        for hand in Hand::ALL {
+            for pos in bits(place[hand.index()]) {
+                state.place(self.line.cell(pos), hand);
+            }
+            for pos in bits(eliminate[hand.index()]) {
+                state.mark(self.line.cell(pos), hand);
+            }
+        }
     }
 
     /// The instance as a step of a solution, with the reason written out.
@@ -141,26 +207,25 @@ impl Instance {
     pub(crate) fn step(&self, state: &State, table: &Table) -> Step {
         Step {
             technique: self.technique(),
-            actions: self
-                .placements()
-                .map(|(cell, hand)| Action::Place { cell, hand })
-                .collect(),
+            actions: self.actions().collect(),
             reason: self.reason(state, table),
         }
     }
 
-    /// Why the cells of the instance hold their hands.
+    /// Why the actions of the instance are right.
     fn reason(&self, state: &State, table: &Table) -> Reason {
         match self.kind {
             Kind::Sign { slot, from } => sign::reason(state, self.line, slot, from),
             Kind::LastHand { .. } => {
-                let (cell, hand) = self.placements().next().expect("an instance fills a cell");
-                last_hand::reason(state, table, cell, hand)
+                let action = self.actions().next().expect("the instance fills a cell");
+                last_hand::reason(state, table, action.cell(), action.hand())
             }
             Kind::LastPlace { hand, .. } => {
-                let taking = self.place[hand.index()];
+                let taking = self.effect.place[hand.index()];
                 last_place::reason(state, table, self.line, hand, taking)
             }
+            Kind::LineCount { hand } => line_count::reason(state, table, self.line, hand),
+            Kind::HandFit { hand } => hand_fit::reason(state, table, self.line, hand),
         }
     }
 }

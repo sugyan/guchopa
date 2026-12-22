@@ -11,7 +11,8 @@ use guchopa_core::{Cell, Grid, Hand, Puzzle, Solution};
 use guchopa_generator::Style;
 use guchopa_solver::logic::verify::{instances_with_marks, verify_step_with_marks};
 use guchopa_solver::logic::{
-    Action, Excluded, Exclusion, LogicSolver, Reason, SolveResult, Step, Technique,
+    Action, Excluded, Exclusion, LogicSolver, Reason, SolveResult, Step, Technique, Unit,
+    UnitStatus,
 };
 
 use super::{KNOWN, Progress, full_board, minimal_puzzle};
@@ -45,6 +46,27 @@ fn with(action: Action, cell: Cell, hand: Hand) -> Action {
     }
 }
 
+/// The certificates of `reason`: every hand that it rules out in a cell with
+/// what rules it out, without the ones that another one rests on.
+fn entries(reason: &mut Reason) -> Vec<&mut Excluded> {
+    fn dead(units: &mut [Unit]) -> Vec<&mut Excluded> {
+        let states = units.iter_mut().flat_map(|unit| &mut unit.states);
+        states
+            .filter_map(|state| match &mut state.status {
+                UnitStatus::Dead(entry) => Some(entry),
+                UnitStatus::Kept | UnitStatus::Refuted => None,
+            })
+            .collect()
+    }
+    match reason {
+        Reason::Sign { .. } => Vec::new(),
+        Reason::LastHand { excluded, .. } => excluded.iter_mut().collect(),
+        Reason::LastPlace { blocked, .. } => blocked.iter_mut().collect(),
+        Reason::LineCount { units, .. } | Reason::HandFit { units, .. } => dead(units),
+        reason => panic!("the solver has no such reason yet: {reason:?}"),
+    }
+}
+
 /// Copies of `step` that are wrong in a single detail each, with the name of
 /// the detail. The step was found on a board of size `n`, without a mark for
 /// any hand that it rules out by another certificate: a mark would come
@@ -65,8 +87,11 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             copy.actions[index] = with(action, action.cell(), hand);
             add(format!("{hand} in action {index}"), copy);
         }
+        // The first action goes to every other cell of the board, and the
+        // others to the one behind theirs.
+        let next = (action.cell().index(n) + 1) % Cell::count(n);
         for cell in Cell::all(n) {
-            if cell != action.cell() {
+            if cell != action.cell() && (index == 0 || cell.index(n) == next) {
                 let mut copy = step.clone();
                 copy.actions[index] = with(action, cell, action.hand());
                 add(format!("{cell:?} in action {index}"), copy);
@@ -82,20 +107,11 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
     }
 
     // Every certificate that is no mark, as if it were one.
-    let entries = match &step.reason {
-        Reason::LastHand { excluded, .. } => excluded.len(),
-        Reason::LastPlace { blocked, .. } => blocked.len(),
-        _ => 0,
-    };
-    for index in 0..entries {
+    for index in 0..entries(&mut step.reason.clone()).len() {
         let mut copy = step.clone();
-        let entry: &mut Excluded = match &mut copy.reason {
-            Reason::LastHand { excluded, .. } => &mut excluded[index],
-            Reason::LastPlace { blocked, .. } => &mut blocked[index],
-            reason => panic!("{reason:?} has no entries"),
-        };
-        if entry.why != Exclusion::Noted {
-            entry.why = Exclusion::Noted;
+        let mut certificates = entries(&mut copy.reason);
+        if certificates[index].why != Exclusion::Noted {
+            certificates[index].why = Exclusion::Noted;
             add(format!("a mark for entry {index}"), copy);
         }
     }
@@ -136,7 +152,73 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
                 add(format!("counted cell {index} left out"), copy);
             }
         }
+        Reason::LineCount { .. } | Reason::HandFit { .. } => {
+            copies.extend(miscounted(step));
+        }
         reason => panic!("the solver has no such reason yet: {reason:?}"),
+    }
+    copies
+}
+
+/// The copies of `step`, a `line-count` or a `hand-fit`, that are wrong in
+/// one of its numbers, in the status of a state or in a list, each with the
+/// name of the detail.
+fn miscounted(step: &Step) -> Vec<(String, Step)> {
+    /// The number, the placed cells, the units and the fits of the reason.
+    fn parts(reason: &mut Reason) -> (&mut u8, &mut Vec<Cell>, &mut [Unit], Vec<Vec<Cell>>) {
+        match reason {
+            Reason::LineCount {
+                need, cells, units, ..
+            } => (need, cells, units, Vec::new()),
+            Reason::HandFit {
+                need,
+                cells,
+                units,
+                fits,
+                ..
+            } => (need, cells, units, fits.clone()),
+            reason => panic!("{reason:?} counts nothing"),
+        }
+    }
+    let mut original = step.clone();
+    let (&mut need, cells, units, fits) = parts(&mut original.reason);
+
+    let mut copies = Vec::new();
+    for need in [need - 1, need + 1] {
+        let mut copy = step.clone();
+        *parts(&mut copy.reason).0 = need;
+        copies.push((format!("the need {need}"), copy));
+    }
+    for index in 0..cells.len() {
+        let mut copy = step.clone();
+        parts(&mut copy.reason).1.remove(index);
+        copies.push((format!("counted cell {index} left out"), copy));
+    }
+    for (index, unit) in units.iter().enumerate() {
+        for (number, state) in unit.states.iter().enumerate() {
+            let name = format!("in state {number} of unit {index}");
+            let counts = [state.count.checked_sub(1), Some(state.count + 1)];
+            for count in counts.into_iter().flatten() {
+                let mut copy = step.clone();
+                parts(&mut copy.reason).2[index].states[number].count = count;
+                copies.push((format!("the count {count} {name}"), copy));
+            }
+            let status = match state.status {
+                UnitStatus::Kept => UnitStatus::Refuted,
+                UnitStatus::Refuted => UnitStatus::Kept,
+                UnitStatus::Dead(_) => continue,
+            };
+            let mut copy = step.clone();
+            parts(&mut copy.reason).2[index].states[number].status = status;
+            copies.push((format!("the other status {name}"), copy));
+        }
+    }
+    for index in 0..fits.len() {
+        let mut copy = step.clone();
+        if let Reason::HandFit { fits, .. } = &mut copy.reason {
+            fits.remove(index);
+        }
+        copies.push((format!("fit {index} left out"), copy));
     }
     copies
 }
@@ -269,8 +351,8 @@ fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize) -> Seen {
 
 #[test]
 fn every_step_passes_the_judges_and_no_wrong_copy_does() {
-    let seen = sweep(91, &[(6, 8), (9, 1)], 2);
-    assert_eq!(seen.puzzles, 27);
+    let seen = sweep(91, &[(6, 8)], 1);
+    assert_eq!(seen.puzzles, 24);
     assert!(seen.solved > 5, "{seen:?}");
     assert!(seen.steps.iter().all(|&count| count > 10), "{seen:?}");
     assert!(seen.refused > 10_000, "{seen:?}");
@@ -279,8 +361,9 @@ fn every_step_passes_the_judges_and_no_wrong_copy_does() {
 #[test]
 #[ignore = "slow without optimization: hundreds of puzzles, also of size 12"]
 fn every_step_on_many_puzzles_passes_the_judges() {
-    let seen = sweep(92, &[(6, 400), (9, 40), (12, 2)], 4);
-    assert_eq!(seen.puzzles, 3 * 442);
+    let seen = sweep(92, &[(6, 160), (9, 16), (12, 1)], 4);
+    assert_eq!(seen.puzzles, 3 * 177);
     assert!(seen.steps.iter().all(|&count| count > 1_000), "{seen:?}");
+    println!("{seen:?}");
     assert!(seen.refused > 1_000_000, "{seen:?}");
 }

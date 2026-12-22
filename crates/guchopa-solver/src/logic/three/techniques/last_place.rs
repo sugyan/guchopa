@@ -34,9 +34,7 @@ pub(super) fn scan(
     let (here, below) = (free(level), level.below().map(free));
     for line in Line::all(state.size()) {
         for hand in Hand::ALL {
-            let Some(need) = state.quota().checked_sub(state.count(line, hand)) else {
-                continue;
-            };
+            let need = state.need(line, hand);
             let free = here[hand.index()].line(line);
             if need == 0 || free.count_ones() != u32::from(need) {
                 continue;

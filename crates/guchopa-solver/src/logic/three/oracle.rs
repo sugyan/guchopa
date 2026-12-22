@@ -11,8 +11,9 @@ use guchopa_core::{Cell, Hand, HandSet, Puzzle, Solution};
 
 use super::state::State;
 use super::table::{Level, Table};
-use super::techniques::{ON_BOARD, scan};
-use crate::logic::Marks;
+use super::techniques::{Limits, ON_BOARD, scan};
+use crate::logic::step::Action;
+use crate::logic::{LogicConfig, Marks};
 use crate::testing::{Lcg, THREE, blur, cut, full_board_of};
 use crate::{ExactSolver, Solver};
 
@@ -58,11 +59,16 @@ impl Tally {
                 self.exclusions += 1;
             }
         }
+        let limits = Limits::of(&LogicConfig::default());
         for (technique, count) in ON_BOARD.into_iter().zip(&mut self.instances) {
-            let _ = scan(technique, &state, &mut table, &mut |instance| {
-                for (cell, hand) in instance.placements() {
-                    let forced = HandSet::only(hand);
-                    assert_eq!(there(cell), forced, "{instance:?}\n{}", context());
+            let _ = scan(technique, &state, &mut table, limits, &mut |instance| {
+                for action in instance.actions() {
+                    let left = there(action.cell());
+                    let holds = match action {
+                        Action::Place { hand, .. } => left == HandSet::only(hand),
+                        Action::Eliminate { hand, .. } => !left.contains(hand),
+                    };
+                    assert!(holds, "{action:?} of {instance:?}\n{}", context());
                 }
                 *count += 1;
                 ControlFlow::Continue(())

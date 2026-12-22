@@ -278,7 +278,7 @@ impl Technique {
     /// The ladder of the three-hand game: its techniques in the order in
     /// which the solver tries them, the cheapest first.
     ///
-    /// The solver knows the first seven so far and stops where one of the
+    /// The solver knows the first nine so far and stops where one of the
     /// others would be needed.
     pub const THREE_HAND_LADDER: [Technique; 12] = [
         Technique::Sign,
@@ -382,7 +382,8 @@ pub struct Step {
     pub technique: Technique,
     /// What the step does. There is at least one action, and none of them
     /// states what the board already shows. The actions of a step that
-    /// looks at one line are in the order of their positions in the line.
+    /// looks at one line are in the order of their positions in the line,
+    /// and two hands that one cell loses are in the order of the hands.
     pub actions: Vec<Action>,
     /// Why the actions are right.
     pub reason: Reason,
