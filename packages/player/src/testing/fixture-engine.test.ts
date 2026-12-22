@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { engineErrorCode } from "../engine/errors.js";
 import { isSeed } from "../engine/seed.js";
-import type { Board, GenerateRequest, Hint } from "../engine/types.js";
+import type { Board, Difficulty, GenerateRequest, Hint, Style } from "../engine/types.js";
 import { createFixtureEngine } from "./fixture-engine.js";
 import { fixtures } from "./fixtures.js";
 import { allSampleSteps, samplePuzzle, sampleSteps } from "./steps.js";
@@ -28,7 +28,8 @@ describe("info", () => {
   test("lists what the fixtures can serve", async () => {
     const info = await createFixtureEngine().info();
     expect(info.generatorVersion).toBe(0);
-    expect(info.games).toEqual([
+    expect(info.games).toHaveLength(2);
+    expect(info.games.slice(0, 1)).toStrictEqual([
       {
         rules: { hands: 2 },
         sizes: [
@@ -41,6 +42,46 @@ describe("info", () => {
           { size: 10, styles: [{ style: "mixed", difficulties: ["easy"] }] },
         ],
       },
+    ]);
+  });
+
+  test("lists the three-hand game as an engine offers it, with a ladder of its own", async () => {
+    const { games } = await createFixtureEngine().info();
+    const offer = (style: Style, ...difficulties: Difficulty[]) => ({ style, difficulties });
+    expect(games[1]).toMatchObject({
+      rules: { hands: 3 },
+      sizes: [
+        {
+          size: 6,
+          styles: [
+            offer("mixed", "easy", "medium", "hard", "expert"),
+            offer("sign-heavy", "easy", "medium", "hard", "expert"),
+            offer("classic", "easy"),
+          ],
+        },
+        {
+          size: 9,
+          styles: [
+            offer("mixed", "easy", "medium", "hard", "expert"),
+            offer("sign-heavy", "easy", "medium", "hard"),
+            offer("classic", "easy", "hard", "expert"),
+          ],
+        },
+      ],
+    });
+    expect(games[1]?.techniques?.map((rung) => `${rung.technique} ${rung.difficulty}`)).toEqual([
+      "sign easy",
+      "last-hand easy",
+      "last-place easy",
+      "linked-last-hand medium",
+      "linked-last-place medium",
+      "chained-last-hand hard",
+      "chained-last-place hard",
+      "line-count hard",
+      "hand-fit hard",
+      "line-fit hard",
+      "what-if-short expert",
+      "what-if-long master",
     ]);
   });
 
@@ -118,7 +159,28 @@ describe("generate", () => {
     expect(await rejection(engine.generate(request({ size: 12 })))).toBe("unsupported");
     expect(await rejection(engine.generate(request({ difficulty: "hard" })))).toBe("unsupported");
     expect(await rejection(engine.generate(request({ style: "classic" })))).toBe("unsupported");
-    expect(await rejection(engine.generate(request({ rules: { hands: 3 } })))).toBe("unsupported");
+    const three = request({ rules: { hands: 3 } });
+    expect(await rejection(engine.generate({ ...three, size: 12 }))).toBe("unsupported");
+    expect(await rejection(engine.generate({ ...three, difficulty: "master" }))).toBe(
+      "unsupported",
+    );
+    expect(
+      await rejection(engine.generate({ ...three, style: "classic", difficulty: "hard" })),
+    ).toBe("unsupported");
+  });
+
+  test("serves a puzzle for everything that it lists", async () => {
+    const engine = createFixtureEngine();
+    for (const { rules, sizes } of (await engine.info()).games) {
+      for (const { size, styles } of sizes) {
+        for (const { style, difficulties } of styles) {
+          for (const difficulty of difficulties) {
+            const result = await engine.generate({ rules, size, style, difficulty, seed: "9" });
+            expect(result).toMatchObject({ style, difficulty, puzzle: { rules, size } });
+          }
+        }
+      }
+    }
   });
 
   test("serves only the fixtures it is given", async () => {
@@ -245,14 +307,6 @@ describe("hint", () => {
     expect(await rejection(engine.hint({ ...puzzle, signs }, board()))).toBe("unsupported");
     const only = createFixtureEngine({ fixtures: [fixtures.easy6] });
     expect(await rejection(only.hint(puzzle, board()))).toBe("unsupported");
-  });
-
-  test("rejects the three-hand game, which it has no hints for", async () => {
-    const { puzzle: three, solution } = fixtures.threeHands6;
-    const engine = createFixtureEngine();
-    // Not stuck, not solved, no mistakes: any of these would be an answer.
-    expect(await rejection(engine.hint(three, { cells: three.givens }))).toBe("unsupported");
-    expect(await rejection(engine.hint(three, { cells: solution }))).toBe("unsupported");
   });
 
   test("can be scripted", async () => {

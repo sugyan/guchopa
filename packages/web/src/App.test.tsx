@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Engine, GenerateResult } from "guchopa-player";
-import { createFixtureEngine, fixtures } from "guchopa-player/testing";
+import { allFixtures, createFixtureEngine, fixtures } from "guchopa-player/testing";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
@@ -199,8 +199,27 @@ describe("the start", () => {
     expect(added()).toBe(0);
   });
 
-  it("shows the game that the engine has in place of the three-hand game of a link", async () => {
+  it("shows the three-hand game of a link where the engine has it", async () => {
     const engine = engineWithSeeds();
+    const generate = vi.spyOn(engine, "generate");
+    const { added } = visit("/?hands=3&size=9&difficulty=hard&style=classic&seed=5", engine);
+    await board(9);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 3 },
+      size: 9,
+      seed: "5",
+      difficulty: "hard",
+      style: "classic",
+    });
+    expect(givens()).toBe(count(fixtures.threeClassicHard9.puzzle.givens));
+    expect(address()).toBe("/?hands=3&size=9&difficulty=hard&style=classic&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("shows the game that the engine has in place of the three-hand game of a link", async () => {
+    // The real engine offers the two-hand game only.
+    const twoHands = allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 2);
+    const engine = createFixtureEngine({ fixtures: twoHands });
     const generate = vi.spyOn(engine, "generate");
     const { added } = visit("/?hands=3&size=6&seed=5", engine);
     await board(6);

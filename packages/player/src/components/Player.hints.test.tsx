@@ -975,10 +975,13 @@ describe("a three-hand puzzle", () => {
     }
   });
 
-  it("gets the same answer from the fixture engine", async () => {
+  it("has none either where the engine has a step for it", async () => {
     const engine = createFixtureEngine();
-    await expect(
-      engine.hint(threeHands6.puzzle, { cells: threeHands6.puzzle.givens }),
-    ).rejects.toMatchObject({ code: "unsupported" });
+    const { puzzle } = threeHands6;
+    expect((await engine.hint(puzzle, { cells: puzzle.givens })).kind).toBe("step");
+    const { user } = setup(threeHands6, { engine });
+    await user.click(button("Hint"));
+    expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
+    expect(closed()).toBe(true);
   });
 });
