@@ -4,13 +4,14 @@
 //! `hints.txt` has boards with notes and the hint for each, or the error: how
 //! the notes of a player act and what is no board of a puzzle. The games play
 //! puzzles from the givens to the end: with hints alone, where every hint has
-//! to be the step that the rating takes there, and with entries of the
+//! to be the step that the rating takes there, also on the puzzles that the
+//! generator makes for everything that it offers, and with entries of the
 //! player and notes of every kind between the hints, where nothing is
 //! promised but that a hint is right, that its certificates can be checked
 //! with the notes, and that the game comes to an end.
 
 use guchopa_core::{Board, Cell, Hand, HandSet, Hands, Line, Puzzle, Solution};
-use guchopa_generator::Style;
+use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
 use guchopa_solver::logic::verify::verify_step_with_marks;
 use guchopa_solver::logic::{
     Action, Difficulty, Hint, HintError, InvalidBoard, LogicConfig, LogicSolver, Marks, Step,
@@ -19,7 +20,7 @@ use guchopa_solver::logic::{
 use guchopa_solver::{ExactSolver, Solver};
 use serde_json::{Value, json};
 
-use super::{full_board, minimal_puzzle, puzzle_within};
+use super::{THREE, full_board, minimal_puzzle, puzzle_within};
 use crate::common::Lcg;
 
 /// Requests with their answers: each has a name, a drawing, the board as the
@@ -363,6 +364,55 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
     assert_eq!((seen.games, seen.automatic), (3 * 6 * 73, 3 * 145));
     assert!(seen.rated.iter().all(|&count| count > 100), "{seen:?}");
     assert!(seen.stuck > 0 && seen.beyond > 0, "{seen:?}");
+}
+
+/// Plays the puzzles that `generate` makes with hints alone: for every size,
+/// every style and every difficulty that it offers, and for a request without
+/// a difficulty, those of the first `seeds` seeds. All of them are rated, so
+/// every hint is a step of the rating, and the last one solves the puzzle. A
+/// third of the games are played with automatic candidates.
+fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
+    let mut seen = Seen::default();
+    for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
+        let targets = entry.difficulties.iter().copied().map(Some);
+        for difficulty in targets.chain([None]) {
+            let params = GeneratorParams {
+                rules: THREE,
+                size: entry.size,
+                style: entry.style,
+                difficulty,
+            };
+            for seed in 0..seeds(entry.size) {
+                let made = generate_seeded(seed, &params).expect("an offered request");
+                let before = seen.rated[made.difficulty as usize];
+                let automatic = (seed + seen.games as u64) % 3 == 2;
+                play_with_hints_alone(&made.puzzle, &made.solution, automatic, &mut seen);
+                // The rating of the game is the one of the generator.
+                assert_eq!(seen.rated[made.difficulty as usize], before + 1);
+                assert!(difficulty.is_none_or(|target| target == made.difficulty));
+            }
+        }
+    }
+    assert_eq!((seen.stuck, seen.beyond), (0, 0), "{seen:?}");
+    seen
+}
+
+#[test]
+fn a_game_with_hints_alone_on_a_generated_puzzle_takes_the_steps_of_the_rating() {
+    let seen = games_on_generated_puzzles(|_| 1);
+    // The generator makes no master puzzles of this game.
+    let [rated @ .., master] = seen.rated;
+    assert!(rated.iter().all(|&count| count > 0), "{seen:?}");
+    assert_eq!(master, 0, "{seen:?}");
+    assert!(seen.automatic > 0 && seen.automatic < seen.games);
+}
+
+#[test]
+#[ignore = "slow without optimization: more than a thousand games"]
+fn many_games_with_hints_alone_on_generated_puzzles_take_the_steps_of_the_rating() {
+    let seen = games_on_generated_puzzles(|size| if size == 6 { 100 } else { 30 });
+    println!("{seen:?}");
+    assert!(seen.rated[..4].iter().all(|&count| count > 100), "{seen:?}");
 }
 
 /// Notes of a player for some of the cells: any set of hands, whether or not
