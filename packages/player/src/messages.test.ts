@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import techniques from "../../../docs/techniques.md?raw";
 import { defaultMessages as messages, type CellDescription } from "./messages.js";
 
 const cell: CellDescription = {
@@ -530,5 +531,23 @@ describe("the form and the notices of the app", () => {
       "Hands only",
       "Hard",
     ]);
+  });
+});
+
+describe("the names of the techniques", () => {
+  it("are those of the document that explains them", () => {
+    // A heading gives the name and the technique: "5. Blocked = pair (`equal-pair-capped`)". The
+    // document writes the sign for different hands as the text format does.
+    const titles = [...techniques.matchAll(/^###? .*$/gm)].flatMap(([heading]) =>
+      [...heading.matchAll(/\d+\. (.+?) \(`([a-z-]+)`\)/g)].map(([, name, technique]) => [
+        technique,
+        name,
+      ]),
+    );
+    const names = Object.entries(messages.hints.technique).map(([technique, { name }]) => [
+      technique,
+      name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
+    ]);
+    expect(titles).toEqual(names);
   });
 });

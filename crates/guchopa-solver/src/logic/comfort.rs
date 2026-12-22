@@ -111,8 +111,8 @@ impl LogicSolver {
     /// a puzzle with one solution it does, because every step of such a
     /// technique is sound.
     ///
-    /// A generator asks this of its easy and its medium puzzles, with a
-    /// solver that stops at that tier.
+    /// A generator asks this of a puzzle that is wanted easy or medium,
+    /// with a solver that stops at that tier.
     ///
     /// ```
     /// use guchopa_core::Puzzle;

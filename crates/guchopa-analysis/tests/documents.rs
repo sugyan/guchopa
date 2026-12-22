@@ -1,0 +1,518 @@
+//! Holds the documents in `docs/` to the engine: the examples are read out
+//! of the Markdown files, so a document that is wrong fails here.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use guchopa_core::{Board, Cell, Hand, Hands, Puzzle, Rules};
+use guchopa_generator::{
+    GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
+};
+use guchopa_solver::logic::{
+    Action, Contradiction, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Step, Technique,
+    deductions,
+};
+use guchopa_solver::{ExactSolver, Uniqueness};
+
+/// The rules of the two-hand game.
+const TWO: Rules = Rules { hands: Hands::Two };
+
+/// The root of the repository.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The text of a file of the repository.
+fn text(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// The text of a document in `docs/`.
+fn document(name: &str) -> String {
+    text(&root().join("docs").join(name))
+}
+
+/// The lines of a document with the word whether they are inside a fenced
+/// block. The fences themselves are left out.
+fn lines(document: &str) -> impl Iterator<Item = (bool, &str)> {
+    let mut inside = false;
+    document.lines().filter_map(move |line| {
+        if line.starts_with("```") {
+            inside = !inside;
+            return None;
+        }
+        Some((inside, line))
+    })
+}
+
+/// The lines of every block of a document that is fenced as `text`.
+fn blocks(document: &str) -> Vec<Vec<&str>> {
+    let mut blocks = document.split("\n```text\n");
+    blocks.next();
+    blocks
+        .map(|rest| {
+            let (block, _) = rest.split_once("\n```\n").expect("a fence ends the block");
+            block.lines().collect()
+        })
+        .collect()
+}
+
+/// The puzzle that the lines of a board draw.
+fn board(lines: &[&str]) -> Puzzle {
+    let drawn = lines.join("\n");
+    drawn
+        .parse()
+        .unwrap_or_else(|error| panic!("{error}:\n{drawn}"))
+}
+
+/// The cells and hands of some actions, as the command-line tool lists
+/// them.
+fn cells(actions: &[Action]) -> String {
+    let cells = actions.iter().map(|action| {
+        let (cell, hand) = (action.cell(), action.hand());
+        format!("r{}c{}={}", cell.row + 1, cell.col + 1, hand.letter())
+    });
+    cells.collect::<Vec<String>>().join(" ")
+}
+
+/// A step as `docs/techniques.md` writes it below a board.
+fn step_line(step: &Step) -> String {
+    let mut line = format!("{}: {}", step.technique, cells(&step.actions));
+    if let Reason::WhatIf { chain, .. } = &step.reason {
+        line += &format!(" (chain of {})", deductions(chain).count());
+    }
+    line
+}
+
+/// The chain of a what-if as `docs/techniques.md` writes it, or nothing for
+/// another step.
+fn chain_lines(step: &Step) -> Vec<String> {
+    let Reason::WhatIf {
+        cell,
+        assumed,
+        chain,
+        contradiction,
+    } = &step.reason
+    else {
+        return Vec::new();
+    };
+    let place = |cell, hand| cells(&[Action::Place { cell, hand }]);
+    let mut lines = vec![format!("suppose {}", place(*cell, *assumed))];
+    for deduction in deductions(chain) {
+        // The name of a reason of one line is that of its technique.
+        let technique = Technique::LADDER.into_iter().find(|technique| {
+            let kind = format!("{:?}", deduction[0].reason);
+            kind.starts_with(&format!("{technique:?} "))
+        });
+        let actions: Vec<Action> = deduction.iter().map(|link| link.action).collect();
+        lines.push(format!(
+            "round {}, {}: {}",
+            deduction[0].round,
+            technique.expect("a chain is made of techniques of a line"),
+            cells(&actions)
+        ));
+    }
+    lines.push(match contradiction {
+        Contradiction::Conflict { cell } => {
+            let [rock, paper] = [Hand::Rock, Hand::Paper].map(|hand| place(*cell, hand));
+            format!("contradiction: {rock} and {paper} at once")
+        }
+        Contradiction::Rule { violation } => format!("contradiction: {violation}"),
+    });
+    lines
+}
+
+#[test]
+fn every_example_of_the_techniques_is_the_step_of_the_solver() {
+    let document = document("techniques.md");
+    let solver = LogicSolver::default();
+    let exact = ExactSolver::new();
+    let mut described = Vec::new();
+    // The headings of the second level are the tiers, and those of the
+    // third level number and name the techniques.
+    for tier in document.split("\n## ").skip(1) {
+        let (tier, parts) = tier.split_once('\n').expect("a heading ends");
+        for part in parts.split("\n### ").skip(1) {
+            let (heading, body) = part.split_once('\n').expect("a heading ends");
+            let named: Vec<Technique> = heading
+                .split("(`")
+                .skip(1)
+                .map(|name| {
+                    let (name, _) = name.split_once("`)").expect("the name ends");
+                    Technique::LADDER
+                        .into_iter()
+                        .find(|technique| technique.to_string() == name)
+                        .unwrap_or_else(|| panic!("{name} is no technique"))
+                })
+                .collect();
+            for technique in &named {
+                described.push(*technique);
+                let number = described.len();
+                assert!(heading.contains(&format!("{number}. ")), "{heading}");
+                let name = technique.difficulty().to_string();
+                assert!(tier.to_lowercase().contains(&name), "{heading}: {tier}");
+            }
+
+            // Every block is a board with its step or the chain of the
+            // step above it.
+            let mut shown = Vec::new();
+            let mut chains: Vec<String> = Vec::new();
+            for block in blocks(body) {
+                if block[0].starts_with("suppose ") {
+                    assert_eq!(block, chains, "{heading}");
+                    chains.clear();
+                    continue;
+                }
+                assert!(chains.is_empty(), "{heading}: a chain is not told");
+                let (line, drawn) = block.split_last().expect("a block has lines");
+                let puzzle = board(drawn);
+                let step = solver
+                    .next_step(&puzzle, puzzle.givens())
+                    .expect("a puzzle of the two-hand game")
+                    .unwrap_or_else(|| panic!("{heading}: the solver has no step"));
+                assert_eq!(*line, step_line(&step), "{heading}");
+                // The board is one that can come up in a game: it can be
+                // completed. Those of the what-ifs, and no others, have a
+                // single solution, which a hint asks for.
+                let solutions = exact.count(&puzzle, 2);
+                assert!(solutions > 0, "{heading}");
+                let is_what_if = matches!(step.reason, Reason::WhatIf { .. });
+                assert_eq!(solutions == 1, is_what_if, "{heading}");
+                chains = chain_lines(&step);
+                shown.push(step.technique);
+            }
+            assert!(chains.is_empty(), "{heading}: a chain is not told");
+            shown.dedup();
+            assert_eq!(shown, named, "{heading}");
+        }
+    }
+    assert_eq!(described, Technique::LADDER);
+}
+
+#[test]
+fn a_hint_can_show_a_longer_chain_than_the_difficulty_lets_expect() {
+    let document = document("techniques.md");
+    assert!(document.contains("A hint of the game can show a longer chain than the difficulty"));
+    let params = GeneratorParams {
+        difficulty: Some(Difficulty::Expert),
+        ..GeneratorParams::new(TWO, 6)
+    };
+    let made = generate_seeded(119, &params).expect("the request is offered");
+    assert_eq!(made.difficulty, Difficulty::Expert);
+
+    // One right entry that the solver would not have made yet, and then
+    // nothing but its hints.
+    let solver = LogicSolver::default();
+    let mut board = Board::new(made.puzzle.givens().clone());
+    let cell = Cell { row: 4, col: 1 };
+    board.set(cell, Some(made.solution.get(cell)));
+    let mut techniques = Vec::new();
+    while let Ok(Hint::Step(step)) = solver.hint(&made.puzzle, &board) {
+        for action in &step.actions {
+            board.set(action.cell(), Some(action.hand()));
+        }
+        techniques.push(step.technique);
+    }
+    assert!(board.cells().is_full());
+    assert!(
+        techniques.contains(&Technique::WhatIfLong),
+        "{techniques:?}"
+    );
+}
+
+#[test]
+fn the_puzzle_of_the_rules_is_solved_as_the_page_tells() {
+    let document = document("rules.md");
+    let boards: Vec<Puzzle> = blocks(&document).iter().map(|block| board(block)).collect();
+    assert!(boards.len() > 2);
+
+    // The first board is the puzzle of the seed that the page names.
+    let params = GeneratorParams {
+        difficulty: Some(Difficulty::Easy),
+        ..GeneratorParams::new(TWO, 4)
+    };
+    assert_eq!(params.style, Style::Mixed);
+    let generated = generate_seeded(13, &params).expect("the request is offered");
+    assert_eq!(boards[0], generated.puzzle);
+    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains("the easy 4x4 puzzle with mixed clues and the seed 13."));
+
+    // Every other board has the same signs and more cells of the only
+    // solution, and the last one has them all.
+    let solution = match ExactSolver::new().uniqueness(&boards[0]) {
+        Uniqueness::Unique(solution) => solution,
+        other => panic!("{other:?}"),
+    };
+    for pair in boards.windows(2) {
+        let (before, after) = (&pair[0], &pair[1]);
+        assert_eq!(before.signs(), after.signs());
+        assert!(before.givens().count() < after.givens().count());
+        for (cell, hand) in before.givens().filled() {
+            assert_eq!(after.givens().get(cell), Some(hand), "{after}");
+        }
+        assert!(solution.satisfies(after), "{after}");
+    }
+    let last = boards.last().expect("there are boards").givens();
+    assert_eq!(last.count(), 16);
+}
+
+#[test]
+fn an_easy_puzzle_of_any_difficulty_is_not_the_easy_puzzle_of_its_seed() {
+    let document = document("rules.md");
+    assert!(document.contains("*Any* is a choice of its own."));
+    let any = GeneratorParams::new(TWO, 6);
+    let easy = GeneratorParams {
+        difficulty: Some(Difficulty::Easy),
+        ..any
+    };
+    let [any, easy] = [any, easy].map(|params| {
+        let made = generate_seeded(2, &params);
+        made.expect("the request is offered")
+    });
+    assert_eq!(any.difficulty, Difficulty::Easy);
+    assert_eq!(easy.difficulty, Difficulty::Easy);
+    assert_ne!(any.puzzle, easy.puzzle);
+}
+
+#[test]
+fn the_rules_list_what_the_generator_offers() {
+    let document = document("rules.md");
+    let mut listed = Vec::new();
+    for size in supported_sizes(TWO) {
+        let start = format!("| {size}x{size} | ");
+        let row = document.lines().find_map(|line| line.strip_prefix(&start));
+        let row = row.unwrap_or_else(|| panic!("no line for the size {size}"));
+        let row = row.strip_suffix(" |").expect("the row ends");
+        for (style, difficulties) in Style::ALL.into_iter().zip(row.split(" | ")) {
+            listed.push((*size, style, String::from(difficulties)));
+        }
+    }
+    let offered: Vec<_> = capabilities()
+        .iter()
+        .map(|entry| {
+            let names = entry.difficulties.iter().map(Difficulty::to_string);
+            let names: Vec<String> = names.collect();
+            (entry.size, entry.style, names.join(", "))
+        })
+        .collect();
+    assert_eq!(listed, offered);
+
+    // The names of the styles that the command-line tool takes.
+    for style in Style::ALL {
+        assert!(document.contains(&format!("(`{style}`)")), "{style}");
+    }
+    let version = format!("This page was written for version {GENERATOR_VERSION}.");
+    assert!(document.contains(&version), "{version}");
+}
+
+/// The puzzles of the first seeds of 6x6 with mixed clues, asked for with
+/// `difficulty`, that are rated easy or medium, each with its rating.
+fn easy_and_medium(difficulty: Option<Difficulty>) -> Vec<(Puzzle, Difficulty)> {
+    let params = GeneratorParams {
+        difficulty,
+        ..GeneratorParams::new(TWO, 6)
+    };
+    let made = (0..60).map(|seed| generate_seeded(seed, &params).expect("the request is offered"));
+    made.map(|made| (made.puzzle, made.difficulty))
+        .filter(|(_, rating)| *rating <= Difficulty::Medium)
+        .collect()
+}
+
+#[test]
+fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
+    let comfortable = |(puzzle, rating): &(Puzzle, Difficulty)| {
+        let solver = LogicSolver::new(LogicConfig {
+            max_tier: *rating,
+            ..LogicConfig::default()
+        });
+        solver.comfortable(puzzle) == Ok(true)
+    };
+    let words = document("rules.md");
+    let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
+
+    assert!(
+        words.contains("When you ask for an easy or a medium puzzle, you get a comfortable one.")
+    );
+    for asked in [Difficulty::Easy, Difficulty::Medium] {
+        let puzzles = easy_and_medium(Some(asked));
+        assert_eq!(puzzles.len(), 60);
+        assert!(puzzles.iter().all(comfortable), "{asked}");
+    }
+
+    // The puzzles of the same ratings that nobody asked for by them.
+    assert!(words.contains(
+        "On a board of 6x6 with mixed clues, most of the easy and medium puzzles that come up \
+         this way are not comfortable."
+    ));
+    let puzzles = easy_and_medium(None);
+    let not = puzzles.iter().filter(|one| !comfortable(one)).count();
+    assert!(2 * not > puzzles.len(), "{not} of {}", puzzles.len());
+}
+
+/// The numbers in a text that were measured, as far as they can be told
+/// from others: every percentage, every number with a decimal point and
+/// every whole number from 100 on. A percentage keeps its sign, and the
+/// commas between groups of digits are left out.
+fn measured_numbers(text: &str) -> Vec<String> {
+    let mut words = text.split_whitespace().peekable();
+    let mut numbers = Vec::new();
+    while let Some(word) = words.next() {
+        let word = word.trim_matches(|c: char| !c.is_ascii_digit());
+        let digits = word.replace(',', "");
+        let Ok(number) = digits.parse::<f64>() else {
+            continue;
+        };
+        if words.peek().is_some_and(|next| next.starts_with('%')) {
+            numbers.push(format!("{digits} %"));
+        } else if digits.contains('.') || number >= 100.0 {
+            numbers.push(digits);
+        }
+    }
+    numbers
+}
+
+/// The record of the calibration in two parts: the text that is written by
+/// hand and the generated tables between the markers.
+fn record() -> (String, String) {
+    let document = document("logic-solver-analysis.md");
+    let (before, rest) = document
+        .split_once("\n<!-- guchopa-analysis report: begin -->\n")
+        .expect("the generated part starts");
+    let (generated, after) = rest
+        .split_once("\n<!-- guchopa-analysis report: end -->\n")
+        .expect("the generated part ends");
+    (format!("{before}\n{after}"), String::from(generated))
+}
+
+#[test]
+fn the_numbers_in_a_text_are_found() {
+    assert_eq!(
+        measured_numbers("At 6x6, 5 of 1,457 (54.3 %) and 1.8\n% of 99; 0.88, 300."),
+        ["1457", "54.3 %", "1.8 %", "0.88", "300"]
+    );
+}
+
+/// A number of the text can stand in a table by chance or belong to another
+/// line of it. What this finds is a number that a new report has moved, and
+/// a slip of the pen.
+#[test]
+fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
+    let (written, generated) = record();
+    let generated = measured_numbers(&generated);
+    let check = |text: &str, others: &[&str]| {
+        let prose: Vec<&str> = lines(text)
+            .filter_map(|(fenced, line)| (!fenced).then_some(line))
+            .collect();
+        let numbers = measured_numbers(&prose.join("\n"));
+        let unknown: Vec<&String> = numbers
+            .iter()
+            .filter(|&number| !generated.contains(number))
+            .filter(|&number| !others.contains(&number.as_str()))
+            .collect();
+        assert!(unknown.is_empty(), "in no table: {unknown:?}");
+        for other in others {
+            let used = numbers.iter().any(|number| number == other);
+            assert!(used, "{other} is not in the text any more");
+        }
+        numbers.len()
+    };
+    // The attempts that the rule asks for and that a request may make, and
+    // the shares with their standard errors.
+    let others = ["1500", "10 %", "0.4", "35 %", "1.5"];
+    assert!(check(&written, &others) > 80);
+
+    // The README of the generator quotes the tables on comfort. The others
+    // are differences of two means.
+    let readme = text(&root().join("crates/guchopa-generator/README.md"));
+    let (_, comfort) = readme.split_once("\n### Comfort\n").expect("the section");
+    let (comfort, _) = comfort.split_once("\n`reduce` is ").expect("its end");
+    assert!(check(comfort, &["0.36", "0.52", "1.94"]) > 40);
+}
+
+/// The tables of the record are far too slow to be made here. What can be
+/// checked is that they are those of this version of the generator, which
+/// a change that moves a puzzle or a rating raises, and of this ladder.
+#[test]
+fn the_record_of_the_calibration_is_that_of_this_engine() {
+    let (_, generated) = record();
+    let version = format!("with version {GENERATOR_VERSION} of the generator");
+    assert!(generated.contains(&version), "{version}");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_guchopa-analysis"))
+        .args(["report", "ladder"])
+        .output()
+        .expect("the program starts");
+    let report = String::from_utf8(output.stdout).expect("the report is text");
+    let ladder = report.find("### The ladder").expect("the part is there");
+    assert!(generated.contains(report[ladder..].trim_end()), "{report}");
+}
+
+/// The address of a heading on a page, as the web pages of repositories
+/// make it: small letters, a hyphen for every space, and no other sign.
+fn anchor(heading: &str) -> String {
+    let kept = heading.chars().filter_map(|c| match c {
+        ' ' | '-' => Some('-'),
+        '_' => Some('_'),
+        c if c.is_alphanumeric() => Some(c),
+        _ => None,
+    });
+    kept.collect::<String>().to_lowercase()
+}
+
+#[test]
+fn every_relative_link_of_the_documents_leads_somewhere() {
+    let root = root();
+    let mut documents = vec![root.join("README.md")];
+    for directory in ["docs", "crates", "packages"] {
+        let entries = fs::read_dir(root.join(directory)).expect("the directory is there");
+        for entry in entries {
+            let path = entry.expect("the entry can be read").path();
+            let page = if path.is_dir() {
+                path.join("README.md")
+            } else {
+                path
+            };
+            if page.extension().is_some_and(|extension| extension == "md") && page.is_file() {
+                documents.push(page);
+            }
+        }
+    }
+    documents.sort();
+    assert!(documents.len() > 10, "{documents:?}");
+
+    let mut followed = 0;
+    for page in &documents {
+        let content = text(page);
+        let prose: Vec<&str> = lines(&content)
+            .filter_map(|(fenced, line)| (!fenced).then_some(line))
+            .collect();
+        for target in prose.join("\n").split("](").skip(1) {
+            let (target, _) = target.split_once(')').expect("the link ends");
+            if target.contains("://") {
+                continue;
+            }
+            let (path, heading) = target.split_once('#').unwrap_or((target, ""));
+            let path = if path.is_empty() {
+                page.clone()
+            } else {
+                page.parent().expect("a file has a directory").join(path)
+            };
+            assert!(path.exists(), "{}: {target}", page.display());
+            if !heading.is_empty() {
+                let content = text(&path);
+                let mut headings = lines(&content).filter_map(|(fenced, line)| {
+                    let title = line.trim_start_matches('#');
+                    (!fenced && title.len() < line.len()).then(|| anchor(title.trim()))
+                });
+                assert!(
+                    headings.any(|anchor| anchor == heading),
+                    "{}: {target}",
+                    page.display()
+                );
+            }
+            followed += 1;
+        }
+    }
+    assert!(followed > 20, "{followed} links");
+}

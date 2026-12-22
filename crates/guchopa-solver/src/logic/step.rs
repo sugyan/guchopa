@@ -4,6 +4,8 @@ use std::fmt;
 
 use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 
+use super::techniques::IN_CHAIN;
+
 /// Every technique with its tier, in the order in which the solver tries
 /// them: the ladder.
 ///
@@ -201,6 +203,14 @@ impl Technique {
     /// technique that its solution needs.
     pub const fn difficulty(self) -> Difficulty {
         TIERS[self as usize].1
+    }
+
+    /// Whether a what-if follows the technique: whether the deductions of
+    /// its chain can be of this technique. A what-if follows the techniques
+    /// up to [`Technique::LastPair`]; it never lists the completions of a
+    /// line, counts groups or blocks, or makes another assumption.
+    pub fn is_followed(self) -> bool {
+        IN_CHAIN.contains(&self)
     }
 }
 
@@ -643,6 +653,19 @@ mod tests {
         // Every tier has a technique.
         for tier in Difficulty::ALL {
             assert!(tiers.contains(&tier), "{tier}");
+        }
+    }
+
+    #[test]
+    fn a_what_if_follows_the_techniques_of_the_two_lowest_tiers() {
+        let followed: Vec<Technique> = Technique::LADDER
+            .into_iter()
+            .filter(|technique| technique.is_followed())
+            .collect();
+        assert_eq!(followed, Technique::LADDER[..9]);
+        for technique in Technique::LADDER {
+            let low = technique.difficulty() <= Difficulty::Medium;
+            assert_eq!(technique.is_followed(), low, "{technique}");
         }
     }
 
