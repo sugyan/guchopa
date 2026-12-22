@@ -316,7 +316,9 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
     let mut rng = Lcg::new(11);
     let mut seen = Seen::default();
     for &(size, puzzles) in sizes {
-        let offered = capabilities().iter().filter(|entry| entry.size == size);
+        let offered = capabilities()
+            .iter()
+            .filter(|entry| (entry.rules, entry.size) == (TWO, size));
         for entry in offered {
             let hardest = entry.difficulties.last().copied();
             for difficulty in [None, hardest] {

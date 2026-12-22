@@ -148,11 +148,12 @@ fn the_quick_report_has_every_table() {
         ]
     );
 
-    // The rows follow from what the generator offers.
+    // The rows follow from what the generator offers of the two-hand game.
     let sizes = supported_sizes(TWO).len();
-    let lines = capabilities().len();
+    let table = capabilities().iter().filter(|entry| entry.rules == TWO);
+    let lines = table.clone().count();
     let listed = |chosen: &dyn Fn(Difficulty) -> bool| -> usize {
-        let difficulties = capabilities().iter().flat_map(|entry| entry.difficulties);
+        let difficulties = table.clone().flat_map(|entry| entry.difficulties);
         difficulties
             .filter(|&&difficulty| chosen(difficulty))
             .count()
