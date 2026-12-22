@@ -430,7 +430,7 @@ where the chain would take about 2 and 4.4. The first board of this size in a pr
 for the counts, which take about 0.08 seconds natively and 0.12 to 0.14 in WebAssembly (`speed`
 has the native times). The table then stays for the rest of the process: 5,022 cases and 373,955
 choices, 12 bytes for each choice and about 4.6 MB in all. The memory of a WebAssembly module
-grows by about 8.4 MB while the table is built.
+grows by about 8.8 MB while the table is built.
 
 ### Three hands: the chain of switch moves and trades
 
