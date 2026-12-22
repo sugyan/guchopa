@@ -529,5 +529,4 @@ fn three_hands_are_refused() {
     let puzzle = Puzzle::new(rules, Grid::new(6), Signs::new(6)).unwrap();
     let solver = LogicSolver::default();
     assert!(solver.comfortable(&puzzle).is_err());
-    assert!(solver.instances(&puzzle, &Grid::new(6)).is_err());
 }

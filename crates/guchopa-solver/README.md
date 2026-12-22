@@ -50,7 +50,7 @@ assert_eq!(solver.count(&open, usize::MAX), 8);
 | `ExactSolver`, `Uniqueness` | The solver that finds every solution, and its answer to the question whether a puzzle has none, one or several. |
 | `logic::LogicSolver`, `logic::LogicConfig`, `logic::SolveResult` | The solver that fills a board step by step with techniques that a person can follow, the limits it works within, and what it made of a puzzle. |
 | `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, the cells it fills and the reason, which is enough to check the step. |
-| `logic::Technique`, `logic::Difficulty` | The techniques in the order in which the solver tries them, and the five tiers of difficulty. |
+| `logic::Technique`, `logic::Difficulty` | The techniques of both games in the order in which the solver tries them, and the five tiers of difficulty. |
 | `logic::Excluded`, `logic::Exclusion`, `logic::Marks` | For the three-hand game: a hand that an empty cell cannot hold with the certificate for it, and the hands that earlier steps have ruled out. |
 | `logic::Hint`, `logic::HintError`, `logic::InvalidBoard` | What the solver tells a player about a board in progress, and why it has no answer for a puzzle or a board. |
 
@@ -115,9 +115,12 @@ that has to answer quickly should measure these sizes before it offers them.
 
 ## Logic solver
 
-`logic::LogicSolver` solves a puzzle of the two-hand game the way a person does. It knows a
-ladder of techniques, each a piece of reasoning about one row or column that can be followed
-without trying anything out. It looks for the first place where the cheapest technique applies,
+`logic::LogicSolver` solves a puzzle the way a person does. Each of the two games has a ladder of
+techniques. This section describes the solver with the ladder of the two-hand game; what is
+different with three hands is the subject of [Three hands](#three-hands).
+
+A technique is a piece of reasoning about one row or column that can be followed without trying
+anything out. The solver looks for the first place where the cheapest technique applies,
 fills the cells that follow there, and starts over from the bottom of the ladder. The search
 order is fixed: the techniques in the order of the ladder, for each technique the rows from top
 to bottom and then the columns from left to right, and within a line the order in which the
@@ -207,8 +210,9 @@ The solver answers six questions:
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
 whether a puzzle is at most that hard. The configuration also holds the two limits on the length
-of a chain and the largest number of completions that a step lists. Puzzles of the three-hand
-game are refused with the error `logic::Unsupported`.
+of a chain and the largest number of completions that a step lists. The first four questions are
+answered for both games. A puzzle of the three-hand game has no comfort condition and no hint
+yet; both are refused with the error `logic::Unsupported`.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
 8x8, and prints how the solver rates them, how often each technique makes a step, how long the
@@ -403,6 +407,59 @@ refused with `HintError::InvalidBoard`, and a puzzle of the three-hand game with
 The hints of a game that starts at the givens and follows every hint are the steps of
 `solve_with_difficulty`, for as long as the solver has a step. On a puzzle that it does not
 rate they can go on where its steps end.
+
+### Three hands
+
+A cell of the three-hand game that does not hold a hand still has two left. So most of what the
+placed cells and the signs say about an empty cell is what it *cannot* hold, and the techniques
+of this game start from there.
+
+Before a technique looks at a board, the solver notes for every empty cell the hands that are
+*excluded* in it. This bookkeeping, the *exclusion table*, is no step. Every exclusion comes with
+one certificate, a `logic::Exclusion`, and has a *reach*, the number of signs that the
+certificate looks through. In the table, `q` is how often a full line holds each hand, which is a
+third of the size of the board, and a *link* is a sign that fixes the hand at its other end: `=`,
+`<` or `>`, but not `x`.
+
+| Kind | Reach | The hand is excluded in the cell because |
+|---|---|---|
+| `noted` | 0 | an earlier step has ruled it out there |
+| `quota` | 0 | the row or the column of the cell holds it `q` times already |
+| `triple` | 0 | two placed cells next to the cell hold it and would make three in a row with it |
+| `differ` | 0 | an `x` joins the cell to a placed cell that holds it |
+| `pair-quota` | 1 | an `=` joins the cell to an empty cell, both would hold it, and their line lacks it only once |
+| `pair-capped` | 1 | an `=` joins the cell to an empty cell, and the two would make three in a row with the cell before or behind them |
+| `linked` | 1 more than the certificate it rests on | a link joins the cell to an empty cell that would then have to hold a hand that is excluded there |
+
+The table is made in rounds, one for every reach, and an exclusion keeps the first certificate
+of the smallest reach in a fixed order: the kinds in the order above, the row of the cell before
+its column, and its neighbours in the order left, right, up, down. A board therefore always gives
+the same certificates. An exclusion is not remembered: every board gets a table of its own.
+
+| # | Technique | Tier | Premise and conclusion |
+|---|---|---|---|
+| 1 | `sign` | easy | One end of a link is placed: the other end holds the hand that the link asks for. |
+| 2 | `last-hand` | easy | Two of the three hands are excluded in a cell, with reach 0: it holds the third. |
+| 3 | `last-place` | easy | A line needs a hand as many times more as it has empty cells in which the hand is not excluded, with reach 0: it goes into all of them. |
+| 4 | `linked-last-hand` | medium | As 2, with exclusions of reach 1 at most. |
+| 5 | `linked-last-place` | medium | As 3, with exclusions of reach 1 at most. |
+| 6 | `chained-last-hand` | hard | As 2, with every exclusion of the table. |
+| 7 | `chained-last-place` | hard | As 3, with every exclusion of the table. |
+
+A place belongs to the first of the three forms that shows it: a cell that is left with one hand
+at reach 0 is a `last-hand` and nothing else. The solver goes through the board line by line for
+`sign`, with the rows before the columns; cell by cell in row-major order for the forms of
+`last-hand`; and for those of `last-place` line by line, and in each line rock before paper
+before scissors.
+
+The ladder goes on with five more techniques, `line-count`, `hand-fit`, `line-fit` and the two
+what-ifs, which `Technique::THREE_HAND_LADDER` lists. The solver does not know them yet. Where one
+of them is needed it stops, and the puzzle is unrated.
+
+Those techniques can also rule a hand out in a cell without filling it. A solution carries these
+eliminations along as *marks*, `logic::Marks`, and `next_step_with_marks` and
+`instances_with_marks` take them next to the placed cells. The seven techniques above only fill
+cells, so the marks that they read come from the caller.
 
 ### JSON
 

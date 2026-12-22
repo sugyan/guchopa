@@ -2,7 +2,7 @@
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Puzzle};
 use guchopa_solver::logic::{
-    Difficulty, LogicConfig, LogicSolver, Reason, SolveResult, Technique, Unsupported, deductions,
+    Difficulty, LogicConfig, LogicSolver, Reason, SolveResult, Technique, deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -256,15 +256,27 @@ fn a_puzzle_beyond_the_techniques_is_unrated() {
 }
 
 #[test]
-fn the_example_with_three_hands_is_refused() {
+fn the_example_with_three_hands_needs_a_technique_that_is_missing() {
     let puzzle: Puzzle = THREE_HANDS.parse().unwrap();
     assert_eq!(puzzle.rules().hands, Hands::Three);
     let solver = LogicSolver::default();
-    let refused = Unsupported {
-        rules: puzzle.rules(),
-    };
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
 
-    assert_eq!(solver.solve_with_difficulty(&puzzle), Err(refused));
-    assert_eq!(solver.solvable(&puzzle), Err(refused));
-    assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Err(refused));
+    // The puzzle has one solution. The solver knows the first seven
+    // techniques of the ladder and gets some way with them; then it needs a
+    // `line-count`.
+    let unique = ExactSolver::new().uniqueness(&puzzle);
+    let Uniqueness::Unique(solution) = unique else {
+        panic!("the puzzle has one solution");
+    };
+    assert_eq!((result.solution, result.difficulty), (None, None));
+    assert_eq!(solver.solvable(&puzzle), Ok(false));
+    let uses = Technique::THREE_HAND_LADDER.map(|technique| {
+        let steps = result.steps.iter();
+        steps.filter(|step| step.technique == technique).count()
+    });
+    assert_eq!(uses, [6, 7, 1, 2, 0, 0, 1, 0, 0, 0, 0, 0]);
+    for action in result.steps.iter().flat_map(|step| &step.actions) {
+        assert_eq!(action.hand(), solution.get(action.cell()));
+    }
 }

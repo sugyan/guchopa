@@ -43,8 +43,8 @@ pub enum Hint {
 /// Why [`LogicSolver::hint`] has no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HintError {
-    /// The puzzle belongs to a game whose techniques the solver does not
-    /// know.
+    /// The puzzle belongs to a game that the solver gives no hints for: so
+    /// far the three-hand game.
     Unsupported(Unsupported),
     /// The board is not a board of the puzzle.
     InvalidBoard(InvalidBoard),

@@ -368,7 +368,7 @@ pub(crate) fn bits(set: u16) -> impl Iterator<Item = u8> {
 }
 
 /// The cells of `line` at the positions of a set, in ascending order.
-fn cells(line: Line, positions: u16) -> Vec<Cell> {
+pub(crate) fn cells(line: Line, positions: u16) -> Vec<Cell> {
     bits(positions).map(|pos| line.cell(pos)).collect()
 }
 

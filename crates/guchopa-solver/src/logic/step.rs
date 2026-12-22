@@ -48,6 +48,11 @@ pub(crate) const LONG_CHAIN: u8 = 12;
 /// otherwise.
 pub(crate) const MAX_COMPLETIONS: u8 = 3;
 
+/// The largest reach of an [`Exclusion`] that a technique of the medium tier
+/// and a what-if of the three-hand game look at. It is no setting: the
+/// names of the techniques depend on it.
+pub(crate) const NEAR_REACH: usize = 1;
+
 // The table is indexed by the technique, so it has to list the techniques in
 // the order of their declaration. A solver tries the techniques of its game
 // from the cheapest on, and the type is ordered in the same way, so both
@@ -269,7 +274,8 @@ impl Technique {
     /// The ladder of the three-hand game: its techniques in the order in
     /// which the solver tries them, the cheapest first.
     ///
-    /// The solver does not try them yet: it refuses a puzzle of that game.
+    /// The solver knows the first seven so far and stops where one of the
+    /// others would be needed.
     pub const THREE_HAND_LADDER: [Technique; 12] = [
         Technique::Sign,
         Technique::LastHand,

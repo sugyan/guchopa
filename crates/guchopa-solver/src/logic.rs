@@ -12,8 +12,10 @@
 //! A step never relies on the solution of the puzzle or on a search: what
 //! the solver concludes follows from the premise that its reason names.
 //!
-//! The solver reasons about the two-hand game only and refuses a puzzle of
-//! the three-hand game with [`Unsupported`].
+//! Each of the two games has a ladder of its own, and the solver uses the
+//! one of the puzzle that it is given.
+//!
+//! # Two hands
 //!
 //! The techniques up to [`Technique::LineEnumeration`] look at a single
 //! row or column. Where none of them applies, the solver tries a hand in
@@ -29,6 +31,24 @@
 //! takes first there, unless the board holds a mistake or is solved. Where
 //! the solver has no step, a hint still shows the shortest what-if of the
 //! board, however long its chain is.
+//!
+//! # Three hands
+//!
+//! A cell that does not hold a hand still has two left in this game, so its
+//! techniques reason about what a cell *cannot* hold. Before they look at a
+//! board, the solver notes for every empty cell the hands that are ruled
+//! out there, each with a certificate, an [`Exclusion`]. A cell may lose a
+//! hand to the placed cells of its row and column, or because a sign would
+//! ask an empty neighbour for a hand that is ruled out there; the *reach* of
+//! an exclusion is the number of signs that it looks through, and it
+//! decides how demanding a technique is.
+//!
+//! The solver knows the first seven techniques of
+//! [`Technique::THREE_HAND_LADDER`] so far. They fill cells; the techniques
+//! after them can also rule a hand out without filling the cell, which a
+//! solution carries along as [`Marks`]. A puzzle that needs one of these
+//! techniques is left unsolved and has no rating. Hints and the comfort
+//! condition do not know this game yet and refuse it with [`Unsupported`].
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -44,6 +64,7 @@ mod serde_impl;
 mod state;
 mod step;
 mod techniques;
+mod three;
 #[cfg(any(test, feature = "testing"))]
 pub mod verify;
 
@@ -57,6 +78,7 @@ pub use step::{
 use chain::{Refutation, Search};
 use state::{State, other};
 use techniques::Instance;
+use three::Sheet;
 
 /// What a [`LogicSolver`] is allowed to do.
 ///
@@ -155,14 +177,24 @@ impl LogicSolver {
     /// never gets that far, and one without a solution ends on a board
     /// that breaks a rule or where no technique applies.
     ///
+    /// A puzzle of the three-hand game that needs one of the techniques of
+    /// that game which the solver does not know yet ends in the same way,
+    /// on the board where the technique is needed.
+    ///
     /// # Errors
     ///
-    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
     pub fn solve_with_difficulty(&self, puzzle: &Puzzle) -> Result<SolveResult, Unsupported> {
         let mut steps = Vec::new();
-        let solution = self.run(puzzle, |found, state, search| {
-            steps.push(self.step(found, state, search));
-        })?;
+        let solution = match puzzle.rules().hands {
+            Hands::Two => self.run(puzzle, |found, state, search| {
+                steps.push(self.step(found, state, search));
+            }),
+            Hands::Three => three::run(puzzle, &self.config, |sheet, instance| {
+                steps.push(sheet.step(instance));
+            }),
+        };
         let difficulty = solution.as_ref().map(|_| {
             let tiers = steps.iter().map(|step| step.technique.difficulty());
             tiers.max().unwrap_or(Difficulty::Easy)
@@ -183,9 +215,14 @@ impl LogicSolver {
     ///
     /// # Errors
     ///
-    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
     pub fn solvable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
-        Ok(self.run(puzzle, |_, _, _| ())?.is_some())
+        let solution = match puzzle.rules().hands {
+            Hands::Two => self.run(puzzle, |_, _, _| ()),
+            Hands::Three => three::run(puzzle, &self.config, |_, _| ()),
+        };
+        Ok(solution.is_some())
     }
 
     /// The step that the solver takes first on the board of `puzzle` when
@@ -197,25 +234,66 @@ impl LogicSolver {
     /// cells agree with a solution of the puzzle; on a board with a mistake
     /// it may conclude anything.
     ///
+    /// The three-hand game knows more about a board than its placed cells;
+    /// see [`LogicSolver::next_step_with_marks`]. This method finds the step
+    /// on the board without a mark.
+    ///
     /// # Errors
     ///
-    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
     ///
     /// # Panics
     ///
     /// Panics if `placed` and the puzzle differ in size, or if `placed`
     /// holds a hand that is not in play.
     pub fn next_step(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Option<Step>, Unsupported> {
-        check_rules(puzzle)?;
-        Ok(self.step_on(puzzle, placed, false))
+        self.next_step_with_marks(puzzle, placed, &Marks::new(puzzle.size()))
     }
 
-    /// Every place on the board of `puzzle` where a technique that looks
-    /// at one line applies when the cells of `placed` are known: each
-    /// instance of these techniques as the step that it would make, in
-    /// the order of the solver. That order is by technique from the
-    /// cheapest on, then by line with the rows before the columns, then
-    /// the order in which the technique goes through the line.
+    /// The step that the solver takes first on the board of `puzzle` when
+    /// the cells of `placed` are known and earlier steps have ruled out the
+    /// hands of `marks`, or `None` when no technique applies.
+    ///
+    /// This is [`LogicSolver::next_step`] in the middle of a solution of the
+    /// three-hand game, whose steps can rule a hand out without filling a
+    /// cell. A mark on a placed cell says nothing. The step is sound when a
+    /// solution of the puzzle agrees with the placed cells and with the
+    /// marks. The two-hand game has no marks, and none are read there.
+    ///
+    /// # Errors
+    ///
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` or, with three hands, `marks` and the puzzle
+    /// differ in size, or if `placed` holds a hand that is not in play.
+    pub fn next_step_with_marks(
+        &self,
+        puzzle: &Puzzle,
+        placed: &Grid,
+        marks: &Marks,
+    ) -> Result<Option<Step>, Unsupported> {
+        Ok(match puzzle.rules().hands {
+            Hands::Two => self.step_on(puzzle, placed, false),
+            Hands::Three => {
+                let mut sheet = Sheet::new(puzzle, placed, marks);
+                let first = sheet.first(&self.config);
+                first.map(|instance| sheet.step(&instance))
+            }
+        })
+    }
+
+    /// Every place on the board of `puzzle` where a technique applies that
+    /// concludes from the board as it is, when the cells of `placed` are
+    /// known: each instance of these techniques, which are all but the two
+    /// what-if techniques, as the step that it would make, in the order of
+    /// the solver. That order is by technique from the cheapest on and then
+    /// the order in which the technique goes through the board: line by
+    /// line with the rows before the columns, or, for the forms of
+    /// `last-hand`, cell by cell in row-major order.
     ///
     /// The first entry is the step of [`LogicSolver::next_step`]. Where
     /// the list is empty, that step is a what-if or there is none; a
@@ -226,21 +304,55 @@ impl LogicSolver {
     ///
     /// # Errors
     ///
-    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
     ///
     /// # Panics
     ///
     /// Panics if `placed` and the puzzle differ in size, or if `placed`
     /// holds a hand that is not in play.
     pub fn instances(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Vec<Step>, Unsupported> {
-        check_rules(puzzle)?;
-        let state = State::new(puzzle, placed);
-        let mut steps = Vec::new();
-        let _ = techniques::scan(&state, &self.config, &mut |instance| {
-            steps.push(instance.step());
-            ControlFlow::Continue(())
-        });
-        Ok(steps)
+        self.instances_with_marks(puzzle, placed, &Marks::new(puzzle.size()))
+    }
+
+    /// The list of [`LogicSolver::instances`] on a board on which earlier
+    /// steps have ruled out the hands of `marks`, as
+    /// [`LogicSolver::next_step_with_marks`] reads them.
+    ///
+    /// # Errors
+    ///
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` or, with three hands, `marks` and the puzzle
+    /// differ in size, or if `placed` holds a hand that is not in play.
+    pub fn instances_with_marks(
+        &self,
+        puzzle: &Puzzle,
+        placed: &Grid,
+        marks: &Marks,
+    ) -> Result<Vec<Step>, Unsupported> {
+        Ok(match puzzle.rules().hands {
+            Hands::Two => {
+                let state = State::new(puzzle, placed);
+                let mut steps = Vec::new();
+                let _ = techniques::scan(&state, &self.config, &mut |instance| {
+                    steps.push(instance.step());
+                    ControlFlow::Continue(())
+                });
+                steps
+            }
+            Hands::Three => {
+                let mut sheet = Sheet::new(puzzle, placed, marks);
+                let instances = sheet.instances(&self.config);
+                instances
+                    .iter()
+                    .map(|instance| sheet.step(instance))
+                    .collect()
+            }
+        })
     }
 
     /// The step of [`LogicSolver::next_step`] on a board of the two-hand
@@ -266,23 +378,20 @@ impl LogicSolver {
         Some(self.step(&found, &state, &mut search))
     }
 
-    /// Applies one step after the other to the givens of `puzzle`, each
-    /// time the first one that the solver finds, and calls `record` with
-    /// each, with the board that it was found on and with the search that
+    /// Applies one step after the other to the givens of `puzzle`, a puzzle
+    /// of the two-hand game, each time the first one that the solver finds,
+    /// and calls `record` with each, with the board that it was found on and with the search that
     /// can explain a what-if. Returns the solution when the board is full
     /// and solves the puzzle.
     fn run(
         &self,
         puzzle: &Puzzle,
         mut record: impl FnMut(&Found, &State, &mut Search<'_>),
-    ) -> Result<Option<Solution>, Unsupported> {
-        check_rules(puzzle)?;
+    ) -> Option<Solution> {
         let mut state = State::new(puzzle, puzzle.givens());
         let mut search = Search::new(puzzle);
         while !state.is_full() {
-            let Some(found) = self.first(&state, &mut search) else {
-                return Ok(None);
-            };
+            let found = self.first(&state, &mut search)?;
             record(&found, &state, &mut search);
             // A step fills at least one empty cell, so this ends.
             match found {
@@ -297,7 +406,7 @@ impl LogicSolver {
             }
         }
         let solution = Solution::new(puzzle.rules(), &state.to_grid()).ok();
-        Ok(solution.filter(|solution| solution.satisfies(puzzle)))
+        solution.filter(|solution| solution.satisfies(puzzle))
     }
 
     /// What the solver does first on the board, among the techniques that
@@ -381,8 +490,9 @@ pub struct SolveResult {
     pub steps: Vec<Step>,
 }
 
-/// The error of a [`LogicSolver`] that is asked about a game whose
-/// techniques it does not know.
+/// The error of a [`LogicSolver`] that is asked for something that it does
+/// not have for the game of the puzzle: so far [`LogicSolver::hint`] and
+/// [`LogicSolver::comfortable`] know the two-hand game only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Unsupported {
     /// The rules of the puzzle that the solver refused.
@@ -401,7 +511,8 @@ impl fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
-/// Checks that the solver knows the game of `puzzle`.
+/// Checks that `puzzle` is one of the two-hand game, for the questions that
+/// the solver only answers there.
 fn check_rules(puzzle: &Puzzle) -> Result<(), Unsupported> {
     let rules = puzzle.rules();
     match rules.hands {
@@ -464,7 +575,7 @@ mod tests {
         +---------+";
 
     #[test]
-    fn three_hands_are_refused() {
+    fn three_hands_have_no_comfort_and_no_hint_yet() {
         let rules = Rules {
             hands: Hands::Three,
         };
@@ -472,14 +583,56 @@ mod tests {
         let solver = LogicSolver::default();
         let refused = Unsupported { rules };
 
-        assert_eq!(solver.solve_with_difficulty(&puzzle), Err(refused));
-        assert_eq!(solver.solvable(&puzzle), Err(refused));
-        assert_eq!(solver.next_step(&puzzle, &Grid::new(6)), Err(refused));
-        assert_eq!(solver.instances(&puzzle, &Grid::new(6)), Err(refused));
+        assert_eq!(solver.comfortable(&puzzle), Err(refused));
+        let board = guchopa_core::Board::new(Grid::new(6));
+        let error = HintError::Unsupported(refused);
+        assert_eq!(solver.hint(&puzzle, &board), Err(error));
         assert_eq!(
             refused.to_string(),
             "the logic solver does not support the game with 3 hands"
         );
+    }
+
+    #[test]
+    fn a_puzzle_is_solved_by_the_techniques_of_its_game() {
+        // The same clues in both games: with two hands the cell between the
+        // two rocks is paper, with three it can be scissors as well.
+        let clues = "
+            +-------------+
+            | R . R . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+";
+        let solver = LogicSolver::default();
+        let two = puzzle(clues);
+        let step = solver.next_step(&two, two.givens()).unwrap().unwrap();
+        assert_eq!(step.technique, Technique::Sandwich);
+        let three = puzzle(&format!("hands=3{clues}"));
+        assert_eq!(solver.next_step(&three, three.givens()), Ok(None));
+        assert_eq!(solver.instances(&three, three.givens()), Ok(vec![]));
+
+        // A mark leaves the cell with one hand in the three-hand game. The
+        // two-hand game does not read it.
+        let cell = Cell::new(0, 1);
+        let mut marks = Marks::new(6);
+        marks.insert(cell, P);
+        let next = |puzzle: &Puzzle| solver.next_step_with_marks(puzzle, puzzle.givens(), &marks);
+        assert_eq!(next(&two), Ok(Some(step)));
+        let step = next(&three).unwrap().unwrap();
+        assert_eq!(step.technique, Technique::LastHand);
+        assert_eq!(step.actions, [place(0, 1, Hand::Scissors)]);
+        let listed = solver.instances_with_marks(&three, three.givens(), &marks);
+        assert_eq!(listed, Ok(vec![step]));
+        let result = solver.solve_with_difficulty(&three).unwrap();
+        assert_eq!((result.steps, result.solution), (vec![], None));
     }
 
     #[test]
