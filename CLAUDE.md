@@ -464,10 +464,11 @@ from the report, and a new claim needs one of the two.
 
 `crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
 out of the Markdown files and compares them with the solver and the generator, refuses the record
-when it was made with another `GENERATOR_VERSION` or another ladder, and follows every relative
-link of the documents and the READMEs. A test of the player holds the names of the techniques to
-its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the record
-anew, and the text around them has to be read again.
+when it was made with another `GENERATOR_VERSION` or another ladder or when its text has a number
+that its tables lack, and follows every relative link of the documents and the READMEs. A test of
+the player holds the names of the techniques to its messages. So a change that raises
+`GENERATOR_VERSION` also makes the tables of the record anew, and the text around them has to be
+read again.
 
 ### Web packages (`packages/`)
 
