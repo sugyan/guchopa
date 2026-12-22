@@ -88,10 +88,12 @@ export function HowToPlay({
                     cells={picture.cells}
                     marks={picture.marks}
                     interactive={false}
+                    // The caption is the name of the picture, so it is not read a second time.
+                    label={picture.caption}
                     symbols={symbols}
                     messages={messages}
                   />
-                  <figcaption>{picture.caption}</figcaption>
+                  <figcaption aria-hidden="true">{picture.caption}</figcaption>
                 </figure>
               </li>
             ))}

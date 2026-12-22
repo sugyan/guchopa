@@ -41,7 +41,8 @@ describe("the rule checker agrees with the brute-force solver", () => {
       if (violations(puzzle, board).length === 0) clean.add(text(board));
     }
     expect(clean).toEqual(solutions);
-  });
+    // 65536 boards take a second or two, and several times that on a busy machine.
+  }, 30_000);
 
   test("the 90 solutions of the empty 4x4 board break nothing", () => {
     const empty = withoutGivens({

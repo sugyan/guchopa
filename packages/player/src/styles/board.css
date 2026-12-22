@@ -114,8 +114,13 @@
     color: var(--guchopa-color-scissors);
   }
 
-  .guchopa-player .guchopa-hand[data-ghost] {
-    opacity: 0.45;
+  /*
+   * A ghost is a hand that the board does not hold: it is drawn small, in
+   * its full colour, so that it can be told from an entry and still be read.
+   */
+  .guchopa-player .guchopa-hand[data-ghost] .guchopa-glyph {
+    width: 46%;
+    height: 46%;
   }
 
   .guchopa-player .guchopa-glyph {
@@ -188,6 +193,47 @@
     );
     outline: 2px dashed var(--guchopa-color-hint);
     outline-offset: -2px;
+  }
+
+  /* The number of a cell along a marked line, in its corner. */
+  .guchopa-player .guchopa-cell-number {
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    color: var(--guchopa-color-muted);
+    font-size: 0.5625rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  /*
+   * Cells that a hint takes together as one group share an outline, which
+   * lies over them from the outer border of the first to that of the last.
+   * Two groups side by side keep the space between two cells between their
+   * outlines. `--guchopa-x` and `--guchopa-y` count cells from the top left
+   * corner of the board to that of the outline, `--guchopa-w` and
+   * `--guchopa-h` are its width and height in cells, and the corners follow
+   * those of a cell.
+   */
+  .guchopa-player .guchopa-groups {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-group {
+    --guchopa-pitch: calc((100% + var(--guchopa-gap)) / var(--guchopa-n));
+    position: absolute;
+    top: calc(var(--guchopa-y) * var(--guchopa-pitch));
+    left: calc(var(--guchopa-x) * var(--guchopa-pitch));
+    width: calc(var(--guchopa-w) * var(--guchopa-pitch) - var(--guchopa-gap));
+    height: calc(var(--guchopa-h) * var(--guchopa-pitch) - var(--guchopa-gap));
+    border: 2px solid var(--guchopa-color-hint);
+    border-radius: min(var(--guchopa-radius), 22% / var(--guchopa-w)) /
+      min(var(--guchopa-radius), 22% / var(--guchopa-h));
+    background: color-mix(in srgb, var(--guchopa-color-hint) 12%, transparent);
   }
 
   /*

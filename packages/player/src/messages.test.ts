@@ -98,7 +98,7 @@ describe("hint texts", () => {
       expect(description).toMatch(/\.$/);
       expect(description).not.toMatch(/rock|paper|scissors/);
     }
-    expect(Object.keys(hints.technique)).toHaveLength(12);
+    expect(Object.keys(hints.technique)).toHaveLength(14);
   });
 
   it("points at rows, columns and cells counted from one", () => {
@@ -224,6 +224,112 @@ describe("hint texts", () => {
     ).toBe("Not in column 1: that would break the ×\u00a0sign between columns 3 and 4.");
   });
 
+  it("says what a line with a last pair needs, with and without a hand of its own", () => {
+    const pair = [at(0, 0), at(0, 1)] as const;
+    expect(hints.lastPair({ line: row, hand: "rock", count: 1, quota: 3, pair })).toBe(
+      "Row 1 may hold rock in 3 cells and holds it in 1, so it needs exactly two more. " +
+        "A =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand.",
+    );
+    expect(
+      hints.lastPair({ line: col, hand: "paper", count: 0, quota: 2, pair: [at(2, 5), at(3, 5)] }),
+    ).toBe(
+      "Column 6 may hold paper in 2 cells and holds none yet, so it needs exactly two more. " +
+        "A =\u00a0sign joins the empty cells in rows 3 and 4: they hold the same hand.",
+    );
+    expect(hints.lastPairRefuted({ line: row, pair, hand: "rock" })).toBe(
+      "The two cells hold the same hand, and it cannot be rock.",
+    );
+  });
+
+  it("says what the hand in both cells of a last pair would break", () => {
+    const parts = { line: row, hand: "rock", other: "paper" };
+    const triple = {
+      kind: "triple",
+      cells: [at(0, 2), at(0, 3), at(0, 4)],
+      hand: "paper",
+    } as const;
+    expect(hints.lastPairTrial({ ...parts, rest: 3, flaw: triple })).toBe(
+      "If both were rock, the row would have all its rock: every other empty cell would be " +
+        "paper, and columns 3 to 5 would hold paper three times in a row.",
+    );
+    expect(hints.lastPairTrial({ ...parts, rest: 1, flaw: triple })).toBe(
+      "If both were rock, the row would have all its rock: the other empty cell would be " +
+        "paper, and columns 3 to 5 would hold paper three times in a row.",
+    );
+    // Without another empty cell the three equal hands are those of the pair and a neighbour.
+    expect(hints.lastPairTrial({ ...parts, rest: 0, flaw: { ...triple, hand: "rock" } })).toBe(
+      "If both were rock, columns 3 to 5 would hold rock three times in a row.",
+    );
+    const pair = [at(3, 5), at(4, 5)] as const;
+    expect(
+      hints.lastPairTrial({
+        line: col,
+        hand: "paper",
+        other: "rock",
+        rest: 2,
+        flaw: { kind: "sign", sign: "differ", pair },
+      }),
+    ).toBe(
+      "If both were paper, the column would have all its paper: every other empty cell would " +
+        "be rock, and the ×\u00a0sign between rows 4 and 5 would join two equal hands.",
+    );
+    const inRow = [at(0, 3), at(0, 4)] as const;
+    expect(
+      hints.lastPairTrial({ ...parts, rest: 2, flaw: { kind: "sign", sign: "same", pair: inRow } }),
+    ).toMatch(/and the =\u00a0sign between columns 4 and 5 would join two different hands\.$/);
+  });
+
+  it("tells one group that needs a hand from several, and at least once from exactly once", () => {
+    const parts = { line: row, hand: "paper", other: "rock" };
+    const first = { cells: [at(0, 1), at(0, 2)], cap: at(0, 3) } as const;
+    const second = { cells: [at(0, 5), at(0, 6)], cap: at(0, 7) } as const;
+    expect(hints.cappedPairs({ ...parts, pairs: [first] })).toBe(
+      "In row 1, the empty cells in columns 2 and 3 lie next to the cell in column 4, which " +
+        "holds rock. Rock in both would make three in a row, so at least one of them is paper.",
+    );
+    expect(hints.cappedPairs({ ...parts, pairs: [first, second] })).toBe(
+      "In row 1, each of these pairs of empty cells lies next to a cell that holds rock: " +
+        "columns 2 and 3 (next to column 4), columns 6 and 7 (next to column 8). Rock in both " +
+        "cells of a pair would make three in a row, so each pair holds paper at least once.",
+    );
+    const triple = (start: number) => [0, 1, 2].map((offset) => at(start + offset, 5));
+    expect(hints.emptyTriples({ ...parts, line: col, triples: [triple(1)] })).toBe(
+      "In column 6, the cells in rows 2 to 4 are empty. Rock in all three would make three " +
+        "in a row, so at least one of them is paper.",
+    );
+    expect(hints.emptyTriples({ ...parts, line: col, triples: [triple(0), triple(4)] })).toBe(
+      "In column 6, rows 1 to 3 and rows 5 to 7 are three empty cells in a row each. Rock in " +
+        "all three cells of a group would make three in a row, so each group holds paper at " +
+        "least once.",
+    );
+  });
+
+  it("counts the groups of a line against its quota", () => {
+    const count = { line: row, hand: "paper", count: 2, quota: 4 };
+    const pair = [at(0, 1), at(0, 2)];
+    const triple = [at(0, 4), at(0, 5), at(0, 6)];
+    expect(hints.groupCount({ ...count, groups: [pair, triple] })).toBe(
+      "Row 1 already holds paper in 2 cells, and each of these groups holds at least one more: " +
+        "columns 2 and 3, columns 5 to 7. That is 4 already, as many as a row may hold. " +
+        "Each group therefore holds paper exactly once, and no other cell of the row can be paper.",
+    );
+    expect(hints.groupCount({ ...count, count: 3, groups: [triple] })).toBe(
+      "Row 1 already holds paper in 3 cells, and the empty cells in columns 5 to 7 hold at " +
+        "least one more. That is 4 already, as many as a row may hold. Those cells therefore " +
+        "hold paper exactly once, and no other cell of the row can be paper.",
+    );
+    expect(hints.groupCount({ ...count, count: 1, quota: 2, groups: [pair] })).toMatch(
+      /^Row 1 already holds paper in 1 cell, and the empty cells in columns 2 and 3 hold/,
+    );
+    const inColumn = [
+      [at(0, 5), at(1, 5)],
+      [at(3, 5), at(4, 5), at(5, 5)],
+    ];
+    expect(
+      hints.groupCount({ line: col, hand: "rock", count: 0, quota: 2, groups: inColumn }),
+    ).toMatch(/^Column 6 holds no rock yet, and each of these groups holds at least one: rows 1 /);
+  });
+
   it("counts the completions of a line", () => {
     expect(hints.lineEnumeration({ line: col, total: 1 })).toBe(
       "Column 6 can be completed in one way only.",
@@ -254,6 +360,57 @@ describe("hint texts", () => {
     );
     expect(hints.refuted({ cell, assumed: "paper", hand: "rock" })).toBe(
       "The cell in row 3, column 1 cannot hold paper, so it must be rock.",
+    );
+  });
+
+  it("says which cells a move of a what-if is shown without", () => {
+    expect(hints.sameBoard({ line: col, cells: [at(3, 5)], steps: 1 })).toBe(
+      "The cell in row 4 is shown empty again: this step follows from the same board as " +
+        "the step that filled it.",
+    );
+    expect(hints.sameBoard({ line: row, cells: [at(0, 1), at(0, 4)], steps: 2 })).toBe(
+      "The cells in columns 2 and 5 are shown empty again: this step follows from the same " +
+        "board as the steps that filled them.",
+    );
+  });
+
+  it("says which cells a move of a what-if fills after another move of its round", () => {
+    expect(hints.sameCell({ line: col, cells: [at(3, 5)], steps: 1 })).toBe(
+      "The cell in row 4 is still empty for this step, which follows from the same board as " +
+        "the step that filled it.",
+    );
+    expect(hints.sameCell({ line: row, cells: [at(0, 1), at(0, 4)], steps: 2 })).toBe(
+      "The cells in columns 2 and 5 are still empty for this step, which follows from the same " +
+        "board as the steps that filled them.",
+    );
+  });
+
+  it("counts the moves that filled such cells apart from the cells", () => {
+    // One move can fill two cells, and two moves can fill one.
+    expect(hints.sameBoard({ line: row, cells: [at(0, 1), at(0, 2)], steps: 1 })).toBe(
+      "The cells in columns 2 and 3 are shown empty again: this step follows from the same " +
+        "board as the step that filled them.",
+    );
+    expect(hints.sameBoard({ line: col, cells: [at(3, 5)], steps: 2 })).toBe(
+      "The cell in row 4 is shown empty again: this step follows from the same board as " +
+        "the steps that filled it.",
+    );
+    expect(hints.sameCell({ line: row, cells: [at(0, 1), at(0, 2)], steps: 1 })).toBe(
+      "The cells in columns 2 and 3 are still empty for this step, which follows from the same " +
+        "board as the step that filled them.",
+    );
+    expect(hints.sameCell({ line: col, cells: [at(3, 5)], steps: 2 })).toBe(
+      "The cell in row 4 is still empty for this step, which follows from the same board as " +
+        "the steps that filled it.",
+    );
+  });
+
+  it("says that a line cannot be completed when its last hand fits no cell", () => {
+    expect(hints.lastOneNowhere({ line: row, hand: "paper" })).toBe(
+      "That leaves no cell for the last paper, so the row cannot be completed at all.",
+    );
+    expect(hints.lastOneNowhere({ line: col, hand: "rock" })).toBe(
+      "That leaves no cell for the last rock, so the column cannot be completed at all.",
     );
   });
 

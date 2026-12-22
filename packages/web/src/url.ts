@@ -62,6 +62,16 @@ export function parseRequest(search: string): GenerateRequest | null {
 }
 
 /**
+ * Whether the query of a link names a parameter of a request. A query that
+ * does so and still holds no request is a puzzle link that went wrong:
+ * mistyped, cut off or changed by hand.
+ */
+export function namesRequest(search: string): boolean {
+  const query = new URLSearchParams(search);
+  return NAMES.some((name) => query.has(name));
+}
+
+/**
  * Writes a request as the query of a link, with the question mark. `hands`
  * appears only for the three-hand game; a difficulty and a style appear when
  * the request names them.

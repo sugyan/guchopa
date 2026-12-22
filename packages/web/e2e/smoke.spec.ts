@@ -1,17 +1,63 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fixtures } from "../../player/src/testing/fixtures.js";
+import type { Cell, Hand } from "../../player/src/engine/types.js";
+import {
+  boardNames,
+  cellAt,
+  cellName,
+  emptyCells,
+  first,
+  generated,
+  givenCells,
+  handAt,
+  HAND_NAMES,
+  shownNames,
+  shownSigns,
+  signMarks,
+  typeSolution,
+} from "./contract.js";
 
-// The puzzle of the link that every test starts at.
-const { puzzle, solution } = fixtures.easy6;
-const LINK = "/?size=6&seed=0";
-const HAND_NAMES = ["rock", "paper", "scissors"] as const;
+// The puzzle of the link that every test starts at: one with hands and signs.
+const { puzzle, solution, link } = generated("generate-hard");
+const size = puzzle.size;
+const empty = emptyCells(puzzle);
+const ROCK: Hand = 0;
+const PAPER: Hand = 1;
 
-function cell(page: Page, row: number, col: number): Locator {
-  return page.getByRole("gridcell", { name: new RegExp(`^Row ${row + 1}, column ${col + 1},`) });
+/** The start of the name of a cell: its place and what it holds. */
+function holding(cell: Cell, hand: Hand | null): RegExp {
+  const held = hand === null ? "empty" : HAND_NAMES[hand];
+  return new RegExp(`^Row ${cell.row + 1}, column ${cell.col + 1}, ${held}`);
 }
 
-function count(grid: readonly (readonly unknown[])[]): number {
-  return grid.flat().filter((item) => item !== null).length;
+function among(cells: readonly Cell[], cell: Cell): boolean {
+  return cells.some((other) => other.row === cell.row && other.col === cell.col);
+}
+
+/** The first empty cell whose hand in the solution is the given one. */
+function emptyWith(hand: Hand): Cell {
+  const cells = empty.filter((cell) => handAt(solution, cell) === hand);
+  return first(cells, `empty cell for ${HAND_NAMES[hand]}`);
+}
+
+/** Three empty cells side by side in a row. */
+function emptyRun(): [Cell, Cell, Cell] {
+  for (const { row, col } of empty) {
+    const run = [0, 1, 2].map((step) => ({ row, col: col + step }));
+    if (run.every((cell) => puzzle.givens[cell.row]?.[cell.col] === null)) {
+      return run as [Cell, Cell, Cell];
+    }
+  }
+  throw new Error("the puzzle has no three empty cells side by side");
+}
+
+/** Moves the selection with the arrow keys. */
+async function move(page: Page, from: Cell, to: Cell) {
+  for (let row = from.row; row !== to.row; row += Math.sign(to.row - from.row)) {
+    await page.keyboard.press(to.row > from.row ? "ArrowDown" : "ArrowUp");
+  }
+  for (let col = from.col; col !== to.col; col += Math.sign(to.col - from.col)) {
+    await page.keyboard.press(to.col > from.col ? "ArrowRight" : "ArrowLeft");
+  }
 }
 
 /**
@@ -39,7 +85,7 @@ function signOffsets(page: Page): Promise<number[]> {
 }
 
 function expectCentred(offsets: number[]) {
-  expect(offsets).toHaveLength(count(puzzle.signs.right) + count(puzzle.signs.down));
+  expect(offsets).toHaveLength(signMarks(puzzle).length);
   expect(Math.min(...offsets)).toBeGreaterThanOrEqual(0);
   expect(Math.max(...offsets)).toBeLessThan(0.5);
 }
@@ -52,23 +98,25 @@ async function leftEdge(locator: Locator): Promise<number> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(LINK);
+  await page.goto(link);
   await expect(page.getByRole("grid")).toBeVisible();
 });
 
 test("shows the board of the puzzle", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "guchopa" })).toBeVisible();
-  await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 6 by 6 cells");
-  await expect(page.getByRole("row")).toHaveCount(6);
-  await expect(page.getByRole("gridcell")).toHaveCount(36);
-  await expect(page.getByRole("gridcell", { name: /, given/ })).toHaveCount(count(puzzle.givens));
-
-  const signs = page.locator(".guchopa-sign");
-  await expect(signs).toHaveCount(count(puzzle.signs.right) + count(puzzle.signs.down));
-  await expect(cell(page, 0, 0)).toHaveAccessibleName(
-    "Row 1, column 1, empty; same as the cell on its right",
+  await expect(page.getByRole("grid")).toHaveAccessibleName(
+    `Puzzle board, ${size} by ${size} cells`,
   );
-  await expect(cell(page, 1, 1)).toHaveAccessibleName("Row 2, column 2, rock, given");
+  await expect(page.getByRole("row")).toHaveCount(size);
+  await expect(page.getByRole("gridcell")).toHaveCount(size * size);
+  await expect(page.getByRole("gridcell", { name: /, given/ })).toHaveCount(
+    givenCells(puzzle).length,
+  );
+
+  // Every given and every sign of the puzzle, each in its place and nothing else.
+  expect(signMarks(puzzle).length).toBeGreaterThan(0);
+  expect(await shownSigns(page)).toEqual(signMarks(puzzle));
+  expect(await shownNames(page)).toEqual(boardNames(puzzle));
 
   // The board fits the window, and every sign sits on the border it belongs to.
   const overflow = await page.evaluate(
@@ -78,56 +126,86 @@ test("shows the board of the puzzle", async ({ page }) => {
   expectCentred(await signOffsets(page));
 });
 
+test("loads the page, the worker and the engine from under its own address", async ({
+  page,
+  baseURL,
+}) => {
+  // Where the app is served: the root of the server, or a path under it.
+  const home = new URL("./", baseURL).href;
+  const requested: string[] = [];
+  page.on("request", (request) => requested.push(request.url()));
+  await page.goto(link);
+  await expect(page.getByRole("grid")).toBeVisible();
+
+  expect(requested.filter((address) => !address.startsWith(home))).toEqual([]);
+  const files = requested.map((address) => new URL(address).pathname);
+  expect(files.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
+  // The engine runs in the one worker of the page.
+  const workers = page.workers().map((worker) => worker.url());
+  expect(workers).toHaveLength(1);
+  expect(workers.filter((address) => !address.startsWith(home))).toEqual([]);
+});
+
 test("the columns run from the left on a page written from right to left", async ({ page }) => {
   await page.evaluate(() => {
     document.documentElement.dir = "rtl";
   });
-  expect(await leftEdge(cell(page, 0, 0))).toBeLessThan(await leftEdge(cell(page, 0, 1)));
+  const corner = cellAt(page, { row: 0, col: 0 });
+  const next = cellAt(page, { row: 0, col: 1 });
+  expect(await leftEdge(corner)).toBeLessThan(await leftEdge(next));
   expectCentred(await signOffsets(page));
 
   // The arrow keys keep their directions on the screen.
-  await cell(page, 0, 0).focus();
+  await corner.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(cell(page, 0, 1)).toBeFocused();
+  await expect(next).toBeFocused();
 });
 
 test("a click takes an empty cell to rock, to paper and back", async ({ page }) => {
-  const target = cell(page, 0, 2);
-  await expect(target).toHaveAccessibleName("Row 1, column 3, empty");
+  const place = first(empty, "empty cell");
+  const target = cellAt(page, place);
+  await expect(target).toHaveAccessibleName(cellName(puzzle, place));
   await target.click();
-  await expect(target).toHaveAccessibleName("Row 1, column 3, rock");
+  await expect(target).toHaveAccessibleName(holding(place, ROCK));
   await expect(target.locator("svg")).toBeVisible();
   await target.click();
-  await expect(target).toHaveAccessibleName("Row 1, column 3, paper");
+  await expect(target).toHaveAccessibleName(holding(place, PAPER));
   await target.click();
-  await expect(target).toHaveAccessibleName("Row 1, column 3, empty");
+  await expect(target).toHaveAccessibleName(cellName(puzzle, place));
 
   // A given stays as it is.
-  await cell(page, 1, 1).click();
-  await expect(cell(page, 1, 1)).toHaveAccessibleName("Row 2, column 2, rock, given");
+  const given = first(givenCells(puzzle), "given");
+  await cellAt(page, given).click();
+  await expect(cellAt(page, given)).toHaveAccessibleName(cellName(puzzle, given));
 });
 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
   test("every tap counts once, also in quick succession", async ({ page }) => {
-    const target = cell(page, 0, 2);
+    // In the solution the first of these cells holds rock and the second paper.
+    const right = emptyWith(ROCK);
+    const wrong = emptyWith(PAPER);
+    const place = first(
+      empty.filter((cell) => !among([right, wrong], cell)),
+      "third empty cell",
+    );
+    const target = cellAt(page, place);
     await target.tap();
-    await expect(target).toHaveAccessibleName("Row 1, column 3, rock");
+    await expect(target).toHaveAccessibleName(holding(place, ROCK));
     await target.tap();
     await target.tap();
-    await expect(target).toHaveAccessibleName("Row 1, column 3, empty");
+    await expect(target).toHaveAccessibleName(cellName(puzzle, place));
 
-    // Two cells one after the other, then a button. The solution has rock in
-    // the first cell and paper in the second.
-    await cell(page, 3, 3).tap();
-    await cell(page, 3, 4).tap();
-    await expect(cell(page, 3, 3)).toHaveAccessibleName("Row 4, column 4, rock");
-    await expect(cell(page, 3, 4)).toHaveAccessibleName("Row 4, column 5, rock");
+    // Two cells one after the other, then a button.
+    await cellAt(page, right).tap();
+    await cellAt(page, wrong).tap();
+    await expect(cellAt(page, right)).toHaveAccessibleName(holding(right, ROCK));
+    await expect(cellAt(page, wrong)).toHaveAccessibleName(holding(wrong, ROCK));
     await page.getByRole("button", { name: "Check" }).tap();
     await expect(page.getByRole("status")).toHaveText("1 entry is incorrect.");
-    await expect(cell(page, 3, 4)).toHaveAccessibleName("Row 4, column 5, rock, incorrect");
-    await expect(cell(page, 3, 3)).toHaveAccessibleName("Row 4, column 4, rock");
+    await expect(cellAt(page, wrong)).toHaveAccessibleName(/, rock, incorrect/);
+    await expect(cellAt(page, right)).not.toHaveAccessibleName(/incorrect/);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -143,9 +221,10 @@ test.describe("a dialog on a touch screen", () => {
   test("survives the tap that opens it, and its answers do not reach the board", async ({
     page,
   }) => {
-    const target = cell(page, 0, 2);
+    const place = first(empty, "empty cell");
+    const target = cellAt(page, place);
     await target.tap();
-    await expect(target).toHaveAccessibleName("Row 1, column 3, rock");
+    await expect(target).toHaveAccessibleName(holding(place, ROCK));
 
     // The Reset button lies outside the dialog, under its backdrop.
     await page.getByRole("button", { name: "Reset" }).tap();
@@ -157,7 +236,7 @@ test.describe("a dialog on a touch screen", () => {
     // The buttons of the dialog lie over the board; the tap ends with the dialog.
     await cancel.tap();
     await expect(dialog).toHaveCount(0);
-    await expect(target).toHaveAccessibleName("Row 1, column 3, rock");
+    await expect(target).toHaveAccessibleName(holding(place, ROCK));
     await expect(page.locator(".guchopa-cell[data-selected]")).toHaveCount(1);
     await expect(target).toHaveAttribute("data-selected");
     await expect(target).toBeFocused();
@@ -166,8 +245,8 @@ test.describe("a dialog on a touch screen", () => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Reset" }).tap();
     await expect(dialog).toHaveCount(0);
-    await expect(target).toHaveAccessibleName("Row 1, column 3, empty");
-    await expect(page.getByRole("gridcell", { name: /, (rock|paper)$/ })).toHaveCount(0);
+    await expect(target).toHaveAccessibleName(cellName(puzzle, place));
+    expect(await shownNames(page)).toEqual(boardNames(puzzle));
   });
 });
 
@@ -176,57 +255,48 @@ test("the keyboard moves the selection and places hands", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  await expect(cell(page, 0, 0)).toBeFocused();
+  const corner = { row: 0, col: 0 };
+  await expect(cellAt(page, corner)).toBeFocused();
 
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  await expect(cell(page, 0, 2)).toBeFocused();
+  const [place, other] = empty;
+  if (place === undefined || other === undefined) throw new Error("the puzzle is nearly full");
+  await move(page, corner, place);
+  await expect(cellAt(page, place)).toBeFocused();
   await page.keyboard.press("2");
-  await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, paper");
+  await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, PAPER));
   await page.keyboard.press("r");
-  await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
+  await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, ROCK));
   await page.keyboard.press("Backspace");
-  await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, empty");
+  await expect(cellAt(page, place)).toHaveAccessibleName(cellName(puzzle, place));
 
-  await page.keyboard.press("ArrowDown");
+  await move(page, place, other);
+  await expect(cellAt(page, other)).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(cell(page, 1, 2)).toHaveAccessibleName(/^Row 2, column 3, rock/);
+  await expect(cellAt(page, other)).toHaveAccessibleName(holding(other, ROCK));
   await page.keyboard.press("Control+z");
-  await expect(cell(page, 1, 2)).toHaveAccessibleName(/^Row 2, column 3, empty/);
+  await expect(cellAt(page, other)).toHaveAccessibleName(cellName(puzzle, other));
 });
 
 test("three hands in a row are marked as a violation", async ({ page }) => {
-  for (const col of [2, 3, 4]) {
-    await cell(page, 0, col).click();
+  const run = emptyRun();
+  for (const cell of run) {
+    await cellAt(page, cell).click();
   }
-  for (const col of [2, 3, 4]) {
-    await expect(cell(page, 0, col)).toHaveAccessibleName(
-      `Row 1, column ${col + 1}, rock, breaks a rule`,
-    );
-    await expect(cell(page, 0, col)).toHaveAttribute("aria-invalid", "true");
+  for (const cell of run) {
+    await expect(cellAt(page, cell)).toHaveAccessibleName(/, rock, breaks a rule/);
+    await expect(cellAt(page, cell)).toHaveAttribute("aria-invalid", "true");
   }
-  await expect(cell(page, 0, 5)).not.toHaveAttribute("aria-invalid");
+  // An empty cell breaks no rule.
+  const apart = first(
+    empty.filter((cell) => !among(run, cell)),
+    "fourth empty cell",
+  );
+  await expect(cellAt(page, apart)).not.toHaveAttribute("aria-invalid");
 });
 
 test("solving the puzzle shows the completion banner", async ({ page }) => {
   await expect(page.getByText("Solved!")).toHaveCount(0);
-
-  // Walks the board like a snake and types every hand; givens ignore the keys.
-  await cell(page, 0, 0).focus();
-  for (const [row, hands] of solution.entries()) {
-    const leftToRight = row % 2 === 0;
-    const columns = hands.map((_, col) => (leftToRight ? col : hands.length - 1 - col));
-    for (const [step, col] of columns.entries()) {
-      if (step > 0) await page.keyboard.press(leftToRight ? "ArrowRight" : "ArrowLeft");
-      const hand = hands[col];
-      if (hand === undefined) throw new Error("the solution has a hole");
-      await page.keyboard.press(String(hand + 1));
-      await expect(cell(page, row, col)).toHaveAccessibleName(
-        new RegExp(`^Row ${row + 1}, column ${col + 1}, ${HAND_NAMES[hand]}`),
-      );
-    }
-    await page.keyboard.press("ArrowDown");
-  }
+  await typeSolution(page, solution);
 
   await expect(page.getByText("Solved!")).toBeVisible();
   await expect(page.getByText("Without any checks or hints.")).toBeVisible();
@@ -237,6 +307,7 @@ test("solving the puzzle shows the completion banner", async ({ page }) => {
   );
 
   // A solved board ignores further input.
-  await cell(page, 0, 2).click();
-  await expect(cell(page, 0, 2)).toHaveAccessibleName(/^Row 1, column 3, paper/);
+  const place = first(empty, "empty cell");
+  await cellAt(page, place).click();
+  await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, handAt(solution, place)));
 });

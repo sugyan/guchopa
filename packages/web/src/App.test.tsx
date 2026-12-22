@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Engine, GenerateResult } from "guchopa-player";
 import { createFixtureEngine, fixtures } from "guchopa-player/testing";
@@ -65,8 +65,17 @@ function count(grid: readonly (readonly unknown[])[]): number {
   return grid.flat().filter((item) => item !== null).length;
 }
 
+/** The title of the page for a puzzle; the name of a size keeps its parts on one line. */
+function titled(size: number, rating: string, seed: string): string {
+  return `${size}\u00a0×\u00a0${size} ${rating}, seed ${seed} · guchopa`;
+}
+
+/** What the app says about a puzzle link that it cannot read. */
+const UNREADABLE = "This link does not lead to a puzzle.";
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  document.title = "guchopa";
 });
 
 describe("the start", () => {
@@ -106,36 +115,178 @@ describe("the start", () => {
     expect(added()).toBe(0);
   });
 
-  it.each(["/?size=6", "/?size=six&seed=1", "/?size=6&seed=1&difficulty=impossible", "/?x=1"])(
-    "shows the form at %s and leaves the address alone",
+  it.each([
+    "/?size=6",
+    "/?seed=5",
+    "/?size=six&seed=1",
+    "/?size=6&size=8&seed=1",
+    "/?size=6&seed=1&difficulty=impossible",
+    "/?size=6&seed=18446744073709551616",
+  ])(
+    "shows the form at %s, says that the link is none and leaves the address alone",
     async (link) => {
       const engine = engineWithSeeds();
       const generate = vi.spyOn(engine, "generate");
       const { added } = visit(link, engine);
+      expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
       await form();
       expect(generate).not.toHaveBeenCalled();
+      expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
+      // The visitor can see what is wrong with the link and put it right.
       expect(address()).toBe(link);
       expect(added()).toBe(0);
+      expect(document.title).toBe("guchopa");
     },
   );
 
-  it("shows the form and the reason for a link that the engine cannot serve", async () => {
-    const { added } = visit("/?size=12&seed=5");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The generator does not offer puzzles with these settings.",
-    );
+  it.each(["/", "/?x=1", "/?utm_source=somewhere"])(
+    "shows the form at %s without a word about the link",
+    async (link) => {
+      visit(link);
+      await form();
+      expect(screen.queryByText(UNREADABLE)).toBeNull();
+      expect(address()).toBe(link);
+    },
+  );
+
+  it("forgets the link that led nowhere once a puzzle is on show", async () => {
+    const { user, added } = visit("/?size=six&seed=1", engineWithSeeds("4"));
     await form();
-    expect(address()).toBe("/?size=12&seed=5");
+    await user.click(button("Generate"));
+    await board(6);
+    expect(screen.queryByText(UNREADABLE)).toBeNull();
+    expect(address()).toBe("/?size=6&style=mixed&seed=4");
+    expect(added()).toBe(1);
+
+    await user.click(button("New puzzle"));
+    await form();
+    expect(screen.queryByText(UNREADABLE)).toBeNull();
+
+    // The way back leads through the link again, and so does the line.
+    await travel("back");
+    await board(6);
+    await travel("back");
+    await form();
+    expect(address()).toBe("/?size=six&seed=1");
+    expect(screen.getByText(UNREADABLE)).toBeInTheDocument();
+    await travel("forward");
+    await board(6);
+    expect(screen.queryByText(UNREADABLE)).toBeNull();
+  });
+
+  it("shows the nearest puzzle for a link that the engine cannot serve, and corrects the address", async () => {
+    const engine = engineWithSeeds();
+    const generate = vi.spyOn(engine, "generate");
+    const { added } = visit("/?size=12&seed=5", engine);
+    // The largest board of the fixtures has ten rows.
+    await board(10);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 2 },
+      size: 10,
+      seed: "5",
+      style: "mixed",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(address()).toBe("/?size=10&style=mixed&seed=5");
     expect(added()).toBe(0);
   });
 
-  it("refuses the three-hand game of a link instead of showing another puzzle", async () => {
+  it("drops a difficulty that the size of a link does not offer", async () => {
+    const { added } = visit("/?size=4&difficulty=master&seed=5");
+    await board(4);
+    expect(address()).toBe("/?size=4&style=mixed&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("shows the game that the engine has in place of the three-hand game of a link", async () => {
     const engine = engineWithSeeds();
     const generate = vi.spyOn(engine, "generate");
-    visit("/?hands=3&size=6&seed=5", engine);
-    expect(await screen.findByRole("alert")).toHaveTextContent("does not offer puzzles");
-    expect(generate).toHaveBeenCalledWith({ rules: { hands: 3 }, size: 6, seed: "5" });
-    expect(screen.queryByRole("grid")).toBeNull();
+    const { added } = visit("/?hands=3&size=6&seed=5", engine);
+    await board(6);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 2 },
+      size: 6,
+      seed: "5",
+      style: "mixed",
+    });
+    expect(address()).toBe("/?size=6&style=mixed&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("keeps the corrected address apart from the entries before and after it", async () => {
+    const { user, added } = visit("/?size=12&seed=5", engineWithSeeds("3"));
+    await board(10);
+    await user.click(button("New puzzle"));
+    await form();
+    expect(address()).toBe("/");
+    await user.click(button("Generate"));
+    await board(10);
+    expect(address()).toBe("/?size=10&style=mixed&seed=3");
+    expect(added()).toBe(2);
+
+    await travel("back");
+    await form();
+    await travel("back");
+    await board(10);
+    // The way back leads to the corrected address, which asks for what is offered.
+    expect(address()).toBe("/?size=10&style=mixed&seed=5");
+  });
+});
+
+describe("an engine that does not start", () => {
+  /** An engine that fails until it is started anew, as the engine behind a worker does. */
+  function stubborn() {
+    const served = engineWithSeeds();
+    let working = false;
+    const refuse = () => Promise.reject(new Error("the module could not be loaded"));
+    const engine = {
+      ...served,
+      info: () => (working ? served.info() : refuse()),
+      generate: (...args: Parameters<Engine["generate"]>) =>
+        working ? served.generate(...args) : refuse(),
+      restart: vi.fn(() => {
+        working = true;
+      }),
+    };
+    return engine;
+  }
+
+  it("is started anew when the visitor tries again", async () => {
+    const engine = stubborn();
+    const { user } = visit("/", engine);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The puzzle generator could not be started.",
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "guchopa" })).toBeInTheDocument();
+    expect(engine.restart).not.toHaveBeenCalled();
+
+    await user.click(button("Try again"));
+    await form();
+    expect(engine.restart).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the puzzle of the link once it has started", async () => {
+    const engine = stubborn();
+    const { user, added } = visit("/?size=4&seed=9", engine);
+    await screen.findByRole("alert");
+    expect(address()).toBe("/?size=4&seed=9");
+
+    await user.click(button("Try again"));
+    await board(4);
+    expect(address()).toBe("/?size=4&seed=9");
+    expect(added()).toBe(0);
+  });
+
+  it("is asked again as it is when it cannot be started anew", async () => {
+    const engine = engineWithSeeds();
+    const info = vi.spyOn(engine, "info").mockRejectedValueOnce(new Error("not yet"));
+    const { user } = visit("/", engine);
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await form();
+    expect(info).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -167,6 +318,71 @@ describe("the address", () => {
     expect(address()).toBe("/guchopa/?size=6&style=mixed&seed=2");
     await user.click(button("New puzzle"));
     expect(address()).toBe("/guchopa/");
+  });
+});
+
+describe("the title of the page", () => {
+  it("names the puzzle of a link, with the rating that the puzzle has", async () => {
+    visit("/?size=6&difficulty=medium&style=mixed&seed=123");
+    expect(document.title).toBe("guchopa");
+    await board(6);
+    expect(document.title).toBe(titled(6, "Medium", "123"));
+  });
+
+  it("has a rating that cannot be asked for, and the address stays without a difficulty", async () => {
+    // A puzzle that is made without a difficulty can have any rating, also
+    // one that the engine does not list for its size and style.
+    const engine = engineWithSeeds();
+    const offered = (await engine.info()).games
+      .flatMap(({ sizes }) => sizes)
+      .find(({ size }) => size === 4)
+      ?.styles.find(({ style }) => style === "mixed")?.difficulties;
+    expect(offered).toEqual(["easy"]);
+    const { added } = visit("/?size=4&style=mixed&seed=1025", {
+      ...engine,
+      generate: async (request) => ({ ...(await engine.generate(request)), difficulty: "master" }),
+    });
+    await board(4);
+    expect(screen.getByText("Difficulty: Master")).toBeInTheDocument();
+    expect(document.title).toBe(titled(4, "Master", "1025"));
+    expect(address()).toBe("/?size=4&style=mixed&seed=1025");
+    expect(added()).toBe(0);
+
+    // The form offers what the engine lists and asks for no difficulty.
+    const user = userEvent.setup();
+    await user.click(button("New puzzle"));
+    await form();
+    const difficulties = screen.getByRole("group", { name: "Difficulty" });
+    expect(
+      within(difficulties)
+        .getAllByRole("radio")
+        .map((input) => input.closest("label")?.textContent),
+    ).toEqual(["Any", "Easy"]);
+    expect(screen.getByRole("radio", { name: "Any" })).toBeChecked();
+  });
+
+  it("follows the puzzles and the form through the history", async () => {
+    const { user } = visit("/", engineWithSeeds("0", "1"));
+    await form();
+    await user.click(button("Generate"));
+    await board(6);
+    // No difficulty was asked for: the title has the one that the puzzle was rated.
+    expect(document.title).toBe(titled(6, "Easy", "0"));
+
+    await user.click(button("New puzzle"));
+    await form();
+    expect(document.title).toBe("guchopa");
+    await user.click(screen.getByRole("radio", { name: /^4\s×\s4$/ }));
+    await user.click(button("Generate"));
+    await board(4);
+    expect(document.title).toBe(titled(4, "Easy", "1"));
+
+    await travel("back");
+    await form();
+    expect(document.title).toBe("guchopa");
+    await travel("back");
+    await board(6);
+    expect(document.title).toBe(titled(6, "Easy", "0"));
   });
 });
 

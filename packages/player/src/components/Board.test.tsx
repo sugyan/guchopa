@@ -352,6 +352,30 @@ describe("highlight", () => {
     expect(highlight(2, 2)).toBeNull();
   });
 
+  it("numbers the empty cells of a marked line, for the eye only", () => {
+    render(<Board puzzle={easy4.puzzle} highlight={{ lines: [{ row: 1 }] }} />);
+    const number = (row: number, col: number) =>
+      cellAt(row, col).querySelector(".guchopa-cell-number");
+    // The second cell of the row holds a given.
+    expect([0, 1, 2, 3].map((col) => number(1, col)?.textContent ?? null)).toEqual([
+      "1",
+      null,
+      "3",
+      "4",
+    ]);
+    expect(number(1, 0)).toHaveAttribute("aria-hidden", "true");
+    expect(cellAt(1, 0)).toHaveAccessibleName(/^Row 2, column 1, empty/);
+    expect(number(0, 0)).toBeNull();
+  });
+
+  it("counts along a column from the top, and not where two marked lines cross", () => {
+    render(<Board puzzle={easy4.puzzle} highlight={{ lines: [{ col: 2 }, { row: 0 }] }} />);
+    const number = (row: number, col: number) =>
+      cellAt(row, col).querySelector(".guchopa-cell-number")?.textContent ?? null;
+    expect([0, 1, 2, 3].map((row) => number(row, 2))).toEqual([null, "2", "3", "4"]);
+    expect([0, 1, 2, 3].map((col) => number(0, col))).toEqual(["1", "2", null, "4"]);
+  });
+
   it("emphasises signs", () => {
     const { container } = render(
       <Board
@@ -367,6 +391,69 @@ describe("highlight", () => {
     const highlighted = container.querySelectorAll(".guchopa-sign[data-highlight]");
     expect(highlighted).toHaveLength(1);
     expect(highlighted[0]).toHaveAttribute("data-sign", "differ");
+  });
+
+  it("outlines every group of cells on its own, under the signs", () => {
+    const { container } = render(
+      <Board
+        puzzle={easy6.puzzle}
+        highlight={{
+          groups: [
+            // Two pairs side by side in a row, and three cells of a column in any order.
+            [
+              { row: 2, col: 0 },
+              { row: 2, col: 1 },
+            ],
+            [
+              { row: 2, col: 2 },
+              { row: 2, col: 3 },
+            ],
+            [
+              { row: 5, col: 4 },
+              { row: 3, col: 4 },
+              { row: 4, col: 4 },
+            ],
+          ],
+        }}
+      />,
+    );
+    // The top left corner of an outline and its size, in cells.
+    const outlines = [...container.querySelectorAll<HTMLElement>(".guchopa-group")].map((outline) =>
+      ["--guchopa-x", "--guchopa-y", "--guchopa-w", "--guchopa-h"].map((name) =>
+        outline.style.getPropertyValue(name),
+      ),
+    );
+    expect(outlines).toEqual([
+      ["0", "2", "2", "1"],
+      ["2", "2", "2", "1"],
+      ["4", "3", "1", "3"],
+    ]);
+    const layer = container.querySelector(".guchopa-groups");
+    expect(layer).toHaveAttribute("aria-hidden", "true");
+    // A sign on the border of a group is drawn after the outline, and so over it.
+    const signs = container.querySelector(".guchopa-signs");
+    expect(layer?.compareDocumentPosition(signs as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // An outline changes nothing about the cells: they are named and marked as before.
+    expect(cellAt(2, 0)).toHaveAccessibleName(/^Row 3, column 1, empty/);
+    expect(cellAt(2, 0)).not.toHaveAttribute("data-highlight");
+  });
+
+  it("draws one outline for groups of the same cells and none for a group without a cell", () => {
+    const pair = [
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+    ];
+    const { container } = render(
+      <Board puzzle={easy4.puzzle} highlight={{ groups: [pair, [...pair].reverse(), []] }} />,
+    );
+    expect(container.querySelectorAll(".guchopa-group")).toHaveLength(1);
+  });
+
+  it("has no layer of outlines without a group", () => {
+    const { container } = render(
+      <Board puzzle={easy4.puzzle} highlight={{ lines: [{ row: 0 }], groups: [] }} />,
+    );
+    expect(container.querySelector(".guchopa-groups")).toBeNull();
   });
 
   it("previews placements as ghosts in empty cells only", () => {

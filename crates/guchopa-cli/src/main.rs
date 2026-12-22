@@ -8,15 +8,17 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use guchopa_core::{Hands, ParseError, Puzzle, Rules, Solution};
+use guchopa_core::{Board, Hands, ParseError, Puzzle, Rules, Solution};
 use guchopa_generator::{
-    GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, generate_seeded,
-    supported_sizes,
+    GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, capabilities, generate_seeded,
 };
+use guchopa_solver::logic::{Difficulty, HintError, InvalidBoard, LogicSolver};
 use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::Serialize;
 
-/// Generates and solves guchopa logic puzzles.
+mod explain;
+
+/// Generates, solves and rates guchopa logic puzzles and gives hints.
 #[derive(Debug, Parser)]
 #[command(name = "guchopa", version)]
 struct Cli {
@@ -30,6 +32,10 @@ enum Command {
     Generate(GenerateArgs),
     /// Solve a puzzle in the text format
     Solve(SolveArgs),
+    /// Rate the difficulty of a puzzle in the text format
+    Rate(RateArgs),
+    /// Give a hint for a board of a puzzle in the text format
+    Hint(HintArgs),
 }
 
 #[derive(Debug, Args)]
@@ -47,6 +53,11 @@ struct GenerateArgs {
     #[arg(long, value_enum, default_value_t = StyleArg::Mixed)]
     style: StyleArg,
 
+    /// How hard the puzzle is: the tier of the hardest technique that it
+    /// needs [default: any; the rating is printed to standard error]
+    #[arg(long, value_enum)]
+    difficulty: Option<DifficultyArg>,
+
     /// How the puzzle is printed
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
@@ -57,7 +68,7 @@ struct GenerateArgs {
 enum StyleArg {
     /// Given hands and signs
     Mixed,
-    /// A single given hand and many signs
+    /// Hardly more than one given hand, and many signs
     SignHeavy,
     /// Given hands and no signs
     Classic,
@@ -73,11 +84,39 @@ impl From<StyleArg> for Style {
     }
 }
 
+/// The tiers of the logic solver as values of `--difficulty`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum DifficultyArg {
+    /// A look at two cells, a sign or a full line is enough
+    Easy,
+    /// Signs have to be combined with the count of a line
+    Medium,
+    /// A whole line has to be thought through
+    Hard,
+    /// A hand has to be tried and followed for a few deductions
+    Expert,
+    /// A hand has to be tried and followed for many deductions
+    Master,
+}
+
+impl From<DifficultyArg> for Difficulty {
+    fn from(difficulty: DifficultyArg) -> Difficulty {
+        match difficulty {
+            DifficultyArg::Easy => Difficulty::Easy,
+            DifficultyArg::Medium => Difficulty::Medium,
+            DifficultyArg::Hard => Difficulty::Hard,
+            DifficultyArg::Expert => Difficulty::Expert,
+            DifficultyArg::Master => Difficulty::Master,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
-    /// The puzzle in the text format
+    /// The puzzle in the text format; its rating goes to standard error
     Text,
-    /// The puzzle, its solution, the seed, the style and statistics as JSON
+    /// The puzzle, its solution, its rating, the seed, the style and
+    /// statistics as JSON
     Json,
 }
 
@@ -93,12 +132,49 @@ struct SolveArgs {
     count: Option<u64>,
 }
 
+#[derive(Debug, Args)]
+struct RateArgs {
+    /// File with the puzzle; standard input when omitted or `-`
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+
+    /// List every step of the solution
+    #[arg(long)]
+    steps: bool,
+}
+
+#[derive(Debug, Args)]
+struct HintArgs {
+    /// File with the puzzle; standard input when omitted or `-`
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+
+    /// File with the board of the player, in the text format of a puzzle:
+    /// the givens together with the entries [default: the givens alone]
+    #[arg(long, value_name = "FILE")]
+    board: Option<PathBuf>,
+
+    /// How the hint is printed
+    #[arg(long, value_enum, default_value_t = HintFormat::Text)]
+    format: HintFormat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum HintFormat {
+    /// The hint in words
+    Text,
+    /// The hint as JSON, as the web player reads it
+    Json,
+}
+
 /// What `generate --format json` prints.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct GenerateOutput<'a> {
     puzzle: &'a Puzzle,
     solution: &'a Solution,
+    /// The rating of the puzzle.
+    difficulty: Difficulty,
     /// The seed in decimal digits: JSON numbers cannot hold every `u64`.
     seed: String,
     style: Style,
@@ -121,19 +197,16 @@ enum CliError {
     NoSolution,
     /// The puzzle has at least two solutions.
     ManySolutions,
+    /// The board is not a board of the puzzle.
+    Board(InvalidBoard),
+    /// Both the puzzle and the board are to be read from standard input.
+    TwoFromStandardInput,
 }
 
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CliError::Generate(error @ GenerateError::Unsupported { rules, .. }) => {
-                write!(f, "{error} (offered sizes:")?;
-                for (i, size) in supported_sizes(*rules).iter().enumerate() {
-                    let separator = if i == 0 { " " } else { ", " };
-                    write!(f, "{separator}{size}")?;
-                }
-                f.write_str(")")
-            }
+            CliError::Generate(error) => write!(f, "{error}\n{}", offered()),
             CliError::Io(name, error) => write!(f, "{name}: {error}"),
             CliError::Parse(name, error) => write!(f, "{name}: {error}"),
             CliError::UnsupportedGame(hands) => {
@@ -141,8 +214,35 @@ impl fmt::Display for CliError {
             }
             CliError::NoSolution => f.write_str("the puzzle has no solution"),
             CliError::ManySolutions => f.write_str("the puzzle has more than one solution"),
+            CliError::Board(invalid) => invalid.fmt(f),
+            CliError::TwoFromStandardInput => {
+                f.write_str("the puzzle and the board cannot both come from standard input")
+            }
         }
     }
+}
+
+/// What `generate` offers, for the message about a request that it does
+/// not serve: a line for every board size with its styles and, for each
+/// style, the difficulties that can be asked for.
+fn offered() -> String {
+    let mut text = String::from("offered:");
+    let mut last = None;
+    for entry in capabilities() {
+        if last == Some(entry.size) {
+            text += ";";
+        } else {
+            text += &format!("\n  size {}:", entry.size);
+            last = Some(entry.size);
+        }
+        text += &format!(" {} (", entry.style);
+        for (i, difficulty) in entry.difficulties.iter().enumerate() {
+            let separator = if i == 0 { "" } else { ", " };
+            text += &format!("{separator}{difficulty}");
+        }
+        text += ")";
+    }
+    text
 }
 
 fn main() -> ExitCode {
@@ -150,6 +250,8 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Generate(args) => generate(&args),
         Command::Solve(args) => solve(&args),
+        Command::Rate(args) => rate(&args),
+        Command::Hint(args) => hint(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -165,13 +267,16 @@ fn generate(args: &GenerateArgs) -> Result<(), CliError> {
     let style = Style::from(args.style);
     let params = GeneratorParams {
         style,
+        difficulty: args.difficulty.map(Difficulty::from),
         ..GeneratorParams::new(Rules { hands: Hands::Two }, args.size)
     };
-    // The size is checked before a seed is chosen and announced.
-    if !supported_sizes(params.rules).contains(&params.size) {
+    // The request is checked before a seed is chosen and announced.
+    if !params.is_offered() {
         return Err(CliError::Generate(GenerateError::Unsupported {
             rules: params.rules,
             size: params.size,
+            style: params.style,
+            difficulty: params.difficulty,
         }));
     }
     let seed = args.seed.unwrap_or_else(|| {
@@ -181,11 +286,17 @@ fn generate(args: &GenerateArgs) -> Result<(), CliError> {
     });
     let generated = generate_seeded(seed, &params).map_err(CliError::Generate)?;
     match args.format {
-        Format::Text => print(&generated.puzzle),
+        Format::Text => {
+            // Standard output holds the puzzle and nothing else, so that
+            // it can be piped into the other commands.
+            eprintln!("difficulty: {}", generated.difficulty);
+            print(&generated.puzzle)
+        }
         Format::Json => {
             let output = GenerateOutput {
                 puzzle: &generated.puzzle,
                 solution: &generated.solution,
+                difficulty: generated.difficulty,
                 seed: seed.to_string(),
                 style,
                 stats: generated.stats,
@@ -210,14 +321,7 @@ fn seed_from_clock() -> u64 {
 
 /// Runs `guchopa solve`.
 fn solve(args: &SolveArgs) -> Result<(), CliError> {
-    let (name, text) = read_input(args.file.as_deref())?;
-    let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
-    // The tool serves one game for now. A puzzle of the other one is refused
-    // by every command rather than served by some.
-    let hands = puzzle.rules().hands;
-    if hands != Hands::Two {
-        return Err(CliError::UnsupportedGame(hands));
-    }
+    let puzzle = read_puzzle(args.file.as_deref())?;
     let solver = ExactSolver::new();
     if let Some(limit) = args.count {
         // A limit beyond the address space is as good as none.
@@ -229,6 +333,98 @@ fn solve(args: &SolveArgs) -> Result<(), CliError> {
         Uniqueness::NoSolution => Err(CliError::NoSolution),
         Uniqueness::Multiple => Err(CliError::ManySolutions),
     }
+}
+
+/// Runs `guchopa rate`.
+fn rate(args: &RateArgs) -> Result<(), CliError> {
+    let puzzle = read_puzzle(args.file.as_deref())?;
+    // The logic solver cannot tell a puzzle with several solutions from
+    // one that is too hard for it, so the exact solver looks first.
+    match ExactSolver::new().uniqueness(&puzzle) {
+        Uniqueness::Unique(_) => {}
+        Uniqueness::NoSolution => return Err(CliError::NoSolution),
+        Uniqueness::Multiple => return Err(CliError::ManySolutions),
+    }
+    let result = LogicSolver::default()
+        .solve_with_difficulty(&puzzle)
+        .map_err(|unsupported| CliError::UnsupportedGame(unsupported.rules.hands))?;
+
+    let mut report = match result.difficulty {
+        Some(difficulty) => format!("difficulty: {difficulty}\n"),
+        None => String::from("difficulty: unrated\n"),
+    };
+    report += &format!("steps: {}", result.steps.len());
+    if result.difficulty.is_none() {
+        // The steps of an unrated puzzle end on a board with empty cells.
+        let filled: usize = result.steps.iter().map(|step| step.actions.len()).sum();
+        let cells = usize::from(puzzle.size()) * usize::from(puzzle.size());
+        let empty = cells - puzzle.givens().count() - filled;
+        report += &format!(" ({empty} cells left empty)");
+    }
+    for (technique, count) in explain::technique_counts(&result.steps) {
+        report += &format!("\n  {technique:<17} {count:>3}");
+    }
+    if args.steps && !result.steps.is_empty() {
+        report += "\n";
+        for (index, step) in result.steps.iter().enumerate() {
+            report += &format!("\n{}", explain::step_line(index + 1, step));
+        }
+    }
+    print(&report)
+}
+
+/// Runs `guchopa hint`.
+fn hint(args: &HintArgs) -> Result<(), CliError> {
+    let from_standard_input = |file: Option<&Path>| file.is_none_or(|path| path == Path::new("-"));
+    if args.board.is_some()
+        && from_standard_input(args.file.as_deref())
+        && from_standard_input(args.board.as_deref())
+    {
+        return Err(CliError::TwoFromStandardInput);
+    }
+    let puzzle = read_puzzle(args.file.as_deref())?;
+    let board = match &args.board {
+        // A board is drawn like a puzzle. Its hands are the cells of the
+        // board; the signs belong to the puzzle and are not read here.
+        Some(path) => {
+            let (name, text) = read_input(Some(path))?;
+            let drawn: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
+            Board::new(drawn.givens().clone())
+        }
+        None => Board::new(puzzle.givens().clone()),
+    };
+    let hint = LogicSolver::default()
+        .hint(&puzzle, &board)
+        .map_err(|error| match error {
+            HintError::Unsupported(unsupported) => {
+                CliError::UnsupportedGame(unsupported.rules.hands)
+            }
+            HintError::InvalidBoard(invalid) => CliError::Board(invalid),
+            HintError::NoSolution => CliError::NoSolution,
+            HintError::NotUnique => CliError::ManySolutions,
+        })?;
+    match args.format {
+        HintFormat::Text => print(&explain::hint_text(&puzzle, &hint)),
+        HintFormat::Json => {
+            let json = serde_json::to_string(&hint)
+                .expect("the hint has text keys and no value that cannot be written");
+            print(&json)
+        }
+    }
+}
+
+/// Reads a puzzle in the text format from the file, or from standard
+/// input, and checks that it is one of the game that the tool serves.
+fn read_puzzle(file: Option<&Path>) -> Result<Puzzle, CliError> {
+    let (name, text) = read_input(file)?;
+    let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
+    // The tool serves one game for now. A puzzle of the other one is refused
+    // by every command rather than served by some.
+    let hands = puzzle.rules().hands;
+    if hands != Hands::Two {
+        return Err(CliError::UnsupportedGame(hands));
+    }
+    Ok(puzzle)
 }
 
 /// Reads the whole input: the file, or standard input when there is no
@@ -290,16 +486,52 @@ mod tests {
         }
     }
 
+    /// What the program offers, as its messages list it.
+    const OFFERED: &str = "\
+offered:
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
+  size 6: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
+  size 8: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
+
+    #[test]
+    fn the_values_of_the_difficulty_option_are_the_names_of_the_tiers() {
+        let variants = DifficultyArg::value_variants();
+        assert_eq!(variants.len(), Difficulty::ALL.len());
+        for (&variant, difficulty) in variants.iter().zip(Difficulty::ALL) {
+            assert_eq!(Difficulty::from(variant), difficulty);
+            let value = variant.to_possible_value().unwrap();
+            assert_eq!(value.get_name(), difficulty.name());
+        }
+    }
+
+    #[test]
+    fn the_list_of_what_is_offered_has_a_line_for_every_size() {
+        assert_eq!(offered(), OFFERED);
+    }
+
     #[test]
     fn error_messages() {
         let two = Rules { hands: Hands::Two };
         let unsupported = CliError::Generate(GenerateError::Unsupported {
             rules: two,
             size: 10,
+            style: Style::Mixed,
+            difficulty: None,
         });
         assert_eq!(
             unsupported.to_string(),
-            "puzzles of size 10 with 2 hands are not offered (offered sizes: 4, 6, 8)"
+            format!("puzzles of size 10 with 2 hands are not offered\n{OFFERED}")
+        );
+        let unreached = CliError::Generate(GenerateError::TargetNotReached {
+            target: Difficulty::Hard,
+            attempts: 300,
+            ratings: [20, 280, 0, 0, 0],
+        });
+        assert_eq!(
+            unreached.to_string(),
+            format!("none of 300 puzzles was rated hard (20 easy, 280 medium)\n{OFFERED}")
         );
         let parse = "+---+".parse::<Puzzle>().unwrap_err();
         let parse = CliError::Parse(String::from("puzzle.txt"), parse);
@@ -319,6 +551,18 @@ mod tests {
         assert_eq!(
             CliError::ManySolutions.to_string(),
             "the puzzle has more than one solution"
+        );
+        let board = CliError::Board(InvalidBoard::Size {
+            board: 4,
+            puzzle: 6,
+        });
+        assert_eq!(
+            board.to_string(),
+            "the board has 4 rows and columns, but the puzzle has 6"
+        );
+        assert_eq!(
+            CliError::TwoFromStandardInput.to_string(),
+            "the puzzle and the board cannot both come from standard input"
         );
     }
 }

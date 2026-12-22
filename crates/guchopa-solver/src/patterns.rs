@@ -475,7 +475,7 @@ pub(crate) fn count(set: &[u64]) -> usize {
 }
 
 /// Iterates over the elements of a set in ascending order.
-fn ones(set: &[u64]) -> impl Iterator<Item = usize> + Clone + '_ {
+pub(crate) fn ones(set: &[u64]) -> impl Iterator<Item = usize> + Clone + '_ {
     set.iter().enumerate().flat_map(|(at, &word)| {
         let mut word = word;
         std::iter::from_fn(move || {

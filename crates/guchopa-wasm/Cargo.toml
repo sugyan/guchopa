@@ -1,0 +1,32 @@
+[package]
+name = "guchopa-wasm"
+description = "WebAssembly bindings of the guchopa puzzle engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The dynamic library is the WebAssembly module; the Rust library lets the
+# tests of this crate call the functions behind it natively.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+guchopa-core = { workspace = true, features = ["serde"] }
+guchopa-generator = { workspace = true, features = ["serde"] }
+guchopa-solver = { workspace = true, features = ["serde"] }
+serde = { workspace = true }
+
+# The bindings exist for WebAssembly only, and so do their dependencies.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = { workspace = true }
+js-sys = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

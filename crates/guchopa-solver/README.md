@@ -1,7 +1,9 @@
 # guchopa-solver
 
-Line tables and solvers for the guchopa logic puzzles. The crate builds on `guchopa-core` and has
-no other dependency.
+Line tables and solvers for the guchopa logic puzzles: an exact solver, which finds every
+solution, and a logic solver, which solves a puzzle step by step the way a person does, rates its
+difficulty and gives hints. The crate builds on `guchopa-core` and has no other dependency; the
+feature `serde` adds `serde` for the JSON shapes of the steps and the hints.
 
 ## Example
 
@@ -46,6 +48,10 @@ assert_eq!(solver.count(&open, usize::MAX), 8);
 | `LineTable`, `PatternSet` | Every valid way to fill one row or column of a board, and the subsets of them that fit what is known about a line. |
 | `Solver` | The interface of a solver: up to a given number of solutions of a puzzle. |
 | `ExactSolver`, `Uniqueness` | The solver that finds every solution, and its answer to the question whether a puzzle has none, one or several. |
+| `logic::LogicSolver`, `logic::LogicConfig`, `logic::SolveResult` | The solver that fills a board step by step with techniques that a person can follow, the limits it works within, and what it made of a puzzle. |
+| `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, the cells it fills and the reason, which is enough to check the step. |
+| `logic::Technique`, `logic::Difficulty` | The techniques in the order in which the solver tries them, and the five tiers of difficulty. |
+| `logic::Hint`, `logic::HintError`, `logic::InvalidBoard` | What the solver tells a player about a board in progress, and why it has no answer for a puzzle or a board. |
 
 ## Line tables
 
@@ -105,3 +111,321 @@ the largest boards, which are 14x14 and 16x16 with two hands and 12x12 with thre
 one pass over all clues of a board add up to tens or hundreds of milliseconds, and now and then
 a single check of a puzzle with few clues takes many times as long as the others. A program
 that has to answer quickly should measure these sizes before it offers them.
+
+## Logic solver
+
+`logic::LogicSolver` solves a puzzle of the two-hand game the way a person does. It knows a
+ladder of techniques, each a piece of reasoning about one row or column that can be followed
+without trying anything out. It looks for the first place where the cheapest technique applies,
+fills the cells that follow there, and starts over from the bottom of the ladder. The search
+order is fixed: the techniques in the order of the ladder, for each technique the rows from top
+to bottom and then the columns from left to right, and within a line the order in which the
+technique scans it. A puzzle therefore always gets the same steps.
+
+The scan of a line depends on what the technique looks for. `pair`, `sandwich`, `sign` and
+`equal-pair-capped` go through the positions in ascending order, and the hand is the one of the
+cells that they find. The techniques that count a hand, which are `quota-full`,
+`equal-pair-quota`, `cross-pair-count`, `last-one`, `last-pair`, `group-count` and
+`balanced-block`, try rock and then paper; `equal-pair-quota` and `last-pair` go through the
+positions once for each hand. So "positions ascending, rock before paper" is not the order of
+every technique. It shows where an `=` pair has a cap on both sides with different hands, which
+only happens inside a what-if: the two caps make two moves for the same cells, and the one of
+the cap before the pair comes first, whatever it holds. The chain of a what-if lists the
+deductions of a round in this order.
+
+In the table, A is one of the two hands and B is the other one, a cell is *placed* when its hand
+is known and *empty* otherwise, and a line holds each hand `h` times.
+
+| # | Technique | Tier | Premise and conclusion |
+|---|---|---|---|
+| 1 | `pair` | easy | Two neighbouring cells hold A: the empty cells next to the two in the line hold B. |
+| 2 | `sandwich` | easy | Two cells hold A and the one cell between them is empty: it holds B. |
+| 3 | `sign` | easy | One end of a sign is placed: the other end holds the same hand under `=` and the other hand under `x`. |
+| 4 | `quota-full` | easy | A line holds A `h` times: its empty cells hold B. |
+| 5 | `equal-pair-capped` | medium | Both ends of an `=` are empty and a cell next to them in the line holds A: both ends hold B. |
+| 6 | `equal-pair-quota` | medium | Both ends of an `=` are empty in a line that lacks a single A: both ends hold B. |
+| 7 | `cross-pair-count` | medium | Every `x` between two empty cells holds one A. When one or more such pairs, none sharing a cell, and the placed A add up to `h`, every other empty cell of the line holds B. |
+| 8 | `last-one` | medium | A line lacks a single A. A cell is *blocked* when A in it and B in every other empty cell of the line make three equal hands in a row or break a sign. Every blocked cell holds B, and a single cell that is not blocked holds A. |
+| 9 | `last-pair` | medium | A line lacks two A, and an `=` joins two empty cells. When A in both of them and B in every other empty cell of the line make three equal hands in a row or break a sign, both hold B. |
+| 10 | `group-count` | hard | A *group* is a set of empty cells of which at least one holds A: the two ends of an `x`; two neighbouring empty cells with a B next to them in the line, a *capped pair*, where two more B would make three in a row; and three empty cells in a row, a *triple*. When groups that share no cell, at least one of them a capped pair or a triple, and the placed A add up to `h`, every other empty cell of the line holds B. |
+| 11 | `balanced-block` | hard | An `=` between two empty cells whose two neighbours in the line are empty as well makes a *block* of four cells, which holds A twice. When such blocks, the pairs of `cross-pair-count` and the placed A, none sharing a cell, add up to `h`, every other empty cell of the line holds B. The blocks and pairs are picked from the first cell of the line on, a block before a pair. |
+| 12 | `line-enumeration` | hard | The completions of a line are few enough to list, and a cell holds the same hand in all of them. |
+| 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell holds the other hand. |
+| 14 | `what-if-long` | master | The same with a longer chain. |
+
+The techniques 1 to 12 look at a single row or column. A `line-enumeration` is a step only
+while the line has at most `max_completions` completions, 3 unless the configuration says
+otherwise, and its reason lists them all. The two what-if techniques have a section of their
+own below.
+
+A `last-pair` shows what breaks, like a blocked cell of a `last-one` does: the first three equal
+hands in a row of the line that it tries, of either hand, and without such three the first
+broken sign.
+
+The groups of a `group-count` for the hand A are picked in two passes over the line, each from
+its first cell on. The first pass takes pairs. Where a cell and the next one are both empty, an
+`x` between them makes them a pair; without an `x`, a B in the cell before them makes them a
+capped pair, and failing that a B in the cell behind them. The pass goes on behind a pair that
+it took and at the next cell otherwise. The second pass takes every three neighbouring empty
+cells of which none is in a pair, and goes on behind them. Other groups could prove the same
+step, and a reason with any groups that meet the premise is a valid certificate; the solver
+gives the ones of the two passes. A capped pair or a triple has to be among them, because pairs
+of `x` alone are a `cross-pair-count`. On boards up to 6x6, every `group-count` fills cells
+that a `last-one` fills as well, which comes first, so the technique makes steps from 8x8 on.
+
+A `Step` names its technique, lists its `Action`s, which are the cells that it fills, and
+carries a `Reason`. The reason is a certificate: it names the line, the placed cells and the
+signs of the premise, so that the step can be checked against the board without running the
+solver. A step never states what the board already shows, and no step relies on the solution of
+the puzzle.
+
+The feature `testing` adds the module `logic::verify`, which does that check. It is meant for
+tests. `verify_step` and `verify_reason` read a reason as a certificate on the board that the
+step was found on, with nothing but the puzzle and the placed cells and with no code of the
+solver, down to every move of a what-if. `first_step` follows the definition of the solver to
+the letter and returns the step that a solver has to take first on a board, and `instances`
+lists every instance of the techniques 1 to 12 on a board by the same definition; both are slow
+and exist to be compared with. The tests of this crate hold every step of the solver on
+generated puzzles to the reader and to `first_step`, and the comfort condition to its
+definition written out on these lists.
+
+The solver answers six questions:
+
+- `solve_with_difficulty(puzzle)`: every step from the givens on, the solution if the steps
+  reach it, and the `Difficulty`, which is the highest tier among the techniques of the steps. A
+  puzzle that the techniques do not solve has no difficulty: it is unrated.
+- `solvable(puzzle)`: whether the techniques solve the puzzle. It builds no steps and no
+  reasons and stops at the first board where no technique applies.
+- `next_step(puzzle, placed)`: the first step on a board in progress.
+- `instances(puzzle, placed)`: every place on a board in progress where one of the techniques
+  1 to 12 applies, each as the step that it would make, in the search order. The first of them
+  is the step of `next_step`; a what-if is never among them.
+- `comfortable(puzzle)`: whether the puzzle leaves more than one place to look on two ways
+  through it; see [Comfort](#comfort).
+- `hint(puzzle, board)`: what a player should do next; see [Hints](#hints).
+
+A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
+whether a puzzle is at most that hard. The configuration also holds the two limits on the length
+of a chain and the largest number of completions that a step lists. Puzzles of the three-hand
+game are refused with the error `logic::Unsupported`.
+
+The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
+8x8, and prints how the solver rates them, how often each technique makes a step, how long the
+chains of the what-if steps are and how long a call takes:
+
+```bash
+cargo run --release -p guchopa-solver --example logic_stats
+```
+
+On larger samples of such puzzles, 3,000 at 6x6 and 400 at 8x8, the ratings are spread like
+this:
+
+| Size | easy | medium | hard | expert | master | unrated |
+|---|---|---|---|---|---|---|
+| 6x6 | 8 % | 54 % | 8 % | 20 % | 11 % | 1 % |
+| 8x8 | 1 % | 30 % | 12 % | 25 % | 30 % | 2 % |
+
+At 6x6 no what-if step of these puzzles has a chain of fewer than three deductions, and seven
+in ten have three or four: 715, 670, 244, 137 and 81 steps have chains of 3 to 7 deductions. At
+8x8 one step in fifteen has a chain of two deductions, and six in ten have at most four. The
+limit of a short chain, 4 deductions, lies where the numbers fall off. A call takes a few
+microseconds for a puzzle that needs no what-if and some tens to hundreds of microseconds for
+one that does, up to about a millisecond at 8x8.
+
+### What-if
+
+Where no technique of a single line applies, the solver tries a hand in an empty cell and
+follows the moves that this forces. If they end in a contradiction, the cell holds the other
+hand. The search is defined step by step, so that a board always gives the same step and
+another implementation of the definition finds the same one:
+
+1. The assumptions are tried in a fixed order: the empty cells in row-major order, and in each
+   cell rock before paper.
+2. The moves are found in rounds. A round looks at the board as the round before left it and
+   keeps every *instance* of the techniques 1 to 9 there: every place where one of them
+   applies, with all the cells that it fills, in the search order of the solver. Two instances
+   can fill the same cell, and both are kept. The moves of a round are made together.
+3. A round ends in a contradiction when two of its moves put different hands into one cell,
+   which then stays empty, or when the placed cells break a rule. The first round is the
+   first that can end in one, and its end is looked at like that of any other round, also
+   when it has no instance and makes no move: an assumed hand that breaks a rule by itself is
+   refuted there, with a chain of no deduction. Only a round that ends without a
+   contradiction is asked whether it had an instance: where the moves run out in this way,
+   the assumption shows nothing. So the answer for a hand never depends on whether some other
+   line of the board happens to have an instance. The solver itself never asks about such a
+   hand: on a board that breaks no rule, `pair`, `sandwich`, `sign` or `quota-full` rules it
+   out before any what-if is tried. A board that breaks a rule before anything is assumed is
+   outside of this definition: every assumption "ends" in its first round there, with a
+   violation that need not concern its cell. `hint` never looks for a step on such a board,
+   because it reports the wrong entries first.
+4. The *chain* of a contradiction is what a reader has to follow to see it. It is built from
+   the contradiction backwards. Needed at first are the moves that fill the cells of the
+   contradiction: both hands of a cell that two moves disagree on, three equal hands in a row,
+   the two ends of a broken sign, or every cell with the hand that a line holds too often. The
+   rounds are gone through from the last to the first. While a move of the round is needed,
+   the instance of the round that makes the most needed moves is taken, and of several the
+   first in the search order. Its needed moves enter the chain with its reason, and the moves
+   that filled its premise are needed in their place. The premise of an instance is every
+   placed cell that its reason names, which for a `last-one` is every placed cell of the line.
+5. Every instance taken is one *deduction*, and the length of a chain is the number of its
+   deductions. A deduction counts once, however many cells of the chain it fills and also
+   where an earlier technique fills one of them. A move that the contradiction does not rest
+   on is not part of the chain.
+6. The first round with a contradiction decides: of several contradictions the one with the
+   shortest chain counts, and of equal ones the first. The cells that two moves disagree on
+   come first, in row-major order, and then the broken rules in the order of
+   `guchopa_core::violations`.
+7. The step is the assumption with the shortest chain, and of equal ones the first. A chain of
+   at most `short_chain` deductions, 4 by default, makes it a `what-if-short`, one of at most
+   `long_chain` deductions, 12 by default, a `what-if-long`. A longer chain is no step of the
+   solver and never counts for a rating; only a hint shows one, as described below.
+
+The reason `Reason::WhatIf` names the cell and the assumed hand, lists the chain and ends with
+the contradiction. The chain lists moves, not deductions: each `Implication` fills one cell and
+has the number of its round and the reason of its deduction, so a deduction that fills two
+cells of the chain is two moves with the same reason. The moves are sorted by their rounds,
+within a round by the search order of their deductions, and within a deduction by the order in
+which it fills its cells. The moves of a deduction therefore stand together, and
+`logic::deductions` splits a chain into them. A reader can go through the rounds on the board
+with the assumed hand and check each move with the moves of the rounds before it. A chain never
+contains a what-if, nor one of the techniques 10 to 12.
+
+The search does not have to follow every assumption to its end. It asks the exact solver for
+one solution of the board and skips the hands of that solution, which no chain of forced moves
+can refute, and it gives an assumption up once its rounds are as many as the best chain so far
+has deductions, where that is known to be safe: a contradiction of the second or a later round
+has at least as many deductions as rounds, unless a line of the board has three separate pairs
+of empty cells with an `x` between them. Neither changes the step that is found.
+
+### Comfort
+
+A puzzle that keeps as few clues as its difficulty allows often has a single place to go on at
+a time, and a player who does not see it is stuck. `LogicSolver::comfortable(puzzle)` asks for
+more. It speaks of the *instances* of a board, which are the entries of `instances`: the
+techniques 1 to 12 as far as the configuration allows them.
+
+- The *width* of a board is the number of cells that at least one instance fills.
+- A board is a *bottleneck* when it has two or more empty cells and every instance fills the
+  same set of cells. One instance that fills two cells is one place to look, and so are two
+  techniques that fill the same cells. Two instances that fill different sets are two places,
+  also when one set contains the other.
+- A *walk* starts at the givens and applies one instance after the other. It fails on a board
+  that is not full and has no instance, and on a bottleneck.
+
+A puzzle is comfortable when the width of its givens is at least three, or the number of its
+empty cells if that is smaller, and two walks fill the board: the one that takes the first
+instance of every board, which is the path of the solver, and the one that takes the last
+instance, which belongs to the last technique of the ladder that has one, in the last line that
+has one.
+
+This is a filter on two orders of play and not a property of every order. A player who takes
+the deductions in another order can still come to a board with one place to look; the README
+of `guchopa-generator` reports how often that happens on its puzzles. A what-if takes no part
+in it: a board where only a what-if helps has no instance, so a puzzle that needs one is never
+comfortable. The answer depends on the cap of the configuration, because a technique of a
+higher tier can be the second place to look. `guchopa-generator` asks for comfort in its easy
+and its medium puzzles, with a solver that stops at that tier.
+
+### Hints
+
+`LogicSolver::hint(puzzle, board)` takes a `guchopa_core::Board`, which holds the givens of the
+puzzle together with the entries of a player, and answers with a `Hint`:
+
+```rust
+use guchopa_core::{Board, Cell, Hand, Puzzle};
+use guchopa_solver::logic::{Hint, LogicSolver, Technique};
+
+let puzzle: Puzzle = "
+    +---------+
+    | .=. . . |
+    |         |
+    | .xR . . |
+    |         |
+    | . . . . |
+    |       x |
+    | P . . . |
+    +---------+"
+    .parse()
+    .expect("the text is a puzzle");
+let solver = LogicSolver::default();
+let mut board = Board::new(puzzle.givens().clone());
+
+// The sign beside the rock makes its other end a paper.
+let Ok(Hint::Step(step)) = solver.hint(&puzzle, &board) else {
+    panic!("the board has a step");
+};
+assert_eq!(step.technique, Technique::Sign);
+
+// The solution has a paper in the last cell of the first row.
+board.set(Cell::new(0, 3), Some(Hand::Rock));
+let cells = vec![Cell::new(0, 3)];
+assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Mistakes { cells }));
+```
+
+The answer is found in this order:
+
+1. The exact solver solves the puzzle. A puzzle without a solution or with several has no hint:
+   the errors `HintError::NoSolution` and `HintError::NotUnique`.
+2. If filled cells of the board differ from the solution, the hint is `Hint::Mistakes` with
+   these cells in row-major order. No step is looked for on such a board, since a step on a
+   wrong board can conclude anything. An entry can be wrong without breaking a rule.
+3. If the board is full, the hint is `Hint::Solved`.
+4. Otherwise the hint is `Hint::Step` with the step that the solver takes first when every
+   filled cell is known, as `next_step` returns it.
+5. If the solver has no step there and may use `what-if-long`, the hint is the what-if with the
+   shortest chain of the board, however long, as a step of `what-if-long`. Its chain has more
+   than `long_chain` deductions, which is how a caller can tell it from a step of the solver.
+6. Otherwise the hint is `Hint::Stuck`: no technique applies and no assumption leads to a
+   contradiction by forced moves alone, or the solver is limited to the lower tiers.
+
+The fifth case exists because the length of a chain is not monotone in the board. A chain is not
+the shortest proof of its contradiction: the first round with a contradiction decides, and of
+the instances of a round that make as many of the needed moves the first in the search order is
+taken, not the one that rests on the fewest cells. When the player has filled a cell that the
+solver would have come to later, the rounds hold other instances, and the chain of an assumption
+can grow although the board shows more. So a puzzle that is rated master by a chain of 11 or 12
+deductions can have boards on which every chain has 13 or more, although every entry on them is
+right. The limit `long_chain` says what a rating means; it is not meant to leave a player
+without a hint, so a hint ignores it where nothing else is left. In a sample of more than a
+million games on puzzles of `guchopa-generator` that started with one to three right entries,
+twenty games per puzzle at 8x8 and forty at 6x6, about three in a hundred of the puzzles rated
+master at 8x8 and three in a thousand at 6x6 came to such a board. No puzzle with a lower rating
+did, and none at 4x4. `Hint::Stuck` was not seen on any board of that sample, but nothing rules
+it out: a what-if could also stop leading to a contradiction. A caller should keep an answer for
+it, such as revealing a cell.
+
+The notes of the board are not read: they tell what the player thinks, and nothing is concluded
+from them. A board of another size, or one that does not hold every given of the puzzle, is
+refused with `HintError::InvalidBoard`, and a puzzle of the three-hand game with
+`HintError::Unsupported`. Both are checked before the puzzle is solved.
+
+The hints of a game that starts at the givens and follows every hint are the steps of
+`solve_with_difficulty`, for as long as the solver has a step. On a puzzle that it does not
+rate they can go on where its steps end.
+
+### JSON
+
+With the feature `serde`, the steps and the hints implement `Serialize` and `Deserialize` in
+the shapes of the engine contract that the web player reads. The parts that come from
+`guchopa-core`, which are cells, lines, edges, hands, signs and violations, have the shapes of
+that crate.
+
+| Type | JSON |
+|---|---|
+| `Difficulty` | Its name: `"easy"`, `"medium"`, `"hard"`, `"expert"` or `"master"`. |
+| `Technique` | Its name, as in the table of the ladder: `"quota-full"`, `"what-if-short"`. |
+| `Action` | `{ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }`; the kind `eliminate` exists for the three-hand game. |
+| `Step` | `{ "technique": ..., "actions": [...], "reason": ... }` |
+| `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`. |
+| `Blocked` | `{ "cell": ..., "witness": ... }` |
+| `CappedPair` | `{ "cells": [..., ...], "cap": ... }` |
+| `Witness` | `{ "kind": "triple", "cells": [..., ..., ...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
+| `Implication` | `{ "round": 1, "action": ..., "reason": ... }` |
+| `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
+| `Hint` | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
+
+Rows and columns are counted from zero, and every list is in the order that the documentation
+of its field gives, so a board always gives the same document. Reading is strict, as in
+`guchopa-core`: a value with named fields is read from a map of exactly these fields, and a tier
+or a technique from its name. Reading checks the shape only; whether a step that was read is
+right on a board is a question for the solver or for `logic::verify`.

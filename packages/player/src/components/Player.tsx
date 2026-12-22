@@ -1,7 +1,16 @@
-import { useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { engineErrorCode } from "../engine/errors.js";
 import type { Action, Cell, Difficulty, Engine, Hand, Hint, Puzzle } from "../engine/types.js";
-import { hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
+import { hasHints, hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { cellKey, handAt, type Grid } from "../state/geometry.js";
 import {
@@ -69,7 +78,11 @@ export interface PlayerProps {
    * which so far is the three-hand game, has no such button.
    */
   howToPlay?: boolean | undefined;
-  /** Adds a "New puzzle" button above the board and to the completion banner. */
+  /**
+   * Adds a "New puzzle" button above the board and to the completion banner.
+   * While the board holds entries and is not solved, the button above the
+   * board asks before it calls this.
+   */
   onNewPuzzle?: (() => void) | undefined;
   /** Called once each time the board becomes solved. */
   onSolved?: ((result: SolveResult) => void) | undefined;
@@ -103,6 +116,12 @@ interface OpenHint {
 
 /** A hint request that takes longer than this says that it is still running. */
 const SEARCH_NOTICE_MS = 600;
+
+/** The room that stays free above the board and under an open hint, in CSS pixels. */
+const STAGE_MARGIN = 8;
+
+/** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
+const HINT_MIN_ROOM = 160;
 
 function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): GameState {
   return createGame(puzzle, solution);
@@ -169,8 +188,10 @@ function Game({
   const [hint, setHint] = useState<OpenHint | null>(null);
   const [searching, setSearching] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [helping, setHelping] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle>(null);
   const panel = useRef<HintPanelHandle>(null);
   const helpId = useId();
@@ -226,6 +247,44 @@ function Game({
       else board.current?.focusCell(selected.current ?? { row: 0, col: 0 });
     }
   }, [hintOpen]);
+
+  // An open hint may be as high as the window leaves beside what lies above
+  // it, so that the board it talks about stays in view with it.
+  useLayoutEffect(() => {
+    const element = stage.current;
+    const below = element?.querySelector<HTMLElement>(":scope > .guchopa-hint");
+    if (!hintOpen || element == null || below == null) return;
+    const measure = () => {
+      // The place of the panel in the stage, wherever a transition draws it meanwhile.
+      const above = below.offsetParent === element ? below.offsetTop : 0;
+      const room = Math.floor(window.innerHeight - above - 2 * STAGE_MARGIN);
+      // A window that cannot show the least of a hint under the board holds
+      // the panel to nothing: the page scrolls instead.
+      if (above + HINT_MIN_ROOM <= window.innerHeight) {
+        const height = Math.max(room, HINT_MIN_ROOM);
+        element.style.setProperty("--guchopa-hint-room", `${height}px`);
+      } else {
+        element.style.removeProperty("--guchopa-hint-room");
+      }
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      element.style.removeProperty("--guchopa-hint-room");
+    };
+  }, [hintOpen]);
+
+  // The panel has scrolled itself into view. Where the board fits into the
+  // window together with it, the page shows both.
+  const hintIndex = hint?.index;
+  useEffect(() => {
+    const element = stage.current;
+    if (!hintOpen || element === null) return;
+    if (element.getBoundingClientRect().height <= window.innerHeight) {
+      element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [hintOpen, hintIndex]);
 
   useEffect(() => {
     if (!searching) return;
@@ -302,7 +361,8 @@ function Game({
         return;
       }
       case "stuck": {
-        const cell = revealTarget(asked);
+        // The board is the one that was asked about; the selection may have moved since.
+        const cell = revealTarget({ cells: asked.cells, selected: selected.current });
         if (cell === null) return;
         setNotice(null);
         setHint({
@@ -321,6 +381,11 @@ function Game({
 
   const requestHint = () => {
     if (engine === undefined || !canHint) return;
+    // A game that the hints do not cover gets no answer rather than half of one.
+    if (!hasHints(state.puzzle.rules)) {
+      announce(messages.hints.unsupported);
+      return;
+    }
     const asked = state;
     const id = (request.current += 1);
     setSearching(true);
@@ -373,6 +438,8 @@ function Game({
     if (target.closest("dialog, input, select, textarea, [contenteditable]") !== null) return;
     const command = keyCommand(event, state.puzzle.rules, performance.now());
     if (command === null) return;
+    // The keys of the board scroll a long hint while its text has the focus.
+    if (command.onBoard && target.closest(".guchopa-hint-text") !== null) return;
     // Space and Enter belong to a focused button.
     const activates = event.key === " " || event.key === "Enter";
     if (activates && target.closest("button, a[href], summary") !== null) return;
@@ -434,7 +501,14 @@ function Game({
           )}
           <div className="guchopa-header-actions">
             {onNewPuzzle !== undefined && (
-              <Button variant="quiet" onPress={onNewPuzzle}>
+              <Button
+                variant="quiet"
+                onPress={() => {
+                  // A game in progress is not thrown away without a question.
+                  if (hasEntries(state) && !solved) setLeaving(true);
+                  else onNewPuzzle();
+                }}
+              >
                 {messages.newPuzzle}
               </Button>
             )}
@@ -454,7 +528,7 @@ function Game({
           </div>
         </div>
       )}
-      <div className="guchopa-stage" data-hint={hintPlacement}>
+      <div ref={stage} className="guchopa-stage" data-hint={hintPlacement}>
         <Board
           ref={board}
           puzzle={state.puzzle}
@@ -475,9 +549,6 @@ function Game({
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
         </p>
-        {solved && (
-          <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
-        )}
         {engine !== undefined && (
           <HintPanel
             ref={panel}
@@ -514,12 +585,20 @@ function Game({
         canHint={canHint}
         hintBusy={searching}
       />
-      <p className="guchopa-status" role="status">
-        {solved ? (
-          <span className="guchopa-visually-hidden">{messages.solvedAnnouncement}</span>
-        ) : (
-          notice !== null && <span key={notice.id}>{notice.text}</span>
-        )}
+      {/*
+        The banner has the place of the line that reports a check, under the
+        controls: nothing above it moves when the board becomes solved.
+      */}
+      {solved && (
+        <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
+      )}
+      <p
+        className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
+        role="status"
+      >
+        {solved
+          ? messages.solvedAnnouncement
+          : notice !== null && <span key={notice.id}>{notice.text}</span>}
       </p>
       {resetting && (
         <ConfirmDialog
@@ -534,6 +613,22 @@ function Game({
           }}
           onCancel={() => {
             setResetting(false);
+          }}
+        />
+      )}
+      {leaving && onNewPuzzle !== undefined && (
+        <ConfirmDialog
+          title={messages.leaveTitle}
+          message={messages.leaveMessage}
+          confirmLabel={messages.leaveConfirm}
+          cancelLabel={messages.cancel}
+          destructive
+          onConfirm={() => {
+            setLeaving(false);
+            onNewPuzzle();
+          }}
+          onCancel={() => {
+            setLeaving(false);
           }}
         />
       )}

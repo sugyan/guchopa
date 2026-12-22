@@ -8,7 +8,8 @@ import "./app.css";
 const root = document.getElementById("root");
 if (root === null) throw new Error("The page has no #root element.");
 
-// The engine is created once, outside React, and never changes.
+// The engine is created once, outside React, and never changes. Its worker
+// starts to load the WebAssembly module while React renders the page.
 const engine = createEngine();
 
 createRoot(root).render(

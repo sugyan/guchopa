@@ -1,0 +1,1120 @@
+//! The logic solver: it solves a puzzle the way a person does, one explained
+//! step after the other, and tells how hard that was.
+//!
+//! The solver knows a ladder of *techniques*, each a piece of reasoning that
+//! a person can follow, from the cheapest to the most demanding; see
+//! [`Technique`]. It looks for the first place where the cheapest technique
+//! applies, fills the cells that follow there, and starts over. Every such
+//! [`Step`] carries a [`Reason`] that is enough to check it. The
+//! [`Difficulty`] of a puzzle is the highest tier among the techniques that
+//! its solution used.
+//!
+//! A step never relies on the solution of the puzzle or on a search: what
+//! the solver concludes follows from the premise that its reason names.
+//!
+//! The solver reasons about the two-hand game only and refuses a puzzle of
+//! the three-hand game with [`Unsupported`].
+//!
+//! The techniques up to [`Technique::LineEnumeration`] look at a single
+//! row or column. Where none of them applies, the solver tries a hand in
+//! an empty cell and follows the moves that this forces: if they end in a
+//! contradiction, the cell holds the other hand. Such a what-if is a step
+//! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
+//! number of [`deductions`] that its reason has to show: a deduction is
+//! one look at one line and counts once, however many cells it fills. A
+//! puzzle on which even this fails is unrated.
+//!
+//! The same solver gives hints: [`LogicSolver::hint`] takes the board of a
+//! player and answers with a [`Hint`], which is the step that the solver
+//! takes first there, unless the board holds a mistake or is solved. Where
+//! the solver has no step, a hint still shows the shortest what-if of the
+//! board, however long its chain is.
+
+use std::fmt;
+use std::ops::ControlFlow;
+
+use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
+
+mod chain;
+mod comfort;
+mod hint;
+#[cfg(feature = "serde")]
+mod serde_impl;
+mod state;
+mod step;
+mod techniques;
+#[cfg(any(test, feature = "testing"))]
+pub mod verify;
+
+pub use hint::{Hint, HintError, InvalidBoard};
+pub use step::{
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
+    Witness, deductions,
+};
+
+use chain::{Refutation, Search};
+use state::{State, other};
+use techniques::Instance;
+
+/// What a [`LogicSolver`] is allowed to do.
+///
+/// The default configuration uses every technique:
+///
+/// ```
+/// use guchopa_solver::logic::{Difficulty, LogicConfig};
+///
+/// let config = LogicConfig::default();
+/// assert_eq!(config.max_tier, Difficulty::Master);
+/// assert_eq!((config.short_chain, config.long_chain), (4, 12));
+/// assert_eq!(config.max_completions, 3);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LogicConfig {
+    /// The highest tier whose techniques the solver uses. A solver with a
+    /// lower limit gives up where a harder technique would be needed.
+    pub max_tier: Difficulty,
+    /// The longest chain, counted in [`deductions`], that makes a step of
+    /// [`Technique::WhatIfShort`].
+    pub short_chain: u8,
+    /// The longest chain, counted in [`deductions`], that makes a step of
+    /// [`Technique::WhatIfLong`]. A longer chain makes no step of the
+    /// solver, so it never counts for a rating. Only
+    /// [`LogicSolver::hint`] shows one, on a board where the solver has
+    /// no step at all.
+    pub long_chain: u8,
+    /// The largest number of completions of a line that a step of
+    /// [`Technique::LineEnumeration`] lists. A line with more completions
+    /// makes no such step.
+    pub max_completions: u8,
+}
+
+impl Default for LogicConfig {
+    fn default() -> LogicConfig {
+        LogicConfig {
+            max_tier: Difficulty::Master,
+            short_chain: step::SHORT_CHAIN,
+            long_chain: step::LONG_CHAIN,
+            max_completions: step::MAX_COMPLETIONS,
+        }
+    }
+}
+
+/// A solver that fills a board step by step with the techniques of the
+/// ladder; the [module](self) describes how.
+///
+/// ```
+/// use guchopa_core::Puzzle;
+/// use guchopa_solver::logic::{Difficulty, LogicSolver, Technique};
+///
+/// let puzzle: Puzzle = "
+///     +---------+
+///     | .=. . . |
+///     |         |
+///     | .xR . . |
+///     |         |
+///     | . . . . |
+///     |       x |
+///     | P . . . |
+///     +---------+"
+///     .parse()
+///     .expect("the text is a puzzle");
+///
+/// let solver = LogicSolver::default();
+/// let result = solver.solve_with_difficulty(&puzzle).expect("a puzzle with two hands");
+/// let solution = result.solution.expect("the techniques solve the puzzle");
+/// assert!(solution.satisfies(&puzzle));
+/// assert_eq!(result.difficulty, Some(Difficulty::Easy));
+/// // The sign beside the rock comes first: it makes its other end a paper.
+/// assert_eq!(result.steps[0].technique, Technique::Sign);
+/// assert_eq!(solver.solvable(&puzzle), Ok(true));
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct LogicSolver {
+    config: LogicConfig,
+}
+
+impl LogicSolver {
+    /// A solver that works within `config`.
+    pub fn new(config: LogicConfig) -> LogicSolver {
+        LogicSolver { config }
+    }
+
+    /// The configuration of the solver.
+    pub fn config(&self) -> LogicConfig {
+        self.config
+    }
+
+    /// Solves `puzzle` as far as the techniques reach, starting from its
+    /// givens, and rates it.
+    ///
+    /// The result lists every step in the order in which it was taken. It
+    /// has a solution and a difficulty when the steps fill the whole board
+    /// and the board solves the puzzle. A puzzle with several solutions
+    /// never gets that far, and one without a solution ends on a board
+    /// that breaks a rule or where no technique applies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    pub fn solve_with_difficulty(&self, puzzle: &Puzzle) -> Result<SolveResult, Unsupported> {
+        let mut steps = Vec::new();
+        let solution = self.run(puzzle, |found, state, search| {
+            steps.push(self.step(found, state, search));
+        })?;
+        let difficulty = solution.as_ref().map(|_| {
+            let tiers = steps.iter().map(|step| step.technique.difficulty());
+            tiers.max().unwrap_or(Difficulty::Easy)
+        });
+        Ok(SolveResult {
+            solution,
+            difficulty,
+            steps,
+        })
+    }
+
+    /// Whether the techniques solve `puzzle`: whether
+    /// [`LogicSolver::solve_with_difficulty`] would return a solution.
+    ///
+    /// This is the cheap form of the question. It stops at the first board
+    /// where no technique of the allowed tiers applies, and it does not
+    /// build the steps and their reasons.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    pub fn solvable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
+        Ok(self.run(puzzle, |_, _, _| ())?.is_some())
+    }
+
+    /// The step that the solver takes first on the board of `puzzle` when
+    /// the cells of `placed` are known, or `None` when no technique applies,
+    /// which is also the case on a full board.
+    ///
+    /// `placed` holds everything that is known: the givens of the puzzle
+    /// count only if they are part of it. The step is sound when the placed
+    /// cells agree with a solution of the puzzle; on a board with a mistake
+    /// it may conclude anything.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` and the puzzle differ in size, or if `placed`
+    /// holds a hand that is not in play.
+    pub fn next_step(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Option<Step>, Unsupported> {
+        check_rules(puzzle)?;
+        Ok(self.step_on(puzzle, placed, false))
+    }
+
+    /// Every place on the board of `puzzle` where a technique that looks
+    /// at one line applies when the cells of `placed` are known: each
+    /// instance of these techniques as the step that it would make, in
+    /// the order of the solver. That order is by technique from the
+    /// cheapest on, then by line with the rows before the columns, then
+    /// the order in which the technique goes through the line.
+    ///
+    /// The first entry is the step of [`LogicSolver::next_step`]. Where
+    /// the list is empty, that step is a what-if or there is none; a
+    /// what-if is never listed here. Every entry is found on the board as
+    /// it is, so several of them can fill the same cell. The techniques
+    /// are those that the configuration allows, and a line with more
+    /// completions than it allows has no `line-enumeration`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` and the puzzle differ in size, or if `placed`
+    /// holds a hand that is not in play.
+    pub fn instances(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Vec<Step>, Unsupported> {
+        check_rules(puzzle)?;
+        let state = State::new(puzzle, placed);
+        let mut steps = Vec::new();
+        let _ = techniques::scan(&state, &self.config, &mut |instance| {
+            steps.push(instance.step());
+            ControlFlow::Continue(())
+        });
+        Ok(steps)
+    }
+
+    /// The step of [`LogicSolver::next_step`] on a board of the two-hand
+    /// game. With `any_chain`, a board on which the solver finds nothing
+    /// gets a second look, for a hint: the what-if with the shortest chain
+    /// however long it is, as a step of [`Technique::WhatIfLong`], if the
+    /// configuration allows that technique.
+    fn step_on(&self, puzzle: &Puzzle, placed: &Grid, any_chain: bool) -> Option<Step> {
+        let state = State::new(puzzle, placed);
+        let mut search = Search::new(puzzle);
+        let found = match self.first(&state, &mut search) {
+            Some(found) => found,
+            None => {
+                let allowed = Technique::WhatIfLong.difficulty() <= self.config.max_tier;
+                if !(any_chain && allowed) {
+                    return None;
+                }
+                // Longer than every chain that `first` looked for, so the
+                // step is one of the long what-if.
+                Found::WhatIf(search.shortest(&state, usize::MAX)?)
+            }
+        };
+        Some(self.step(&found, &state, &mut search))
+    }
+
+    /// Applies one step after the other to the givens of `puzzle`, each
+    /// time the first one that the solver finds, and calls `record` with
+    /// each, with the board that it was found on and with the search that
+    /// can explain a what-if. Returns the solution when the board is full
+    /// and solves the puzzle.
+    fn run(
+        &self,
+        puzzle: &Puzzle,
+        mut record: impl FnMut(&Found, &State, &mut Search<'_>),
+    ) -> Result<Option<Solution>, Unsupported> {
+        check_rules(puzzle)?;
+        let mut state = State::new(puzzle, puzzle.givens());
+        let mut search = Search::new(puzzle);
+        while !state.is_full() {
+            let Some(found) = self.first(&state, &mut search) else {
+                return Ok(None);
+            };
+            record(&found, &state, &mut search);
+            // A step fills at least one empty cell, so this ends.
+            match found {
+                Found::Line(instance) => {
+                    for (cell, hand) in instance.placements() {
+                        state.place(cell, hand);
+                    }
+                }
+                Found::WhatIf(refutation) => {
+                    state.place(refutation.cell, other(refutation.assumed));
+                }
+            }
+        }
+        let solution = Solution::new(puzzle.rules(), &state.to_grid()).ok();
+        Ok(solution.filter(|solution| solution.satisfies(puzzle)))
+    }
+
+    /// What the solver does first on the board, among the techniques that
+    /// the configuration allows: the first instance of the cheapest
+    /// technique that looks at one line, or else the what-if with the
+    /// shortest chain.
+    fn first(&self, state: &State, search: &mut Search<'_>) -> Option<Found> {
+        let mut first = None;
+        let _ = techniques::scan(state, &self.config, &mut |instance| {
+            first = Some(*instance);
+            ControlFlow::Break(())
+        });
+        if let Some(instance) = first {
+            return Some(Found::Line(instance));
+        }
+        let refutation = search.shortest(state, self.longest_chain()?)?;
+        Some(Found::WhatIf(refutation))
+    }
+
+    /// The longest chain of a what-if that the configuration allows, or
+    /// `None` when it allows no what-if at all.
+    fn longest_chain(&self) -> Option<usize> {
+        let allows = |technique: Technique| technique.difficulty() <= self.config.max_tier;
+        let short = usize::from(self.config.short_chain);
+        let long = usize::from(self.config.long_chain);
+        if allows(Technique::WhatIfLong) {
+            Some(short.max(long))
+        } else if allows(Technique::WhatIfShort) {
+            Some(short)
+        } else {
+            None
+        }
+    }
+
+    /// The step that `found` makes on the board of `state`, where the
+    /// solver found it.
+    fn step(&self, found: &Found, state: &State, search: &mut Search<'_>) -> Step {
+        match found {
+            Found::Line(instance) => instance.step(),
+            Found::WhatIf(refutation) => {
+                let short = refutation.length <= usize::from(self.config.short_chain);
+                Step {
+                    technique: if short {
+                        Technique::WhatIfShort
+                    } else {
+                        Technique::WhatIfLong
+                    },
+                    actions: vec![Action::Place {
+                        cell: refutation.cell,
+                        hand: other(refutation.assumed),
+                    }],
+                    reason: search.reason(state, refutation),
+                }
+            }
+        }
+    }
+}
+
+/// What the solver finds to do on a board.
+#[derive(Debug, Clone, Copy)]
+enum Found {
+    /// An instance of a technique that looks at one line.
+    Line(Instance),
+    /// A hand that a cell cannot hold, because it leads to a
+    /// contradiction.
+    WhatIf(Refutation),
+}
+
+/// What a [`LogicSolver`] made of a puzzle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolveResult {
+    /// The solution, if the steps fill the board and the full board solves
+    /// the puzzle.
+    pub solution: Option<Solution>,
+    /// The highest tier among the techniques of the steps, or
+    /// [`Difficulty::Easy`] when the givens leave nothing to do. `None`
+    /// means that the puzzle is unrated: the solver did not solve it.
+    pub difficulty: Option<Difficulty>,
+    /// The steps in the order in which the solver took them, also when
+    /// they do not lead to a solution.
+    pub steps: Vec<Step>,
+}
+
+/// The error of a [`LogicSolver`] that is asked about a game whose
+/// techniques it does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Unsupported {
+    /// The rules of the puzzle that the solver refused.
+    pub rules: Rules,
+}
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the logic solver does not support the game with {} hands",
+            self.rules.hands
+        )
+    }
+}
+
+impl std::error::Error for Unsupported {}
+
+/// Checks that the solver knows the game of `puzzle`.
+fn check_rules(puzzle: &Puzzle) -> Result<(), Unsupported> {
+    let rules = puzzle.rules();
+    match rules.hands {
+        Hands::Two => Ok(()),
+        Hands::Three => Err(Unsupported { rules }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use guchopa_core::Hand::{Paper as P, Rock as R};
+    use guchopa_core::{Cell, Dir, Edge, Hand, Line, Sign, Signs, Violation};
+
+    use super::*;
+
+    /// The rules of the two-hand game.
+    const TWO: Rules = Rules { hands: Hands::Two };
+
+    /// The solver that stops after the techniques of the lowest tier.
+    fn easy_solver() -> LogicSolver {
+        LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Easy,
+            ..LogicConfig::default()
+        })
+    }
+
+    fn puzzle(text: &str) -> Puzzle {
+        text.parse().expect("the text draws a puzzle")
+    }
+
+    /// The puzzle of size `n` without any clue.
+    fn blank(rules: Rules, n: u8) -> Puzzle {
+        Puzzle::new(rules, Grid::new(n), Signs::new(n)).expect("a size of the game")
+    }
+
+    fn place(row: u8, col: u8, hand: Hand) -> Action {
+        let cell = Cell::new(row, col);
+        Action::Place { cell, hand }
+    }
+
+    /// Puts the hands of the actions of `step` into `placed`.
+    fn apply(placed: &mut Grid, step: &Step) {
+        for action in &step.actions {
+            assert_eq!(placed.get(action.cell()), None, "{step:?}");
+            placed.set(action.cell(), Some(action.hand()));
+        }
+    }
+
+    /// A puzzle with one solution that the techniques of the lowest tier
+    /// find.
+    const SMALL: &str = "
+        +---------+
+        | .=. . . |
+        |         |
+        | .xR . . |
+        |         |
+        | . . . . |
+        |       x |
+        | P . . . |
+        +---------+";
+
+    #[test]
+    fn three_hands_are_refused() {
+        let rules = Rules {
+            hands: Hands::Three,
+        };
+        let puzzle = blank(rules, 6);
+        let solver = LogicSolver::default();
+        let refused = Unsupported { rules };
+
+        assert_eq!(solver.solve_with_difficulty(&puzzle), Err(refused));
+        assert_eq!(solver.solvable(&puzzle), Err(refused));
+        assert_eq!(solver.next_step(&puzzle, &Grid::new(6)), Err(refused));
+        assert_eq!(solver.instances(&puzzle, &Grid::new(6)), Err(refused));
+        assert_eq!(
+            refused.to_string(),
+            "the logic solver does not support the game with 3 hands"
+        );
+    }
+
+    #[test]
+    fn a_full_board_is_easy_and_takes_no_step() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R P P |
+            |         |
+            | P R P R |
+            |         |
+            | R P R P |
+            |         |
+            | P P R R |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!(
+            result.solution.map(|solution| solution.to_grid()).as_ref(),
+            Some(puzzle.givens())
+        );
+        assert_eq!(result.difficulty, Some(Difficulty::Easy));
+        assert_eq!(result.steps, []);
+        assert_eq!(solver.solvable(&puzzle), Ok(true));
+        assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
+    }
+
+    #[test]
+    fn a_full_board_that_breaks_a_rule_is_no_solution() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R P P |
+            |         |
+            | P R P R |
+            |         |
+            | R P R P |
+            |         |
+            | P P R P |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(result.steps, []);
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn a_board_without_a_clue_is_unrated() {
+        let puzzle = blank(TWO, 6);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(result.steps, []);
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+        assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
+    }
+
+    #[test]
+    fn the_solver_starts_over_at_the_first_line_after_every_step() {
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | R R . . . . |
+            |             |
+            | . . P . . . |
+            |             |
+            | . . . R . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . P |
+            |             |
+            | . . . . . P |
+            +-------------+",
+        );
+        // The pair of the first row comes before the pair of the last
+        // column. It makes a pair in the third column, which makes one in
+        // the third row, and only then is it the turn of the last column.
+        let expected = [
+            vec![place(0, 2, P)],
+            vec![place(2, 2, R)],
+            vec![place(2, 1, P), place(2, 4, P)],
+            vec![place(3, 5, R)],
+        ];
+
+        let solver = LogicSolver::default();
+        let mut placed = puzzle.givens().clone();
+        for actions in &expected {
+            let step = solver.next_step(&puzzle, &placed).unwrap();
+            let step = step.expect("the board has a pair");
+            assert_eq!(step.technique, Technique::Pair);
+            assert_eq!(&step.actions, actions);
+            apply(&mut placed, &step);
+        }
+
+        // A solution starts with the same steps. The puzzle has many
+        // solutions, so the solver cannot arrive at one.
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        let first: Vec<Vec<Action>> = result
+            .steps
+            .iter()
+            .take(expected.len())
+            .map(|step| step.actions.clone())
+            .collect();
+        assert_eq!(first, expected);
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn the_next_step_reads_the_placed_cells_and_not_the_givens() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        assert_eq!(solver.next_step(&puzzle, &Grid::new(4)), Ok(None));
+
+        // Without the givens, what a player entered is all there is.
+        let mut placed = Grid::new(4);
+        placed.set(Cell::new(3, 2), Some(P));
+        placed.set(Cell::new(3, 3), Some(P));
+        let step = solver.next_step(&puzzle, &placed).unwrap().unwrap();
+        assert_eq!(step.technique, Technique::Pair);
+        assert_eq!(step.actions, [place(3, 1, R)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "the grid and the puzzle differ in size")]
+    fn the_next_step_of_a_board_of_another_size_panics() {
+        let _ = LogicSolver::default().next_step(&blank(TWO, 4), &Grid::new(6));
+    }
+
+    #[test]
+    fn the_small_example_is_easy() {
+        let puzzle = puzzle(SMALL);
+        let result = LogicSolver::default()
+            .solve_with_difficulty(&puzzle)
+            .unwrap();
+
+        let solution = result.solution.as_ref().expect("the puzzle is solved");
+        assert!(solution.satisfies(&puzzle));
+        let rows: Vec<String> = (0..4)
+            .map(|row| {
+                let hands = solution.line(Line::Row(row));
+                hands.map(|hand| hand.letter()).collect()
+            })
+            .collect();
+        assert_eq!(rows, ["RRPP", "PRPR", "RPRP", "PPRR"]);
+
+        assert_eq!(result.difficulty, Some(Difficulty::Easy));
+        assert_eq!(result.steps.len(), 14);
+        assert!(result.steps.iter().all(|step| step.actions.len() == 1));
+        let first = Step {
+            technique: Technique::Sign,
+            actions: vec![place(1, 0, P)],
+            reason: Reason::Sign {
+                edge: Edge::new(Cell::new(1, 0), Dir::Right),
+                sign: Sign::Differ,
+                from: Cell::new(1, 1),
+                hand: R,
+            },
+        };
+        assert_eq!(result.steps[0], first);
+        // The cap on the tier changes nothing for an easy puzzle.
+        assert_eq!(easy_solver().solve_with_difficulty(&puzzle), Ok(result));
+        assert_eq!(easy_solver().solvable(&puzzle), Ok(true));
+    }
+
+    #[test]
+    fn the_steps_of_a_solution_are_the_next_steps_of_its_boards() {
+        let puzzle = puzzle(SMALL);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        let mut placed = puzzle.givens().clone();
+        for step in &result.steps {
+            assert_eq!(
+                solver.next_step(&puzzle, &placed).unwrap().as_ref(),
+                Some(step)
+            );
+            apply(&mut placed, step);
+        }
+        assert!(placed.is_full());
+        assert_eq!(solver.next_step(&puzzle, &placed), Ok(None));
+        assert_eq!(
+            Some(placed),
+            result.solution.map(|solution| solution.to_grid())
+        );
+    }
+
+    #[test]
+    fn the_instances_of_a_board_start_with_its_next_step() {
+        let puzzle = puzzle(SMALL);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        let mut placed = puzzle.givens().clone();
+        let mut most = 0;
+        for step in &result.steps {
+            let instances = solver.instances(&puzzle, &placed).unwrap();
+            assert_eq!(instances.first(), Some(step));
+            // Each is found on the board as it is and fills empty cells.
+            for instance in &instances {
+                assert!(!instance.actions.is_empty());
+                for action in &instance.actions {
+                    assert_eq!(placed.get(action.cell()), None);
+                }
+            }
+            most = most.max(instances.len());
+            apply(&mut placed, step);
+        }
+        assert!(most > 1);
+        assert_eq!(solver.instances(&puzzle, &placed), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_instances_are_those_of_the_allowed_techniques_of_a_line() {
+        // The pair of `=` beside the rock holds two papers, and three
+        // techniques say so: the rock is its cap; the row lacks two
+        // rocks, which would stand in a row with the first as the pair;
+        // and the row has two completions, R P P R R P and R P P R P R,
+        // which also agree on the rock behind the pair.
+        let capped = puzzle(
+            "
+            +-------------+
+            | R .=. . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let listed = |max_tier| {
+            let solver = LogicSolver::new(LogicConfig {
+                max_tier,
+                ..LogicConfig::default()
+            });
+            let found = solver.instances(&capped, capped.givens()).unwrap();
+            let rows: Vec<_> = found
+                .iter()
+                .map(|step| (step.technique, step.actions.len()))
+                .collect();
+            rows
+        };
+        let all = [
+            (Technique::EqualPairCapped, 2),
+            (Technique::LastPair, 2),
+            (Technique::LineEnumeration, 3),
+        ];
+        assert_eq!(listed(Difficulty::Master), all);
+        assert_eq!(listed(Difficulty::Hard), all);
+        assert_eq!(listed(Difficulty::Medium), all[..2]);
+        assert_eq!(listed(Difficulty::Easy), []);
+
+        // A what-if is a step of the solver and no instance of a line.
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let solver = LogicSolver::default();
+        assert_eq!(solver.instances(&puzzle, puzzle.givens()), Ok(vec![]));
+        assert!(
+            solver
+                .next_step(&puzzle, puzzle.givens())
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn steps_that_end_on_a_wrong_board_give_no_solution() {
+        // The sign asks for a third paper in the last row.
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R R P P |
+            |         |
+            | P P R R |
+            |         |
+            | R P R P |
+            |         |
+            | P R P=. |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        let technique = Technique::Sign;
+        let actions = vec![place(3, 3, P)];
+        assert!(matches!(
+            &result.steps[..],
+            [step] if step.technique == technique && step.actions == actions
+        ));
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn the_solver_stops_at_the_tier_of_its_configuration() {
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | R .=. . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let step = Step {
+            technique: Technique::EqualPairCapped,
+            actions: vec![place(0, 1, P), place(0, 2, P)],
+            reason: Reason::EqualPairCapped {
+                line: Line::Row(0),
+                edge: Edge::new(Cell::new(0, 1), Dir::Right),
+                cap: Cell::new(0, 0),
+                hand: R,
+            },
+        };
+
+        let solver = LogicSolver::default();
+        assert_eq!(solver.config(), LogicConfig::default());
+        assert_eq!(
+            solver.next_step(&puzzle, puzzle.givens()),
+            Ok(Some(step.clone()))
+        );
+        // Both solvers get stuck, the one with every technique a step later.
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(result.steps.first(), Some(&step));
+
+        let easy = easy_solver();
+        assert_eq!(easy.config().max_tier, Difficulty::Easy);
+        assert_eq!(easy.next_step(&puzzle, puzzle.givens()), Ok(None));
+        assert_eq!(easy.solve_with_difficulty(&puzzle).unwrap().steps, []);
+    }
+
+    #[test]
+    fn the_difficulty_is_the_highest_tier_of_the_steps() {
+        // The equal pair of the first row needs its cap; everything else
+        // is easy.
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R .=. . |
+            |         |
+            | . . . . |
+            |         |
+            | P R P R |
+            |         |
+            | R P R P |
+            +---------+",
+        );
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+        assert!(result.solution.is_some());
+        assert_eq!(result.difficulty, Some(Difficulty::Medium));
+        let tiers: Vec<Difficulty> = result
+            .steps
+            .iter()
+            .map(|step| step.technique.difficulty())
+            .collect();
+        assert_eq!(tiers.iter().max(), Some(&Difficulty::Medium));
+        assert!(tiers.contains(&Difficulty::Easy));
+        assert_eq!(solver.solvable(&puzzle), Ok(true));
+        assert_eq!(easy_solver().solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn a_balanced_block_is_hard() {
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | . .=. . R . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let step = Step {
+            technique: Technique::BalancedBlock,
+            actions: vec![place(0, 5, P)],
+            reason: Reason::BalancedBlock {
+                line: Line::Row(0),
+                blocks: vec![Edge::new(Cell::new(0, 1), Dir::Right)],
+                pairs: vec![],
+                hand: R,
+                cells: vec![Cell::new(0, 4)],
+            },
+        };
+        let solver = LogicSolver::default();
+        assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(Some(step)));
+
+        // No cheaper technique has anything to say about the board.
+        let medium = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Medium,
+            ..LogicConfig::default()
+        });
+        assert_eq!(medium.next_step(&puzzle, puzzle.givens()), Ok(None));
+        assert_eq!(Technique::BalancedBlock.difficulty(), Difficulty::Hard);
+    }
+
+    #[test]
+    fn a_line_enumeration_is_hard_and_lists_no_more_than_the_cap() {
+        // The second row has three completions, R P P R P P R R,
+        // R P R R P R P P and R R P R P R P P, and the fifth cell holds a
+        // paper in all of them.
+        let puzzle = puzzle(
+            "
+            +-----------------+
+            | . . . . . . . . |
+            |                 |
+            | R . . R . . .=. |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+",
+        );
+        let hard = |max_completions| {
+            LogicSolver::new(LogicConfig {
+                max_tier: Difficulty::Hard,
+                max_completions,
+                ..LogicConfig::default()
+            })
+        };
+
+        let step = hard(3).next_step(&puzzle, puzzle.givens()).unwrap();
+        let step = step.expect("the row has few enough completions");
+        assert_eq!(step.technique, Technique::LineEnumeration);
+        assert_eq!(step.technique.difficulty(), Difficulty::Hard);
+        assert_eq!(step.actions, [place(1, 4, P)]);
+        let Reason::LineEnumeration {
+            line,
+            total,
+            completions,
+        } = &step.reason
+        else {
+            panic!("{step:?}");
+        };
+        assert_eq!((*line, *total, completions.len()), (Line::Row(1), 3, 3));
+        assert_eq!(LogicConfig::default().max_completions, 3);
+
+        // One completion less in the cap, and the row is too much to list.
+        assert_eq!(hard(2).next_step(&puzzle, puzzle.givens()), Ok(None));
+        // No cheaper technique has anything to say about the board.
+        let medium = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Medium,
+            ..LogicConfig::default()
+        });
+        assert_eq!(medium.next_step(&puzzle, puzzle.givens()), Ok(None));
+    }
+
+    /// A board on which no technique of a single line has anything to say.
+    /// A paper in the fifth cell of the second row fills the row, the signs
+    /// copy its two rocks into the first row, and three rocks are in a row
+    /// there.
+    const NEEDS_A_WHAT_IF: &str = "
+        +-------------+
+        | . . . R . . |
+        |   = =       |
+        | P . . P . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+";
+
+    /// The what-if of [`NEEDS_A_WHAT_IF`] as a step of `technique`.
+    fn what_if(technique: Technique) -> Step {
+        let cell = Cell::new;
+        let implication = |round, action, reason| Implication {
+            round,
+            action,
+            reason,
+        };
+        // The two papers at the end of the row make the third cell a rock
+        // as well, but the full row gives both rocks of the chain, and the
+        // chain takes one deduction for the two.
+        let full = Reason::QuotaFull {
+            line: Line::Row(1),
+            hand: P,
+            cells: vec![cell(1, 0), cell(1, 3), cell(1, 4)],
+        };
+        let copy = |col| Reason::Sign {
+            edge: Edge::new(cell(0, col), Dir::Down),
+            sign: Sign::Same,
+            from: cell(1, col),
+            hand: R,
+        };
+        Step {
+            technique,
+            actions: vec![place(1, 4, R)],
+            reason: Reason::WhatIf {
+                cell: cell(1, 4),
+                assumed: P,
+                chain: vec![
+                    implication(1, place(1, 1, R), full.clone()),
+                    implication(1, place(1, 2, R), full),
+                    implication(2, place(0, 1, R), copy(1)),
+                    implication(2, place(0, 2, R), copy(2)),
+                ],
+                contradiction: Contradiction::Rule {
+                    violation: Violation::Triple {
+                        line: Line::Row(0),
+                        start: 1,
+                        hand: R,
+                    },
+                },
+            },
+        }
+    }
+
+    /// The solver with the given limits.
+    fn limited(max_tier: Difficulty, short_chain: u8, long_chain: u8) -> LogicSolver {
+        LogicSolver::new(LogicConfig {
+            max_tier,
+            short_chain,
+            long_chain,
+            ..LogicConfig::default()
+        })
+    }
+
+    #[test]
+    fn a_what_if_is_expert_or_master_by_the_length_of_its_chain() {
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let next = |solver: LogicSolver| solver.next_step(&puzzle, puzzle.givens()).unwrap();
+        let short = what_if(Technique::WhatIfShort);
+        let long = what_if(Technique::WhatIfLong);
+        assert_eq!(Technique::WhatIfShort.difficulty(), Difficulty::Expert);
+        assert_eq!(Technique::WhatIfLong.difficulty(), Difficulty::Master);
+
+        // The chain fills four cells in three deductions, and the
+        // deductions count: it is short by default.
+        let Reason::WhatIf { chain, .. } = &short.reason else {
+            panic!("the reason of a what-if");
+        };
+        assert_eq!((chain.len(), deductions(chain).count()), (4, 3));
+        assert_eq!(next(LogicSolver::default()), Some(short.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 3, 3)), Some(short.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 2, 12)), Some(long.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 0, 3)), Some(long));
+        // No chain of the board is shorter, so a lower limit leaves
+        // nothing.
+        assert_eq!(next(limited(Difficulty::Master, 2, 2)), None);
+        assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
+
+        // Up to expert only a short chain counts, whatever the limit of
+        // the long ones is.
+        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), Some(short));
+        assert_eq!(next(limited(Difficulty::Expert, 2, 12)), None);
+        assert_eq!(next(limited(Difficulty::Hard, 4, 12)), None);
+    }
+
+    #[test]
+    fn a_what_if_is_a_step_like_any_other() {
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        assert_eq!(result.steps.first(), Some(&what_if(Technique::WhatIfShort)));
+
+        // The steps after it start from the board with its hand.
+        let mut placed = puzzle.givens().clone();
+        for step in &result.steps {
+            assert_eq!(solver.next_step(&puzzle, &placed), Ok(Some(step.clone())));
+            apply(&mut placed, step);
+        }
+        assert_eq!(placed.get(Cell::new(1, 4)), Some(R));
+        assert_eq!(solver.next_step(&puzzle, &placed), Ok(None));
+        // The board has many solutions, so the solver stops short of one.
+        assert!(result.steps.len() > 1);
+        assert_eq!((result.solution, result.difficulty), (None, None));
+        assert_eq!(solver.solvable(&puzzle), Ok(false));
+    }
+
+    #[test]
+    fn a_cheaper_technique_comes_before_an_earlier_line() {
+        let puzzle = puzzle(
+            "
+            +---------+
+            | R . R . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . P P . |
+            +---------+",
+        );
+        let step = LogicSolver::default()
+            .next_step(&puzzle, puzzle.givens())
+            .unwrap()
+            .expect("the board has a pair and a sandwich");
+        assert_eq!(step.technique, Technique::Pair);
+        assert_eq!(step.actions, [place(3, 0, R), place(3, 3, R)]);
+    }
+}

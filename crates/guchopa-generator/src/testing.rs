@@ -109,3 +109,38 @@ impl<R: Rng> TryRng for Counting<R> {
         panic!("the generator draws 32-bit numbers only")
     }
 }
+
+/// A generator that returns the first `period` 32-bit numbers of another
+/// one again and again.
+pub(crate) struct Looping {
+    words: Vec<u32>,
+    next: usize,
+}
+
+impl Looping {
+    /// A generator that repeats the first `period` numbers of `inner`.
+    pub(crate) fn new<R: Rng>(mut inner: R, period: u32) -> Looping {
+        Looping {
+            words: (0..period).map(|_| inner.next_u32()).collect(),
+            next: 0,
+        }
+    }
+}
+
+impl TryRng for Looping {
+    type Error = Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+        let word = self.words[self.next];
+        self.next = (self.next + 1) % self.words.len();
+        Ok(word)
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+        panic!("the generator draws 32-bit numbers only")
+    }
+
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), Infallible> {
+        panic!("the generator draws 32-bit numbers only")
+    }
+}

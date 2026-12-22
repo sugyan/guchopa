@@ -1,0 +1,819 @@
+//! The calls of the engine with their answers, as one file that both sides
+//! of the WebAssembly boundary are held to.
+//!
+//! `tests/fixtures/contract.json` is an object with an entry per call: its
+//! name, and under it the method, the parameters and either the `result` or
+//! the `error`. The test below makes every call natively and compares the
+//! answers with the file. The file is made for the web side as well, which
+//! can check it against its types and replay it on the WebAssembly module:
+//! the module has to give the same results, and errors with the same
+//! codes. The message of an error is in the file too, but the message of a
+//! request that could not be read comes from the data format and may differ
+//! on the other side.
+//!
+//! After a change that is meant to move an answer, write the file anew:
+//!
+//! ```text
+//! GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract
+//! ```
+//!
+//! The boards of the hints are not written by hand: each is the board of a
+//! generated puzzle after a number of hints were followed from the givens.
+
+use std::collections::BTreeSet;
+use std::{env, fs};
+
+use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
+use guchopa_generator::{GameRng, Style, reduce, sample_solution};
+use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique, deductions};
+use guchopa_wasm::api::{
+    self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
+    serve_info,
+};
+use serde_json::{Map, Value, json};
+
+/// The file with the calls and their answers.
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/contract.json");
+
+/// The environment variable that makes the test write the file.
+const UPDATE: &str = "GUCHOPA_UPDATE_FIXTURES";
+
+const TWO: Rules = Rules { hands: Hands::Two };
+const THREE: Rules = Rules {
+    hands: Hands::Three,
+};
+
+/// A puzzle whose first row asks for three rocks.
+const IMPOSSIBLE: &str = "\
++---------+
+| R=.=. . |
+|         |
+| . . . . |
+|         |
+| . . . . |
+|         |
+| . . . . |
++---------+
+";
+
+/// One call of the engine.
+struct Call {
+    name: String,
+    method: &'static str,
+    params: Value,
+}
+
+impl Call {
+    fn new(name: impl Into<String>, method: &'static str, params: Value) -> Call {
+        Call {
+            name: name.into(),
+            method,
+            params,
+        }
+    }
+
+    /// The entry of the call in the file: the call with its answer.
+    fn entry(&self) -> Value {
+        let serializer = serde_json::value::Serializer;
+        let params = self.params.clone();
+        let answer = match self.method {
+            "info" => serve_info(serializer),
+            "generate" => serve_generate(params, serializer),
+            "hint" => serve_hint(params, serializer),
+            other => panic!("{other} is not a method of the engine"),
+        };
+        let (key, value) = match answer {
+            Ok(result) => ("result", result),
+            Err(error) => ("error", json!(error)),
+        };
+        json!({ "method": self.method, "params": self.params, key: value })
+    }
+}
+
+/// A board on the way of the solver through a generated puzzle, where the
+/// next hint is a step of a certain technique.
+struct StepCase {
+    /// What the step shows, for the name of the call.
+    name: &'static str,
+    size: u8,
+    style: Style,
+    difficulty: Option<Difficulty>,
+    seed: u64,
+    /// How many hints are followed from the givens before the call.
+    followed: usize,
+    /// The technique of the step that the call answers with.
+    technique: Technique,
+}
+
+impl StepCase {
+    const fn new(
+        name: &'static str,
+        (size, style, difficulty, seed): (u8, Style, Option<Difficulty>, u64),
+        followed: usize,
+        technique: Technique,
+    ) -> StepCase {
+        StepCase {
+            name,
+            size,
+            style,
+            difficulty,
+            seed,
+            followed,
+            technique,
+        }
+    }
+}
+
+/// Boards for a step of every technique and of every kind of reason, found
+/// by a search through the puzzles of the first seeds; each is the one with
+/// the shortest answer on the smallest board. The comments tell what the
+/// reason of a step shows beyond its kind.
+const STEPS: [StepCase; 22] = [
+    StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
+    StepCase::new(
+        "sandwich",
+        (4, Style::Mixed, None, 7),
+        12,
+        Technique::Sandwich,
+    ),
+    StepCase::new("sign", (4, Style::Mixed, None, 1), 4, Technique::Sign),
+    StepCase::new(
+        "quota-full",
+        (4, Style::Mixed, None, 0),
+        10,
+        Technique::QuotaFull,
+    ),
+    StepCase::new(
+        "equal-pair-capped",
+        (4, Style::Mixed, None, 116),
+        5,
+        Technique::EqualPairCapped,
+    ),
+    StepCase::new(
+        "equal-pair-quota",
+        (4, Style::Mixed, None, 38),
+        8,
+        Technique::EqualPairQuota,
+    ),
+    StepCase::new(
+        "cross-pair-count",
+        (4, Style::Mixed, None, 7),
+        7,
+        Technique::CrossPairCount,
+    ),
+    // Two cells are free, so every action puts the other hand into a
+    // blocked cell; the witnesses are three in a row.
+    StepCase::new(
+        "last-one",
+        (6, Style::Mixed, None, 38),
+        21,
+        Technique::LastOne,
+    ),
+    // One cell is free and takes the missing hand.
+    StepCase::new(
+        "last-one-with-one-free-cell",
+        (6, Style::Mixed, None, 66),
+        19,
+        Technique::LastOne,
+    ),
+    // The pair cannot take the last two of a hand: three of the other hand
+    // would stand in a row.
+    StepCase::new(
+        "last-pair",
+        (6, Style::Mixed, None, 25),
+        19,
+        Technique::LastPair,
+    ),
+    // The witness is a broken sign.
+    StepCase::new(
+        "last-pair-with-a-broken-sign",
+        (6, Style::Mixed, None, 22),
+        14,
+        Technique::LastPair,
+    ),
+    // The groups are a pair of `x` and a pair beside a cell with the other
+    // hand.
+    StepCase::new(
+        "group-count",
+        (8, Style::Mixed, None, 14),
+        17,
+        Technique::GroupCount,
+    ),
+    // The groups are a pair of `x` and three empty cells in a row.
+    StepCase::new(
+        "group-count-with-a-triple",
+        (8, Style::Mixed, None, 14),
+        16,
+        Technique::GroupCount,
+    ),
+    StepCase::new(
+        "balanced-block",
+        (6, Style::Mixed, None, 0),
+        5,
+        Technique::BalancedBlock,
+    ),
+    StepCase::new(
+        "line-enumeration",
+        (6, Style::Mixed, Some(Difficulty::Hard), 92),
+        16,
+        Technique::LineEnumeration,
+    ),
+    // The chain ends with two hands for one cell.
+    StepCase::new(
+        "what-if-with-a-conflict",
+        (4, Style::Mixed, Some(Difficulty::Expert), 59),
+        2,
+        Technique::WhatIfShort,
+    ),
+    // The chains of the next three end with a broken rule of each kind.
+    StepCase::new(
+        "what-if-with-three-in-a-row",
+        (4, Style::Mixed, Some(Difficulty::Expert), 37),
+        0,
+        Technique::WhatIfShort,
+    ),
+    StepCase::new(
+        "what-if-with-a-broken-quota",
+        (4, Style::Mixed, None, 104),
+        0,
+        Technique::WhatIfShort,
+    ),
+    StepCase::new(
+        "what-if-with-a-broken-sign",
+        (4, Style::Mixed, Some(Difficulty::Expert), 128),
+        0,
+        Technique::WhatIfShort,
+    ),
+    // A step of the highest tier, on a board of a size at which that tier
+    // cannot be asked for: the puzzle was made without a difficulty.
+    StepCase::new(
+        "what-if-long",
+        (4, Style::SignHeavy, None, 1194),
+        0,
+        Technique::WhatIfLong,
+    ),
+    // A move of the chain is a last-one whose blocked cell would break a
+    // sign. Outside of a chain no step has such a witness: a cheaper
+    // technique always fills a cell at a sign that a last-one could run
+    // into.
+    StepCase::new(
+        "what-if-with-a-witness-of-a-broken-sign",
+        (4, Style::SignHeavy, None, 23),
+        5,
+        Technique::WhatIfShort,
+    ),
+    // A move of the chain is a last-pair, the last technique that a chain
+    // follows: it gives the cell of the conflict one of its two hands.
+    StepCase::new(
+        "what-if-with-a-last-pair-in-the-chain",
+        (6, Style::SignHeavy, Some(Difficulty::Expert), 38),
+        6,
+        Technique::WhatIfShort,
+    ),
+];
+
+/// The puzzle that the generator makes for the parameters.
+fn generated(size: u8, style: Style, difficulty: Option<Difficulty>, seed: u64) -> GenerateResult {
+    let request = GenerateRequest {
+        rules: TWO,
+        size,
+        seed,
+        difficulty,
+        style,
+    };
+    api::generate(&request).expect("the parameters are offered")
+}
+
+/// The hint of the engine for a board.
+fn hint(puzzle: &Puzzle, board: &Board) -> Hint {
+    let request = HintRequest {
+        puzzle: puzzle.clone(),
+        board: board.clone(),
+    };
+    api::hint(&request).expect("the board is one of the puzzle")
+}
+
+/// The board of someone who starts with the givens of `puzzle` and follows
+/// the hints: up to `limit` steps, or fewer if a hint is no step.
+fn follow(puzzle: &Puzzle, limit: usize) -> (Board, usize) {
+    let mut board = Board::new(puzzle.givens().clone());
+    for followed in 0..limit {
+        let Hint::Step(step) = hint(puzzle, &board) else {
+            return (board, followed);
+        };
+        for action in step.actions {
+            let Action::Place { cell, hand } = action else {
+                panic!("the two-hand game only places hands");
+            };
+            board.set(cell, Some(hand));
+        }
+    }
+    (board, limit)
+}
+
+/// The parameters of a call for a hint.
+fn hint_params(puzzle: &Puzzle, board: &Board) -> Value {
+    json!({ "puzzle": puzzle, "board": board })
+}
+
+/// The first `count` cells of `puzzle` without a given.
+fn empty_cells(puzzle: &Puzzle, count: usize) -> Vec<Cell> {
+    let empty = Cell::all(puzzle.size()).filter(|&cell| puzzle.givens().get(cell).is_none());
+    let cells: Vec<Cell> = empty.take(count).collect();
+    assert_eq!(cells.len(), count);
+    cells
+}
+
+/// The other hand of the two-hand game.
+fn other(hand: Hand) -> Hand {
+    match hand {
+        Hand::Rock => Hand::Paper,
+        _ => Hand::Rock,
+    }
+}
+
+/// The calls that generate a puzzle: every size, every style and every
+/// difficulty at least once, and requests without a style or a difficulty.
+fn generate_calls() -> Vec<Call> {
+    let two = json!({ "hands": 2 });
+    let calls = [
+        (
+            "generate-with-defaults",
+            json!({ "rules": two, "size": 4, "seed": "0" }),
+        ),
+        (
+            "generate-easy",
+            json!({ "rules": two, "size": 6, "seed": "1", "difficulty": "easy", "style": "classic" }),
+        ),
+        (
+            "generate-medium",
+            json!({ "rules": two, "size": 8, "seed": "2", "difficulty": "medium" }),
+        ),
+        // The first two attempts give puzzles of other tiers.
+        (
+            "generate-hard",
+            json!({ "rules": two, "size": 6, "seed": "1", "difficulty": "hard", "style": "mixed" }),
+        ),
+        (
+            "generate-expert",
+            json!({ "rules": two, "size": 4, "seed": "3", "difficulty": "expert", "style": "sign-heavy" }),
+        ),
+        (
+            "generate-master",
+            json!({ "rules": two, "size": 6, "seed": "4", "difficulty": "master", "style": "sign-heavy" }),
+        ),
+        // A seed that no number of JavaScript holds exactly.
+        (
+            "generate-with-the-largest-seed",
+            json!({ "rules": two, "size": 4, "seed": "18446744073709551615", "style": "classic" }),
+        ),
+    ];
+    calls
+        .into_iter()
+        .map(|(name, params)| Call::new(name, "generate", params))
+        .collect()
+}
+
+/// The calls for a hint that succeed: every kind of hint, a step of every
+/// technique and with every kind of reason, and chains with a move of every
+/// technique that a what-if follows.
+fn hint_calls() -> Vec<Call> {
+    let mut calls = Vec::new();
+    for case in &STEPS {
+        let puzzle = generated(case.size, case.style, case.difficulty, case.seed).puzzle;
+        let (board, followed) = follow(&puzzle, case.followed);
+        assert_eq!(followed, case.followed, "{}", case.name);
+        let Hint::Step(step) = hint(&puzzle, &board) else {
+            panic!("{}: the hint is no step", case.name);
+        };
+        assert_eq!(step.technique, case.technique, "{}", case.name);
+        let name = format!("hint-{}", case.name);
+        calls.push(Call::new(name, "hint", hint_params(&puzzle, &board)));
+    }
+
+    let GenerateResult {
+        puzzle, solution, ..
+    } = generated(4, Style::Mixed, None, 0);
+    let empty = empty_cells(&puzzle, 3);
+
+    // Two wrong entries and a right one between them.
+    let mut board = Board::new(puzzle.givens().clone());
+    board.set(empty[0], Some(other(solution.get(empty[0]))));
+    board.set(empty[1], Some(solution.get(empty[1])));
+    board.set(empty[2], Some(other(solution.get(empty[2]))));
+    assert!(matches!(hint(&puzzle, &board), Hint::Mistakes { .. }));
+    calls.push(Call::new(
+        "hint-mistakes",
+        "hint",
+        hint_params(&puzzle, &board),
+    ));
+
+    let board = Board::new(solution.to_grid());
+    assert_eq!(hint(&puzzle, &board), Hint::Solved);
+    calls.push(Call::new(
+        "hint-solved",
+        "hint",
+        hint_params(&puzzle, &board),
+    ));
+
+    // The notes of a board do not change its hint, not even wrong ones.
+    let mut board = Board::new(puzzle.givens().clone());
+    let without_notes = hint(&puzzle, &board);
+    board.set_note(empty[0], HandSet::full(Hands::Two));
+    board.set_note(empty[1], HandSet::only(other(solution.get(empty[1]))));
+    assert_eq!(hint(&puzzle, &board), without_notes);
+    calls.push(Call::new(
+        "hint-with-notes",
+        "hint",
+        hint_params(&puzzle, &board),
+    ));
+
+    // An entry of the player can put every what-if of a board beyond the
+    // number of deductions that the solver follows. The hint is then the
+    // what-if with the shortest chain all the same. Here the player has
+    // filled one cell of a puzzle whose first step is a chain of eleven
+    // deductions.
+    let GenerateResult {
+        puzzle, solution, ..
+    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 351);
+    let mut board = Board::new(puzzle.givens().clone());
+    let entry = Cell::new(2, 4);
+    assert_eq!(board.get(entry), None);
+    board.set(entry, Some(solution.get(entry)));
+    let Hint::Step(step) = hint(&puzzle, &board) else {
+        panic!("the board has a hint");
+    };
+    let Reason::WhatIf { chain, .. } = &step.reason else {
+        panic!("the hint is a what-if: {step:?}");
+    };
+    let limit = usize::from(LogicConfig::default().long_chain);
+    let length = deductions(chain).count();
+    assert!(length > limit, "{length}");
+    assert_eq!(step.technique, Technique::WhatIfLong);
+    calls.push(Call::new(
+        "hint-what-if-beyond-the-limit-of-the-solver",
+        "hint",
+        hint_params(&puzzle, &board),
+    ));
+
+    // The generator makes no puzzle that the techniques do not solve, so
+    // this one is made from its parts: a full board from which every clue
+    // is removed that the uniqueness of the solution does not need.
+    let mut rng = GameRng::new(540);
+    let full = sample_solution(&mut rng, TWO, 6).expect("the size is drawn");
+    let puzzle = reduce(&mut rng, &full, Style::Mixed);
+    let (board, _) = follow(&puzzle, usize::MAX);
+    assert_eq!(hint(&puzzle, &board), Hint::Stuck);
+    calls.push(Call::new(
+        "hint-stuck",
+        "hint",
+        hint_params(&puzzle, &board),
+    ));
+    calls
+}
+
+/// The calls that fail, with an error of every code that a caller can
+/// provoke.
+///
+/// Two codes are missing. `target-not-reached` needs a request for which
+/// none of the attempts gives a puzzle of the difficulty; the generator
+/// offers a difficulty only where a seed with that fate is too rare to be
+/// found. `internal` is not the fault of a request.
+fn error_calls() -> Vec<Call> {
+    let two = json!({ "hands": 2 });
+    let GenerateResult {
+        puzzle, solution, ..
+    } = generated(4, Style::Classic, None, 0);
+    let (given, _) = puzzle.givens().filled().next().expect("a given");
+    let blank_4 = Puzzle::new(TWO, Grid::new(4), Signs::new(4)).expect("a blank puzzle");
+
+    // A board with scissors in the two-hand game.
+    let mut scissors = solution.to_grid();
+    scissors.set(empty_cells(&puzzle, 1)[0], Some(Hand::Scissors));
+
+    // A puzzle of a size that its game does not have.
+    let odd = json!({ "rules": two, "size": 5, "givens": Grid::new(5), "signs": Signs::new(5) });
+
+    let impossible: Puzzle = IMPOSSIBLE.parse().expect("a puzzle in the text format");
+    let three_hands = Puzzle::new(THREE, Grid::new(6), Signs::new(6)).expect("a blank puzzle");
+
+    let generate = [
+        // Requests that cannot be read.
+        (
+            "error-invalid-request-seed-with-a-sign",
+            json!({ "rules": two, "size": 6, "seed": "-1" }),
+        ),
+        (
+            "error-invalid-request-seed-too-large",
+            json!({ "rules": two, "size": 6, "seed": "18446744073709551616" }),
+        ),
+        (
+            "error-invalid-request-seed-as-a-number",
+            json!({ "rules": two, "size": 6, "seed": 1 }),
+        ),
+        (
+            "error-invalid-request-unknown-field",
+            json!({ "rules": two, "size": 6, "seed": "1", "dificulty": "easy" }),
+        ),
+        (
+            "error-invalid-request-missing-field",
+            json!({ "rules": two, "seed": "1" }),
+        ),
+        ("error-invalid-request-list", json!([two, 6, "1"])),
+        // A size that the game does not have at all.
+        (
+            "error-invalid-request-size",
+            json!({ "rules": two, "size": 5, "seed": "1" }),
+        ),
+        // Sizes, difficulties and games that exist but are not offered.
+        (
+            "error-unsupported-size",
+            json!({ "rules": two, "size": 10, "seed": "1" }),
+        ),
+        (
+            "error-unsupported-difficulty",
+            json!({ "rules": two, "size": 4, "seed": "1", "difficulty": "hard", "style": "classic" }),
+        ),
+        (
+            "error-unsupported-game",
+            json!({ "rules": { "hands": 3 }, "size": 6, "seed": "1" }),
+        ),
+    ];
+    let hint = [
+        (
+            "error-invalid-request-puzzle",
+            json!({ "puzzle": odd, "board": Board::new(Grid::new(5)) }),
+        ),
+        (
+            "error-invalid-request-board-size",
+            hint_params(&puzzle, &Board::new(Grid::new(6))),
+        ),
+        ("error-invalid-request-board-without-a-given", {
+            let mut cells = puzzle.givens().clone();
+            cells.set(given, None);
+            hint_params(&puzzle, &Board::new(cells))
+        }),
+        (
+            "error-invalid-request-board-with-scissors",
+            hint_params(&puzzle, &Board::new(scissors)),
+        ),
+        (
+            "error-unsupported-game-of-a-hint",
+            hint_params(&three_hands, &Board::new(Grid::new(6))),
+        ),
+        (
+            "error-no-solution",
+            hint_params(&impossible, &Board::new(impossible.givens().clone())),
+        ),
+        (
+            "error-not-unique",
+            hint_params(&blank_4, &Board::new(Grid::new(4))),
+        ),
+    ];
+    let generate = generate
+        .into_iter()
+        .map(|(name, params)| Call::new(name, "generate", params));
+    let hint = hint
+        .into_iter()
+        .map(|(name, params)| Call::new(name, "hint", params));
+    generate.chain(hint).collect()
+}
+
+/// Every call of the file, in its order.
+fn calls() -> Vec<Call> {
+    let mut calls = vec![Call::new("info", "info", Value::Null)];
+    calls.extend(generate_calls());
+    calls.extend(hint_calls());
+    calls.extend(error_calls());
+    calls
+}
+
+/// The entries of the file: every call by its name, with its answer.
+fn entries() -> Vec<(String, Value)> {
+    let entries: Vec<(String, Value)> = calls()
+        .into_iter()
+        .map(|call| {
+            let entry = call.entry();
+            (call.name, entry)
+        })
+        .collect();
+    let names: BTreeSet<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names.len(), entries.len(), "two calls share a name");
+    entries
+}
+
+/// The text of the file: a line for the method, the parameters and the
+/// answer of every call. A puzzle with one number per line would fill
+/// pages.
+fn render(entries: &[(String, Value)]) -> String {
+    let mut text = String::from("{\n");
+    for (index, (name, entry)) in entries.iter().enumerate() {
+        let fields = entry.as_object().expect("an entry is an object");
+        text.push_str(&format!("  {}: {{\n", json!(name)));
+        // The answer comes last: `error` and `result` sort apart.
+        let keys = ["method", "params", "result", "error"];
+        let present: Vec<&str> = keys
+            .into_iter()
+            .filter(|&key| fields.contains_key(key))
+            .collect();
+        assert_eq!(present.len(), fields.len());
+        for (position, key) in present.iter().enumerate() {
+            let comma = if position + 1 < present.len() {
+                ","
+            } else {
+                ""
+            };
+            text.push_str(&format!("    {}: {}{comma}\n", json!(key), fields[*key]));
+        }
+        let comma = if index + 1 < entries.len() { "," } else { "" };
+        text.push_str(&format!("  }}{comma}\n"));
+    }
+    text.push_str("}\n");
+    text
+}
+
+/// Calls `visit` with every object inside `value`, itself included.
+fn objects<'a>(value: &'a Value, visit: &mut impl FnMut(&'a Map<String, Value>)) {
+    match value {
+        Value::Object(map) => {
+            visit(map);
+            for inner in map.values() {
+                objects(inner, visit);
+            }
+        }
+        Value::Array(list) => {
+            for inner in list {
+                objects(inner, visit);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The text values of the field `field` of the objects that `key` leads to
+/// anywhere inside the entries: `found(entries, "witness", "kind")` gives
+/// the kinds of all witnesses.
+fn found<'a>(entries: &'a [(String, Value)], key: &str, field: &str) -> BTreeSet<&'a str> {
+    let mut values = BTreeSet::new();
+    for (_, entry) in entries {
+        objects(entry, &mut |map| {
+            if let Some(text) = map.get(key).and_then(|inner| inner[field].as_str()) {
+                values.insert(text);
+            }
+        });
+    }
+    values
+}
+
+/// The set of the given names.
+fn set<'a>(names: impl IntoIterator<Item = &'a str>) -> BTreeSet<&'a str> {
+    names.into_iter().collect()
+}
+
+#[test]
+fn the_engine_answers_every_call_as_the_file_says() {
+    let entries = entries();
+    let text = render(&entries);
+    if env::var_os(UPDATE).is_some() {
+        fs::write(FIXTURE, &text).expect("the file can be written");
+    }
+    let file = fs::read_to_string(FIXTURE).expect("the file can be read");
+    let expected: Value = serde_json::from_str(&file).expect("the file is JSON");
+    let expected = expected.as_object().expect("the file is an object");
+    for (name, entry) in &entries {
+        assert_eq!(
+            expected.get(name),
+            Some(entry),
+            "the call {name} has another answer than the file; \
+             set {UPDATE} to write the file anew"
+        );
+    }
+    assert_eq!(
+        expected.len(),
+        entries.len(),
+        "the file has calls that the test does not make"
+    );
+    assert_eq!(file, text, "the file is not laid out as the test writes it");
+}
+
+#[test]
+fn the_calls_show_every_shape_of_an_answer() {
+    let entries = entries();
+    let results = || {
+        entries
+            .iter()
+            .filter_map(|(_, entry)| entry.get("result").map(|result| (entry, result)))
+    };
+
+    // Every kind of hint, and a step of every technique.
+    let hints = || results().filter(|(entry, _)| entry["method"] == "hint");
+    let kinds: BTreeSet<&str> = hints()
+        .filter_map(|(_, hint)| hint["kind"].as_str())
+        .collect();
+    assert_eq!(kinds, set(["mistakes", "solved", "step", "stuck"]));
+    let techniques: BTreeSet<&str> = hints()
+        .filter_map(|(_, hint)| hint["step"]["technique"].as_str())
+        .collect();
+    assert_eq!(techniques, set(Technique::LADDER.map(Technique::name)));
+
+    // Every kind of reason, of witness, of contradiction and of a broken
+    // rule at the end of a chain.
+    let reasons = set([
+        "pair",
+        "sandwich",
+        "sign",
+        "quota-full",
+        "equal-pair-capped",
+        "equal-pair-quota",
+        "cross-pair-count",
+        "last-one",
+        "last-pair",
+        "group-count",
+        "balanced-block",
+        "line-enumeration",
+        "what-if",
+    ]);
+    let top: BTreeSet<&str> = hints()
+        .filter_map(|(_, hint)| hint["step"]["reason"]["kind"].as_str())
+        .collect();
+    assert_eq!(top, reasons);
+    // A count of groups with every kind of group: a pair of `x`, a pair
+    // beside a cell with the other hand, and three empty cells in a row.
+    for groups in ["pairs", "capped", "triples"] {
+        let shown = hints().any(|(_, hint)| {
+            let reason = &hint["step"]["reason"];
+            reason["kind"] == "group-count"
+                && reason[groups]
+                    .as_array()
+                    .is_some_and(|list| !list.is_empty())
+        });
+        assert!(shown, "{groups}");
+    }
+    // Inside the chains, a move of every technique that a what-if follows:
+    // the first nine of the ladder and no other.
+    let followed = set(Technique::LADDER[..9]
+        .iter()
+        .map(|technique| technique.name()));
+    let mut links = BTreeSet::new();
+    for (_, hint) in hints() {
+        for link in hint["step"]["reason"]["chain"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            links.extend(link["reason"]["kind"].as_str());
+        }
+    }
+    assert_eq!(links, followed);
+    assert_eq!(found(&entries, "witness", "kind"), set(["sign", "triple"]));
+    assert_eq!(
+        found(&entries, "contradiction", "kind"),
+        set(["conflict", "rule"])
+    );
+    assert_eq!(
+        found(&entries, "violation", "kind"),
+        set(["quota", "sign", "triple"])
+    );
+
+    // Puzzles of every size, style and difficulty that the engine offers.
+    let puzzles = || results().filter(|(entry, _)| entry["method"] == "generate");
+    let sizes: BTreeSet<u64> = puzzles()
+        .filter_map(|(_, result)| result["puzzle"]["size"].as_u64())
+        .collect();
+    assert_eq!(sizes, BTreeSet::from([4, 6, 8]));
+    let styles: BTreeSet<&str> = puzzles()
+        .filter_map(|(_, result)| result["style"].as_str())
+        .collect();
+    assert_eq!(styles, set(Style::ALL.map(Style::name)));
+    let targets: BTreeSet<&str> = puzzles()
+        .filter_map(|(entry, _)| entry["params"]["difficulty"].as_str())
+        .collect();
+    assert_eq!(targets, set(Difficulty::ALL.map(Difficulty::name)));
+    assert!(puzzles().any(|(entry, _)| entry["params"].get("difficulty").is_none()));
+    assert!(puzzles().any(|(_, result)| result["stats"]["attempts"] != 1));
+
+    // An error of every code that a caller can provoke, for each method
+    // that can fail with it.
+    let codes = |method: &str| -> BTreeSet<&str> {
+        entries
+            .iter()
+            .filter(|(_, entry)| entry["method"] == method)
+            .filter_map(|(_, entry)| entry["error"]["code"].as_str())
+            .collect()
+    };
+    let names = |codes: &[ErrorCode]| set(codes.iter().map(|code| code.name()));
+    assert_eq!(
+        codes("generate"),
+        names(&[ErrorCode::InvalidRequest, ErrorCode::Unsupported])
+    );
+    assert_eq!(
+        codes("hint"),
+        names(&[
+            ErrorCode::InvalidRequest,
+            ErrorCode::Unsupported,
+            ErrorCode::NoSolution,
+            ErrorCode::NotUnique,
+        ])
+    );
+    assert_eq!(codes("info"), set([]));
+}

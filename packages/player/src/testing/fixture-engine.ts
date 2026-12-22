@@ -18,6 +18,7 @@ import { allSampleSteps, type SampleStep } from "./steps.js";
 
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
 
+/** The techniques of version 2 of the ladder with their tiers, cheapest first. */
 const LADDER: readonly [Technique, Difficulty][] = [
   ["pair", "easy"],
   ["sandwich", "easy"],
@@ -27,6 +28,8 @@ const LADDER: readonly [Technique, Difficulty][] = [
   ["equal-pair-quota", "medium"],
   ["cross-pair-count", "medium"],
   ["last-one", "medium"],
+  ["last-pair", "medium"],
+  ["group-count", "hard"],
   ["balanced-block", "hard"],
   ["line-enumeration", "hard"],
   ["what-if-short", "expert"],
@@ -86,12 +89,13 @@ function poses(fixture: Fixture, puzzle: Puzzle): boolean {
  * - `generate` picks among the fixtures of the requested rules, size and
  *   difficulty by seed, so the same request always gives the same puzzle.
  *   Every fixture counts as style `mixed`.
- * - `hint` knows the solutions of its fixtures, also when further cells of a
- *   solution are given: it reports mistakes and a solved board. It has no
- *   solver that could find a step. On the board of a sample step it answers
- *   with that step, the first one when several samples share a board, and
- *   with `stuck` on every other board. Pass `steps` or `hint` in the options
- *   to script other answers.
+ * - `hint` serves the two-hand game and rejects a three-hand puzzle as
+ *   unsupported. It knows the solutions of its fixtures, also when further
+ *   cells of a solution are given: it reports mistakes and a solved board.
+ *   It has no solver that could find a step. On the board of a sample step
+ *   it answers with that step, the first one when several samples share a
+ *   board, and with `stuck` on every other board. Pass `steps` or `hint` in
+ *   the options to script other answers.
  */
 export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine {
   const served = (options.fixtures ?? allFixtures).filter(
@@ -168,6 +172,9 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
 
   const hint = (puzzle: Puzzle, board: Board): Hint | Promise<Hint> => {
     if (options.hint) return options.hint(puzzle, board);
+    if (puzzle.rules.hands !== 2) {
+      throw createEngineError("unsupported", "hints cover the two-hand game only");
+    }
     const fixture = (options.fixtures ?? allFixtures).find((item) => poses(item, puzzle));
     if (!fixture) throw createEngineError("unsupported", "the puzzle is not one of the fixtures");
     const entries = fixture.solution.flatMap((row, r) =>

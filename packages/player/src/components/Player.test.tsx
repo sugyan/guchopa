@@ -309,6 +309,14 @@ describe("solving", () => {
     expect(screen.getByText("Without any checks or hints.")).toBeInTheDocument();
     expect(board).toHaveAttribute("data-solved");
     expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+    // The banner stands under the controls, so that it moves none of them.
+    const banner = screen.getByText("Solved!");
+    for (const name of ["Undo", "Reset", "Check"]) {
+      const control = screen.getByRole("button", { name });
+      expect(control.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+        0,
+      );
+    }
     expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
     for (let row = 0; row < 4; row++) {
       for (let col = 0; col < 4; col++) {
@@ -384,6 +392,46 @@ describe("solving", () => {
     expect(offers).toHaveLength(2);
     expect(offers[1]?.closest(".guchopa-banner")).not.toBeNull();
     await user.click(offers[1] ?? document.body);
+    expect(onNewPuzzle).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks before it leaves a game in progress for a new puzzle", async () => {
+    const onNewPuzzle = vi.fn<() => void>();
+    const { user } = setup(easy4, { onNewPuzzle });
+    await user.click(cellAt(0, 2));
+    await user.click(button("New puzzle"));
+    const dialog = screen.getByRole("dialog", { name: "Leave this puzzle?" });
+    expect(dialog).toHaveAccessibleDescription("Your entries will be lost.");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(onNewPuzzle).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onNewPuzzle).not.toHaveBeenCalled();
+    expect(content(0, 2)).toBe("rock");
+
+    await user.click(button("New puzzle"));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "New puzzle" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onNewPuzzle).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves without a question once the entries are gone or the board is solved", async () => {
+    const onNewPuzzle = vi.fn<() => void>();
+    const { user } = setup(easy4, { onNewPuzzle });
+    await user.click(cellAt(0, 2));
+    await user.click(button("Undo"));
+    await user.click(button("New puzzle"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onNewPuzzle).toHaveBeenCalledTimes(1);
+
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, easy4);
+    const [above] = screen.getAllByRole("button", { name: "New puzzle" });
+    await user.click(above ?? document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(onNewPuzzle).toHaveBeenCalledTimes(2);
   });
 

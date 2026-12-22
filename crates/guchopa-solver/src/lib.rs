@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod exact;
+pub mod logic;
 mod patterns;
 #[cfg(test)]
 mod testing;

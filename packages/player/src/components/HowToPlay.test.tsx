@@ -33,11 +33,22 @@ describe("HowToPlay", () => {
     expect(rules[0]).toHaveTextContent("No more than two equal hands lie next to each other");
     expect(rules[1]).toHaveTextContent("holds rock and paper equally often");
     expect(rules[2]?.textContent).toContain("A =\u00a0sign joins two equal hands");
-    for (const rule of rules) {
+    // Every picture is named by what it shows, which is also its visible caption.
+    const captions = [
+      "Row 1 is fine. Row 3 holds paper three times in a row.",
+      "Row 1 is fine. Row 3 holds rock in 3 cells, but it may hold it in 2 only.",
+      "Equal hands around every =\u00a0sign, different hands around every ×\u00a0sign.",
+    ];
+    for (const [index, rule] of rules.entries()) {
       const picture = within(rule).getByRole("figure");
-      expect(within(picture).getByRole("img", { name: /^Puzzle board, 4 by 4/ })).toBeVisible();
+      const caption = captions[index] ?? "";
+      expect(within(picture).getByRole("img", { name: caption })).toBeVisible();
+      // The caption is read once, as the name of the picture.
+      const visible = picture.querySelector("figcaption");
+      expect(visible?.textContent).toBe(caption);
+      expect(visible).toHaveAttribute("aria-hidden", "true");
     }
-    expect(rules[0]).toHaveTextContent("Row 1 is fine. Row 3 holds paper three times in a row.");
+    expect(within(dialog()).queryByRole("img", { name: /^Puzzle board/ })).toBeNull();
   });
 
   it("draws the pictures as boards that take no input", () => {

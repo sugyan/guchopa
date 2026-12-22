@@ -20,6 +20,8 @@ export type {
   CellDescription,
   CellPair,
   HandCount,
+  HintCappedPair,
+  HintFlaw,
   HelpMessages,
   HintMessages,
   HintPlacement,
@@ -28,7 +30,7 @@ export type {
 } from "./messages.js";
 
 // Hints: a step of the engine as frames for staged disclosure.
-export { hintFrames, stuckFrame } from "./hint/frames.js";
+export { hasHints, hintFrames, stuckFrame } from "./hint/frames.js";
 export type {
   HintCompletion,
   HintContext,
@@ -66,6 +68,7 @@ export type {
   Action,
   Blocked,
   Board as BoardState,
+  CappedPair,
   Cell,
   Contradiction,
   Difficulty,

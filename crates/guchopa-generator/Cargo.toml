@@ -11,8 +11,8 @@ publish.workspace = true
 # Serialize and Deserialize for the style and Serialize for the statistics
 # of a generated puzzle, in the JSON shapes that the WebAssembly bindings
 # exchange with JavaScript. The puzzle and its parts get theirs from the
-# core crate.
-serde = ["dep:serde", "guchopa-core/serde"]
+# core crate, and the difficulty gets its from the solver crate.
+serde = ["dep:serde", "guchopa-core/serde", "guchopa-solver/serde"]
 
 [dependencies]
 guchopa-core = { workspace = true }

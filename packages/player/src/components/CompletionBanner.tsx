@@ -11,12 +11,18 @@ export interface CompletionBannerProps {
   onNewPuzzle?: (() => void) | undefined;
 }
 
-/** What the player sees once the board is solved. */
+/**
+ * What the player sees once the board is solved: the title and the help
+ * that was used, with the button for another puzzle beside them where the
+ * banner is wide enough for both.
+ */
 export function CompletionBanner({ messages, assists, onNewPuzzle }: CompletionBannerProps) {
   return (
     <div className="guchopa-banner">
-      <p className="guchopa-banner-title">{messages.solvedTitle}</p>
-      <p className="guchopa-banner-detail">{messages.solvedDetail(assists)}</p>
+      <div className="guchopa-banner-text">
+        <p className="guchopa-banner-title">{messages.solvedTitle}</p>
+        <p className="guchopa-banner-detail">{messages.solvedDetail(assists)}</p>
+      </div>
       {onNewPuzzle !== undefined && (
         <Button variant="primary" onPress={onNewPuzzle}>
           {messages.newPuzzle}

@@ -20,17 +20,27 @@ import { tapHandlers } from "./tap.js";
  * illustrate a hint. Everything is optional.
  */
 export interface BoardHighlight {
-  /** Rows and columns to tint. */
+  /**
+   * Rows and columns to tint. Their empty cells carry their number along the
+   * line in a corner, except where two of the lines cross.
+   */
   lines?: readonly Line[] | undefined;
   /** Cells to emphasise, such as the cells a deduction starts from. */
   cells?: readonly Cell[] | undefined;
   /** Signs to emphasise. An edge without a sign shows nothing. */
   edges?: readonly Edge[] | undefined;
+  /**
+   * Sets of cells to show as belonging together, such as the cells of which
+   * a deduction says that one of them holds a hand. Each set gets one
+   * outline, around the smallest rectangle of cells that holds it, so two
+   * sets that lie side by side can be told apart. A set without a cell
+   * shows nothing.
+   */
+  groups?: readonly (readonly Cell[])[] | undefined;
   /** Cells to mark as the ones that are about to change. */
   targets?: readonly Cell[] | undefined;
   /**
-   * Placements to preview: the hand is drawn translucently while its cell is
-   * empty. Eliminations concern the notes of the three-hand game, which the
+   * Placements to preview: the hand is drawn small while its cell is empty. Eliminations concern the notes of the three-hand game, which the
    * board does not draw; they are accepted and show nothing.
    */
   ghosts?: readonly Action[] | undefined;
@@ -101,6 +111,33 @@ function keysOf(cells: readonly Cell[] | undefined): ReadonlySet<string> {
   return new Set(cells?.map(cellKey));
 }
 
+/** The rectangle of cells around a group: its first row and column and its size in cells. */
+interface GroupOutline {
+  key: string;
+  row: number;
+  col: number;
+  rows: number;
+  cols: number;
+}
+
+/**
+ * The smallest rectangle of cells that holds each group. A group without a
+ * cell has none, and groups with the same rectangle share one.
+ */
+function outlinesOf(groups: readonly (readonly Cell[])[] | undefined): GroupOutline[] {
+  const outlines = new Map<string, GroupOutline>();
+  for (const cells of groups ?? []) {
+    if (cells.length === 0) continue;
+    const row = Math.min(...cells.map((cell) => cell.row));
+    const col = Math.min(...cells.map((cell) => cell.col));
+    const rows = Math.max(...cells.map((cell) => cell.row)) - row + 1;
+    const cols = Math.max(...cells.map((cell) => cell.col)) - col + 1;
+    const key = `${row} ${col} ${rows} ${cols}`;
+    outlines.set(key, { key, row, col, rows, cols });
+  }
+  return [...outlines.values()];
+}
+
 /**
  * The board of a puzzle: an accessible grid of cells with the signs drawn on
  * the borders between them. The board only displays what it is given and
@@ -162,9 +199,21 @@ export function Board({
   const conflictCells = keysOf(marks?.cells);
   const brokenEdges = new Set(marks?.edges.map(edgeKey));
   const lineCellKeys = keysOf(highlight?.lines?.flatMap((line) => lineCells(line, size)));
+  // The empty cells of a marked line carry their number along it, which is
+  // how a hint names them. A hand leaves no room for a number on a large board.
+  const ordinals = new Map<string, number | null>();
+  for (const line of highlight?.lines ?? []) {
+    lineCells(line, size).forEach((cell, position) => {
+      const key = cellKey(cell);
+      // Where two marked lines cross, a number would count along one of them only.
+      const counted = handAt(cells, cell) === null && !ordinals.has(key);
+      ordinals.set(key, counted ? position + 1 : null);
+    });
+  }
   const emphasised = keysOf(highlight?.cells);
   const targets = keysOf(highlight?.targets);
   const highlightedEdges = new Set(highlight?.edges?.map(edgeKey));
+  const outlines = outlinesOf(highlight?.groups);
   const ghosts = new Map<string, Hand>();
   for (const ghost of highlight?.ghosts ?? []) {
     if (ghost.kind === "place") ghosts.set(cellKey(ghost.cell), ghost.hand);
@@ -243,6 +292,7 @@ export function Board({
                     flagged={description.flagged}
                     conflict={description.conflict}
                     highlight={highlightOf(key)}
+                    ordinal={ordinals.get(key) ?? null}
                     label={messages.cellLabel(description)}
                     inert={!interactive}
                     symbols={symbols}
@@ -252,6 +302,23 @@ export function Board({
             </div>
           ))}
         </div>
+        {outlines.length > 0 && (
+          // Under the signs, so that a sign on the border of a group stays whole.
+          <div className="guchopa-groups" aria-hidden="true">
+            {outlines.map(({ key, row, col, rows, cols }) => (
+              <span
+                key={key}
+                className="guchopa-group"
+                style={customProperties({
+                  "--guchopa-x": col,
+                  "--guchopa-y": row,
+                  "--guchopa-w": cols,
+                  "--guchopa-h": rows,
+                })}
+              />
+            ))}
+          </div>
+        )}
         <div className="guchopa-signs" aria-hidden="true">
           {signs.map(({ edge, sign, key }) => (
             <SignView

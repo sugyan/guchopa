@@ -5,10 +5,10 @@ software around it: a seeded puzzle generator, an exact solver that proves that 
 single solution, a logic solver that rates the difficulty and explains the next step, and a web
 player that runs all of it in the browser through WebAssembly.
 
-The project is at an early stage. The core crate, the exact solver, a generator of puzzles with
-a single solution, a command-line tool and the web player are in place; the logic solver, the
-generation for a chosen difficulty and the WebAssembly bindings that connect the two sides are
-being built.
+The project is at an early stage. The core crate, the exact solver, the logic solver that rates
+a puzzle and gives hints, a generator of puzzles with a single solution and a chosen difficulty,
+a command-line tool, the WebAssembly module of the engine and the web player are in place, and
+the web app runs the engine as a WebAssembly module in a Web Worker.
 
 ## The two-hand game
 
@@ -49,13 +49,14 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | Path | Contents |
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
-| [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, and the exact solver for uniqueness checks. *Planned:* the logic solver behind difficulty ratings and hints. |
-| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one. *Planned:* puzzles of a chosen difficulty and boards larger than 8x8. |
-| `crates/guchopa-wasm` | *Planned.* WebAssembly bindings. |
-| [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates and solves puzzles. |
+| [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow and gives hints. |
+| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; an easy or a medium puzzle also keeps the clues that give a player more than one place to look. *Planned:* boards larger than 8x8. |
+| [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint` and `info`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
+| [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
 | [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
-| `packages/web` | Web app around the player. It serves a fixed set of puzzles until the engine runs in a Web Worker. |
+| [`packages/web`](packages/web) | Web app around the player. It runs the engine as a WebAssembly module in a Web Worker, and starts a new worker when the module threw anything but a refusal of the engine, such as the trap of a panic; its tests replay the contract file of the engine on the built module and play whole games with the player as judge. |
+| [`scripts/build-player-dist.sh`](scripts/build-player-dist.sh) | Builds the player and assembles the package that the branch `player-dist` holds, from which other projects install it. |
 | [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks the files and the history for content that must not be published. |
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
@@ -63,17 +64,20 @@ the WebAssembly bindings, the command-line tool and the analysis tools.
 
 ## Command line
 
-The tool `guchopa` generates a puzzle from a seed and solves a puzzle in the text format:
+The tool `guchopa` generates a puzzle from a seed, if wanted of a chosen difficulty, solves and
+rates a puzzle in the text format, and explains the next step on it:
 
 ```bash
 cargo run --release -p guchopa-cli -- generate --size 6 --seed 1
 cargo run --release -p guchopa-cli -- generate --size 8 --style sign-heavy --format json
-cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 > puzzle.txt
+cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 --difficulty hard > puzzle.txt
 cargo run --release -p guchopa-cli -- solve puzzle.txt
+cargo run --release -p guchopa-cli -- rate puzzle.txt
+cargo run --release -p guchopa-cli -- hint puzzle.txt
 ```
 
-The same seed, size and style always give the same puzzle. The
-[README of the tool](crates/guchopa-cli) lists the options.
+The same seed, size, style and difficulty always give the same puzzle. The
+[README of the tool](crates/guchopa-cli) lists the commands and their options.
 
 ## Development
 
@@ -87,15 +91,29 @@ cargo test --workspace
 scripts/check-hygiene.sh
 ```
 
+The WebAssembly module is built with [wasm-pack](https://github.com/rustwasm/wasm-pack) 0.14.0
+for the target `wasm32-unknown-unknown`: `npm run build:wasm` writes it to
+`packages/web/src/engine/pkg`. Run it once after `npm install` and again after every change to
+the crates; the scripts of the web app stop with one line when the module is missing or older
+than the Rust sources.
+
 The web packages form an npm workspace and need Node.js 22.13 or later:
 
 ```bash
 npm install
-npm run check   # lint, formatting, types and unit tests of every package
-npm run build   # the player library, then the web app
-npm run e2e     # browser tests of the web app, against the production build
-npm run dev     # development server of the web app
+npm run build:wasm   # the engine as a WebAssembly module, needed by everything below
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the player library, then the web app
+npm run e2e          # browser tests of the web app, against the production build
+npm run dev          # development server of the web app
 ```
+
+The workflows `rust` and `web` in `.github/workflows/` run these checks for every push to `main`
+and every pull request.
+
+Other projects install the built player from the branch `player-dist`; see
+[Installing](packages/player/README.md#installing) in the README of the player.
+`scripts/build-player-dist.sh` assembles the same package locally.
 
 ## About the rules
 

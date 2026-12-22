@@ -6,6 +6,33 @@
  * `kind`. Optional fields are omitted when absent (never `null`), except
  * inside grids, where an empty cell or a missing sign is `null`. All row and
  * column numbers are zero-based.
+ *
+ * An engine gives the lists of a hint step in a fixed order, so that two
+ * engines agree on a step in every detail:
+ *
+ * - positions in a line ascend from the left in a row and from the top in a
+ *   column; every list of cells of a reason (the cells of a witness, of a
+ *   capped pair and of a triple among them) and its `blocked` list ascend
+ *   by position in the line, every list of edges by the position of the
+ *   first end, and `capped` and `triples` by their first cell;
+ * - the actions of a step about one line ascend along that line, and a
+ *   what-if step has exactly one action;
+ * - `completions` come in the order of their hands, rock before paper;
+ * - a `chain` is sorted by `round`, and inside a round by the order in which
+ *   the solver finds the deductions that the chain takes: by technique in
+ *   the order of the ladder, then rows before columns, then in the order in
+ *   which the technique goes through a line, and the actions of one
+ *   deduction in ascending position. For an `equal-pair-capped` with a cap
+ *   of another hand on either side, the instance of the cap before the pair
+ *   comes first, whatever it holds.
+ *
+ * A deduction is one instance of a technique in one round of a chain. It
+ * can give several cells; the chain then lists an implication for each of
+ * them, one after the other, with the same `round` and the same `reason`.
+ *
+ * The player itself reads a step without relying on any of these orders
+ * except the rounds of a chain, and it tells the implications of one
+ * deduction together where they follow each other.
  */
 
 /** 0 = rock, 1 = paper, 2 = scissors (scissors only in the three-hand game). */
@@ -92,7 +119,11 @@ export interface GenerateStats {
 export interface GenerateResult {
   puzzle: Puzzle;
   solution: Hand[][];
-  /** The rating of the generated puzzle (always present). */
+  /**
+   * The rating of the generated puzzle (always present). For a request
+   * without a difficulty it can be any of the five, also one that
+   * `StyleInfo.difficulties` does not list for the size and style.
+   */
   difficulty: Difficulty;
   /** Echo of the request. */
   seed: string;
@@ -110,10 +141,13 @@ export type Hint =
   | { kind: "mistakes"; cells: Cell[] }
   | { kind: "step"; step: Step }
   | { kind: "solved" }
-  /** No technique applies (cannot happen on generated puzzles). */
+  /**
+   * No technique applies and no what-if of any length refutes a hand. That
+   * has not been seen on a generated puzzle, but it is not ruled out.
+   */
   | { kind: "stuck" };
 
-/** The solving techniques of the logic solver, cheapest first. */
+/** The fourteen solving techniques of the logic solver, cheapest first. */
 export type Technique =
   | "pair"
   | "sandwich"
@@ -123,6 +157,8 @@ export type Technique =
   | "equal-pair-quota"
   | "cross-pair-count"
   | "last-one"
+  | "last-pair"
+  | "group-count"
   | "balanced-block"
   | "line-enumeration"
   | "what-if-short"
@@ -167,9 +203,9 @@ export type Reason =
    */
   | { kind: "equal-pair-quota"; line: Line; edge: Edge; hand: Hand; cells: Cell[] }
   /**
-   * Each "x" edge in `pairs` (both ends empty, pairwise disjoint) holds
-   * exactly one A; together with the placed `cells` that uses up the quota of
-   * A. Actions: B in every other empty cell of the line.
+   * Each "x" edge in `pairs` (both ends empty, pairwise disjoint, at least
+   * one) holds exactly one A; together with the placed `cells` that uses up
+   * the quota of A. Actions: B in every other empty cell of the line.
    */
   | { kind: "cross-pair-count"; line: Line; pairs: Edge[]; hand: Hand; cells: Cell[] }
   /**
@@ -180,6 +216,31 @@ export type Reason =
    * the free cell if it is the only one.
    */
   | { kind: "last-one"; line: Line; hand: Hand; cells: Cell[]; blocked: Blocked[]; free: Cell[] }
+  /**
+   * The line needs exactly two more A (`cells` hold A already). `edge` is an
+   * "=" edge with both ends empty: its ends hold the same hand. If both held
+   * A, every other empty cell of the line would hold B, and `witness` is
+   * what would break then. Actions: B in both ends.
+   */
+  | { kind: "last-pair"; line: Line; edge: Edge; hand: Hand; cells: Cell[]; witness: Witness }
+  /**
+   * Groups of empty cells that each hold A at least once: the "x" edges in
+   * `pairs` (both ends empty, exactly one A); the entries of `capped` (two
+   * adjacent empty cells whose placed line neighbour `cap` holds B, so they
+   * are not both B); the `triples` (three consecutive empty cells, not all
+   * B). The groups are pairwise disjoint, at least one of them is a capped
+   * pair or a triple, and with the placed `cells` they use up the quota of
+   * A. Actions: B in every empty cell of the line outside the groups.
+   */
+  | {
+      kind: "group-count";
+      line: Line;
+      hand: Hand;
+      cells: Cell[];
+      pairs: Edge[];
+      capped: CappedPair[];
+      triples: [Cell, Cell, Cell][];
+    }
   /**
    * Each "=" edge in `blocks` (both ends empty, both line neighbours empty)
    * spans four empty cells that hold two A and two B; `pairs` are "x" edges
@@ -197,13 +258,25 @@ export type Reason =
   /**
    * `completions` are all `total` ways to fill the line (each lists the
    * `size` hands in line order) that respect the placed cells, the quota,
-   * the no-three rule and the signs inside the line; at most 8. Actions:
-   * every empty cell that holds the same hand in all of them.
+   * the no-three rule and the signs inside the line. From version 2 of the
+   * ladder on an engine lists at most 3; the ladder of twelve techniques
+   * listed up to 8. Actions: every empty cell that holds the same hand in
+   * all of them.
    */
   | { kind: "line-enumeration"; line: Line; total: number; completions: Hand[][] }
   /**
    * Assuming `assumed` in `cell` forces the `chain` and ends in
    * `contradiction`. Action: the other hand in `cell`.
+   *
+   * The length of a chain counts its deductions, the runs of consecutive
+   * implications with the same `round` and the same `reason`;
+   * `chain.length` counts implications, which are filled cells. (The ladder
+   * of twelve techniques counted the implications.)
+   *
+   * A chain has no greatest length. A puzzle is rated with chains of a
+   * length of 12 at most, but the chain of a `what-if-long` step in a hint
+   * can be longer: on a board where every what-if is longer, which right
+   * entries can bring about, the hint is the shortest of them all the same.
    */
   | {
       kind: "what-if";
@@ -219,14 +292,31 @@ export interface Blocked {
   witness: Witness;
 }
 
-/** What would break if the hand went into a blocked cell. */
+/**
+ * What would break if the hand went into a blocked cell of a `last-one`, or
+ * into both ends of the pair of a `last-pair`, and the other hand into every
+ * other empty cell of the line.
+ */
 export type Witness =
   /** Three equal hands in a row. */
   | { kind: "triple"; cells: [Cell, Cell, Cell]; hand: Hand }
   /** The sign that would be broken. */
   | { kind: "sign"; edge: Edge };
 
-/** One forced move of a what-if chain. `round` starts at 1; `reason` is one of the first eight kinds (never a what-if). */
+/** Two adjacent empty cells and the placed line neighbour that keeps them from both holding its hand. */
+export interface CappedPair {
+  cells: [Cell, Cell];
+  cap: Cell;
+}
+
+/**
+ * One forced move of a what-if chain. `round` starts at 1. `reason` is one
+ * of the first nine kinds, down to `last-pair`: a chain uses no
+ * `group-count`, no `balanced-block`, no `line-enumeration` and no what-if.
+ * It is the reason of the deduction that the chain takes for the move,
+ * which need not be the cheapest technique that gives the cell: a chain
+ * reuses a deduction for every cell that it gives.
+ */
 export interface Implication {
   round: number;
   action: Action;
@@ -254,7 +344,7 @@ export interface EngineInfo {
   /** Crate version, e.g. "0.1.0". */
   engineVersion: string;
   generatorVersion: number;
-  /** The ladder, cheapest first. */
+  /** The ladder, cheapest first: fourteen techniques from version 2 of the ladder on. */
   techniques: { technique: Technique; difficulty: Difficulty }[];
   /** What `generate` supports. */
   games: GameInfo[];
@@ -272,9 +362,15 @@ export interface SizeInfo {
   styles: StyleInfo[];
 }
 
-/** The difficulty tiers one style can reach, easiest first. */
+/** What `generate` offers for one size and one style. */
 export interface StyleInfo {
   style: Style;
+  /**
+   * The difficulties that can be asked for with this size and style,
+   * easiest first. A puzzle that is made without a difficulty can have any
+   * of the five ratings: `GenerateResult.difficulty` is not always a member
+   * of this list.
+   */
   difficulties: Difficulty[];
 }
 

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
 import { defaultMessages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
@@ -56,6 +56,10 @@ function live(container: HTMLElement): HTMLElement {
   if (region === null) throw new Error("no live region");
   return region;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("HintPanel", () => {
   it("shows the first frame in a named region", () => {
@@ -140,6 +144,32 @@ describe("HintPanel", () => {
     scroll.mockRestore();
   });
 
+  it("lets the keyboard reach a text that is longer than its room", async () => {
+    // Nothing is laid out here: the heights of the text are given by hand.
+    const content = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(120);
+    const { user, container } = setup(sampleSteps.pair);
+    const region = live(container);
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toHaveAttribute("data-scrolls");
+
+    // The next frame is shorter and starts at its top.
+    region.scrollTop = 80;
+    content.mockReturnValue(120);
+    await user.click(button("Next"));
+    expect(region.scrollTop).toBe(0);
+    expect(region).not.toHaveAttribute("tabindex");
+    expect(region).not.toHaveAttribute("data-scrolls");
+  });
+
+  it("adds no stop for the keyboard while the text fits, or while the panel is closed", () => {
+    const { container, rerender } = setup(sampleSteps.pair);
+    expect(live(container)).not.toHaveAttribute("tabindex");
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);
+    rerender(<Stepping frames={null} />);
+    expect(live(container)).not.toHaveAttribute("tabindex");
+  });
+
   it("lists what blocks the other cells", () => {
     setup(sampleSteps.lastOne, { index: 1 });
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
@@ -185,16 +215,14 @@ describe("HintPanel", () => {
       "assumption",
       "implication",
       "implication",
-      "implication",
       "contradiction",
       "conclusion",
     ]);
     expect(titles).toEqual([
       "What if?",
       "Suppose…",
-      "Then… (1 of 3)",
-      "Then… (2 of 3)",
-      "Then… (3 of 3)",
+      "Then… (1 of 2)",
+      "Then… (2 of 2)",
       "Contradiction",
       "Conclusion",
     ]);

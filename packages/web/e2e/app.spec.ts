@@ -1,19 +1,60 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fixtures } from "../../player/src/testing/fixtures.js";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import type { Cell, Difficulty, Hand, Style } from "../../player/src/engine/types.js";
+import {
+  boardNames,
+  cellAt,
+  cellName,
+  consoleProblems,
+  emptyCells,
+  first,
+  foundPuzzles,
+  generated,
+  handAt,
+  HAND_NAMES,
+  offeredDifficulties,
+  offeredSizes,
+  queryOf,
+  shownNames,
+  shownSigns,
+  signMarks,
+  startSettings,
+} from "./contract.js";
 
-function cell(page: Page, row: number, col: number): Locator {
-  return page.getByRole("gridcell", { name: new RegExp(`^Row ${row + 1}, column ${col + 1},`) });
+// Puzzles that the contract file pins, each with the link that leads to it.
+const small = generated("generate-with-defaults");
+const easy = generated("generate-easy");
+const master = generated("generate-master");
+
+const sizes = offeredSizes().map(({ size }) => size);
+const largest = Math.max(...sizes);
+// What the form starts with. The tests take it from what the engine offers
+// and never name a size, a style or a difficulty of their own, so that they
+// hold for whatever the engine offers next.
+const start = startSettings();
+
+const TIER_NAMES: Record<Difficulty, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+  expert: "Expert",
+  master: "Master",
+};
+
+const STYLE_NAMES: Record<Style, string> = {
+  mixed: "Mixed",
+  "sign-heavy": "Mostly signs",
+  classic: "Hands only",
+};
+
+/** The name of a size in the form. */
+function sizeName(size: number): string {
+  return `${size} × ${size}`;
 }
 
-function count(grid: readonly (readonly unknown[])[]): number {
-  return grid.flat().filter((item) => item !== null).length;
-}
-
-/** The labels of all cells: the hands, the givens and the signs of the board on show. */
-function boardLabels(page: Page): Promise<(string | null)[]> {
-  return page
-    .getByRole("gridcell")
-    .evaluateAll((cells) => cells.map((item) => item.getAttribute("aria-label")));
+/** The start of the name of a cell: its place and what it holds. */
+function holding(cell: Cell, hand: Hand | null): RegExp {
+  const held = hand === null ? "empty" : HAND_NAMES[hand];
+  return new RegExp(`^Row ${cell.row + 1}, column ${cell.col + 1}, ${held}`);
 }
 
 function overflow(page: Page): Promise<number> {
@@ -22,33 +63,110 @@ function overflow(page: Page): Promise<number> {
   );
 }
 
+test.describe("the page before its script has run", () => {
+  test("shows the header and a line that waits, and has an icon", async ({ page }) => {
+    // The script of the page is held back, as on a slow connection.
+    const held: Route[] = [];
+    await page.route(/\/assets\/index-[^/]*\.js$/, (route) => {
+      held.push(route);
+    });
+    await page.goto("./", { waitUntil: "commit" });
+    await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
+    await expect(page.getByText("A logic puzzle played with rock and paper.")).toBeVisible();
+    const line = page.getByText("Loading…");
+    await expect(line).toBeVisible();
+    const top = (await line.boundingBox())?.y;
+    expect(held).toHaveLength(1);
+
+    const icon = (await page.locator('link[rel="icon"]').getAttribute("href")) ?? "";
+    const answer = await page.request.get(new URL(icon, page.url()).href);
+    expect(answer.ok()).toBe(true);
+    expect(answer.headers()["content-type"]).toContain("image/svg+xml");
+
+    // The engine is held back next, so that the app shows its own line: in the same place.
+    const engine: Route[] = [];
+    await page.route(/\.wasm(\?.*)?$/, (route) => {
+      engine.push(route);
+    });
+    for (const route of held) await route.continue();
+    await expect(page.getByRole("status")).toHaveText("Loading…");
+    expect((await page.getByRole("status").boundingBox())?.y).toBe(top);
+    await expect.poll(() => engine.length).toBe(1);
+    for (const route of engine) await route.continue();
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+  });
+});
+
 test.describe("the start screen", () => {
   test("shows the form with what the engine offers", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
     const form = page.getByRole("form", { name: "New puzzle" });
     await expect(form).toBeVisible();
-    await expect(form.getByRole("group", { name: "Size" }).getByRole("radio")).toHaveCount(4);
-    await expect(form.getByRole("radio", { name: "6 × 6" })).toBeChecked();
-    await expect(form.getByRole("radio", { name: "Mixed" })).toBeChecked();
+    // The sizes are those of the engine, and so are the difficulties of the size and style.
+    const offered = form.getByRole("group", { name: "Size" }).getByRole("radio");
+    await expect(offered).toHaveCount(sizes.length);
+    for (const size of sizes) {
+      await expect(form.getByRole("radio", { name: sizeName(size) })).toBeVisible();
+    }
+    await expect(form.getByRole("radio", { name: sizeName(start.size) })).toBeChecked();
+    await expect(form.getByRole("radio", { name: STYLE_NAMES[start.style] })).toBeChecked();
     await expect(form.getByRole("radio", { name: "Any" })).toBeChecked();
+    const tiers = start.difficulties.map((tier) => TIER_NAMES[tier]);
+    await expect(
+      form.getByRole("group", { name: "Difficulty" }).locator(".guchopa-chip"),
+    ).toHaveText(["Any", ...tiers]);
     await expect(form.getByRole("textbox", { name: "Seed" })).toHaveValue("");
     await expect(page.getByRole("grid")).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
   });
 
   test("offers only the difficulties of the chosen size", async ({ page }) => {
-    await page.goto("/");
+    // A difficulty that can be asked for with the mixed puzzles of one size and not of another.
+    const mixed = sizes.filter((size) => offeredDifficulties(size, "mixed").length > 0);
+    const pairs = mixed.flatMap((from) =>
+      mixed.flatMap((to) =>
+        offeredDifficulties(from, "mixed")
+          .filter((tier) => !offeredDifficulties(to, "mixed").includes(tier))
+          .map((tier) => ({ from, to, tier })),
+      ),
+    );
+    const [pair] = pairs;
+    test.skip(pair === undefined, "every size offers the same difficulties");
+    if (pair === undefined) return;
+
+    await page.goto("./");
     const difficulties = page.getByRole("group", { name: "Difficulty" }).getByRole("radio");
-    await expect(difficulties).toHaveCount(3);
-    await page.getByRole("radio", { name: "Medium" }).check();
-    await page.getByRole("radio", { name: "4 × 4" }).check();
-    await expect(difficulties).toHaveCount(2);
+    await page.getByRole("radio", { name: sizeName(pair.from) }).check();
+    await page.getByRole("radio", { name: STYLE_NAMES.mixed }).check();
+    await expect(difficulties).toHaveCount(offeredDifficulties(pair.from, "mixed").length + 1);
+    await page.getByRole("radio", { name: TIER_NAMES[pair.tier] }).check();
+    await page.getByRole("radio", { name: sizeName(pair.to) }).check();
+    await expect(difficulties).toHaveCount(offeredDifficulties(pair.to, "mixed").length + 1);
+    await expect(page.getByRole("radio", { name: TIER_NAMES[pair.tier] })).toHaveCount(0);
     await expect(page.getByRole("radio", { name: "Any" })).toBeChecked();
   });
 
+  test("keeps the keyboard in the form and names the puzzle that arrives", async ({ page }) => {
+    await page.goto("./");
+    const generate = page.getByRole("button", { name: "Generate" });
+    await expect(generate).toBeVisible();
+    await expect(page.getByRole("group", { name: "Puzzles" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Seed" }).fill(small.request.seed);
+    await page.getByRole("radio", { name: sizeName(small.request.size) }).check();
+    await generate.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("grid")).toBeVisible();
+    // The button is gone. The focus is on the app, whose name tells which puzzle this is.
+    const app = page.locator(".guchopa-app");
+    await expect(app).toBeFocused();
+    await expect(app).toHaveAccessibleName(
+      `Puzzle: ${sizeName(small.request.size)}, Mixed, Any difficulty, seed ${small.request.seed}`,
+    );
+  });
+
   test("refuses a seed that is not a number", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     const seed = page.getByRole("textbox", { name: "Seed" });
     await seed.fill("12x");
     await page.getByRole("button", { name: "Generate" }).click();
@@ -63,13 +181,16 @@ test.describe("the start screen", () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
     test("fits the window and works by touch", async ({ page }) => {
-      await page.goto("/");
+      await page.goto("./");
       await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
       expect(await overflow(page)).toBe(0);
-      await page.getByRole("radio", { name: "4 × 4" }).tap();
-      await expect(page.getByRole("radio", { name: "4 × 4" })).toBeChecked();
+      const smallest = Math.min(...sizes);
+      await page.getByRole("radio", { name: sizeName(smallest) }).tap();
+      await expect(page.getByRole("radio", { name: sizeName(smallest) })).toBeChecked();
       await page.getByRole("button", { name: "Generate" }).tap();
-      await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
+      await expect(page.getByRole("grid")).toHaveAccessibleName(
+        `Puzzle board, ${smallest} by ${smallest} cells`,
+      );
       expect(await overflow(page)).toBe(0);
     });
   });
@@ -77,125 +198,288 @@ test.describe("the start screen", () => {
 
 test.describe("generating", () => {
   test("shows the puzzle of the form, and the address carries the request", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("radio", { name: "Medium" }).check();
+    // A difficulty of the settings that the form starts with, not the first if there is another.
+    const { size, style, difficulties } = start;
+    const tier = difficulties[1] ?? first(difficulties, "difficulty for the first settings");
+    await page.goto("./");
+    await page.getByRole("radio", { name: TIER_NAMES[tier] }).check();
     await page.getByRole("button", { name: "Generate" }).click();
 
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 6 by 6 cells");
-    await expect(page.getByText("Difficulty: Medium")).toBeAttached();
-    await expect(page.getByRole("gridcell", { name: /, given/ })).toHaveCount(
-      count(fixtures.medium6.puzzle.givens),
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${size} by ${size} cells`,
     );
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[tier]}`)).toBeAttached();
     await expect(page.getByRole("form")).toHaveCount(0);
 
     // The seed was drawn at random; the address and the line under the board name it.
     const query = new URL(page.url()).searchParams;
     expect([...query.keys()]).toEqual(["size", "difficulty", "style", "seed"]);
-    expect(query.get("size")).toBe("6");
-    expect(query.get("difficulty")).toBe("medium");
-    expect(query.get("style")).toBe("mixed");
+    expect(query.get("size")).toBe(String(size));
+    expect(query.get("difficulty")).toBe(tier);
+    expect(query.get("style")).toBe(style);
     const seed = query.get("seed") ?? "";
     expect(seed).toMatch(/^(0|[1-9][0-9]{0,19})$/);
     const summary = page.getByRole("list", { name: "This puzzle" });
     await expect(summary.getByRole("listitem")).toHaveText([
-      "6 × 6",
-      "Mixed",
-      "Medium",
+      sizeName(size),
+      STYLE_NAMES[style],
+      TIER_NAMES[tier],
       `Seed ${seed}`,
     ]);
   });
 
   test("a reload shows the same puzzle again", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
     const address = page.url();
-    expect(new URL(address).search).toMatch(/^\?size=6&style=mixed&seed=\d+$/);
-    const before = await boardLabels(page);
-    expect(before).toHaveLength(36);
-    const signs = await page.locator(".guchopa-sign").count();
+    expect(new URL(address).search).toMatch(
+      new RegExp(`^\\?size=${start.size}&style=${start.style}&seed=\\d+$`),
+    );
+    const before = await shownNames(page);
+    expect(before).toHaveLength(start.size ** 2);
+    const signs = await shownSigns(page);
 
     // An entry of the game is not part of the puzzle and does not survive.
-    await cell(page, 0, 2).click();
+    await page
+      .getByRole("gridcell", { name: /, empty/ })
+      .first()
+      .click();
+    await expect(page.getByRole("gridcell", { name: /, rock$|, rock;/ })).not.toHaveCount(0);
     await page.reload();
     await expect(page.getByRole("grid")).toBeVisible();
     expect(page.url()).toBe(address);
-    expect(await boardLabels(page)).toEqual(before);
-    await expect(page.locator(".guchopa-sign")).toHaveCount(signs);
+    expect(await shownNames(page)).toEqual(before);
+    expect(await shownSigns(page)).toEqual(signs);
   });
 
   test("a link with a seed always leads to the same puzzle", async ({ page }) => {
-    // Among the 6x6 fixtures, an odd seed selects the medium one.
-    await page.goto("/?size=6&seed=1");
-    await expect(page.getByRole("gridcell", { name: /, given/ })).toHaveCount(
-      count(fixtures.medium6.puzzle.givens),
+    // The puzzle that the engine makes for this request natively, from the contract file.
+    await page.goto(small.link);
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(await shownNames(page)).toEqual(boardNames(small.puzzle));
+    expect(await shownSigns(page)).toEqual(signMarks(small.puzzle));
+    await expect(
+      page.getByText(`Difficulty: ${TIER_NAMES[small.result.difficulty]}`),
+    ).toBeAttached();
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText(
+      `Seed ${small.request.seed}`,
     );
-    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock, given");
-    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Seed 1");
-    expect(new URL(page.url()).search).toBe("?size=6&seed=1");
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
   });
 
-  test("a link that cannot be served leads to the form with the reason", async ({ page }) => {
-    await page.goto("/?size=6&difficulty=master&seed=1");
-    await expect(page.getByRole("alert")).toHaveText(
-      "The generator does not offer puzzles with these settings. Choose other settings.",
-    );
-    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
-    await expect(page.getByRole("grid")).toHaveCount(0);
-  });
+  test("a link to a size that is not offered leads to the nearest one and a corrected address", async ({
+    page,
+  }) => {
+    const style = offeredDifficulties(largest, "mixed").length > 0 ? "mixed" : null;
+    test.skip(style === null, "the largest size has no mixed puzzles");
+    const corrected = `?size=${largest}&style=mixed&seed=1`;
 
-  test("a link that makes no sense leads to the form", async ({ page }) => {
-    await page.goto("/?size=six&seed=1");
-    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    await page.goto(`./?size=${largest + 4}&seed=1`);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${largest} by ${largest} cells`,
+    );
     await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe(corrected);
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Seed 1");
+
+    // The corrected address took the place of the link: there is no way back to it.
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(new URL(page.url()).search).toBe(corrected);
+  });
+
+  test("a link to a difficulty that is not offered leads to a puzzle of any difficulty", async ({
+    page,
+  }) => {
+    // A size, a style and a difficulty that the engine does not offer together.
+    const gaps = offeredSizes().flatMap(({ size, styles }) =>
+      styles.flatMap(({ style, difficulties }) =>
+        (Object.keys(TIER_NAMES) as Difficulty[])
+          .filter((tier) => difficulties.length > 0 && !difficulties.includes(tier))
+          .map((tier) => ({ size, style, tier })),
+      ),
+    );
+    const [gap] = gaps;
+    test.skip(gap === undefined, "every size and style offers every difficulty");
+    if (gap === undefined) return;
+
+    await page.goto(`./?size=${gap.size}&difficulty=${gap.tier}&style=${gap.style}&seed=1`);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${gap.size} by ${gap.size} cells`,
+    );
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(new URL(page.url()).search).toBe(`?size=${gap.size}&style=${gap.style}&seed=1`);
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Any difficulty");
+  });
+
+  test("a link without a difficulty can lead to a rating that the form does not offer", async ({
+    page,
+  }) => {
+    // The difficulties of the engine are those that can be asked for. Without
+    // one, a seed gives whatever came up, now and then a rating outside them.
+    const { request, rating } = foundPuzzles().unlisted;
+    const { size, style } = request;
+    const offered = offeredDifficulties(size, style);
+    test.skip(offered.includes(rating), "the rating can be asked for with this size and style");
+
+    const link = queryOf(request);
+    const problems = consoleProblems(page);
+    await page.goto(`./${link}`);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(
+      `Puzzle board, ${size} by ${size} cells`,
+    );
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[rating]}`)).toBeAttached();
+    await expect(page).toHaveTitle(new RegExp(TIER_NAMES[rating]));
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    // The address and the line under the board tell what was asked for.
+    expect(new URL(page.url()).search).toBe(link);
+    await expect(page.getByRole("list", { name: "This puzzle" }).getByRole("listitem")).toHaveText([
+      sizeName(size),
+      STYLE_NAMES[style],
+      "Any difficulty",
+      `Seed ${request.seed}`,
+    ]);
+    await page.reload();
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[rating]}`)).toBeAttached();
+    expect(new URL(page.url()).search).toBe(link);
+
+    // The form for the next puzzle starts from the request, not from the rating.
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await expect(form.getByRole("radio", { name: sizeName(size) })).toBeChecked();
+    await expect(form.getByRole("radio", { name: STYLE_NAMES[style] })).toBeChecked();
+    await expect(form.getByRole("radio", { name: "Any" })).toBeChecked();
+    await expect(
+      form.getByRole("group", { name: "Difficulty" }).locator(".guchopa-chip"),
+    ).toHaveText(["Any", ...offered.map((tier) => TIER_NAMES[tier])]);
+    await expect(form.getByRole("radio", { name: TIER_NAMES[rating] })).toHaveCount(0);
+    expect(problems).toEqual([]);
+  });
+
+  test("a link that makes no sense leads to the form, which says so", async ({ page }) => {
+    await page.goto("./?size=six&seed=1");
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await expect(form).toBeVisible();
+    const line = page.getByText("This link does not lead to a puzzle.");
+    await expect(line).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    // The address stays, for the visitor to see what is wrong with it.
+    expect(new URL(page.url()).search).toBe("?size=six&seed=1");
+
+    await form.getByRole("button", { name: "Generate" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    await expect(line).toHaveCount(0);
+  });
+
+  test("a link without a request leads to the form, without a word about the link", async ({
+    page,
+  }) => {
+    await page.goto("./?utm_source=somewhere");
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    await expect(page.getByText("This link does not lead to a puzzle.")).toHaveCount(0);
+  });
+});
+
+test.describe("the buttons of a game on the narrowest phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+
+  test("share one row under a board that fills the window", async ({ page }) => {
+    // The largest board that the engine offers.
+    await page.goto(`./?size=${largest}&seed=0`);
+    const buttons = page.getByRole("group", { name: "Game controls" }).getByRole("button");
+    await expect(buttons).toHaveCount(5);
+    const tops = await buttons.evaluateAll((all) =>
+      all.map((button) => Math.round(button.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops).size).toBe(1);
+    expect(await overflow(page)).toBe(0);
   });
 });
 
 test.describe("the history", () => {
   test("back returns to the form and forward to the puzzle", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("textbox", { name: "Seed" }).fill("0");
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
-    expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
-    const puzzle = await boardLabels(page);
+    const query = `?size=${start.size}&style=${start.style}&seed=0`;
+    expect(new URL(page.url()).search).toBe(query);
+    const puzzle = await shownNames(page);
+    // The title of the page tells the entries of the history apart.
+    const title = new RegExp(`^${start.size}\\s×\\s${start.size} \\w+, seed 0 · guchopa$`);
+    await expect(page).toHaveTitle(title);
 
     await page.goBack();
     await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
     await expect(page.getByRole("grid")).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
+    await expect(page).toHaveTitle("guchopa");
 
     await page.goForward();
     await expect(page.getByRole("grid")).toBeVisible();
-    expect(new URL(page.url()).search).toBe("?size=6&style=mixed&seed=0");
-    expect(await boardLabels(page)).toEqual(puzzle);
+    expect(new URL(page.url()).search).toBe(query);
+    expect(await shownNames(page)).toEqual(puzzle);
+    await expect(page).toHaveTitle(title);
   });
 
   test("a new puzzle is a step that can be taken back", async ({ page }) => {
-    await page.goto("/?size=4&seed=3");
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
+    // A link of the contract file, which the engine is sure to serve as it is.
+    const { size } = small.request;
+    const board = `Puzzle board, ${size} by ${size} cells`;
+    await page.goto(small.link);
+    await expect(page.getByRole("grid")).toHaveAccessibleName(board);
 
     await page.getByRole("button", { name: "New puzzle" }).click();
     const form = page.getByRole("form", { name: "New puzzle" });
     await expect(form).toBeVisible();
     expect(new URL(page.url()).search).toBe("");
     // The form remembers the settings of the puzzle that was on show.
-    await expect(form.getByRole("radio", { name: "4 × 4" })).toBeChecked();
+    await expect(form.getByRole("radio", { name: sizeName(size) })).toBeChecked();
 
     await page.goBack();
-    await expect(page.getByRole("grid")).toHaveAccessibleName("Puzzle board, 4 by 4 cells");
-    expect(new URL(page.url()).search).toBe("?size=4&seed=3");
+    await expect(page.getByRole("grid")).toHaveAccessibleName(board);
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
+  });
+});
+
+test.describe("a game in progress", () => {
+  test("is left for a new puzzle only after a question", async ({ page }) => {
+    const place = first(emptyCells(small.puzzle), "empty cell");
+    await page.goto(small.link);
+    await cellAt(page, place).click();
+    await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
+
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    const dialog = page.getByRole("dialog", { name: "Leave this puzzle?" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
+    expect(new URL(page.url()).search).toBe(queryOf(small.request));
+
+    await page.getByRole("button", { name: "New puzzle" }).click();
+    await dialog.getByRole("button", { name: "New puzzle" }).click();
+    await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
+    expect(new URL(page.url()).search).toBe("");
   });
 });
 
 test.describe("the rules of the game", () => {
   test("open from the start screen and close with their button", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("./");
     await page.getByRole("button", { name: "How to play" }).click();
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("listitem")).toHaveCount(3);
-    await expect(dialog.getByRole("img", { name: /^Puzzle board, 4 by 4/ })).toHaveCount(3);
+    // Each picture is named by what it shows.
+    await expect(dialog.getByRole("img")).toHaveCount(3);
+    await expect(
+      dialog.getByRole("img", { name: "Row 1 is fine. Row 3 holds paper three times in a row." }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("img", { name: /^Puzzle board/ })).toHaveCount(0);
     // The pictures mark their violations as the board of a game does.
     await expect(dialog.locator(".guchopa-cell[data-conflict]")).toHaveCount(6);
 
@@ -205,8 +489,9 @@ test.describe("the rules of the game", () => {
   });
 
   test("open from the player and close with Escape, and the game goes on", async ({ page }) => {
-    await page.goto("/?size=6&seed=0");
-    await cell(page, 0, 2).click();
+    const place = first(emptyCells(easy.puzzle), "empty cell");
+    await page.goto(easy.link);
+    await cellAt(page, place).click();
     await page.getByRole("button", { name: "How to play" }).click();
     const dialog = page.getByRole("dialog", { name: "How to play" });
     await expect(dialog).toBeVisible();
@@ -218,14 +503,14 @@ test.describe("the rules of the game", () => {
     await page.keyboard.press("2");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(cell(page, 0, 2)).toHaveAccessibleName("Row 1, column 3, rock");
+    await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
   });
 
   test.describe("on a phone", () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
     test("fit the window, with the button that closes them in view", async ({ page }) => {
-      await page.goto("/");
+      await page.goto("./");
       await page.getByRole("button", { name: "How to play" }).tap();
       const dialog = page.getByRole("dialog", { name: "How to play" });
       await expect(dialog).toBeVisible();
@@ -246,7 +531,7 @@ test.describe("the rules of the game on a tablet", () => {
 
   test("stay open after the tap on their button", async ({ page }) => {
     // The board is wide enough for the button to lie beside the dialog.
-    await page.goto("/?size=10&seed=0");
+    await page.goto(`./?size=${largest}&seed=0`);
     await expect(page.getByRole("grid")).toBeVisible();
     await page.getByRole("button", { name: "How to play" }).tap();
     const dialog = page.getByRole("dialog", { name: "How to play" });
@@ -258,47 +543,143 @@ test.describe("the rules of the game on a tablet", () => {
   });
 });
 
+/** The cells that the hint on show is about to fill, from the marks of the board. */
+function targets(page: Page): Promise<Cell[]> {
+  return page.locator('.guchopa-cell[data-highlight="target"]').evaluateAll((cells) =>
+    cells.map((cell) => ({
+      row: Number(cell.getAttribute("data-row")),
+      col: Number(cell.getAttribute("data-col")),
+    })),
+  );
+}
+
+/** How many frames the hint on show has, from its "Step 1 of n". */
+async function frameCount(page: Page): Promise<number> {
+  const progress = await page
+    .getByRole("region", { name: "Hint" })
+    .getByText(/^Step 1 of \d+$/)
+    .innerText();
+  return Number(progress.replace("Step 1 of ", ""));
+}
+
 test.describe("a hint", () => {
   test("is stepped through and applied", async ({ page }) => {
-    // On the first board of this puzzle the engine answers with a prepared step.
-    await page.goto("/?size=6&seed=0");
-    await expect(cell(page, 2, 2)).toHaveAccessibleName(/^Row 3, column 3, empty/);
+    // An easy puzzle: each of its steps looks at one row or column.
+    const { puzzle, solution, link } = easy;
+    await page.goto(link);
+    await expect(page.getByRole("grid")).toBeVisible();
     await page.getByRole("button", { name: "Hint" }).click();
 
     const panel = page.getByRole("region", { name: "Hint" });
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText("Pair");
-    await expect(panel).toContainText("Step 1 of 2");
-    await expect(panel).toContainText("Look at row 3.");
-    // The first frame points at the row and gives nothing away.
-    await expect(page.locator('.guchopa-cell[data-highlight="line"]')).toHaveCount(6);
+    const frames = await frameCount(page);
+    expect(frames).toBeGreaterThan(1);
+    // The first frame points at the row or column and gives nothing away.
+    await expect(panel).toContainText(/Look at (row|column) \d+\./);
+    await expect(page.locator('.guchopa-cell[data-highlight="line"]')).toHaveCount(puzzle.size);
     await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(0);
 
-    await panel.getByRole("button", { name: "Next" }).click();
-    await expect(panel).toContainText("Step 2 of 2");
-    await expect(panel).toContainText("So the cells in columns 3 and 6 must be rock.");
-    await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(2);
-    await expect(page.locator('.guchopa-cell[data-highlight="target"]')).toHaveCount(2);
+    for (let frame = 2; frame <= frames; frame += 1) {
+      await panel.getByRole("button", { name: "Next" }).click();
+      await expect(panel).toContainText(`Step ${frame} of ${frames}`);
+    }
+    // The last frame shows what the step places, and only there can it be applied.
+    const filled = await targets(page);
+    expect(filled.length).toBeGreaterThan(0);
+    await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(filled.length);
+    for (const place of filled) {
+      await expect(cellAt(page, place)).toHaveAccessibleName(cellName(puzzle, place));
+    }
 
     await panel.getByRole("button", { name: "Back" }).click();
-    await expect(panel).toContainText("Step 1 of 2");
+    await expect(panel).toContainText(`Step ${frames - 1} of ${frames}`);
     await panel.getByRole("button", { name: "Next" }).click();
     await panel.getByRole("button", { name: "Apply" }).click();
 
+    // The step filled its cells with the hands of the solution.
     await expect(panel).toBeHidden();
-    await expect(cell(page, 2, 2)).toHaveAccessibleName(/^Row 3, column 3, rock/);
-    await expect(cell(page, 2, 5)).toHaveAccessibleName(/^Row 3, column 6, rock/);
+    for (const place of filled) {
+      await expect(cellAt(page, place)).toHaveAccessibleName(
+        holding(place, handAt(solution, place)),
+      );
+    }
     await expect(page.locator(".guchopa-hand[data-ghost]")).toHaveCount(0);
 
-    // The step is one move, and the hint was counted.
+    // The step is one move.
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(cell(page, 2, 2)).toHaveAccessibleName(/^Row 3, column 3, empty/);
-    await expect(cell(page, 2, 5)).toHaveAccessibleName(/^Row 3, column 6, empty/);
+    expect(await shownNames(page)).toEqual(boardNames(puzzle));
+  });
+
+  test.describe("that is longer than a short phone leaves room for", () => {
+    test.use({ viewport: { width: 360, height: 640 }, hasTouch: true });
+
+    test("stays in view together with the cells it explains", async ({ page }) => {
+      // The hardest puzzle of the contract file: some step of it needs a long explanation.
+      await page.goto(master.link);
+      await expect(page.getByRole("grid")).toBeVisible();
+      const panel = page.getByRole("region", { name: "Hint" });
+      const text = panel.locator(".guchopa-hint-text");
+      const scrolls = () => text.evaluate((element) => element.scrollHeight > element.clientHeight);
+
+      // Follows the hints until one has a frame whose text is longer than its room.
+      const longFrame = async (): Promise<boolean> => {
+        for (let frame = 1, frames = await frameCount(page); ; frame += 1) {
+          if (await scrolls()) return true;
+          if (frame === frames) return false;
+          await panel.getByRole("button", { name: "Next" }).tap();
+          await expect(panel).toContainText(`Step ${frame + 1} of ${frames}`);
+        }
+      };
+      const cells = emptyCells(master.puzzle).length;
+      let found = false;
+      for (let step = 0; step < cells && !found; step += 1) {
+        await page.getByRole("button", { name: "Hint" }).tap();
+        await expect(panel).toBeVisible();
+        found = await longFrame();
+        if (!found) {
+          await panel.getByRole("button", { name: "Apply" }).tap();
+          await expect(panel).toBeHidden();
+        }
+      }
+      expect(found, "a hint of the puzzle has a text that is longer than its room").toBe(true);
+
+      // What is cut off by the window, once the page has settled.
+      const cutOff = () =>
+        page.evaluate(() => {
+          const marked =
+            '.guchopa-cell[data-highlight="target"], .guchopa-cell[data-highlight="cell"]';
+          const parts = `${marked}, [role="grid"], .guchopa-hint, .guchopa-hint-actions button`;
+          return [...document.querySelectorAll(parts)]
+            .filter((element) => {
+              const box = element.getBoundingClientRect();
+              return box.top < 0 || box.bottom > window.innerHeight;
+            })
+            .map((element) => element.getAttribute("aria-label") ?? element.className);
+        });
+      await expect.poll(cutOff).toEqual([]);
+
+      // The text scrolls inside the panel, also by keyboard, down to its last line.
+      await expect(text).toHaveAttribute("tabindex", "0");
+      // How far the end of the text lies under the edge of its room, in pixels.
+      const hidden = () =>
+        text.evaluate((element) => {
+          const end = element.querySelector(".guchopa-hint-frame > :last-child");
+          if (end === null) throw new Error("the hint has no text");
+          return end.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom;
+        });
+      expect(await hidden()).toBeGreaterThan(1);
+      await text.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect.poll(hidden).toBeLessThanOrEqual(1);
+      expect(await cutOff()).toEqual([]);
+      expect(await overflow(page)).toBe(0);
+    });
   });
 
   test("lies beside the board on a wide window and under it on a phone", async ({ page }) => {
-    await page.goto("/?size=6&seed=0");
+    await page.goto(easy.link);
     await page.getByRole("button", { name: "Hint" }).click();
     const panel = page.getByRole("region", { name: "Hint" });
     await expect(panel).toBeVisible();

@@ -1,6 +1,6 @@
 import type { GenerateRequest } from "guchopa-player";
 import { describe, expect, it } from "vitest";
-import { formatRequest, parseRequest, sameRequest } from "./url.js";
+import { formatRequest, namesRequest, parseRequest, sameRequest } from "./url.js";
 
 const plain: GenerateRequest = { rules: { hands: 2 }, size: 6, seed: "123" };
 
@@ -78,6 +78,24 @@ describe("parseRequest", () => {
     "?size=6&seed=1&style=mixed&style=classic",
   ])("reads no request from %s", (search) => {
     expect(parseRequest(search)).toBeNull();
+  });
+});
+
+describe("namesRequest", () => {
+  it("finds the parameters of a request, whatever their values", () => {
+    expect(namesRequest("?size=6&seed=1")).toBe(true);
+    expect(namesRequest("?size=six")).toBe(true);
+    expect(namesRequest("?seed=")).toBe(true);
+    expect(namesRequest("?utm_source=somewhere&style=Mixed")).toBe(true);
+    expect(namesRequest("?difficulty")).toBe(true);
+    expect(namesRequest("?hands=3")).toBe(true);
+  });
+
+  it("finds none in a query that is about something else", () => {
+    expect(namesRequest("")).toBe(false);
+    expect(namesRequest("?")).toBe(false);
+    expect(namesRequest("?utm_source=somewhere")).toBe(false);
+    expect(namesRequest("?sizes=6&Seed=1")).toBe(false);
   });
 });
 

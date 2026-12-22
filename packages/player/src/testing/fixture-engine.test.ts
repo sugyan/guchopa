@@ -43,7 +43,13 @@ describe("info", () => {
 
   test("lists the ladder of techniques, cheapest first", async () => {
     const { techniques } = await createFixtureEngine().info();
-    expect(techniques).toHaveLength(12);
+    expect(techniques).toHaveLength(14);
+    expect(techniques.slice(7, 11)).toEqual([
+      { technique: "last-one", difficulty: "medium" },
+      { technique: "last-pair", difficulty: "medium" },
+      { technique: "group-count", difficulty: "hard" },
+      { technique: "balanced-block", difficulty: "hard" },
+    ]);
     expect(techniques[0]).toEqual({ technique: "pair", difficulty: "easy" });
     expect(techniques.at(-1)).toEqual({ technique: "what-if-long", difficulty: "master" });
     const tiers = ["easy", "medium", "hard", "expert", "master"];
@@ -235,6 +241,14 @@ describe("hint", () => {
     expect(await rejection(engine.hint({ ...puzzle, signs }, board()))).toBe("unsupported");
     const only = createFixtureEngine({ fixtures: [fixtures.easy6] });
     expect(await rejection(only.hint(puzzle, board()))).toBe("unsupported");
+  });
+
+  test("rejects the three-hand game, which it has no hints for", async () => {
+    const { puzzle: three, solution } = fixtures.threeHands6;
+    const engine = createFixtureEngine();
+    // Not stuck, not solved, no mistakes: any of these would be an answer.
+    expect(await rejection(engine.hint(three, { cells: three.givens }))).toBe("unsupported");
+    expect(await rejection(engine.hint(three, { cells: solution }))).toBe("unsupported");
   });
 
   test("can be scripted", async () => {
