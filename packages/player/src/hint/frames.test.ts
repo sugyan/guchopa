@@ -165,13 +165,36 @@ describe("simple steps", () => {
   });
 
   test.each(plain)(
-    "$name highlights a premise of filled cells and targets of empty ones",
+    "$name highlights a premise of filled cells and groups of empty ones, and targets of empty ones",
     (sample) => {
       const { highlight } = defined(framesOf(sample)[1]);
-      for (const cell of highlight.cells ?? []) expect(handAt(sample.cells, cell)).not.toBeNull();
-      for (const cell of highlight.targets ?? []) expect(handAt(sample.cells, cell)).toBeNull();
+      const grouped = new Set((highlight.groups ?? []).flat().map(cellKey));
+      for (const cell of highlight.cells ?? []) {
+        expect(handAt(sample.cells, cell) === null).toBe(grouped.has(cellKey(cell)));
+      }
+      for (const cell of highlight.targets ?? []) {
+        expect(handAt(sample.cells, cell)).toBeNull();
+        expect(grouped).not.toContain(cellKey(cell));
+      }
     },
   );
+
+  test("a count of pairs and of blocks outlines each of them", () => {
+    const pairs = defined(framesOf(sampleSteps.crossPairCount)[1]).highlight;
+    expect(pairs.groups).toEqual([[at(2, 2), at(2, 3)]]);
+    expect(pairs.cells).toEqual([at(2, 1), at(2, 5), at(2, 2), at(2, 3)]);
+    expect(pairs.edges).toEqual([{ row: 2, col: 2, dir: "right" }]);
+    // The block of four and the pair lie side by side.
+    const blocks = defined(framesOf(sampleSteps.balancedBlock)[1]).highlight;
+    expect(blocks.groups).toEqual([
+      [at(2, 4), at(3, 4), at(4, 4), at(5, 4)],
+      [at(6, 4), at(7, 4)],
+    ]);
+    expect(blocks.edges).toEqual([
+      { row: 3, col: 4, dir: "down" },
+      { row: 6, col: 4, dir: "down" },
+    ]);
+  });
 
   test("a pair names its cells by column in a row", () => {
     const [nudge, explanation] = framesOf(sampleSteps.pair);

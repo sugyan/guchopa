@@ -154,7 +154,7 @@ describe("hint texts", () => {
       "Column 6 already holds paper in 3 cells, as many as a column may hold.",
     );
     expect(hints.usedUp({ ...count, count: 1 })).toBe(
-      "With the 1 cell that already holds paper, that makes 3, as many as the column may hold.",
+      "With the cell that already holds paper, that makes 3, as many as the column may hold.",
     );
     expect(hints.usedUp({ ...count, line: row, count: 0 })).toBe(
       "That makes 3, as many as the row may hold.",

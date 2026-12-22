@@ -190,9 +190,10 @@ function checkChainFrames(
 }
 
 /**
- * The groups that a frame outlines: each is two or three empty cells side
- * by side in the line of the frame, and no cell belongs to two of them. The
- * hands that the frame is about to place lie outside.
+ * The groups that a frame outlines: each is a few empty cells side by side
+ * in the line of the frame, and no cell belongs to two of them: two cells of
+ * a pair, three in a row or the four of a block. The hands that the frame is
+ * about to place lie outside.
  */
 function checkGroups(game: GameState, { highlight }: HintFrame, at: string): void {
   const cells = (highlight.groups ?? []).flat();
@@ -201,7 +202,7 @@ function checkGroups(game: GameState, { highlight }: HintFrame, at: string): voi
   if (line === undefined) throw new Error(`${at}: there are groups and no line`);
   const place = (cell: Cell) => ("row" in line ? cell.col : cell.row);
   for (const group of highlight.groups ?? []) {
-    expect([2, 3], at).toContain(group.length);
+    expect([2, 3, 4], at).toContain(group.length);
     const [first] = group.map(place);
     expect(group.map(place), at).toEqual(group.map((_, index) => (first ?? 0) + index));
     for (const cell of group) {

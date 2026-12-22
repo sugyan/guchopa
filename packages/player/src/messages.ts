@@ -620,8 +620,9 @@ const hints: HintMessages = {
     const placed =
       count === 0
         ? ""
-        : `With the ${counted(count, "cell that already holds", "cells that already hold")} ` +
-          `${hand}, `;
+        : count === 1
+          ? `With the cell that already holds ${hand}, `
+          : `With the ${count} cells that already hold ${hand}, `;
     return capitalised(`${placed}that makes ${quota}, as many as the ${lineNoun(line)} may hold.`);
   },
   lastOne: ({ line, hand, other }) =>

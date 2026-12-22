@@ -176,6 +176,23 @@ function allGroups(reason: ReasonOf<"group-count">): Cell[][] {
   );
 }
 
+/** The four cells of a block, in line order: an empty = pair with the cell on either side of it. */
+function blockOf({ row, col, dir }: Edge): Cell[] {
+  return [-1, 0, 1, 2].map((step) =>
+    dir === "right" ? { row, col: col + step } : { row: row + step, col },
+  );
+}
+
+/** What a frame marks of groups of cells: the outline of each, its cells and those that count besides. */
+function withGroups(
+  line: Line,
+  counted: readonly Cell[],
+  groups: readonly (readonly Cell[])[],
+): Pick<BoardHighlight, "cells" | "groups"> {
+  const sorted = [...groups].sort((a, b) => startIn(line, a) - startIn(line, b));
+  return { cells: [...counted, ...sorted.flat()], groups: sorted.map((cells) => [...cells]) };
+}
+
 /** The line a reason is about. A sign lies in the row or column of its edge. */
 function lineOf(reason: SimpleReason): Line {
   return reason.kind === "sign" ? lineOfEdge(reason.edge) : reason.line;
@@ -214,8 +231,20 @@ function premise(
       return { cells: [reason.cap], edges: [reason.edge] };
     case "equal-pair-quota":
       return { cells: reason.cells, edges: [reason.edge] };
+    // The cells that hold the hand, and every pair or block with its sign.
     case "cross-pair-count":
-      return { cells: reason.cells, edges: reason.pairs };
+      return {
+        ...withGroups(reason.line, reason.cells, reason.pairs.map(edgeEnds)),
+        edges: reason.pairs,
+      };
+    case "balanced-block":
+      return {
+        ...withGroups(reason.line, reason.cells, [
+          ...reason.blocks.map(blockOf),
+          ...reason.pairs.map(edgeEnds),
+        ]),
+        edges: [...reason.blocks, ...reason.pairs],
+      };
     case "last-one":
       return {
         cells: reason.cells,
@@ -246,8 +275,6 @@ function premise(
         groups,
       };
     }
-    case "balanced-block":
-      return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
     // What limits the completions depends on the board: see `openSigns`.
     case "line-enumeration":
       return {};
@@ -502,10 +529,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         );
       case "balanced-block": {
         const hand = name(reason.hand);
-        const blocks = inOrder(line, reason.blocks).map((edge) => {
-          const start = positionIn(line, edge) - 1;
-          return lineCells(line, puzzle.size).slice(start, start + 4);
-        });
+        const blocks = inOrder(line, reason.blocks).map(blockOf);
         return text(
           hints.blocks({ line, blocks, hand }),
           ...(reason.pairs.length > 0
