@@ -265,10 +265,23 @@ never add `rand` or `getrandom` to it.
   for every `rand_core::Rng`. `below` is unbiased (a multiplication with rejection) and both are
   defined on `next_u32` alone. Every random choice of the generator goes through these two;
   tests pin the start of the stream of a few seeds.
-- `sample.rs`: `sample_solution` draws a uniformly random full board by rejection: rows from the
-  line table, starting over at the first row that breaks a column. It serves two hands up to 8x8
-  and three hands at 6x6 (`sampled_sizes`) and refuses the other sizes with `NotSampled`; the
-  sampler for larger boards is planned.
+- `sample.rs`: `sample_solution` draws a random full board. At the `exact_sizes`, two hands up
+  to 8x8 and three hands at 6x6, it draws by rejection, rows from the line table and starting
+  over at the first row that breaks a column, and the boards are exactly uniformly distributed.
+  The other `sampled_sizes`, two hands from 10x10 to 16x16, come from the chain of `chain.rs`:
+  randomised, not proven uniform. Every other size is refused with `NotSampled`, also 9x9 and
+  12x12 with three hands. `generate` offers fewer sizes than are drawn, so a loop over what can
+  be generated goes over `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
+- `chain.rs`: `SwitchChain`, a Markov chain on full boards. A switch move exchanges the two
+  hands of a checkerboard at the crossings of two rows and two columns, and a cycle move those
+  of six cells that alternate along three rows and three columns, unless a line would then hold
+  three equal hands. One proposal in eight is a cycle move. A sample is the board after
+  `chain_proposals(n)` = n^5 proposals from the `diagonal_board`. The start, the order of the
+  three draws of a proposal and the number of proposals are part of what a seed means; tests pin
+  the draws and the boards of a few seeds, and compare short chains with their exact
+  distribution. The README of the crate has the evidence behind the chain and what is not known
+  about it. The chain is written for both games, but nothing is known about it with three hands
+  and nothing uses it there.
 - `reduce.rs`: the removal of clues. Both functions give every clue of a full board and try to
   remove each one in the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). `reduce` keeps
   a removal when the exact solver still counts one solution; it works for both games, and its
@@ -294,18 +307,20 @@ never add `rand` or `getrandom` to it.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
   the table does not list is refused before a random number is drawn
-  (`GeneratorParams::is_offered`), which includes three hands until that game can be rated.
-  `generate` makes attempts, each from where the random numbers of the one before stopped: a
-  full board, the removal under the cap (the difficulty of the request, or `master` without
-  one) and the rating by the logic solver with its default limits. Without a difficulty the
-  first attempt is the puzzle; with one, the first attempt whose rating is that difficulty.
-  After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
-  `supported_sizes` lists the sizes of a game that the table has.
+  (`GeneratorParams::is_offered`), which includes three hands until that game can be rated and
+  the boards above 8x8, although `sample_solution` draws them. `generate` makes attempts, each
+  from where the random numbers of the one before stopped: a full board, the removal under the
+  cap (the difficulty of the request, or `master` without one) and the rating by the logic
+  solver with its default limits. Without a difficulty the first attempt is the puzzle; with
+  one, the first attempt whose rating is that difficulty. After `MAX_ATTEMPTS` the error is
+  `TargetNotReached` with the ratings that were seen. `supported_sizes` lists the sizes of a
+  game that the table has.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
   read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
   crate, this crate lists itself as a dev-dependency with the feature.
-- `testing.rs`: random number generators for the unit tests, among them one that repeats its
-  first numbers, so that no attempt of `generate` differs from the first.
+- `testing.rs`: helpers for the unit tests: full boards from text and as text, and random number
+  generators, among them one that repeats its first numbers, so that no attempt of `generate`
+  differs from the first.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
   with its rating and its number of attempts. A change that gives a seed another puzzle raises
   `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
@@ -324,6 +339,12 @@ never add `rand` or `getrandom` to it.
   orders, with the instance of every board drawn from `LogicSolver::instances`, and counts
   the boards that leave a single place to look. It measures what the comfort condition, which
   speaks of two orders only, leaves for the others. Run it in release mode.
+- `examples/sampler_stats.rs`: the measurements behind the chain: connectivity and exact mixing
+  on the small boards, comparisons with all boards of 8x8, the decay of the agreement with an
+  earlier board, diagnostics at 10x10 to 16x16, the boards without a switch move, how long the
+  chain stays on them, and the time per board. Run it in release mode after a change to the
+  chain, together with the ignored tests of `chain.rs` and `sample.rs`, and bring the numbers
+  in the README up to date.
 
 ### WebAssembly module (`guchopa-wasm`)
 

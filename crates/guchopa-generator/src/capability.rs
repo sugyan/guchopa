@@ -73,8 +73,9 @@ const TABLE: [Capability; 9] = [
 /// The entries are ordered by the game, then by the size, then by the
 /// style in the order of [`Style::ALL`]. A game, a size or a style that
 /// reaches no difficulty has no entry. The three-hand game has none yet,
-/// because the logic solver cannot rate it, and neither have the boards
-/// above 8x8.
+/// because the logic solver cannot rate it. The boards above 8x8 have none
+/// yet either, although [`sample_solution`](crate::sample_solution) draws
+/// them.
 ///
 /// ```
 /// use guchopa_generator::{Style, capabilities};

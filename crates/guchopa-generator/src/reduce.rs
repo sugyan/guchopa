@@ -680,23 +680,33 @@ mod tests {
     }
 
     #[test]
-    fn boards_beyond_the_sampled_sizes_can_be_reduced() {
-        // The solver finds a board of size 10, which the sampler does not
-        // offer.
-        let solver = ExactSolver::new();
-        let blank = Puzzle::new(
-            TWO,
-            guchopa_core::Grid::new(10),
-            guchopa_core::Signs::new(10),
-        )
-        .unwrap();
+    fn a_board_of_the_chain_can_be_reduced() {
+        // Above 8x8 the sampler draws the full board in another way, and
+        // both removals take such a board like any other.
+        let exact = ExactSolver::new();
+        let rater = LogicSolver::default();
         let mut rng = GameRng::new(10);
-        let solution = solver
-            .solve_with(&blank, 1, |hands| rng.below(hands as u32) as usize)
-            .pop()
-            .unwrap();
+        let solution = sample_solution(&mut rng, TWO, 10).unwrap();
+
         let puzzle = reduce(&mut rng, &solution, Style::Mixed);
-        assert_eq!(solver.uniqueness(&puzzle), Uniqueness::Unique(solution));
+        assert_eq!(
+            exact.uniqueness(&puzzle),
+            Uniqueness::Unique(solution.clone())
+        );
+        assert!(is_minimal(&exact, &puzzle), "{puzzle}");
         assert!(puzzle.givens().count() + puzzle.signs().count() < 60);
+
+        for max_tier in [Difficulty::Medium, Difficulty::Master] {
+            let puzzle = reduce_within(&mut rng, &solution, Style::Mixed, max_tier).unwrap();
+            assert_eq!(
+                exact.uniqueness(&puzzle),
+                Uniqueness::Unique(solution.clone())
+            );
+            let logic = capped(max_tier);
+            assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{puzzle}");
+            let rated = rater.solve_with_difficulty(&puzzle).unwrap();
+            assert_eq!(rated.solution.as_ref(), Some(&solution));
+            assert!(rated.difficulty <= Some(max_tier), "{puzzle}");
+        }
     }
 }

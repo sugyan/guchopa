@@ -2,7 +2,31 @@
 
 use std::convert::Infallible;
 
+use guchopa_core::{Cell, Grid, Hand, Rules, Solution};
 use rand_core::{Rng, TryRng};
+
+/// The rows of a board as text, such as `RRPP`.
+pub(crate) fn rows(solution: &Solution) -> Vec<String> {
+    (0..solution.size())
+        .map(|row| {
+            (0..solution.size())
+                .map(|col| solution.get(Cell::new(row, col)).letter())
+                .collect()
+        })
+        .collect()
+}
+
+/// The full board with the given rows, each written like `RRPP`.
+pub(crate) fn board(rules: Rules, rows: &[&str]) -> Solution {
+    let size = u8::try_from(rows.len()).expect("a board has at most 16 rows");
+    let mut grid = Grid::new(size);
+    for (row, text) in (0..size).zip(rows) {
+        for (col, letter) in (0..size).zip(text.chars()) {
+            grid.set(Cell::new(row, col), Hand::from_letter(letter));
+        }
+    }
+    Solution::new(rules, &grid).expect("the rows are a valid board")
+}
 
 /// A generator that returns the numbers of a list, one per call, and counts
 /// the calls. It panics when the list is used up.

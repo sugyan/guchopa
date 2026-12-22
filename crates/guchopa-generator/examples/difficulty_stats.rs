@@ -44,7 +44,8 @@ use guchopa_generator::{
 };
 use guchopa_solver::logic::{Difficulty, LogicSolver};
 
-/// The largest board that is measured: the generator offers none above.
+/// The largest board that is measured: the generator offers none above,
+/// although larger full boards are drawn.
 const LARGEST: u8 = 8;
 
 /// The share of the attempts, in percent, from which the rule lists a

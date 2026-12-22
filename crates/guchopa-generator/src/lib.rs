@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod capability;
+mod chain;
 mod reduce;
 mod rng;
 mod sample;
@@ -16,9 +17,10 @@ use guchopa_solver::logic::{Difficulty, LogicSolver};
 use rand_core::Rng;
 
 pub use capability::{Capability, capabilities};
+pub use chain::{SwitchChain, chain_proposals, diagonal_board};
 pub use reduce::{reduce, reduce_within};
 pub use rng::{Draw, GameRng};
-pub use sample::{NotSampled, sample_solution, sampled_sizes};
+pub use sample::{NotSampled, exact_sizes, sample_solution, sampled_sizes};
 
 use capability::capability;
 
@@ -44,7 +46,8 @@ pub const MAX_ATTEMPTS: u32 = 300;
 ///
 /// These are 4, 6 and 8 for the two-hand game. The list is empty for the
 /// three-hand game, which [`generate`] does not offer yet;
-/// [`sample_solution`] and [`reduce`] already work for it.
+/// [`sample_solution`] and [`reduce`] already work for it, and
+/// [`sample_solution`] also draws larger boards of the two-hand game.
 pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
         Hands::Two => &[4, 6, 8],
@@ -680,6 +683,24 @@ mod tests {
                 target: Difficulty::Hard,
                 attempts: MAX_ATTEMPTS,
                 ratings,
+            })
+        );
+    }
+
+    #[test]
+    fn large_boards_are_refused_although_they_are_sampled() {
+        for &size in sampled_sizes(TWO) {
+            let generated = generate_seeded(1, &GeneratorParams::new(TWO, size));
+            assert_eq!(generated.is_ok(), size <= 8, "{size}");
+            assert_eq!(supported_sizes(TWO).contains(&size), size <= 8);
+        }
+        assert_eq!(
+            generate_seeded(1, &GeneratorParams::new(TWO, 10)),
+            Err(GenerateError::Unsupported {
+                rules: TWO,
+                size: 10,
+                style: Style::Mixed,
+                difficulty: None,
             })
         );
     }

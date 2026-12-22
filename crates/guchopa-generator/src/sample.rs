@@ -6,24 +6,41 @@ use guchopa_core::{Cell, Grid, Hands, MAX_SIZE, Rules, Solution};
 use guchopa_solver::LineTable;
 use rand_core::Rng;
 
+use crate::chain::{SwitchChain, chain_proposals, diagonal_board};
 use crate::rng::Draw;
 
 /// The board sizes of the two-hand game that [`sample_solution`] draws.
-const TWO_HAND_SIZES: [u8; 3] = [4, 6, 8];
+const TWO_HAND_SIZES: [u8; 7] = [4, 6, 8, 10, 12, 14, 16];
 
-/// The board sizes of the three-hand game that [`sample_solution`] draws.
+/// How many of the sizes of the two-hand game, from the smallest, are
+/// drawn exactly.
+const TWO_HAND_EXACT: usize = 3;
+
+/// The board sizes of the three-hand game that [`sample_solution`] draws,
+/// all of them exactly.
 const THREE_HAND_SIZES: [u8; 1] = [6];
 
 /// The board sizes for which [`sample_solution`] draws full boards under
-/// `rules`, in ascending order: 4, 6 and 8 with two hands, and 6 with three.
+/// `rules`, in ascending order: the even sizes from 4 to 16 with two hands,
+/// and 6 with three.
+pub const fn sampled_sizes(rules: Rules) -> &'static [u8] {
+    match rules.hands {
+        Hands::Two => &TWO_HAND_SIZES,
+        Hands::Three => &THREE_HAND_SIZES,
+    }
+}
+
+/// The board sizes at which the boards of [`sample_solution`] are exactly
+/// uniformly distributed, in ascending order: 4, 6 and 8 with two hands,
+/// and 6 with three.
 ///
 /// These are the sizes at which drawing rows until a whole board fits is
 /// fast: a board takes about 14 attempts at 4x4 and about 700 at 6x6 with
 /// two hands, 144,000 at 8x8 and 15,000 at 6x6 with three hands. The
 /// number grows too fast for the sizes after these.
-pub const fn sampled_sizes(rules: Rules) -> &'static [u8] {
+pub const fn exact_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
-        Hands::Two => &TWO_HAND_SIZES,
+        Hands::Two => TWO_HAND_SIZES.split_at(TWO_HAND_EXACT).0,
         Hands::Three => &THREE_HAND_SIZES,
     }
 }
@@ -50,10 +67,15 @@ impl fmt::Display for NotSampled {
 
 impl std::error::Error for NotSampled {}
 
-/// Draws a full board of size `size` that keeps `rules`, every such board
-/// with the same probability.
+/// Draws a random full board of size `size` that keeps `rules`.
 ///
-/// # Method
+/// At the [`exact_sizes`] every board has the same probability. At the
+/// other [`sampled_sizes`], which are 10x10 to 16x16 with two hands, the
+/// board comes from a chain of random moves: it is randomised, and its
+/// distribution is close to the uniform one as far as that can be measured,
+/// but not proven to be.
+///
+/// # The exact sizes
 ///
 /// The rows of a board are valid lines, and the [`LineTable`] lists them.
 /// An attempt draws the rows from the top, each uniformly from the table
@@ -69,10 +91,22 @@ impl std::error::Error for NotSampled {}
 /// attempts are made.
 ///
 /// The number of attempts has no upper limit, but the chance to need many
-/// more than the numbers that [`sampled_sizes`] quotes falls exponentially.
+/// more than the numbers that [`exact_sizes`] quotes falls exponentially.
 /// A generator that does not behave like a source of random numbers, such
 /// as one that always returns the same number, can keep the function busy
 /// for ever.
+///
+/// # The larger sizes
+///
+/// A [`SwitchChain`] starts at the [`diagonal_board`], makes
+/// [`chain_proposals`] proposals and returns the board it has reached.
+/// The number of proposals depends on the size alone, and a proposal draws
+/// three numbers with [`Draw::below`]. Each of them takes one random
+/// number, and another one when `below` has to replace it, which happens
+/// to fewer than one random number in a million. So a board takes three
+/// random numbers per proposal and hardly ever more, but the work is not
+/// the same whatever the generator returns: one that always returns zero
+/// keeps this part of the function busy for ever as well.
 ///
 /// # Errors
 ///
@@ -87,16 +121,35 @@ impl std::error::Error for NotSampled {}
 /// let mut rng = GameRng::new(1);
 /// let solution = sample_solution(&mut rng, rules, 6).expect("the size is sampled");
 /// assert_eq!(solution.size(), 6);
-/// assert!(sample_solution(&mut rng, rules, 10).is_err());
+/// let solution = sample_solution(&mut rng, rules, 12).expect("the size is sampled");
+/// assert_eq!(solution.size(), 12);
+/// assert!(sample_solution(&mut rng, rules, 18).is_err());
 /// ```
 pub fn sample_solution<R: Rng + ?Sized>(
     rng: &mut R,
     rules: Rules,
     size: u8,
 ) -> Result<Solution, NotSampled> {
-    if !sampled_sizes(rules).contains(&size) {
-        return Err(NotSampled { rules, size });
+    if exact_sizes(rules).contains(&size) {
+        Ok(by_rejection(rng, rules, size))
+    } else if sampled_sizes(rules).contains(&size) {
+        Ok(by_chain(rng, rules, size))
+    } else {
+        Err(NotSampled { rules, size })
     }
+}
+
+/// The board of a [`SwitchChain`] after the proposals of its size.
+fn by_chain<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
+    let start = diagonal_board(rules, size).expect("the rules allow every sampled size");
+    let mut chain = SwitchChain::new(&start);
+    chain.run(rng, chain_proposals(size));
+    chain.solution()
+}
+
+/// A uniformly drawn board: rows from the line table, starting over at the
+/// first row that breaks a column.
+fn by_rejection<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
     let table = LineTable::get(rules, size).expect("the rules allow every sampled size");
     let patterns = u32::try_from(table.len()).expect("a table has fewer than 2^32 lines");
     let n = usize::from(size);
@@ -143,44 +196,48 @@ pub fn sample_solution<R: Rng + ?Sized>(
             grid.set(Cell::new(row, col), Some(hand));
         }
     }
-    Ok(Solution::new(rules, &grid).expect("every row and every column is a valid line"))
+    Solution::new(rules, &grid).expect("every row and every column is a valid line")
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use guchopa_core::{Hand, Puzzle, Signs};
+    use guchopa_core::{Hand, Line, Puzzle, Signs};
     use guchopa_solver::ExactSolver;
 
     use super::*;
     use crate::rng::GameRng;
+    use crate::testing::{Counting, rows};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
         hands: Hands::Three,
     };
 
-    /// The rows of a board as text, such as `RRPP`.
-    fn rows(solution: &Solution) -> Vec<String> {
-        (0..solution.size())
-            .map(|row| {
-                (0..solution.size())
-                    .map(|col| solution.get(Cell::new(row, col)).letter())
-                    .collect()
-            })
-            .collect()
-    }
-
-    /// Draws `draws` boards and counts how often each one comes up.
-    fn histogram(seed: u64, rules: Rules, size: u8, draws: u32) -> BTreeMap<Vec<String>, i64> {
+    /// Draws `draws` boards with `draw` and counts how often each one comes
+    /// up.
+    fn histogram(
+        seed: u64,
+        draws: u32,
+        draw: impl Fn(&mut GameRng) -> Solution,
+    ) -> BTreeMap<Vec<String>, i64> {
         let mut rng = GameRng::new(seed);
         let mut counts = BTreeMap::new();
         for _ in 0..draws {
-            let solution = sample_solution(&mut rng, rules, size).unwrap();
-            *counts.entry(rows(&solution)).or_insert(0) += 1;
+            *counts.entry(rows(&draw(&mut rng))).or_insert(0) += 1;
         }
         counts
+    }
+
+    /// The chi-square statistic of `draws` draws against the same chance
+    /// for each of `boards` boards: `sum(count^2) * boards / draws - draws`,
+    /// which needs no fraction for the expected count and no entry for a
+    /// board that did not come up.
+    fn chi_square(counts: &BTreeMap<Vec<String>, i64>, boards: i64, draws: u32) -> i64 {
+        let draws = i64::from(draws);
+        let sum: i64 = counts.values().map(|count| count * count).sum();
+        sum * boards / draws - draws
     }
 
     /// The sum of the squared differences between the counts and the count
@@ -195,7 +252,13 @@ mod tests {
         for rules in [TWO, THREE] {
             for &size in sampled_sizes(rules) {
                 let mut rng = GameRng::new(u64::from(size));
-                for _ in 0..3 {
+                // A board of the chain takes a while without optimisation.
+                let boards = if exact_sizes(rules).contains(&size) {
+                    3
+                } else {
+                    1
+                };
+                for _ in 0..boards {
                     // A `Solution` cannot hold a board that breaks a rule.
                     let solution = sample_solution(&mut rng, rules, size).unwrap();
                     assert_eq!(solution.rules(), rules);
@@ -207,12 +270,22 @@ mod tests {
 
     #[test]
     fn the_sampled_sizes_are_allowed_by_the_rules() {
-        assert_eq!(sampled_sizes(TWO), [4, 6, 8]);
+        assert_eq!(sampled_sizes(TWO), [4, 6, 8, 10, 12, 14, 16]);
         assert_eq!(sampled_sizes(THREE), [6]);
         for rules in [TWO, THREE] {
             for &size in sampled_sizes(rules) {
                 assert_eq!(rules.check_size(size), Ok(()));
             }
+        }
+    }
+
+    #[test]
+    fn the_exact_sizes_are_the_small_ones_among_the_sampled_sizes() {
+        assert_eq!(exact_sizes(TWO), [4, 6, 8]);
+        assert_eq!(exact_sizes(THREE), [6]);
+        for rules in [TWO, THREE] {
+            let sampled = sampled_sizes(rules);
+            assert_eq!(exact_sizes(rules), &sampled[..exact_sizes(rules).len()]);
         }
     }
 
@@ -245,7 +318,7 @@ mod tests {
 
     #[test]
     fn the_boards_of_a_seed_are_pinned() {
-        let cases: [(Rules, u8, u64, &[&str]); 5] = [
+        let cases: [(Rules, u8, u64, &[&str]); 8] = [
             (TWO, 4, 0, &["PPRR", "RRPP", "RPPR", "PRRP"]),
             (
                 TWO,
@@ -274,10 +347,83 @@ mod tests {
                 0,
                 &["RSRPPS", "PRSPSR", "PPSRRS", "SRPSRP", "SSRRPP", "RPPSSR"],
             ),
+            // The boards of the chain: a change to its moves, to the order
+            // of its draws, to its start or to the number of its proposals
+            // shows here.
+            (
+                TWO,
+                10,
+                0,
+                &[
+                    "RPPRPRPRPR",
+                    "PRRPRPRPPR",
+                    "PRPRPRPRRP",
+                    "RPPRRPPRPR",
+                    "PRRPRPRPRP",
+                    "PPRRPRRPRP",
+                    "RRPPRPPRPR",
+                    "PRPRPPRRPR",
+                    "RPRPPRRPRP",
+                    "RPRPRRPPRP",
+                ],
+            ),
+            (
+                TWO,
+                10,
+                1,
+                &[
+                    "PRPRPRPRPR",
+                    "RPRPRPRRPP",
+                    "RPPRPPRPRR",
+                    "PRRPRRPPRP",
+                    "PPRRPPRRPR",
+                    "RRPPRRPPRP",
+                    "RPPRPRPRRP",
+                    "PRRPRPRPPR",
+                    "RPPRRPPRPR",
+                    "PRRPPRRPRP",
+                ],
+            ),
+            (
+                TWO,
+                12,
+                0,
+                &[
+                    "PRPRPRPPRRPR",
+                    "PPRPRPRRPPRR",
+                    "RRPPRPRPRRPP",
+                    "PPRRPRPRPPRR",
+                    "RRPPRPRPRPPR",
+                    "PPRRPRRPPRRP",
+                    "PPRPRRPRPRPR",
+                    "RRPPRPPRRPRP",
+                    "RPRRPRRPPRPP",
+                    "PRRPRPPRRPPR",
+                    "RRPRPPRPRPRP",
+                    "RPPRPRPRPRRP",
+                ],
+            ),
         ];
         for (rules, size, seed, expected) in cases {
             let solution = sample_solution(&mut GameRng::new(seed), rules, size).unwrap();
             assert_eq!(rows(&solution), expected, "{rules:?}, {size}, seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_board_of_the_chain_takes_three_numbers_per_proposal() {
+        // `below` replaces at most 256 of the 2^32 random numbers for the
+        // bounds of a proposal at these sizes, and none of them comes up
+        // for these seeds.
+        for (seed, size) in [(0, 6), (1, 6), (0, 10)] {
+            let mut rng = Counting::new(GameRng::new(seed));
+            let board = if exact_sizes(TWO).contains(&size) {
+                by_chain(&mut rng, TWO, size)
+            } else {
+                sample_solution(&mut rng, TWO, size).unwrap()
+            };
+            assert_eq!(rng.taken(), 3 * chain_proposals(size), "{size}, {seed}");
+            assert_ne!(board, diagonal_board(TWO, size).unwrap());
         }
     }
 
@@ -299,7 +445,7 @@ mod tests {
         // freedom the chi-square statistic has the mean 89, and a value
         // above 135.98 has a probability of one in a thousand. The seed is
         // fixed, so the test cannot flicker.
-        let counts = histogram(4, TWO, 4, 9_000);
+        let counts = histogram(4, 9_000, |rng| sample_solution(rng, TWO, 4).unwrap());
         assert_eq!(counts.len(), 90);
         let expected = 100;
         let squares = squares(&counts, expected);
@@ -428,18 +574,138 @@ mod tests {
         // four standard deviations from the mean have a probability of
         // about 0.00006.
         let draws = 110_000;
-        let counts = histogram(6, TWO, 6, draws);
-        let boards = 11_222_i64;
-        assert!(counts.len() as i64 > boards - 10, "{} boards", counts.len());
-        // chi-square = sum(count^2) * boards / draws - draws, which needs
-        // no fraction for the expected count and no entry for a board that
-        // did not come up.
-        let draws = i64::from(draws);
-        let sum: i64 = counts.values().map(|count| count * count).sum();
-        let chi_square = sum * boards / draws - draws;
+        let counts = histogram(6, draws, |rng| sample_solution(rng, TWO, 6).unwrap());
+        assert!(counts.len() > 11_222 - 10, "{} boards", counts.len());
+        let statistic = chi_square(&counts, 11_222, draws);
         assert!(
-            (chi_square - 11_221).abs() <= 4 * 150,
-            "chi-square {chi_square}"
+            (statistic - 11_221).abs() <= 4 * 150,
+            "chi-square {statistic}"
         );
+    }
+
+    #[test]
+    fn the_chain_draws_the_boards_of_size_6_evenly() {
+        // The chain as it runs for the large boards, on a board that is
+        // small enough to count: 500 draws for 11,222 boards. Most boards
+        // do not come up, and the statistic counts how often two draws give
+        // the same board, which happens about 11 times. It has the mean
+        // 11,221 and the standard deviation 150 as with many draws.
+        //
+        // This is a coarse check. A chain that stops before about 60
+        // proposals comes back to the same boards often enough to fail it,
+        // and one that stops later does not, although its boards are far
+        // from evenly drawn until some hundred proposals. What a single
+        // proposal does is tested in `chain.rs`, against the exact
+        // distribution of short chains, and the number of proposals of the
+        // large boards in `a_chain_that_stops_early_remembers_its_start`.
+        let draws = 500;
+        let counts = histogram(6, draws, |rng| by_chain(rng, TWO, 6));
+        let statistic = chi_square(&counts, 11_222, draws);
+        assert!(
+            (statistic - 11_221).abs() <= 4 * 150,
+            "chi-square {statistic}"
+        );
+
+        let early = histogram(6, draws, |rng| {
+            let mut chain = SwitchChain::new(&diagonal_board(TWO, 6).unwrap());
+            chain.run(rng, 20);
+            chain.solution()
+        });
+        let early = chi_square(&early, 11_222, draws);
+        assert!(early > 11_221 + 20 * 150, "chi-square {early}");
+    }
+
+    #[test]
+    #[ignore = "draws 110,000 boards of size 6 with the chain, which takes minutes without optimisation"]
+    fn the_chain_draws_the_11222_boards_of_size_6_equally_often() {
+        // As for the exact sampler: 9.8 draws are expected for each board,
+        // and four standard deviations are allowed.
+        let draws = 110_000;
+        let counts = histogram(6, draws, |rng| by_chain(rng, TWO, 6));
+        assert!(counts.len() > 11_222 - 10, "{} boards", counts.len());
+        let statistic = chi_square(&counts, 11_222, draws);
+        assert!(
+            (statistic - 11_221).abs() <= 4 * 150,
+            "chi-square {statistic}"
+        );
+    }
+
+    #[test]
+    #[ignore = "draws 20,000 boards of size 8, which takes minutes even with optimisation"]
+    fn the_chain_and_the_exact_sampler_agree_at_size_8() {
+        // For every line of the board: how often each pattern comes up in
+        // 10,000 boards of the chain and in 10,000 boards of the exact
+        // sampler. The 34 patterns of a line leave 33 degrees of freedom,
+        // where a chi-square above 70 has a probability below 0.0002, or
+        // 0.3 % for one of the 16 lines.
+        let draws = 10_000;
+        let mut counts = BTreeMap::new();
+        let mut count = |sampler: usize, solution: &Solution| {
+            for line in Line::all(8) {
+                let pattern: String = solution.line(line).map(Hand::letter).collect();
+                counts.entry((line, pattern)).or_insert([0_i32; 2])[sampler] += 1;
+            }
+        };
+        let mut rng = GameRng::new(8);
+        for _ in 0..draws {
+            count(0, &by_chain(&mut rng, TWO, 8));
+            count(1, &by_rejection(&mut rng, TWO, 8));
+        }
+        for line in Line::all(8) {
+            let chi_square: f64 = counts
+                .iter()
+                .filter(|((counted, _), _)| *counted == line)
+                .map(|(_, &[chain, exact])| {
+                    f64::from((chain - exact).pow(2)) / f64::from(chain + exact)
+                })
+                .sum();
+            assert!(chi_square < 70.0, "{line:?}: chi-square {chi_square}");
+        }
+    }
+
+    /// The mean number of cells in which the board of a chain agrees with
+    /// the board it started from, less half the cells of the board, in
+    /// standard errors of `boards` boards.
+    fn agreement(size: u8, proposals: u32, boards: u32, seed: u64) -> f64 {
+        let start = diagonal_board(TWO, size).unwrap();
+        let mut rng = GameRng::new(seed);
+        let (mut sum, mut squares) = (0.0, 0.0);
+        for _ in 0..boards {
+            let mut chain = SwitchChain::new(&start);
+            chain.run(&mut rng, proposals);
+            let agreeing = start.iter().filter(|&(cell, hand)| chain.get(cell) == hand);
+            let excess = agreeing.count() as f64 - f64::from(size) * f64::from(size) / 2.0;
+            sum += excess;
+            squares += excess * excess;
+        }
+        let mean = sum / f64::from(boards);
+        let variance = squares / f64::from(boards) - mean * mean;
+        mean / (variance / f64::from(boards)).sqrt()
+    }
+
+    #[test]
+    fn a_chain_that_stops_early_remembers_its_start() {
+        // Exchanging the hands maps boards to boards, so a uniformly drawn
+        // board agrees with any fixed board in half its cells on average.
+        // After a sixteenth of the proposals of the sampler the boards
+        // still do, within four standard errors, and after one in 500 of
+        // them they clearly do not: the measure can tell the difference.
+        let proposals = chain_proposals(10);
+        let late = agreement(10, proposals / 16, 300, 10);
+        assert!(late.abs() < 4.0, "{late}");
+        let early = agreement(10, proposals / 500, 300, 11);
+        assert!(early > 20.0, "{early}");
+    }
+
+    #[test]
+    #[ignore = "draws 1,000 large boards of every size, which takes minutes even with optimisation"]
+    fn large_boards_agree_with_their_start_in_half_the_cells() {
+        for (seed, size) in (0..).zip([10, 12, 14, 16]) {
+            let proposals = chain_proposals(size);
+            let sampled = agreement(size, proposals, 1_000, 2 * seed);
+            assert!(sampled.abs() < 4.0, "{size}: {sampled}");
+            let early = agreement(size, proposals / 256, 1_000, 2 * seed + 1);
+            assert!(early > 20.0, "{size}: {early}");
+        }
     }
 }
