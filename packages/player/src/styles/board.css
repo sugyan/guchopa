@@ -262,8 +262,8 @@
 
   .guchopa-player .guchopa-cell-assumed {
     position: absolute;
-    top: -2%;
-    right: -2%;
+    top: 0;
+    right: 0;
     width: clamp(0.75rem, 34%, 1.25rem);
     aspect-ratio: 1;
     border-radius: 22%;

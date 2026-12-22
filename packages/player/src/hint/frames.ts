@@ -159,7 +159,7 @@ function distinct<T>(items: readonly T[], key: (item: T) => string): T[] {
  * each of them brings it along.
  */
 function withoutRepeats(highlight: BoardHighlight): BoardHighlight {
-  const { lines, cells, edges, groups, targets, ghosts } = highlight;
+  const { lines, cells, edges, groups, targets, ghosts, ...rest } = highlight;
   return {
     ...(lines ? { lines: distinct(lines, (line) => JSON.stringify(line)) } : {}),
     ...(cells ? { cells: distinct(cells, cellKey) } : {}),
@@ -167,6 +167,7 @@ function withoutRepeats(highlight: BoardHighlight): BoardHighlight {
     ...(groups ? { groups: distinct(groups, (group) => group.map(cellKey).join(" ")) } : {}),
     ...(targets ? { targets: distinct(targets, cellKey) } : {}),
     ...(ghosts ? { ghosts: distinct(ghosts, (ghost) => JSON.stringify(ghost)) } : {}),
+    ...rest,
   };
 }
 
@@ -913,13 +914,13 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           { kind: "text", text: technique.description },
           { kind: "text", text: hints.lookAtCell(cell) },
         ],
-        highlight: { cells: [cell] },
+        highlight: { cells: [cell], assumed: cell },
       },
       {
         kind: "assumption",
         title: hints.assumptionTitle,
         pieces: [{ kind: "text", text: hints.assume({ cell, hand: name(assumed) }) }],
-        highlight: { targets: [cell], ghosts: [assumption] },
+        highlight: { targets: [cell], ghosts: [assumption], assumed: cell },
       },
     ];
 
@@ -1018,6 +1019,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
             ),
             ...actions,
           ],
+          assumed: cell,
         },
       });
       ghosts.push(...actions);
@@ -1039,7 +1041,11 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       kind: "contradiction",
       title: hints.contradictionTitle,
       pieces: [{ kind: "text", text: broken.text }],
-      highlight: { ...(broken.lines ? { lines: broken.lines } : {}), ghosts: settled },
+      highlight: {
+        ...(broken.lines ? { lines: broken.lines } : {}),
+        ghosts: settled,
+        assumed: cell,
+      },
       marks: broken.marks,
     });
 
@@ -1056,7 +1062,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           }),
         },
       ],
-      highlight: { targets: [cell], ghosts: step.actions },
+      highlight: { targets: [cell], ghosts: step.actions, assumed: cell },
     });
     return frames;
   }
@@ -1101,7 +1107,9 @@ export function hasHints(rules: Rules): boolean {
  *   line is then true of the board that is shown with it. Where a move
  *   fills a cell that an earlier move of its round has filled, the frame
  *   shows the hand of this move and says that the cell is empty on the
- *   board that the move follows from; the contradiction comes next.
+ *   board that the move follows from; the contradiction comes next. The
+ *   assumed cell wears a mark of its own in every one of these frames, so
+ *   that a reader of a long chain does not lose track of what was assumed.
  *   A `last-pair` in a chain is told in one frame, which names what its
  *   trial breaks and marks those cells or that sign.
  *   Where a chain needs only one cell of an = pair, the frame marks the pair

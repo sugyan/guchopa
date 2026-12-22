@@ -362,6 +362,8 @@ describe("simple steps", () => {
   test.each(allSampleSteps)("$name names nothing twice in a list of a highlight", (sample) => {
     for (const frame of framesOf(sample)) {
       for (const [list, entries] of Object.entries(frame.highlight)) {
+        // The assumed cell is one cell and no list.
+        if (!Array.isArray(entries)) continue;
         const keys = (entries as readonly unknown[]).map((entry) => JSON.stringify(entry));
         expect(new Set(keys).size, `${frame.title}, ${list}`).toBe(keys.length);
       }
@@ -461,10 +463,17 @@ describe("what-if steps", () => {
         "contradiction",
         "conclusion",
       ]);
-      expect(frames[0]?.highlight).toEqual({ cells: [reason.cell] });
+      // The assumed cell is told from the cells that the chain fills, in every frame.
+      const assumed = reason.cell;
+      for (const frame of frames) expect(frame.highlight.assumed).toEqual(assumed);
+      expect(frames[0]?.highlight).toEqual({ cells: [reason.cell], assumed });
 
       const assumption: Action = { kind: "place", cell: reason.cell, hand: reason.assumed };
-      expect(frames[1]?.highlight).toEqual({ targets: [reason.cell], ghosts: [assumption] });
+      expect(frames[1]?.highlight).toEqual({
+        targets: [reason.cell],
+        ghosts: [assumption],
+        assumed,
+      });
 
       moves.forEach((implications, index) => {
         const frame = defined(frames[index + 2]);
@@ -570,6 +579,7 @@ describe("what-if steps", () => {
       expect(conclusion?.highlight).toEqual({
         targets: [reason.cell],
         ghosts: sample.step.actions,
+        assumed,
       });
     },
   );
@@ -785,6 +795,7 @@ describe("what-if steps", () => {
     expect(contradiction?.marks).toEqual({ cells: [at(2, 1)], edges: [] });
     expect(contradiction?.highlight).toEqual({
       ghosts: [{ kind: "place", cell: at(1, 1), hand: 0 }],
+      assumed: at(1, 1),
     });
   });
 
@@ -1488,6 +1499,7 @@ describe("a last-pair", () => {
         { kind: "place", cell: at(4, 0), hand: 0 },
         { kind: "place", cell: at(5, 0), hand: 0 },
       ],
+      assumed: at(0, 0),
     });
     expect(move.marks).toBeUndefined();
     const named = texts(move).flatMap((text) => cellsNamed({ col: 0 }, 6, text));
@@ -1741,6 +1753,7 @@ describe("a group-count", () => {
         { kind: "place", cell: at(0, 0), hand: 1 },
         { kind: "place", cell: at(2, 3), hand: 0 },
       ],
+      assumed: at(0, 0),
     });
   });
 

@@ -360,6 +360,22 @@ describe("a step", () => {
     expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 1 } });
   });
 
+  it("marks the assumed cell in every frame of a what-if, and no other cell", async () => {
+    const { user } = setupSample(sampleSteps.whatIfTriple);
+    const { reason } = sampleSteps.whatIfTriple.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    expect(marked("data-assumed")).toEqual([]);
+    await user.click(button("Hint"));
+    await panel();
+    for (;;) {
+      expect(marked("data-assumed")).toEqual([`${reason.cell.row},${reason.cell.col}`]);
+      if (screen.queryByRole("button", { name: "Next" }) === null) break;
+      await user.click(button("Next"));
+    }
+    await user.click(button("Close"));
+    expect(marked("data-assumed")).toEqual([]);
+  });
+
   it("shows the contradiction of a what-if on the board", async () => {
     const { user } = setupSample(sampleSteps.whatIfTriple);
     await user.click(button("Hint"));
