@@ -168,7 +168,9 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques of the
   real one with their tiers, and every fixture of the two-hand game has to be solved by the hints of
   the engine with the difficulty that the fixture states. The engine has no hints for the three-hand
-  game yet and has to refuse its fixtures. Every sample step has to stand on a board that the engine
+  game yet and has to refuse its fixtures; the sample steps of that game (`threeHandSampleSteps`)
+  are left to the reader of the player until it has. Every sample step of the two-hand game has to
+  stand on a board that the engine
   finds no mistake on, and to keep the order and the places of the contract. The hand-built samples
   of a `last-pair` and of a `group-count` are compared with what the engine gives: some with the
   shape of an answer in the contract file, some with a step that the engine takes in a game on the

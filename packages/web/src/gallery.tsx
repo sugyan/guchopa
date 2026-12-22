@@ -17,10 +17,13 @@
  * come with every step from the givens to the solution, so the engine has the
  * next step on each board of a game that follows them.
  *
- * The hint view shows a player on the board of a sample step; its Hint
- * button, or the H key, opens that step. The stuck view shows a player whose
- * engine never finds a step. In the player view the engine answers with a
- * sample step where one is known for the board.
+ * The hint view shows a player on the board of a sample step of the two-hand
+ * game; its Hint button, or the H key, opens that step. A sample of the
+ * three-hand game can rest on notes, which a player starts without, so the
+ * view shows its board and the hint panel by themselves, with the hint open;
+ * `frame` is the frame to start with, counted from one. The stuck view shows
+ * a player whose engine never finds a step. In the player view the engine
+ * answers with a sample step where one is known for the board.
  *
  * The app view shows `PuzzleApp`. With `offer=full` its engine claims to
  * offer both games in many sizes, styles and difficulties, and serves the
@@ -32,10 +35,13 @@
  */
 import {
   Board,
+  HintPanel,
   Player,
   PuzzleApp,
   createEngineError,
+  defaultMessages,
   handSymbols,
+  hintFrames,
   letterSymbols,
   type Difficulty,
   type Engine,
@@ -52,8 +58,10 @@ import {
   fixtures,
   samplePuzzle,
   sampleSteps,
+  threeHandSampleSteps,
+  type SampleStep,
 } from "guchopa-player/testing";
-import { StrictMode, type CSSProperties } from "react";
+import { StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "guchopa-player/styles.css";
 
@@ -66,9 +74,10 @@ function choice<T extends string>(name: string, options: readonly T[], fallback:
 
 const view = choice("view", ["player", "hint", "stuck", "highlight", "large", "app"], "player");
 const fixtureName = choice("fixture", Object.keys(fixtures) as (keyof typeof fixtures)[], "easy6");
-const sampleNames = Object.keys(sampleSteps) as (keyof typeof sampleSteps)[];
+const samples = { ...sampleSteps, ...threeHandSampleSteps };
+const sampleNames = Object.keys(samples) as (keyof typeof samples)[];
 const sampleName = choice("sample", sampleNames, "pair");
-const sample = sampleSteps[sampleName];
+const sample: SampleStep = samples[sampleName];
 const theme = choice<Theme>("theme", ["auto", "light", "dark"], "auto");
 const symbols =
   choice("symbols", ["hands", "letters"], "hands") === "hands" ? handSymbols : letterSymbols;
@@ -240,6 +249,41 @@ function pattern(size: number): { puzzle: Puzzle; cells: Hand[][] } {
   };
 }
 
+/** The board of a sample step with its notes, and the hint panel with its frames. */
+function SampleHint({ fixture: { puzzle }, cells, notes, step }: SampleStep) {
+  const frames = hintFrames(step, { puzzle, cells, symbols, messages: defaultMessages });
+  const [index, setIndex] = useState(Number(query.get("frame") ?? 1) - 1);
+  const frame = frames[index];
+  return (
+    <div className="guchopa-player guchopa-game" data-theme={theme === "auto" ? undefined : theme}>
+      <div className="guchopa-stage">
+        <Board
+          puzzle={puzzle}
+          cells={cells}
+          notes={notes?.map((row) =>
+            row.map((hands) => hands.reduce<number>((mask, hand) => mask | (1 << hand), 0)),
+          )}
+          marks={frame?.marks}
+          highlight={frame?.highlight}
+          symbols={symbols}
+        />
+        <HintPanel
+          frames={frames}
+          index={index}
+          onIndexChange={setIndex}
+          onApply={() => {
+            setIndex(0);
+          }}
+          onClose={() => {
+            setIndex(0);
+          }}
+          symbols={symbols}
+        />
+      </div>
+    </div>
+  );
+}
+
 function Gallery() {
   if (galleryApp !== null) {
     return (
@@ -291,6 +335,15 @@ function Gallery() {
     );
   }
   if (view === "hint") {
+    const menu = <Menu parameter="sample" items={samples} current={sampleName} />;
+    if (sample.fixture.puzzle.rules.hands === 3) {
+      return (
+        <>
+          <SampleHint {...sample} />
+          {menu}
+        </>
+      );
+    }
     return (
       <>
         <Player
@@ -302,7 +355,7 @@ function Gallery() {
           symbols={symbols}
           ruleFeedback={feedback}
         />
-        <Menu parameter="sample" items={sampleSteps} current={sampleName} />
+        {menu}
       </>
     );
   }
