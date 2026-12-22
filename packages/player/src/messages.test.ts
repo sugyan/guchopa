@@ -6,6 +6,7 @@ const cell: CellDescription = {
   row: 1,
   col: 2,
   hand: null,
+  candidates: [],
   given: false,
   flagged: false,
   conflict: false,
@@ -45,6 +46,19 @@ describe("cell labels", () => {
     ).toBe(
       "Row 2, column 3, empty; different from the cell on its left, beats the cell above, loses to the cell below",
     );
+  });
+
+  it("names the hands that an empty cell shows as candidates", () => {
+    expect(messages.cellLabel({ ...cell, candidates: ["rock", "scissors"] })).toBe(
+      "Row 2, column 3, empty, candidates rock and scissors",
+    );
+    expect(
+      messages.cellLabel({
+        ...cell,
+        candidates: ["paper"],
+        signs: [{ relation: "same", neighbour: "right" }],
+      }),
+    ).toBe("Row 2, column 3, empty, candidate paper; same as the cell on its right");
   });
 
   it("says when an entry is wrong or breaks a rule", () => {

@@ -9,16 +9,30 @@ import {
   type KeyboardEvent,
 } from "react";
 import { engineErrorCode } from "../engine/errors.js";
-import type { Action, Cell, Difficulty, Engine, Hand, Hint, Puzzle } from "../engine/types.js";
+import { sameValue } from "../engine/equal.js";
+import type {
+  Action,
+  Cell,
+  Difficulty,
+  Engine,
+  Hand,
+  Hint,
+  Puzzle,
+  Step,
+} from "../engine/types.js";
 import { hasHints, hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { cellKey, handAt, type Grid } from "../state/geometry.js";
+import { shownNotes } from "../state/notes.js";
 import {
   createGame,
+  entryRefusal,
   findMistakes,
   gameReducer,
   hasEntries,
+  hasNotes,
   revealTarget,
+  sameBoard,
   toBoard,
 } from "../state/reducer.js";
 import { handsInPlay, violationMarks, violations } from "../state/rules.js";
@@ -34,6 +48,7 @@ import { Controls } from "./Controls.js";
 import { HintPanel, type HintPanelHandle } from "./HintPanel.js";
 import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
+import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
 
 /**
@@ -84,6 +99,15 @@ export interface PlayerProps {
    * board asks before it calls this.
    */
   onNewPuzzle?: (() => void) | undefined;
+  /**
+   * Three-hand game only: whether empty cells show automatic candidates, the
+   * hands that the filled cells leave to them, when a game starts. The player
+   * has a switch to change that. Read when a game starts; later changes wait
+   * for the next puzzle. Default: `false`.
+   */
+  autoCandidates?: boolean | undefined;
+  /** The switch of the automatic candidates was used, for a host that keeps the choice. */
+  onAutoCandidatesChange?: ((on: boolean) => void) | undefined;
   /** Called once each time the board becomes solved. */
   onSolved?: ((result: SolveResult) => void) | undefined;
   /** How the hands are drawn and named. Default: `handSymbols`. */
@@ -123,8 +147,12 @@ const STAGE_MARGIN = 8;
 /** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
 const HINT_MIN_ROOM = 160;
 
-function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): GameState {
-  return createGame(puzzle, solution);
+function start({
+  puzzle,
+  solution,
+  autoCandidates,
+}: Pick<PlayerProps, "puzzle" | "solution" | "autoCandidates">): GameState {
+  return createGame(puzzle, solution, { autoCandidates });
 }
 
 /**
@@ -132,8 +160,11 @@ function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): 
  * redo, reset, a check against the solution, hints from an engine and a
  * banner on completion.
  *
- * A tap or click on a cell selects it and advances it to its next hand:
- * empty, rock, paper (scissors with three hands) and empty again.
+ * With two hands, a tap or click on a cell selects it and advances it to its
+ * next hand: empty, rock, paper and empty again. With three hands it only
+ * selects the cell. A palette under the board then has a button for every
+ * hand and one to erase, and two switches: one makes the buttons write the
+ * note of an empty cell, the other one shows automatic candidates.
  *
  * The keyboard works while the focus is anywhere inside the player, so
  * several players can share a page: the arrow keys move the selection; `1`
@@ -141,6 +172,8 @@ function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): 
  * scissors; `0`, Backspace and Delete empty the cell; Space and Enter cycle
  * it; Ctrl+Z or Cmd+Z undoes and, with Shift or as Ctrl+Y, redoes; `H` asks
  * for a hint; Escape closes an open hint and otherwise removes the selection.
+ * With three hands, `N` turns the notes on and off, and the keys of the hands
+ * and of erasing do what the buttons of the palette do.
  *
  * The button with the question mark opens the rules of the game.
  *
@@ -176,6 +209,8 @@ function Game({
   hintPlacement = "below",
   howToPlay = true,
   onNewPuzzle,
+  autoCandidates,
+  onAutoCandidatesChange,
   onSolved,
   symbols = handSymbols,
   messages = defaultMessages,
@@ -183,7 +218,9 @@ function Game({
   theme,
   className,
 }: PlayerProps) {
-  const [state, dispatch] = useReducer(gameReducer, { puzzle, solution }, start);
+  const [state, dispatch] = useReducer(gameReducer, { puzzle, solution, autoCandidates }, start);
+  /** Whether the palette and the keys of the hands write notes; always `false` with two hands. */
+  const [noting, setNoting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [hint, setHint] = useState<OpenHint | null>(null);
   const [searching, setSearching] = useState(false);
@@ -199,8 +236,8 @@ function Game({
 
   /** Numbers the hint requests; an answer counts only while its number is the latest. */
   const request = useRef(0);
-  /** The board whose hint is already counted in the assists. */
-  const hinted = useRef<Grid | null>(null);
+  /** The hint that is already counted in the assists: its step, and the hands of its board. */
+  const hinted = useRef<{ cells: Grid; step: Step } | null>(null);
   /** What had the focus before the hint took it, and whether to give it back. */
   const focusBeforeHint = useRef<HTMLElement | null>(null);
   const returnFocus = useRef(false);
@@ -224,6 +261,17 @@ function Game({
     );
     return violationMarks(explained, state.cells);
   }, [state.puzzle, state.cells, state.flagged, ruleFeedback]);
+
+  const notes = useMemo(
+    () =>
+      shownNotes({
+        puzzle: state.puzzle,
+        cells: state.cells,
+        notes: state.notes,
+        autoCandidates: state.autoCandidates,
+      }),
+    [state.puzzle, state.cells, state.notes, state.autoCandidates],
+  );
 
   const selected = useRef(state.selected);
   useEffect(() => {
@@ -316,8 +364,9 @@ function Game({
       next = gameReducer(next, action);
       dispatch(action);
     }
-    // A notice, a hint and a request for one all belong to the board they were made on.
-    if (next.cells !== state.cells) {
+    // A notice, a hint and a request for one all belong to the board they were
+    // made on, and the notes are part of what the engine was asked about.
+    if (!sameBoard(next, state)) {
       setNotice(null);
       if (hint !== null) closeHint();
       request.current += 1;
@@ -352,8 +401,12 @@ function Game({
           announce(messages.hints.unsupported);
           return;
         }
-        if (hinted.current !== asked.cells) {
-          hinted.current = asked.cells;
+        // The same step for the same hands is the same hint, opened once more.
+        // Another step for them comes after an elimination, which changes notes only.
+        const { step } = answer;
+        const known = hinted.current;
+        if (known?.cells !== asked.cells || !sameValue(known.step, step)) {
+          hinted.current = { cells: asked.cells, step };
           dispatch({ type: "countHint" });
         }
         setNotice(null);
@@ -417,12 +470,12 @@ function Game({
     if (hint.ending.kind === "apply") {
       const next = run({ type: "applyHint", actions: hint.ending.actions });
       // A step that changes nothing has nothing more to offer either.
-      if (next.cells === state.cells) closeHint();
+      if (sameBoard(next, state)) closeHint();
       return;
     }
     const { cell } = hint.ending;
     const next = run({ type: "reveal", cell });
-    if (next.cells === state.cells) {
+    if (sameBoard(next, state)) {
       closeHint();
       return;
     }
@@ -436,7 +489,8 @@ function Game({
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const target = event.target as Element;
     if (target.closest("dialog, input, select, textarea, [contenteditable]") !== null) return;
-    const command = keyCommand(event, state.puzzle.rules, performance.now());
+    const { rules } = state.puzzle;
+    const command = keyCommand(event, rules, performance.now(), noting);
     if (command === null) return;
     // The keys of the board scroll a long hint while its text has the focus.
     if (command.onBoard && target.closest(".guchopa-hint-text") !== null) return;
@@ -449,6 +503,13 @@ function Game({
       requestHint();
       return;
     }
+    if (command.action.type === "notes") {
+      event.preventDefault();
+      if (event.repeat) return;
+      setNoting(!noting);
+      announce(messages.palette.notesSwitched(!noting));
+      return;
+    }
     if (event.key === "Escape" && hint !== null) {
       event.preventDefault();
       closeHint();
@@ -458,17 +519,29 @@ function Game({
     if (event.key === "Escape" && state.selected === null) return;
     event.preventDefault();
 
+    // A key that takes back what it did last must not do so while it is held down.
+    const { action } = command;
+    const toggles = action.type === "toggleHand" || action.type === "toggleNote";
+    if (toggles && event.repeat) return;
+
     // A cell can have the focus without being selected, after Escape.
     const focused = cellOfElement(target);
-    const next =
-      command.onBoard && state.selected === null && focused !== null
-        ? run({ type: "select", cell: focused }, command.action)
-        : run(command.action);
+    const selects = command.onBoard && state.selected === null && focused !== null;
+    const next = selects ? run({ type: "select", cell: focused }, action) : run(action);
     if (command.onBoard && next.selected !== null) board.current?.focusCell(next.selected);
+    // As with the buttons of the palette, a hand that cannot be entered is told why.
+    if (toggles && sameBoard(next, state)) {
+      const reason = entryRefusal(next, action.hand, noting);
+      if (reason !== null) {
+        announce(messages.palette.refused({ reason, hand: symbols.hands[action.hand].label }));
+      }
+    }
   };
 
+  const threeHands = state.puzzle.rules.hands === 3;
+
   const handleTap = (cell: Cell) => {
-    run({ type: "cycle", cell, at: performance.now() });
+    run(threeHands ? { type: "select", cell } : { type: "cycle", cell, at: performance.now() });
   };
 
   const handleCheck = () => {
@@ -505,7 +578,7 @@ function Game({
                 variant="quiet"
                 onPress={() => {
                   // A game in progress is not thrown away without a question.
-                  if (hasEntries(state) && !solved) setLeaving(true);
+                  if ((hasEntries(state) || hasNotes(state)) && !solved) setLeaving(true);
                   else onNewPuzzle();
                 }}
               >
@@ -533,6 +606,7 @@ function Game({
           ref={board}
           puzzle={state.puzzle}
           cells={state.cells}
+          notes={notes}
           selected={state.selected}
           flagged={state.flagged}
           marks={frame?.marks ?? marks}
@@ -548,6 +622,7 @@ function Game({
         />
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
+          {threeHands && ` ${messages.palette.keyboardHelp}`}
         </p>
         {engine !== undefined && (
           <HintPanel
@@ -565,11 +640,33 @@ function Game({
           />
         )}
       </div>
+      {threeHands && (
+        <Palette
+          state={state}
+          noting={noting}
+          symbols={symbols}
+          messages={messages}
+          onHand={(hand) => {
+            run({ type: noting ? "toggleNote" : "toggleHand", hand });
+          }}
+          onErase={() => {
+            run({ type: "clear" });
+          }}
+          onRefused={announce}
+          onNotingChange={setNoting}
+          onAutoCandidatesChange={(on) => {
+            run({ type: "setAutoCandidates", on });
+            onAutoCandidatesChange?.(on);
+          }}
+        />
+      )}
       <Controls
         messages={messages}
         canUndo={state.past.length > 0}
         canRedo={state.future.length > 0}
-        canReset={state.past.length > 0 || state.future.length > 0 || hasEntries(state)}
+        canReset={
+          state.past.length > 0 || state.future.length > 0 || hasEntries(state) || hasNotes(state)
+        }
         canCheck={!solved}
         onUndo={() => {
           run({ type: "undo" });
@@ -603,7 +700,7 @@ function Game({
       {resetting && (
         <ConfirmDialog
           title={messages.resetTitle}
-          message={messages.resetMessage}
+          message={hasNotes(state) ? messages.resetMessageWithNotes : messages.resetMessage}
           confirmLabel={messages.resetConfirm}
           cancelLabel={messages.cancel}
           destructive
@@ -619,7 +716,7 @@ function Game({
       {leaving && onNewPuzzle !== undefined && (
         <ConfirmDialog
           title={messages.leaveTitle}
-          message={messages.leaveMessage}
+          message={hasNotes(state) ? messages.leaveMessageWithNotes : messages.leaveMessage}
           confirmLabel={messages.leaveConfirm}
           cancelLabel={messages.cancel}
           destructive

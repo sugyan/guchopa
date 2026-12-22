@@ -131,6 +131,44 @@
   }
 
   /*
+   * The hands that an empty cell can still take are drawn small, each in a
+   * place of its own: rock at the lower left, paper above the middle and
+   * scissors at the lower right. The signs lie on the middle of the borders
+   * and stay clear of all three.
+   */
+  .guchopa-player .guchopa-note {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand {
+    inset: auto;
+    width: 42%;
+    height: 42%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand[data-hand="0"] {
+    bottom: 6%;
+    left: 6%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand[data-hand="1"] {
+    top: 13%;
+    left: 29%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand[data-hand="2"] {
+    right: 6%;
+    bottom: 6%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-glyph {
+    width: 100%;
+    height: 100%;
+  }
+
+  /*
    * A cell that takes part in a rule violation is hatched and outlined, so
    * the mark does not depend on colour.
    */

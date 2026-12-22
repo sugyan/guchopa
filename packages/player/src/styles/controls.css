@@ -144,13 +144,15 @@
   }
 
   /*
-   * A button with a label in a row that can become too narrow, under the
-   * board and beside the title of the form, is as wide as the label and the
+   * A button with a label in a row that can become too narrow, in the rows
+   * under the board and beside the title of the form, is as wide as the label and the
    * space beside it. Where there is no room for that, the space gives way,
    * by the same amount on every button and down to the padding; the label
    * itself stays on one line.
    */
-  .guchopa-player :is(.guchopa-controls, .guchopa-form-head) .guchopa-button:not([data-icon]) {
+  .guchopa-player
+    :is(.guchopa-controls, .guchopa-palette-switches, .guchopa-form-head)
+    .guchopa-button:not([data-icon]) {
     display: grid;
     flex: 1 0 min-content;
     grid-template-columns: minmax(0, 0.55rem) auto minmax(0, 0.55rem);
@@ -162,17 +164,17 @@
 
   /* The space on either side of the label: the first and the last column. */
   .guchopa-player
-    :is(.guchopa-controls, .guchopa-form-head)
+    :is(.guchopa-controls, .guchopa-palette-switches, .guchopa-form-head)
     .guchopa-button:not([data-icon])::before,
   .guchopa-player
-    :is(.guchopa-controls, .guchopa-form-head)
+    :is(.guchopa-controls, .guchopa-palette-switches, .guchopa-form-head)
     .guchopa-button:not([data-icon])::after {
     content: "";
   }
 
   /* On the narrowest phones the buttons move together as well. */
   @media (max-width: 22.4rem) {
-    .guchopa-player .guchopa-controls {
+    .guchopa-player :is(.guchopa-controls, .guchopa-palette-switches) {
       gap: 0.25rem;
     }
   }

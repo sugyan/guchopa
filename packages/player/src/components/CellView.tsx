@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { Cell, Hand } from "../engine/types.js";
 import type { SymbolSet } from "../symbols/types.js";
+import { NoteView } from "./NoteView.js";
 import { customProperties } from "./root.js";
 
 /** How a hint emphasises a cell, strongest first. */
@@ -14,6 +15,11 @@ export interface CellViewProps {
   hand: Hand | null;
   /** A hand to draw small, as a preview, while the cell is empty. */
   ghost: Hand | null;
+  /**
+   * The hands that the cell is seen to be able to take, as a mask. They are
+   * drawn while the cell is empty and has no preview.
+   */
+  note: number;
   given: boolean;
   selected: boolean;
   /** Whether the cell is the one stop of the grid in the tab order. */
@@ -45,6 +51,7 @@ export const CellView = memo(function CellView({
   col,
   hand,
   ghost,
+  note,
   given,
   selected,
   tabbable,
@@ -84,6 +91,7 @@ export const CellView = memo(function CellView({
           {symbols.hands[shown].render()}
         </span>
       )}
+      {shown === null && note !== 0 && <NoteView note={note} symbols={symbols} />}
       {ordinal !== null && (
         <span className="guchopa-cell-number" aria-hidden="true">
           {ordinal}

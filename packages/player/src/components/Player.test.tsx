@@ -80,17 +80,6 @@ describe("pointer input", () => {
     expect(content(0, 2)).toBe("empty");
   });
 
-  it("includes scissors in the cycle when three hands are in play", async () => {
-    const { user } = setup(threeHands6);
-    const cell = cellAt(0, 0);
-    await user.click(cell);
-    await user.click(cell);
-    await user.click(cell);
-    expect(content(0, 0)).toBe("scissors");
-    await user.click(cell);
-    expect(content(0, 0)).toBe("empty");
-  });
-
   it("selects the tapped cell and gives it the focus", async () => {
     const { user } = setup();
     await user.click(cellAt(2, 1));

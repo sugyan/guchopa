@@ -302,6 +302,7 @@ export function cellName(puzzle: Puzzle, cell: Cell, entered?: Hand | null): str
   return defaultMessages.cellLabel({
     ...cell,
     hand: hand === null ? null : HAND_NAMES[hand],
+    candidates: [],
     given: given !== null,
     flagged: false,
     conflict: false,

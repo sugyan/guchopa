@@ -13,6 +13,11 @@ function action(key: string, modifiers: Partial<KeyStroke> = {}, rules = TWO) {
   return keyCommand(stroke(key, modifiers), rules, 123)?.action ?? null;
 }
 
+/** What a key does with three hands while the notes are on. */
+function noted(key: string) {
+  return keyCommand(stroke(key), THREE, 123, true)?.action ?? null;
+}
+
 describe("keyCommand", () => {
   it("moves the selection with the arrow keys", () => {
     expect(action("ArrowUp")).toEqual({ type: "move", direction: "up" });
@@ -29,8 +34,34 @@ describe("keyCommand", () => {
   it("knows scissors only when three hands are in play", () => {
     for (const key of ["3", "s", "S"]) {
       expect(action(key)).toBeNull();
-      expect(action(key, {}, THREE)).toEqual({ type: "place", hand: 2 });
+      expect(action(key, {}, THREE)).toEqual({ type: "toggleHand", hand: 2 });
     }
+  });
+
+  it("does with three hands what the buttons of the palette do", () => {
+    for (const [hand, keys] of [
+      [0, ["1", "r", "R"]],
+      [1, ["2", "p", "P"]],
+      [2, ["3", "s", "S"]],
+    ] as const) {
+      for (const key of keys) {
+        expect(action(key, {}, THREE)).toEqual({ type: "toggleHand", hand });
+        expect(noted(key)).toEqual({ type: "toggleNote", hand });
+      }
+    }
+    // Whatever the notes say, these keys fill and empty the cell.
+    expect(noted(" ")).toEqual({ type: "cycle", at: 123 });
+    expect(noted("0")).toEqual({ type: "clear" });
+  });
+
+  it("turns the notes on and off with N, with three hands only", () => {
+    for (const key of ["n", "N"]) {
+      expect(action(key, {}, THREE)).toEqual({ type: "notes" });
+      expect(noted(key)).toEqual({ type: "notes" });
+      expect(action(key)).toBeNull();
+    }
+    expect(action("n", { ctrlKey: true }, THREE)).toBeNull();
+    expect(keyCommand(stroke("n"), THREE, 0)?.onBoard).toBe(false);
   });
 
   it("empties the cell", () => {

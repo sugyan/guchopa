@@ -9,8 +9,13 @@
  * Query parameters: `view` (player, hint, stuck, highlight, large, app),
  * `fixture` (a name from the fixtures), `sample` (a name from the sample
  * steps, for the hint view), `theme` (light, dark), `symbols` (hands,
- * letters), `feedback` (live, check) and `placement` (below, beside: where
- * the hint panel goes).
+ * letters), `feedback` (live, check), `placement` (below, beside: where
+ * the hint panel goes) and `candidates` (off, on: whether a three-hand puzzle
+ * starts with automatic candidates).
+ *
+ * The player view has links to all fixtures. Those of the three-hand game
+ * come with every step from the givens to the solution, so the engine has the
+ * next step on each board of a game that follows them.
  *
  * The hint view shows a player on the board of a sample step; its Hint
  * button, or the H key, opens that step. The stuck view shows a player whose
@@ -69,6 +74,7 @@ const symbols =
   choice("symbols", ["hands", "letters"], "hands") === "hands" ? handSymbols : letterSymbols;
 const feedback = choice<RuleFeedback>("feedback", ["live", "check"], "live");
 const placement = choice("placement", ["below", "beside"], "below");
+const candidates = choice("candidates", ["off", "on"], "off") === "on";
 const fixture = view === "hint" ? sample.fixture : fixtures[fixtureName];
 const offer = choice("offer", ["fixtures", "full"], "fixtures");
 const fail = choice(
@@ -91,22 +97,30 @@ const menu: CSSProperties = {
   font: "0.8125rem system-ui, sans-serif",
 };
 
-/** Links to the hint view of every sample step, in the settings of this page. */
-function SampleMenu() {
+/** Links to this page with another value for one parameter, for everything that has a name. */
+function Menu<T extends string>({
+  parameter,
+  items,
+  current,
+}: {
+  parameter: string;
+  items: Record<T, { name: string }>;
+  current: T;
+}) {
   return (
     <ul style={menu}>
-      {sampleNames.map((name) => {
+      {(Object.keys(items) as T[]).map((key) => {
         const target = new URLSearchParams(query);
-        target.set("view", "hint");
-        target.set("sample", name);
+        target.set("view", view);
+        target.set(parameter, key);
         return (
-          <li key={name}>
+          <li key={key}>
             <a
               href={`?${target.toString()}`}
-              aria-current={name === sampleName ? "page" : undefined}
-              style={{ color: "inherit", fontWeight: name === sampleName ? 700 : 400 }}
+              aria-current={key === current ? "page" : undefined}
+              style={{ color: "inherit", fontWeight: key === current ? 700 : 400 }}
             >
-              {sampleSteps[name].name}
+              {items[key].name}
             </a>
           </li>
         );
@@ -288,22 +302,26 @@ function Gallery() {
           symbols={symbols}
           ruleFeedback={feedback}
         />
-        <SampleMenu />
+        <Menu parameter="sample" items={sampleSteps} current={sampleName} />
       </>
     );
   }
   return (
-    <Player
-      puzzle={fixture.puzzle}
-      solution={fixture.solution}
-      difficulty={fixture.difficulty}
-      engine={view === "stuck" ? stuckEngine : engine}
-      hintPlacement={placement}
-      onNewPuzzle={() => undefined}
-      theme={theme}
-      symbols={symbols}
-      ruleFeedback={feedback}
-    />
+    <>
+      <Player
+        puzzle={fixture.puzzle}
+        solution={fixture.solution}
+        difficulty={fixture.difficulty}
+        engine={view === "stuck" ? stuckEngine : engine}
+        hintPlacement={placement}
+        onNewPuzzle={() => undefined}
+        autoCandidates={candidates}
+        theme={theme}
+        symbols={symbols}
+        ruleFeedback={feedback}
+      />
+      <Menu parameter="fixture" items={fixtures} current={fixtureName} />
+    </>
   );
 }
 

@@ -7,7 +7,7 @@ import { violationMarks, violations } from "../state/rules.js";
 import { letterSymbols } from "../symbols/letters.js";
 import { fixtures } from "../testing/fixtures.js";
 import { parseGrid } from "../testing/text.js";
-import { Board, type BoardHandle } from "./Board.js";
+import { Board, type BoardHandle, type BoardHighlight } from "./Board.js";
 import { Root } from "./root.js";
 
 const { easy4, easy6, threeHands6 } = fixtures;
@@ -215,6 +215,45 @@ describe("signs", () => {
     expect(firstRight).toBeDefined();
     expect(firstDown).toBeDefined();
     expect(secondDown).toBeDefined();
+  });
+});
+
+describe("notes", () => {
+  const { puzzle } = threeHands6;
+  /** Masks for a board of six by six cells: `value` in one cell and none elsewhere. */
+  const noted = (row: number, col: number, value: number) =>
+    puzzle.givens.map((hands, r) => hands.map((_, c) => (r === row && c === col ? value : 0)));
+  const drawn = (row: number, col: number) =>
+    Array.from(cellAt(row, col).querySelectorAll(".guchopa-note .guchopa-hand"), (hand) =>
+      hand.getAttribute("data-hand"),
+    );
+
+  it("are drawn small in an empty cell and named in its label", () => {
+    const { container } = render(<Board puzzle={puzzle} notes={noted(0, 1, 0b101)} />);
+    expect(drawn(0, 1)).toEqual(["0", "2"]);
+    expect(cellAt(0, 1)).toHaveAccessibleName(
+      "Row 1, column 2, empty, candidates rock and scissors",
+    );
+    expect(container.querySelectorAll(".guchopa-note")).toHaveLength(1);
+  });
+
+  it("are not shown in a filled cell or without the property", () => {
+    const { container, rerender } = render(<Board puzzle={puzzle} notes={noted(2, 3, 0b111)} />);
+    expect(container.querySelector(".guchopa-note")).toBeNull();
+    expect(cellAt(2, 3)).toHaveAccessibleName(/^Row 3, column 4, scissors, given;/);
+    rerender(<Board puzzle={puzzle} />);
+    expect(container.querySelector(".guchopa-note")).toBeNull();
+  });
+
+  it("give way to the hand that a hint previews in the cell", () => {
+    const highlight: BoardHighlight = {
+      ghosts: [{ kind: "place", cell: { row: 0, col: 1 }, hand: 1 }],
+    };
+    render(<Board puzzle={puzzle} notes={noted(0, 1, 0b011)} highlight={highlight} />);
+    expect(drawn(0, 1)).toEqual([]);
+    expect(cellAt(0, 1).querySelector("[data-ghost]")).toHaveAttribute("data-hand", "1");
+    // The preview is for the eye; the cell is as it was.
+    expect(cellAt(0, 1)).toHaveAccessibleName("Row 1, column 2, empty, candidates rock and paper");
   });
 });
 

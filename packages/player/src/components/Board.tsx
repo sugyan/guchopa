@@ -7,6 +7,7 @@ import {
   type SignRelation,
 } from "../messages.js";
 import { allEdges, cellKey, edgeKey, handAt, lineCells, type Grid } from "../state/geometry.js";
+import { handsOf } from "../state/notes.js";
 import { signAt, type ViolationMarks } from "../state/rules.js";
 import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
@@ -40,8 +41,9 @@ export interface BoardHighlight {
   /** Cells to mark as the ones that are about to change. */
   targets?: readonly Cell[] | undefined;
   /**
-   * Placements to preview: the hand is drawn small while its cell is empty. Eliminations concern the notes of the three-hand game, which the
-   * board does not draw; they are accepted and show nothing.
+   * Placements to preview: the hand is drawn small while its cell is empty,
+   * in place of the note of the cell. Eliminations are accepted and show
+   * nothing.
    */
   ghosts?: readonly Action[] | undefined;
 }
@@ -57,6 +59,13 @@ export interface BoardProps {
   puzzle: Puzzle;
   /** The hands on the board, givens included. Defaults to the givens of the puzzle. */
   cells?: Grid | undefined;
+  /**
+   * The hands that every empty cell is seen to be able to take, as bit masks
+   * in the shape of the board: bit `h` stands for hand `h`. `shownNotes` gives
+   * them for a game. They are drawn small, each hand in a place of its own,
+   * and named in the label of the cell. Default: no cell shows any.
+   */
+  notes?: readonly (readonly number[])[] | undefined;
   /** The cell that shows the selection ring and is the tab stop of the grid. */
   selected?: Cell | null | undefined;
   /** The entries to mark as wrong. */
@@ -150,6 +159,7 @@ function outlinesOf(groups: readonly (readonly Cell[])[] | undefined): GroupOutl
 export function Board({
   puzzle,
   cells = puzzle.givens,
+  notes,
   selected = null,
   flagged,
   marks,
@@ -269,11 +279,13 @@ export function Board({
                 const cell = { row, col };
                 const key = cellKey(cell);
                 const hand = handAt(cells, cell);
+                const note = hand === null ? (notes?.[row]?.[col] ?? 0) : 0;
                 const given = handAt(puzzle.givens, cell) !== null;
                 const description: CellDescription = {
                   row,
                   col,
                   hand: hand === null ? null : symbols.hands[hand].label,
+                  candidates: handsOf(note).map((item) => symbols.hands[item].label),
                   given,
                   flagged: flaggedCells.has(key),
                   conflict: conflictCells.has(key),
@@ -286,6 +298,7 @@ export function Board({
                     col={col}
                     hand={hand}
                     ghost={ghosts.get(key) ?? null}
+                    note={note}
                     given={given}
                     selected={selected?.row === row && selected.col === col}
                     tabbable={tabStop.row === row && tabStop.col === col}

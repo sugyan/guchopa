@@ -1,0 +1,71 @@
+/* The buttons that fill the selected cell in the game with three hands. */
+@layer guchopa {
+  .guchopa-player .guchopa-palette {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .guchopa-player .guchopa-palette-hands {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(2.75rem, 4.5rem));
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  /* What a button draws stands in a box of the size of a cell, with the hands in the places of a cell. */
+  .guchopa-player .guchopa-palette-cell {
+    position: relative;
+    width: 2.375rem;
+    height: 2.375rem;
+  }
+
+  /* A button that is pressed in keeps a heavy ring, as the selected cell does. */
+  .guchopa-player .guchopa-button[aria-pressed="true"] {
+    border-color: var(--guchopa-color-select);
+    background: color-mix(in srgb, var(--guchopa-color-text) 12%, var(--guchopa-color-surface));
+    box-shadow: inset 0 0 0 1px var(--guchopa-color-select);
+  }
+
+  .guchopa-player .guchopa-palette-switches {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .guchopa-player .guchopa-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.875rem;
+  }
+
+  /* The knob of a switch lies at the start while it is off and at the end while it is on. */
+  .guchopa-player .guchopa-switch-track {
+    position: relative;
+    flex: none;
+    width: 1.75rem;
+    height: 1.0625rem;
+    border: 2px solid currentColor;
+    border-radius: 999px;
+  }
+
+  .guchopa-player .guchopa-switch-track::before {
+    content: "";
+    position: absolute;
+    inset-block: 0.125rem;
+    inset-inline-start: 0.125rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .guchopa-player [aria-checked="true"] .guchopa-switch-track {
+    background: currentColor;
+  }
+
+  .guchopa-player [aria-checked="true"] .guchopa-switch-track::before {
+    inset-inline: auto 0.125rem;
+    background: var(--guchopa-color-surface);
+  }
+}

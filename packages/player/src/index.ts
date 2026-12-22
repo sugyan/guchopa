@@ -27,6 +27,7 @@ export type {
   HintMessages,
   HintPlacement,
   Messages,
+  PaletteMessages,
   SignRelation,
 } from "./messages.js";
 

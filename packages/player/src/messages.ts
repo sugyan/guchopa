@@ -1,4 +1,5 @@
 import type { Cell, Difficulty, Line, Style, TwoHandTechnique } from "./engine/types.js";
+import type { EntryRefusal } from "./state/reducer.js";
 import type { Assists } from "./state/types.js";
 
 /** How a cell relates to one of its neighbours through a sign, seen from the cell. */
@@ -16,6 +17,12 @@ export interface CellDescription {
   col: number;
   /** The name of the hand in the cell, or `null` when the cell is empty. */
   hand: string | null;
+  /**
+   * The names of the hands that an empty cell shows as those it can still
+   * take, by its note or by automatic candidates. None for a filled cell and
+   * for one that shows none, which is every cell of the two-hand game.
+   */
+  candidates: readonly string[];
   given: boolean;
   /** The last check found the entry to be wrong. */
   flagged: boolean;
@@ -304,6 +311,27 @@ export interface HelpMessages {
   hint: string;
 }
 
+/** What the palette says, the buttons that fill the selected cell in the three-hand game. */
+export interface PaletteMessages {
+  /** The accessible name of the group of buttons. */
+  label: string;
+  /** The button that puts a hand into the cell, by the name of the hand. */
+  hand(hand: string): string;
+  /** The button that adds a hand to the note of the cell or takes it out. */
+  noteHand(hand: string): string;
+  erase: string;
+  /** The switch that makes the buttons and the keys of the hands write notes. */
+  notes: string;
+  /** The switch that shows in every empty cell the hands that the filled cells leave to it. */
+  autoCandidates: string;
+  /** Announced when a key has turned the notes on or off. */
+  notesSwitched(on: boolean): string;
+  /** Why a hand does nothing to the selected cell; `hand` is `null` for the button that erases. */
+  refused(parts: { reason: EntryRefusal; hand: string | null }): string;
+  /** Follows `keyboardHelp`: the keys for notes. */
+  keyboardHelp: string;
+}
+
 /** What `PuzzleApp` says around the player: the form that asks for a puzzle and its notices. */
 export interface AppMessages {
   /** The accessible name of the app while no puzzle is on show. */
@@ -401,10 +429,14 @@ export interface Messages {
   hint: string;
   resetTitle: string;
   resetMessage: string;
+  /** Takes the place of `resetMessage` when a cell has a note. */
+  resetMessageWithNotes: string;
   resetConfirm: string;
   /** Asks before a game with entries is given up for a new puzzle. */
   leaveTitle: string;
   leaveMessage: string;
+  /** Takes the place of `leaveMessage` when a cell has a note. */
+  leaveMessageWithNotes: string;
   leaveConfirm: string;
   cancel: string;
   /** What a check found: the number of entries that differ from the solution. */
@@ -414,6 +446,8 @@ export interface Messages {
   solvedDetail(assists: Assists): string;
   /** What assistive technology announces when the board is solved. */
   solvedAnnouncement: string;
+  /** The buttons that fill the selected cell in the three-hand game. */
+  palette: PaletteMessages;
   /** Everything the hints say. */
   hints: HintMessages;
   /** The dialog with the rules of the game. */
@@ -868,11 +902,45 @@ const app: AppMessages = {
   ],
 };
 
+const palette: PaletteMessages = {
+  label: "Fill the selected cell",
+  hand: (hand) => capitalised(hand),
+  noteHand: (hand) => `Note ${hand}`,
+  erase: "Erase",
+  notes: "Notes",
+  autoCandidates: "Auto candidates",
+  notesSwitched: (on) =>
+    on ? "Notes are on: hands are written small." : "Notes are off: a hand fills the cell.",
+  refused: ({ reason, hand }) => {
+    switch (reason) {
+      case "solved":
+        return "The puzzle is solved.";
+      case "nothing-selected":
+        return "Select a cell first.";
+      case "given":
+        return "This hand is given and cannot be changed.";
+      case "filled":
+        return "Only an empty cell can have a note.";
+      case "nothing-to-erase":
+        return "There is nothing to erase in this cell.";
+      case "ruled-out":
+        return `The filled cells rule out ${hand ?? "this hand"} here.`;
+      case "last-candidate":
+        return `${capitalised(hand ?? "this hand")} is the only candidate left here.`;
+    }
+  },
+  keyboardHelp: "Press N to turn notes on or off. While they are on, the same keys write notes.",
+};
+
 /** The English user interface. */
 export const defaultMessages: Messages = {
   boardLabel: (size) => `Puzzle board, ${size} by ${size} cells`,
   cellLabel: (cell) => {
     const parts = [`Row ${cell.row + 1}`, `column ${cell.col + 1}`, cell.hand ?? "empty"];
+    if (cell.candidates.length > 0) {
+      const noun = cell.candidates.length === 1 ? "candidate" : "candidates";
+      parts.push(`${noun} ${listed(cell.candidates)}`);
+    }
     if (cell.given) parts.push("given");
     if (cell.flagged) parts.push("incorrect");
     if (cell.conflict) parts.push("breaks a rule");
@@ -902,9 +970,11 @@ export const defaultMessages: Messages = {
   hint: "Hint",
   resetTitle: "Reset the puzzle?",
   resetMessage: "All your entries will be removed. This cannot be undone.",
+  resetMessageWithNotes: "All your entries and notes will be removed. This cannot be undone.",
   resetConfirm: "Reset",
   leaveTitle: "Leave this puzzle?",
   leaveMessage: "Your entries will be lost.",
+  leaveMessageWithNotes: "Your entries and notes will be lost.",
   leaveConfirm: "New puzzle",
   cancel: "Cancel",
   checkResult: (mistakes) =>
@@ -920,6 +990,7 @@ export const defaultMessages: Messages = {
     return used.length === 0 ? "Without any checks or hints." : `With ${used.join(" and ")}.`;
   },
   solvedAnnouncement: "Puzzle solved.",
+  palette,
   hints,
   help,
   app,
