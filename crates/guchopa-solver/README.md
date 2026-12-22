@@ -506,8 +506,8 @@ A what-if is defined like the one of the two-hand game, with these differences:
 - The step rules the assumed hand out. The cell is left with two hands or with one.
 
 The search gives an assumption up as soon as its what-if can be no shorter than the best so far. That
-is always safe here: a contradiction of round `r` has at least `r` deductions. It skips the hands of a
-solution as with two hands, as long as the marks are true in it.
+is always safe here: a contradiction at the end of round `r` makes a length of at least `r`. It skips
+the hands of a solution as with two hands, as long as the marks are true in it.
 
 A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated. Of the
 puzzles that `logic_stats` builds, from which no clue can be removed, larger samples of 3,000 at 6x6

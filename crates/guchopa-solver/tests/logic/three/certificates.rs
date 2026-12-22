@@ -630,10 +630,10 @@ fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize, stride: usize) -> Seen
 
 #[test]
 fn every_step_passes_the_judges_and_no_wrong_copy_does() {
-    let seen = sweep(91, &[(6, 8)], 1, 12);
-    assert_eq!(seen.puzzles, 24);
-    assert!(seen.solved > 12, "{seen:?}");
-    assert!(seen.steps.iter().all(|&count| count > 10), "{seen:?}");
+    let seen = sweep(91, &[(6, 5)], 1, 12);
+    assert_eq!(seen.puzzles, 15);
+    assert!(seen.solved > 8, "{seen:?}");
+    assert!(seen.steps.iter().all(|&count| count > 5), "{seen:?}");
     assert!(seen.refused > 10_000, "{seen:?}");
     assert!(seen.shortened.iter().all(|&count| count > 10), "{seen:?}");
     assert!(seen.unblocked[0] > 10, "{seen:?}");

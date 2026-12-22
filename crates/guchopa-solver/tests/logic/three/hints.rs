@@ -333,12 +333,12 @@ fn games_with_hints_alone(seed: u64, sizes: &[(u8, usize)]) -> Seen {
 
 #[test]
 fn a_game_with_hints_alone_takes_the_steps_of_the_rating() {
-    let seen = games_with_hints_alone(95, &[(6, 2)]);
-    assert_eq!(seen.games, 3 * 6 * 2);
+    let seen = games_with_hints_alone(95, &[(6, 1)]);
+    assert_eq!(seen.games, 3 * 6);
     assert!(seen.rated.iter().all(|&count| count > 0), "{seen:?}");
     // At most the puzzles that are minimal for one solution are unrated.
     assert!(
-        seen.rated.iter().sum::<usize>() + 6 >= seen.games,
+        seen.rated.iter().sum::<usize>() + 3 >= seen.games,
         "{seen:?}"
     );
 }

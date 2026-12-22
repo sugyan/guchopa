@@ -277,9 +277,6 @@ impl Technique {
 
     /// The ladder of the three-hand game: its techniques in the order in
     /// which the solver tries them, the cheapest first.
-    ///
-    /// The solver knows all but the two what-ifs so far and stops where one
-    /// of these would be needed.
     pub const THREE_HAND_LADDER: [Technique; 12] = [
         Technique::Sign,
         Technique::LastHand,

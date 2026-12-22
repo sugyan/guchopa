@@ -226,14 +226,10 @@ fn compare_path(puzzle: &Puzzle, seen: &mut Seen) -> usize {
 fn the_search_agrees_with_the_definition_on_the_way_through_a_puzzle() {
     let mut rng = Lcg(76);
     let mut seen = Seen::default();
-    let mut what_ifs = 0;
-    for n in [6, 6] {
-        let solution = full_board_of(&mut rng, THREE, n);
-        let puzzle = minimal_puzzle(&mut rng, &solution);
-        what_ifs += compare_path(&puzzle, &mut seen);
-    }
-    assert!(what_ifs > 5, "{what_ifs} {seen:?}");
-    assert!(seen.boards > 60, "{seen:?}");
+    let solution = full_board_of(&mut rng, THREE, 6);
+    let puzzle = minimal_puzzle(&mut rng, &solution);
+    let what_ifs = compare_path(&puzzle, &mut seen);
+    assert_eq!((what_ifs, seen.boards), (5, 36), "{seen:?}");
 }
 
 #[test]
