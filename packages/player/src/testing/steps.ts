@@ -30,10 +30,12 @@ import { parseGrid } from "./text.js";
  * tests of the web app make this call and compare. A change to the logic
  * solver that gives another step there asks for a new sample.
  *
- * The samples of a `last-pair` and of a `group-count`, and the what-if with
- * a `last-pair` in its chain, are built by hand as well and say so: they are
- * no answers of an engine. Three of them are the examples of the engine
- * contract, to the letter.
+ * The samples of a `last-pair` and of a `group-count` are written by hand
+ * like the others, and three of them are the examples of the engine
+ * contract, to the letter. `lastPair`, `lastPairColumn`, `lastPairSign` and
+ * `groupCount` are also steps that the engine takes on their fixtures when
+ * it comes to them. On the boards of the other group counts and of the
+ * what-if with a `last-pair` as its first deduction it has an easier step.
  */
 export interface SampleStep {
   /** A short name for test titles and demo menus. */

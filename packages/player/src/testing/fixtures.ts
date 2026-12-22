@@ -8,12 +8,13 @@ export interface Fixture {
   puzzle: Puzzle;
   solution: Hand[][];
   /**
-   * The difficulty the puzzle is presented with. A fixture without one
-   * exists to exercise rendering or to carry a sample step, and `generate`
-   * of the fixture engine never serves it.
-   * The labels are canned data: `easy` means that the four easy techniques
-   * (pair, sandwich, sign, full quota) solve the puzzle, which the tests of
-   * this module verify; anything above that is not measured here.
+   * The difficulty the puzzle is presented with, which is the rating of the
+   * engine; `guchopa rate` of the command-line tool prints it. `easy` means
+   * that the four easy techniques (pair, sandwich, sign, full quota) solve
+   * the puzzle, which the tests of this module verify. The ratings above
+   * that need the engine: the tests of the web app hold them to the module.
+   * A fixture without a difficulty exists to exercise rendering, and
+   * `generate` of the fixture engine never serves it.
    */
   difficulty?: Difficulty;
 }
@@ -81,13 +82,14 @@ const medium6: Fixture = {
 };
 
 /**
- * A 6x6 puzzle with one given and five signs, which an engine rates
- * `master`. It carries the sample steps that are answers of an engine, and
- * it is one itself: `generate` for mixed clues, the difficulty `master` and
- * the seed 3891 with version 3 of the generator.
+ * A 6x6 puzzle with one given and five signs. It carries the sample steps
+ * that are answers of the engine, and it is one itself: `generate` for mixed
+ * clues, the difficulty `master` and the seed 3891 with version 3 of the
+ * generator. The first hint of the engine is a what-if.
  */
 const master6: Fixture = {
   name: "6x6 master",
+  difficulty: "master",
   puzzle: parsePuzzle(`
     +-------------+
     | . . . . . . |
@@ -109,10 +111,13 @@ const master6: Fixture = {
 /**
  * A 6x6 puzzle with three givens. It carries the sample steps of a
  * `last-pair`, which are written by hand: its rows and columns need two
- * more of a hand where they hold an empty = pair.
+ * more of a hand where they hold an empty = pair. The first hint of the
+ * engine is a `last-pair` as well, the one in row 2 that the sample
+ * `lastPairSign` has; a what-if later on makes the puzzle an expert one.
  */
 const lastPair6: Fixture = {
   name: "6x6 last pair",
+  difficulty: "expert",
   puzzle: parsePuzzle(`
     +-------------+
     | . . . P . . |
@@ -162,10 +167,13 @@ const easy8: Fixture = {
 /**
  * An 8x8 puzzle that carries the sample steps of a `group-count`, which are
  * written by hand: three of its lines hold a pair of empty cells next to a
- * cell with the other hand, or three empty cells in a row.
+ * cell with the other hand, or three empty cells in a row. The first hint of
+ * the engine is a `pair`; the `group-count` of the sample `groupCount`, on
+ * which the rating rests, comes when the easier steps are used up.
  */
 const groupCount8: Fixture = {
   name: "8x8 group count",
+  difficulty: "hard",
   puzzle: parsePuzzle(`
     +-----------------+
     | . . . . . . R . |

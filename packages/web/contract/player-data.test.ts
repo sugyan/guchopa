@@ -12,17 +12,20 @@ import {
   hasHints,
   toBoard,
   type Difficulty,
+  type Step,
   type Technique,
 } from "guchopa-player";
 import {
   allFixtures,
   allSampleSteps,
   createFixtureEngine,
+  fixtures,
   samplePuzzle,
   sampleSteps,
 } from "guchopa-player/testing";
 import { describe, expect, it } from "vitest";
 import { chainLength, RATED } from "./chains.js";
+import { answered } from "./fixture.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
 import { strays } from "./places.js";
@@ -88,6 +91,56 @@ describe.each(allSampleSteps)("the sample step $name", (sample) => {
   it("keeps the order and the places of the engine contract", () => {
     expect(orderFlaws(sample.step, ladder, puzzle.size)).toEqual([]);
     expect(strays(puzzle.size, sample.step)).toEqual([]);
+  });
+});
+
+/** What stands for the values that tell where a step is and which hand it is about. */
+const PLACEHOLDERS: Record<string, string> = {
+  row: "a number",
+  col: "a number",
+  dir: "a direction",
+  line: "a line",
+  hand: "a hand",
+};
+
+/** What a step says and how much of it, without its places and its hands. */
+function shapeOf(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(shapeOf);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, PLACEHOLDERS[key] ?? shapeOf(item)]),
+  );
+}
+
+describe("the sample steps of a last-pair and of a group-count, which are built by hand", () => {
+  it.each([
+    ["lastPairColumn", "hint-last-pair"],
+    ["lastPairSign", "hint-last-pair-with-a-broken-sign"],
+    ["groupCount", "hint-group-count"],
+    ["groupCountTriple", "hint-group-count-with-a-triple"],
+  ] as const)("%s has the shape of %s in the contract file", (name, call) => {
+    const [found] = answered("hint").filter(([title]) => title === call);
+    if (found?.[1].result.kind !== "step") throw new Error(`there is no step ${call}`);
+    expect(shapeOf(sampleSteps[name].step)).toEqual(shapeOf(found[1].result.step));
+  });
+
+  it.each([
+    // From the first board of the puzzle, or from the board of the sample.
+    ["lastPairSign", fixtures.lastPair6.puzzle.givens],
+    ["lastPairColumn", fixtures.lastPair6.puzzle.givens],
+    ["lastPair", sampleSteps.lastPair.cells],
+    ["groupCount", fixtures.groupCount8.puzzle.givens],
+  ] as const)("%s is a step of the engine in a game that follows its hints", (name, cells) => {
+    const { fixture, step } = sampleSteps[name];
+    let game = createGame({ ...fixture.puzzle, givens: cells }, fixture.solution);
+    const steps: Step[] = [];
+    while (game.status !== "solved") {
+      const hint = engine.hint(game.puzzle, toBoard(game));
+      if (hint.kind !== "step") throw new Error(`the hint is ${JSON.stringify(hint)}`);
+      steps.push(hint.step);
+      game = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
+    }
+    expect(steps.filter(({ technique }) => technique === step.technique)).toContainEqual(step);
   });
 });
 

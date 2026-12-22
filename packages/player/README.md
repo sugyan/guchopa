@@ -389,9 +389,10 @@ pairs under an `x` are told with `crossPairs`, as before. Both types are exporte
 
 `guchopa-player/testing` has support for tests and demos:
 
-- `fixtures`, a handful of puzzles with their solutions. Two of them, `lastPair6` and
-  `groupCount8`, are the boards of the sample steps of `last-pair` and `group-count` and state
-  no difficulty;
+- `fixtures`, a handful of puzzles with their solutions, each with the difficulty that the engine
+  of the project rates it with. Three of them carry the sample steps that the others have no board
+  for: `lastPair6` and `groupCount8` those of `last-pair` and `group-count`, and `master6` those
+  that are answers of the engine;
 - `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `info` lists the
   fourteen techniques with their tiers. Its `hint` reports
   wrong entries, answers with a sample step on a board it has one for, and otherwise finds no
