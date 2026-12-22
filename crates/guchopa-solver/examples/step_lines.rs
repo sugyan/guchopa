@@ -22,6 +22,10 @@
 //! {"puzzle":0,"steps":21,"solved":true,"difficulty":"easy"}
 //! ```
 //!
+//! A puzzle is solved when the steps lead to a solution. On one without a
+//! solution they can fill the board all the same, which then breaks a rule:
+//! `solved` is `false` and `difficulty` is `null` there.
+//!
 //! With `<lines>`, a file with such lines or `-` for standard input, nothing
 //! of this is printed. The lines are compared with those of the solver, as
 //! JSON values and as text, and the first few puzzles with a difference are

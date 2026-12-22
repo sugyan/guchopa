@@ -2,7 +2,7 @@
 //! two-hand game in `ratings.rs`: a change that moves a rating or the way of
 //! the solver through a puzzle shows here first.
 
-use guchopa_core::Puzzle;
+use guchopa_core::{Puzzle, violations};
 use guchopa_solver::logic::{
     Action, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, chain_length,
 };
@@ -394,6 +394,37 @@ fn a_full_board_that_breaks_a_rule_is_no_solution() {
     let result = solver.solve_with_difficulty(&puzzle).unwrap();
     let filled = |step: &Step| matches!(step.actions[..], [Action::Place { .. }]);
     assert_eq!(result.steps.iter().filter(|step| filled(step)).count(), 34);
+    assert_eq!((result.solution, result.difficulty), (None, None));
+    assert_eq!(solver.solvable(&puzzle), Ok(false));
+
+    // Givens that break no rule can lead there as well, and with easy steps
+    // alone: a sign fills each of the two empty cells, and the hand of the
+    // second one breaks the sign below it.
+    let puzzle: Puzzle = "
+        hands=3
+        +-------------+
+        | S=S>P P>R=R |
+        | ^ v = v v v |
+        | R<P=P>R>S=. |
+        | =   v v v v |
+        | R>S<R>S>P=P |
+        | ^ ^ v v v ^ |
+        | P>R>S>P>R>S |
+        | ^ ^ ^ ^ ^ ^ |
+        | S>P>R>S>P>. |
+        | v v   ^ ^ = |
+        | P>R>S<R>S>P |
+        +-------------+"
+        .parse()
+        .unwrap();
+    assert_eq!(violations(&puzzle, puzzle.givens()), []);
+    assert_eq!(
+        ExactSolver::new().uniqueness(&puzzle),
+        Uniqueness::NoSolution
+    );
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+    let easy = |step: &Step| step.technique.difficulty() == Difficulty::Easy;
+    assert!(result.steps.len() == 2 && result.steps.iter().all(easy));
     assert_eq!((result.solution, result.difficulty), (None, None));
     assert_eq!(solver.solvable(&puzzle), Ok(false));
 }
