@@ -136,7 +136,8 @@ caller comes in as a callback, so the crate needs no random number generator.
   of the techniques of a line on a board as steps, in the order of the driver; its first entry
   is the step of `next_step` whenever it has one.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
-  on easy and medium puzzles, for the techniques of a line up to the tier of the solver. A
+  on a puzzle that is asked for as easy or medium (and on no other, whatever its rating turns
+  out to be), for the techniques of a line up to the tier of the solver. A
   *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
   givens open at least three cells (all of them when fewer are empty) and two walks through it
   reach the full board without a bottleneck, which is a board with two or more empty cells on

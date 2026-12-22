@@ -39,7 +39,7 @@ A few words are used in one sense only:
 | `short_chain`, the border between expert and master | 4 deductions | `logic/step.rs` | [What-ifs](#what-ifs), [Yield](#yield-of-every-difficulty) |
 | `long_chain`, the border between master and unrated | 12 deductions | `logic/step.rs` | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits) |
 | `max_completions` of a `line-enumeration` | 3 | `logic/step.rs` | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits) |
-| Comfort | asked of easy and medium puzzles, on two orders of play | `logic/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort) |
+| Comfort | asked of a puzzle that is requested as easy or medium, on two orders of play | `logic/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort) |
 | What is offered | the capability table, with a rule as its reason | `capability.rs` of the generator | [the rule](#the-rule-of-the-capability-table), [Yield](#yield-of-every-difficulty), [Times](#times) |
 
 ### The three limits
@@ -792,10 +792,10 @@ with 35.6 % and 22.0 %.
 ### What comfort does and does not promise
 
 A puzzle that has lost every clue it can lose often leaves one single place to look, and then the
-next. It is easy by its techniques and tedious to play. The generator therefore asks its easy and
-medium puzzles for two things: the givens open at least three cells, and on two walks through the
-puzzle no board leaves a single place to look. The first walk always takes the first deduction in
-the order of the solver, the second always the last one.
+next. It is easy by its techniques and tedious to play. When the generator is asked for an easy or a
+medium puzzle, it therefore asks two more things of it: the givens open at least three cells, and on
+two walks through the puzzle no board leaves a single place to look. The first walk always takes the
+first deduction in the order of the solver, the second always the last one.
 
 **This is a filter on two orders of play. It is no promise about any other order.** The second table
 on comfort shows what is left when the deductions are taken at random. On the easy puzzles of 6x6,
@@ -812,6 +812,13 @@ puzzle with many signs opened 1.19 cells on average, and now they open 3.00.
 The price is clues and attempts. An easy puzzle of 6x6 with many signs keeps 14.40 signs instead of
 11.89. For medium puzzles of 6x6 with mixed clues, 80.0 % of the first attempts reach the difficulty
 instead of 89.8 %.
+
+**A puzzle that was made without a difficulty is not held to any of this, whatever its rating.** It
+is an attempt under the cap master, and its rating is only known when the removal is over. The third
+table on comfort shows what that means. Of the puzzles of 6x6 with mixed clues that come out as easy
+or medium in this way, 91.7 % and 83.0 % are not comfortable, and 38.9 % and 20.2 % open fewer than
+three cells. With many signs hardly any of those of 6x6 is comfortable. The web app asks for no
+difficulty until the player chooses one, so these puzzles are played.
 
 The tiers from hard on have no such condition. A board that needs a hard technique offers little
 else, so asking for a second place there would work against the tier. The table on

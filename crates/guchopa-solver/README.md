@@ -325,8 +325,8 @@ the deductions in another order can still come to a board with one place to look
 of `guchopa-generator` reports how often that happens on its puzzles. A what-if takes no part
 in it: a board where only a what-if helps has no instance, so a puzzle that needs one is never
 comfortable. The answer depends on the cap of the configuration, because a technique of a
-higher tier can be the second place to look. `guchopa-generator` asks for comfort in its easy
-and its medium puzzles, with a solver that stops at that tier.
+higher tier can be the second place to look. `guchopa-generator` asks for comfort
+when it is asked for an easy or a medium puzzle, with a solver that stops at that tier.
 
 ### Hints
 

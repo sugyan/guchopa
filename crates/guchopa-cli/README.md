@@ -43,10 +43,11 @@ Not every difficulty can be had on every board:
 
 A request outside this table fails with a message that lists what is offered.
 
-An easy or a medium puzzle is made to be comfortable as well: it opens with at least three
-cells that can be deduced, and it keeps the clues that give a player more than one place to
-look on the way. The README of `guchopa-generator` tells what that means and what it does not
-promise.
+With `--difficulty easy` or `--difficulty medium` the puzzle is made to be comfortable as well: it
+opens with at least three cells that can be deduced, and it keeps the clues that give a player
+more than one place to look on the way. The README of `guchopa-generator` tells what that means
+and what it does not promise. Without the option nothing asks for that, so a puzzle that is
+rated easy or medium by chance is often not comfortable.
 
 The text format is the one of `guchopa-core`, where `.` is an empty cell, `R` and `P` are rock and
 paper, and `=` and `x` join equal and different hands. The rating of the puzzle is printed to

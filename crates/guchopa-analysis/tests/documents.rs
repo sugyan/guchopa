@@ -10,7 +10,8 @@ use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::{
-    Action, Contradiction, Difficulty, LogicSolver, Reason, Step, Technique, deductions,
+    Action, Contradiction, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique,
+    deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -250,6 +251,50 @@ fn the_rules_list_what_the_generator_offers() {
     }
     let version = format!("This page was written for version {GENERATOR_VERSION}.");
     assert!(document.contains(&version), "{version}");
+}
+
+/// The puzzles of the first seeds of 6x6 with mixed clues, asked for with
+/// `difficulty`, that are rated easy or medium, each with its rating.
+fn easy_and_medium(difficulty: Option<Difficulty>) -> Vec<(Puzzle, Difficulty)> {
+    let params = GeneratorParams {
+        difficulty,
+        ..GeneratorParams::new(TWO, 6)
+    };
+    let made = (0..60).map(|seed| generate_seeded(seed, &params).expect("the request is offered"));
+    made.map(|made| (made.puzzle, made.difficulty))
+        .filter(|(_, rating)| *rating <= Difficulty::Medium)
+        .collect()
+}
+
+#[test]
+fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
+    let comfortable = |(puzzle, rating): &(Puzzle, Difficulty)| {
+        let solver = LogicSolver::new(LogicConfig {
+            max_tier: *rating,
+            ..LogicConfig::default()
+        });
+        solver.comfortable(puzzle) == Ok(true)
+    };
+    let words = document("rules.md");
+    let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
+
+    assert!(
+        words.contains("When you ask for an easy or a medium puzzle, you get a comfortable one.")
+    );
+    for asked in [Difficulty::Easy, Difficulty::Medium] {
+        let puzzles = easy_and_medium(Some(asked));
+        assert_eq!(puzzles.len(), 60);
+        assert!(puzzles.iter().all(comfortable), "{asked}");
+    }
+
+    // The puzzles of the same ratings that nobody asked for by them.
+    assert!(words.contains(
+        "On a board of 6x6 with mixed clues, most of the easy and medium puzzles that come up \
+         this way are not comfortable."
+    ));
+    let puzzles = easy_and_medium(None);
+    let not = puzzles.iter().filter(|one| !comfortable(one)).count();
+    assert!(2 * not > puzzles.len(), "{not} of {}", puzzles.len());
 }
 
 /// The tables of the record are far too slow to be made here. What can be

@@ -7,10 +7,11 @@ no source of entropy and builds for WebAssembly.
 A generated puzzle has exactly one solution, and the techniques of the logic solver find it, so
 every puzzle has a rating: `easy`, `medium`, `hard`, `expert` or `master`. A puzzle can be asked
 for by its difficulty. It keeps no clue that it can do without: when any one of its clues is
-removed, it has several solutions or needs a harder technique than it was allowed. An easy or a
-medium puzzle is also *comfortable*: it opens with at least three cells that can be deduced and
-does not lead a player from one single place to look to the next, and it keeps the clues that
-this takes.
+removed, it has several solutions or needs a harder technique than it was allowed. A puzzle that
+is asked for as easy or medium is also [*comfortable*](#comfort): it opens with at least three
+cells that can be deduced and does not lead a player from one single place to look to the next,
+and it keeps the clues that this takes. A puzzle that is made without a difficulty can be rated
+easy or medium as well, but nothing makes it comfortable.
 
 ## Example
 
@@ -169,6 +170,11 @@ hundred mixed attempts of size 6 and in 46 of a hundred with many signs, and und
 8 and in 10.
 
 ### Comfort
+
+This section is about the puzzles that are asked for as easy or medium. One that is made without
+a difficulty is made under the cap `master` and is not held to the condition, whatever its
+rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
+medium, and 91.7 % and 83.0 % of these are not comfortable.
 
 A puzzle that is minimal for the easy techniques often leaves exactly one place to look at a
 time, and the next one only after that: the solver gets through, but a player has to find the

@@ -115,8 +115,9 @@ always the same.
   to go. [The techniques](techniques.md) are explained one by one, with an example each. When you
   are stuck, the hints of the app show you which one to use, and where.
 - **It has nothing to spare.** Take away any one of its hands or signs, and the puzzle breaks a
-  promise of this page: it has more than one solution, or it is harder than it says, or, if it is
-  easy or medium, it is no longer comfortable in the way described [below](#the-five-difficulties).
+  promise of this page: it has more than one solution, or it is harder than it says, or, if you
+  asked for an easy or a medium one, it is no longer comfortable in the way described
+  [below](#the-five-difficulties).
 
 ## Three kinds of clues
 
@@ -148,7 +149,8 @@ are easy ones too. It is the one step in between that makes it hard.
   takes at most four steps of reasoning.
 - **Master.** The same, but at least once the reasoning is longer: five to twelve steps.
 
-**Easy and medium puzzles are made to be comfortable.** This is what that means, exactly:
+**When you ask for an easy or a medium puzzle, you get a comfortable one.** This is what that
+means, exactly:
 
 - At the start there are at least three cells that you can work out.
 - There are two orders of play on which you never come to a board with only one place to look, as
@@ -161,7 +163,11 @@ one place helps you on. That is not rare. When easy puzzles of 6x6 with mixed cl
 a random order, it happens in a little less than half of the games. With mostly signs it is about
 two games in three, and with hands only about one in nine. Without the condition it would happen
 far more often. [The record of the measurements](logic-solver-analysis.md#comfort) has the
-numbers for every board. Hard, expert and master puzzles make no such promise.
+numbers for every board.
+
+Hard, expert and master puzzles make no such promise. Neither does a puzzle for which you left the
+difficulty open, even when it turns out to be easy or medium. On a board of 6x6 with mixed clues,
+most of the easy and medium puzzles that come up this way are not comfortable.
 
 ## Which puzzles there are
 
@@ -181,8 +187,10 @@ Some combinations are missing, each for a reason:
   On the 4x4 board every such puzzle is easy. On the larger boards hard and master puzzles hardly
   ever come up. Expert ones do at 8x8, but looking for one takes too long.
 
-You can also ask for any difficulty. Then you get the first puzzle that comes up, whatever it is.
-Now and then its difficulty is one that this table does not have.
+You can also ask for any difficulty, and the app does so until you choose one. Then you get the
+first puzzle that comes up, whatever it is, and you see its difficulty when it is there. Now and
+then it is one that this table does not have. When you want an easy or a medium puzzle that is
+[comfortable](#the-five-difficulties), ask for it by its difficulty.
 
 ## Seeds: the same puzzle again
 
