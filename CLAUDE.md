@@ -21,10 +21,11 @@ Two games share the engine:
 - **Two hands** (rock, paper): an n×n board with n even. No three equal hands are consecutive in
   a row or column, every row and column holds n/2 of each hand, `=` joins equal hands and `x`
   joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
-- **Three hands** (rock, paper, scissors), planned: n is a multiple of three, every row and column
-  holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<` for "this
-  side wins". The core types support this game from the start; a component that does not
-  implement it yet must reject it with an explicit error and never answer wrongly.
+- **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
+  column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
+  for "this side wins". The core types support this game from the start, and the logic solver
+  knows a part of its techniques; a component that does not implement it yet must reject it with
+  an explicit error and never answer wrongly.
 
 ## Architecture
 
@@ -127,12 +128,16 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
 - `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`,
-  `next_step` and `instances`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which
-  refuses the three-hand game. The driver takes the first instance of the cheapest technique
-  that looks at one line, or else the what-if with the shortest chain, applies it and starts
-  over; the difficulty is the highest tier among the steps. `instances` lists every instance
-  of the techniques of a line on a board as steps, in the order of the driver; its first entry
-  is the step of `next_step` whenever it has one.
+  `next_step` and `instances`, `LogicConfig` and `SolveResult`. The driver takes the first
+  instance of the cheapest technique that looks at one line, or else the what-if with the
+  shortest chain, applies it and starts over; the difficulty is the highest tier among the
+  steps. `instances` lists every instance of the techniques of a line on a board as steps, in
+  the order of the driver; its first entry is the step of `next_step` whenever it has one.
+  These four serve both games: `LogicSolver` hands a puzzle of the three-hand game to
+  `logic/three.rs`. The other modules of `logic/` belong to the two-hand game, except for those
+  that are described below as shared. `next_step_with_marks` and `instances_with_marks` take
+  the eliminations of earlier steps as well, which only the three-hand game has. `comfortable`
+  and `hint` still refuse that game with the error `Unsupported`.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
   on easy and medium puzzles, for the techniques of a line up to the tier of the solver. A
   *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
@@ -156,21 +161,27 @@ caller comes in as a callback, so the crate needs no random number generator.
   (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
   a given of the puzzle is an error, checked before anything that would panic on it. The
   notes of a board are never read.
-- `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
-  `Step` and `Reason` with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`,
-  `Contradiction`). The types cover all fourteen techniques and follow the engine contract of
-  the player field by field. The tiers and the default limits of `LogicConfig` are constants
-  at the top of this file and nowhere else.
-- `logic/serde_impl.rs` (feature `serde`): the JSON shapes of `Difficulty`, `Technique`,
-  `Action`, `Step`, `Reason` and its parts, and `Hint`, as the engine contract of the player
-  has them and as the README of the crate lists them. A tier and a technique are their names;
-  the kind of a reason is the name of its technique, except that both what-if techniques have
-  the kind `what-if`. Each type with named fields has a private copy of its declaration, its
-  shape, from which the code that writes and reads the type itself is derived (`remote`), so
-  a new field has to be added to the type and to its shape. Reading is strict as in the core
-  crate: `from_map` and `from_name`. `logic/serde_impl/tests.rs` pins one document per kind of
-  reason, witness, contradiction, violation and hint; nearly all of them are steps that the
-  solver takes on a board of the test, so a change to a shape or to a step shows there.
+- `logic/step.rs`, shared by the two games: `Difficulty`, `Technique` with its name, its tier,
+  `LADDER` for two hands, `THREE_HAND_LADDER` and `ALL`, `Action`, `Step` and `Reason` with its
+  parts (`Blocked`, `CappedPair`, `Witness`, `Implication`, `Contradiction`, and for three hands
+  `Excluded` and `Exclusion`). The types follow the engine contract of the player field by
+  field. A new technique is declared where both ladders keep ascending. The tiers, the default
+  limits of `LogicConfig` and the reach that a technique of the medium tier looks at are
+  constants at the top of this file and nowhere else.
+- `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
+  empty.
+- `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of
+  `Difficulty`, `Technique`, `Action`, `Step`, `Reason` and its parts, and `Hint`, as the engine
+  contract of the player has them and as the README of the crate lists them. A tier and a
+  technique are their names; the kind of a reason is the name of its technique, except that both
+  what-if techniques have the kind `what-if` and the `linked-` and `chained-` forms of
+  `last-hand` and `last-place` the kind of the plain form. Each type with named fields has a
+  private copy of its declaration, its shape, from which the code that writes and reads the type
+  itself is derived (`remote`), so a new field has to be added to the type and to its shape.
+  Reading is strict as in the core crate: `from_map` and `from_name`. `logic/serde_impl/tests.rs`
+  pins one document per kind of reason, witness, contradiction, violation and hint; nearly all of
+  them are steps that the solver takes on a board of the test, so a change to a shape or to a step
+  shows there. `serde_impl/tests/three.rs` does the same for the shapes of the three-hand game.
 - `logic/state.rs`: `State`, the placed cells and the signs of every row and column as bit sets
   in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
   and placing a cell allocate nothing.
@@ -207,6 +218,22 @@ caller comes in as a callback, so the crate needs no random number generator.
   if its own reason forces it on the board that the chain has built so far. The reader also
   holds the length of a chain to the number of its deductions and the order of its moves to
   the order of the solver.
+- `logic/three.rs` and `logic/three/`: the solver of the three-hand game, which shares the types
+  of a solution with the two-hand game and no scan, no state and no search. The module
+  documentation says what is where. `cells.rs` has `Cells`, a set of cells of a whole board in
+  three words, on which everything works. `state.rs` has `State`, what the solver carries from
+  step to step: the placed cells and the marks. `table.rs` has the exclusion `Table` and is the
+  place where its definition is written down: which hands an empty cell cannot hold, in rounds
+  by the *reach*. The sets of a round are found for all cells at once; which of several
+  derivations is the certificate is decided when a reason asks for it, in the order of the
+  definition. A table belongs to one state and is made as far as the `Level` of a technique
+  looks (`raise`). `techniques.rs` has `ON_BOARD`, the techniques that conclude from the board
+  as it is, `scan`, which goes through the whole board for one technique, and `Instance`, a
+  small value whose reason is written out from the state and the table that it was found on.
+  `three.rs` itself has the `Sheet`, a state with its table, and the driver. `soundness.rs`
+  holds what the table and every technique of `ON_BOARD` say about a line to all completions of
+  the line, and `oracle.rs` what they say about a board to all its solutions; a new technique
+  joins both by joining `ON_BOARD`.
 - `logic/verify.rs` (the public module `logic::verify`, which exists only with the feature
   `testing`; the tests of this crate always have it, through a dev-dependency of the crate on
   itself): `verify_reason` and `verify_step`, a reader who checks the reason of a step as a
@@ -226,6 +253,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   without mistakes and on boards full of signs. `definition/lists.rs` pins the complete list
   of the instances of a few boards in the order of the solver, each written out by hand, for
   the scans and for the definition.
+- `logic/verify/three.rs`, `logic/verify/three/definition.rs`: the same two for the three-hand
+  game, behind the same functions of `logic::verify` and their forms with marks. The reader
+  follows a certificate down to what it rests on and takes the technique of a step from the
+  largest reach. The definition makes the exclusion table cell by cell and hand by hand, and its
+  tests hold the table of the solver with every certificate, and every instance in its order, to
+  it. Both have to stay free of the code of `logic/three/`.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
   solver judge every step; `examples.rs` holds the example puzzles of the documentation and
   `ratings.rs` two puzzles of every tier with their rating and their steps. `certificates.rs`
@@ -238,17 +271,25 @@ caller comes in as a callback, so the crate needs no random number generator.
   the solution and the reader as judges of every step, and shows every board of a game with
   wrong entries and with notes as well. `comfort.rs` is described with the module above. The
   generator is a dev-dependency for these tests; it depends on this crate itself, which a
-  dev-dependency may do. `common.rs` makes the puzzles
-  of a seed from the parts of the generator, `sample_solution` and `reduce`, and not with
-  `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
-  techniques, which the tests need and which `generate` never returns.
+  dev-dependency may do. `three.rs` and `three/` test the three-hand game: `three/examples.txt`
+  has a board for every technique of the ladder with its first step as JSON, also for the
+  techniques that the solver does not know yet, and `three/certificates.rs` brings every
+  instance of every board on the way through a puzzle before the solution, the reader and the
+  definition, and copies of it that are wrong in one detail before the reader. `common.rs`
+  makes the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`,
+  and not with `generate`: they are minimal for the uniqueness alone, so some of them are
+  beyond the techniques, which the tests need and which `generate` never returns.
 - `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
 
-The solver applies all fourteen techniques. The limits of `LogicConfig` are a short chain of at
-most 4 deductions, a long chain of at most 12 and at most 3 completions in a
-`line-enumeration`.
+- `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or
+  compares them with such lines of another implementation. After a change to the three-hand
+  solver, compare it on many puzzles.
+
+The solver applies all fourteen techniques of the two-hand game and the first seven of the
+twelve of the three-hand game. The limits of `LogicConfig` are a short chain of at most 4
+deductions, a long chain of at most 12 and at most 3 completions in a `line-enumeration`.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
 `testing`, so `cargo test` and `cargo clippy --all-targets` always cover the JSON shapes and the
@@ -297,6 +338,7 @@ never add `rand` or `getrandom` to it.
   look away; a clue that could not go at first can therefore go later, rarely under the caps
   above `medium` and often under the two with comfort. Both functions share `Removal`; a
   further condition on a removal belongs into the test that `reduce_within` hands to it.
+  `reduce_within` refuses the three-hand game itself, whatever the logic solver knows of it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
   every game, size and style. The table is a decision, and a rule is its reason: a difficulty
   is listed where at least five in a hundred attempts under that cap are rated with it and a
@@ -360,7 +402,8 @@ for the target `wasm32` only.
   `serve_info`, which read the request from any `serde` deserializer and write the answer to
   any serializer. Requests are read strictly with `from_map`, and an optional field is left
   out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
-  puzzle itself before it calls the solver. Every failure maps to one code of the contract.
+  puzzle itself before it calls the solver, and refuses the three-hand game itself, whatever
+  the solver knows of it. Every failure maps to one code of the contract.
 - `src/bindings.rs` (`wasm32` only): the three exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
