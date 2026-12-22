@@ -21,7 +21,7 @@
 //! | `CappedPair`    | `{ "cells": [..., ...], "cap": ... }`                   |
 //! | `Witness`       | `{ "kind": "triple", "cells": [...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
 //! | `Implication`   | `{ "round": 1, "action": ..., "reason": ... }`          |
-//! | `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
+//! | `Contradiction` | `{ "kind": "conflict", "cell": ... }`, `{ "kind": "rule", "violation": ... }`, `{ "kind": "no-hand", "cell": ..., "excluded": [..., ..., ...] }` or `{ "kind": "no-place", "line": ..., "hand": 0, "cells": [...], "blocked": [...] }` |
 //! | `Hint`          | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
 //!
 //! The kind of a reason is the name of its technique, except that the two
@@ -584,8 +584,22 @@ shaped!(Implication, ImplicationShape, "a move of a chain");
     deny_unknown_fields
 )]
 enum ContradictionShape {
-    Conflict { cell: Cell },
-    Rule { violation: Violation },
+    Conflict {
+        cell: Cell,
+    },
+    Rule {
+        violation: Violation,
+    },
+    NoHand {
+        cell: Cell,
+        excluded: [Excluded; 3],
+    },
+    NoPlace {
+        line: Line,
+        hand: Hand,
+        cells: Vec<Cell>,
+        blocked: Vec<Excluded>,
+    },
 }
 
 shaped!(Contradiction, ContradictionShape, "a contradiction");

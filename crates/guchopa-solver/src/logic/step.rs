@@ -35,12 +35,12 @@ const TIERS: [(Technique, Difficulty); 23] = [
     (Technique::WhatIfLong, Difficulty::Master),
 ];
 
-/// The longest chain of a step of [`Technique::WhatIfShort`], in
-/// [`deductions`], unless a configuration says otherwise.
+/// The largest [`chain_length`] of a step of [`Technique::WhatIfShort`],
+/// unless a configuration says otherwise.
 pub(crate) const SHORT_CHAIN: u8 = 4;
 
-/// The longest chain of a step of [`Technique::WhatIfLong`], in
-/// [`deductions`], unless a configuration says otherwise.
+/// The largest [`chain_length`] of a step of [`Technique::WhatIfLong`],
+/// unless a configuration says otherwise.
 pub(crate) const LONG_CHAIN: u8 = 12;
 
 /// The largest number of completions of a line that
@@ -673,8 +673,8 @@ pub enum Reason {
         excluded: Vec<Excluded>,
     },
     /// The hand `assumed` in `cell` forces the moves of `chain`, which end
-    /// in `contradiction`. The action puts the other hand of the two-hand
-    /// game into `cell`.
+    /// in `contradiction`. The action puts the other hand into `cell` in the
+    /// two-hand game, and rules `assumed` out there in the three-hand game.
     WhatIf {
         /// The cell that the assumption is about.
         cell: Cell,
@@ -685,8 +685,11 @@ pub enum Reason {
         /// [`Contradiction::Conflict`]. They are sorted by their rounds,
         /// within a round by the order in which the solver finds the
         /// deductions that give them, and the moves of one deduction by
-        /// their positions in its line. The length of the chain is the
-        /// number of its [`deductions`], not of its moves.
+        /// their positions in its line. The length of the what-if is its
+        /// [`chain_length`], which counts deductions and not moves.
+        ///
+        /// In the three-hand game the chain is empty when the assumed hand
+        /// alone leaves a cell without a hand or a hand without a place.
         chain: Vec<Implication>,
         /// What goes wrong at the end of the chain.
         contradiction: Contradiction,
@@ -888,10 +891,9 @@ pub struct Implication {
 /// one line by one technique, with every move that the chain takes from it.
 ///
 /// A deduction is a run of consecutive moves of the chain with the same
-/// round and the same reason. The length of a chain, which the limits of a
-/// [`LogicConfig`](crate::logic::LogicConfig) are about and which decides
-/// between [`Technique::WhatIfShort`] and [`Technique::WhatIfLong`], is the
-/// number of its deductions.
+/// round and the same reason. The length of a what-if is their number, with
+/// one more for some contradictions of the three-hand game; see
+/// [`chain_length`].
 ///
 /// # Examples
 ///
@@ -930,8 +932,26 @@ pub fn deductions(chain: &[Implication]) -> impl Iterator<Item = &[Implication]>
     chain.chunk_by(|a, b| a.round == b.round && a.reason == b.reason)
 }
 
+/// The length of a [`Reason::WhatIf`] with this chain and this
+/// contradiction, which the limits of a
+/// [`LogicConfig`](crate::logic::LogicConfig) are about and which decides
+/// between [`Technique::WhatIfShort`] and [`Technique::WhatIfLong`].
+///
+/// It is the number of [`deductions`] of the chain. A
+/// [`Contradiction::NoHand`] and a [`Contradiction::NoPlace`] count as one
+/// more: they do not stand on the board like two hands for one cell or a
+/// broken rule, so a reader still has to see that nothing is left. They
+/// exist in the three-hand game only.
+pub fn chain_length(chain: &[Implication], contradiction: &Contradiction) -> usize {
+    let last = match contradiction {
+        Contradiction::Conflict { .. } | Contradiction::Rule { .. } => 0,
+        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => 1,
+    };
+    deductions(chain).count() + last
+}
+
 /// The dead end of the chain of a [`Reason::WhatIf`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Contradiction {
     /// Two moves of the last round of the chain put different hands into
     /// the same cell.
@@ -943,6 +963,30 @@ pub enum Contradiction {
     Rule {
         /// The broken rule.
         violation: Violation,
+    },
+    /// An empty cell of the three-hand game cannot hold any of the three
+    /// hands. The certificates look through one sign at most.
+    NoHand {
+        /// The cell that has no hand left.
+        cell: Cell,
+        /// Rock, paper and scissors, in this order, each with what rules it
+        /// out in the cell.
+        excluded: [Excluded; 3],
+    },
+    /// A line of the three-hand game cannot take a hand as often as it has
+    /// to: the cells that hold it and the empty cells that `blocked` does
+    /// not list are fewer than the line needs in all. The certificates look
+    /// through one sign at most.
+    NoPlace {
+        /// The line that would stay short of the hand.
+        line: Line,
+        /// The hand.
+        hand: Hand,
+        /// The cells of the line that hold the hand.
+        cells: Vec<Cell>,
+        /// The empty cells of the line that cannot hold the hand, each
+        /// with what rules it out there.
+        blocked: Vec<Excluded>,
     },
 }
 
@@ -991,6 +1035,58 @@ mod tests {
             assert_eq!(technique.to_string(), technique.name());
         }
         assert_eq!(format!("{:<6}|", Technique::Pair), "pair  |");
+    }
+
+    #[test]
+    fn a_contradiction_that_a_reader_has_to_see_counts_as_a_deduction() {
+        let cell = Cell::new(0, 0);
+        let implication = |round, col, hand| Implication {
+            round,
+            action: Action::Place {
+                cell: Cell::new(0, col),
+                hand,
+            },
+            reason: Reason::LastPlace {
+                line: Line::Row(0),
+                hand,
+                cells: vec![],
+                blocked: vec![],
+            },
+        };
+        // The first two moves are one deduction, and the same reason in
+        // another round is another one.
+        let chain = [
+            implication(1, 1, Hand::Rock),
+            implication(1, 2, Hand::Rock),
+            implication(1, 3, Hand::Paper),
+            implication(2, 4, Hand::Paper),
+        ];
+        assert_eq!(deductions(&chain).count(), 3);
+        let excluded = |hand| Excluded {
+            cell,
+            hand,
+            why: Exclusion::Noted,
+        };
+        let conflict = Contradiction::Conflict { cell };
+        let rule = Contradiction::Rule {
+            violation: Violation::Sign {
+                edge: Edge::new(cell, Dir::Right),
+            },
+        };
+        let no_hand = Contradiction::NoHand {
+            cell,
+            excluded: Hand::ALL.map(excluded),
+        };
+        let no_place = Contradiction::NoPlace {
+            line: Line::Row(0),
+            hand: Hand::Rock,
+            cells: vec![],
+            blocked: vec![],
+        };
+        for (contradiction, more) in [(conflict, 0), (rule, 0), (no_hand, 1), (no_place, 1)] {
+            assert_eq!(chain_length(&chain, &contradiction), 3 + more);
+            assert_eq!(chain_length(&[], &contradiction), more);
+        }
     }
 
     #[test]

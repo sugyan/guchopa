@@ -1329,6 +1329,9 @@ fn replay(
                 pending.extend(source);
             }
         }
+        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
+            return Err("the contradiction is one of the three-hand game".to_owned());
+        }
     }
     let mut needed = vec![false; chain.len()];
     while let Some(index) = pending.pop() {

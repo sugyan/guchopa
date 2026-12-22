@@ -76,7 +76,7 @@ pub use hint::{Hint, HintError, InvalidBoard};
 pub use marks::Marks;
 pub use step::{
     Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
-    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness, deductions,
+    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness, chain_length, deductions,
 };
 
 use chain::{Refutation, Search};
@@ -101,10 +101,10 @@ pub struct LogicConfig {
     /// The highest tier whose techniques the solver uses. A solver with a
     /// lower limit gives up where a harder technique would be needed.
     pub max_tier: Difficulty,
-    /// The longest chain, counted in [`deductions`], that makes a step of
+    /// The longest chain, by its [`chain_length`], that makes a step of
     /// [`Technique::WhatIfShort`].
     pub short_chain: u8,
-    /// The longest chain, counted in [`deductions`], that makes a step of
+    /// The longest chain, by its [`chain_length`], that makes a step of
     /// [`Technique::WhatIfLong`]. A longer chain makes no step of the
     /// solver, so it never counts for a rating. Only
     /// [`LogicSolver::hint`] shows one, on a board where the solver has

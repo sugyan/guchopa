@@ -382,6 +382,9 @@ fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> 
             assert_eq!(conflicts, [], "{}", context());
             cells_of(violation, puzzle, &cells)
         }
+        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
+            panic!("a contradiction of the three-hand game\n{}", context())
+        }
     };
 
     // The chain holds nothing that the contradiction does not rest on:

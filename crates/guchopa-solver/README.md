@@ -520,7 +520,7 @@ that crate.
 | `CappedPair` | `{ "cells": [..., ...], "cap": ... }` |
 | `Witness` | `{ "kind": "triple", "cells": [..., ..., ...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
 | `Implication` | `{ "round": 1, "action": ..., "reason": ... }` |
-| `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
+| `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }`; with three hands also `{ "kind": "no-hand", "cell": ..., "excluded": [..., ..., ...] }` and `{ "kind": "no-place", "line": ..., "hand": 0, "cells": [...], "blocked": [...] }` |
 | `Hint` | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
 
 Rows and columns are counted from zero, and every list is in the order that the documentation

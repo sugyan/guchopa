@@ -1,10 +1,10 @@
 //! The JSON shapes of the three-hand game: one document per kind of
-//! exclusion and of reason.
+//! exclusion, of reason and of contradiction.
 
 use serde_json::json;
 
 use super::*;
-use crate::logic::three::testing::{eliminate, unit};
+use crate::logic::three::testing::{eliminate, excluded, linked, quota, unit};
 
 /// A row and a column with a cell that they share.
 const ROW: Line = Line::Row(1);
@@ -184,6 +184,39 @@ const LINE_FIT: &str = concat!(
     r#"{"cell":{"row":2,"col":1},"hand":1,"why":{"kind":"pair-quota","#,
     r#""edge":{"row":1,"col":1,"dir":"down"},"line":{"col":1},"#,
     r#""cells":[{"row":0,"col":1}]}}]}}"#,
+);
+
+/// A step of `what-if-short` as the solver takes it. The assumed hand alone
+/// leaves a cell without a hand.
+const NO_HAND: &str = concat!(
+    r#"{"technique":"what-if-short","actions":["#,
+    r#"{"kind":"eliminate","cell":{"row":5,"col":0},"hand":1}],"#,
+    r#""reason":{"kind":"what-if","cell":{"row":5,"col":0},"assumed":1,"chain":[],"#,
+    r#""contradiction":{"kind":"no-hand","cell":{"row":4,"col":1},"excluded":["#,
+    r#"{"cell":{"row":4,"col":1},"hand":0,"why":{"kind":"quota","line":{"row":4},"#,
+    r#""cells":[{"row":4,"col":3},{"row":4,"col":4}]}},"#,
+    r#"{"cell":{"row":4,"col":1},"hand":1,"why":{"kind":"linked","#,
+    r#""edge":{"row":4,"col":0,"dir":"right"},"via":{"row":4,"col":0},"hand":1,"#,
+    r#""why":{"kind":"quota","line":{"col":0},"#,
+    r#""cells":[{"row":3,"col":0},{"row":5,"col":0}]}}},"#,
+    r#"{"cell":{"row":4,"col":1},"hand":2,"why":{"kind":"linked","#,
+    r#""edge":{"row":4,"col":1,"dir":"down"},"via":{"row":5,"col":1},"hand":1,"#,
+    r#""why":{"kind":"quota","line":{"row":5},"#,
+    r#""cells":[{"row":5,"col":0},{"row":5,"col":2}]}}}]}}}"#,
+);
+
+/// Another one, whose assumed hand leaves a row without a place for paper.
+const NO_PLACE: &str = concat!(
+    r#"{"technique":"what-if-short","actions":["#,
+    r#"{"kind":"eliminate","cell":{"row":4,"col":5},"hand":1}],"#,
+    r#""reason":{"kind":"what-if","cell":{"row":4,"col":5},"assumed":1,"chain":[],"#,
+    r#""contradiction":{"kind":"no-place","line":{"row":3},"hand":1,"cells":[],"blocked":["#,
+    r#"{"cell":{"row":3,"col":1},"hand":1,"why":{"kind":"linked","#,
+    r#""edge":{"row":3,"col":1,"dir":"down"},"via":{"row":4,"col":1},"hand":1,"#,
+    r#""why":{"kind":"quota","line":{"row":4},"#,
+    r#""cells":[{"row":4,"col":2},{"row":4,"col":5}]}}},"#,
+    r#"{"cell":{"row":3,"col":5},"hand":1,"why":{"kind":"quota","line":{"col":5},"#,
+    r#""cells":[{"row":0,"col":5},{"row":4,"col":5}]}}]}}}"#,
 );
 
 #[test]
@@ -386,6 +419,101 @@ fn a_line_fit() {
         },
     };
     check_text(&step, LINE_FIT);
+}
+
+/// The step that rules `assumed` out in the cell because of `contradiction`,
+/// without a move.
+fn refuted(at: Cell, assumed: Hand, contradiction: Contradiction) -> Step {
+    Step {
+        technique: Technique::WhatIfShort,
+        actions: vec![Action::Eliminate {
+            cell: at,
+            hand: assumed,
+        }],
+        reason: Reason::WhatIf {
+            cell: at,
+            assumed,
+            chain: vec![],
+            contradiction,
+        },
+    }
+}
+
+#[test]
+fn a_what_if_that_leaves_a_cell_without_a_hand() {
+    let (left, below) = (
+        Edge::new(cell(4, 0), Dir::Right),
+        Edge::new(cell(4, 1), Dir::Down),
+    );
+    let contradiction = Contradiction::NoHand {
+        cell: cell(4, 1),
+        excluded: [
+            excluded(4, 1, R, quota(Line::Row(4), &[3, 4])),
+            excluded(
+                4,
+                1,
+                P,
+                linked(left, cell(4, 0), P, quota(Line::Col(0), &[3, 5])),
+            ),
+            excluded(
+                4,
+                1,
+                S,
+                linked(below, cell(5, 1), P, quota(Line::Row(5), &[0, 2])),
+            ),
+        ],
+    };
+    check_text(&refuted(cell(5, 0), P, contradiction), NO_HAND);
+}
+
+#[test]
+fn a_what_if_that_leaves_a_hand_without_a_place() {
+    let below = Edge::new(cell(3, 1), Dir::Down);
+    let contradiction = Contradiction::NoPlace {
+        line: Line::Row(3),
+        hand: P,
+        cells: vec![],
+        blocked: vec![
+            excluded(
+                3,
+                1,
+                P,
+                linked(below, cell(4, 1), P, quota(Line::Row(4), &[2, 5])),
+            ),
+            excluded(3, 5, P, quota(Line::Col(5), &[0, 4])),
+        ],
+    };
+    check_text(&refuted(cell(4, 5), P, contradiction), NO_PLACE);
+}
+
+#[test]
+fn a_contradiction_has_the_fields_of_its_kind_and_no_other() {
+    for text in [NO_HAND, NO_PLACE] {
+        let step: Value = serde_json::from_str(text).unwrap();
+        let mut json = step["reason"]["contradiction"].clone();
+        json["round"] = json!(1);
+        assert!(refused::<Contradiction>(json.clone()).contains("unknown field `round`"));
+        json.as_object_mut().unwrap().remove("round");
+        let fields: Vec<String> = json.as_object().unwrap().keys().cloned().collect();
+        for field in fields {
+            let mut json = json.clone();
+            json.as_object_mut().unwrap().remove(&field);
+            let message = refused::<Contradiction>(json);
+            assert!(
+                message.contains(&format!("missing field `{field}`")),
+                "{message}"
+            );
+        }
+    }
+
+    // A cell without a hand has a certificate for each of the three.
+    let step: Value = serde_json::from_str(NO_HAND).unwrap();
+    let mut json = step["reason"]["contradiction"].clone();
+    let entry = json["excluded"].as_array_mut().unwrap().pop().unwrap();
+    assert!(refused::<Contradiction>(json.clone()).contains("invalid length 2"));
+    let entries = json["excluded"].as_array_mut().unwrap();
+    entries.extend([entry.clone(), entry]);
+    assert!(refused::<Contradiction>(json).contains("invalid length 4"));
 }
 
 #[test]
