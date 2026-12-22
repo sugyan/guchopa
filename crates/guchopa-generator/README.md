@@ -247,10 +247,10 @@ Nothing in an attempt is approximated or cut short to save time: every removal i
 described, and the measured times leave room. The
 [table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
 made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
-average there at 4x4 and 6x6. At 8x8 it took 8 to 26 milliseconds, of which 7 went into drawing the
+average there at 4x4 and 6x6. At 8x8 it took 7 to 19 milliseconds, of which 7 went into drawing the
 full board. A whole call of `generate` took less than 50 milliseconds on average for every request.
 The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
-longest call of the sample took 0.22 seconds, for a hard puzzle of 8x8 in the mixed style.
+longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mixed style.
 
 ## Full boards
 
