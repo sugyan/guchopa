@@ -155,7 +155,7 @@ describe("the start", () => {
     await user.click(button("Generate"));
     await board(6);
     expect(screen.queryByText(UNREADABLE)).toBeNull();
-    expect(address()).toBe("/?size=6&style=mixed&seed=4");
+    expect(address()).toBe("/?size=6&difficulty=easy&style=mixed&seed=4");
     expect(added()).toBe(1);
 
     await user.click(button("New puzzle"));
@@ -192,10 +192,10 @@ describe("the start", () => {
     expect(added()).toBe(0);
   });
 
-  it("drops a difficulty that the size of a link does not offer", async () => {
+  it("takes the nearest difficulty for one that the size of a link does not offer", async () => {
     const { added } = visit("/?size=4&difficulty=master&seed=5");
     await board(4);
-    expect(address()).toBe("/?size=4&style=mixed&seed=5");
+    expect(address()).toBe("/?size=4&difficulty=easy&style=mixed&seed=5");
     expect(added()).toBe(0);
   });
 
@@ -315,7 +315,7 @@ describe("the address", () => {
     await form();
     await user.click(button("Generate"));
     await board(6);
-    expect(address()).toBe("/guchopa/?size=6&style=mixed&seed=2");
+    expect(address()).toBe("/guchopa/?size=6&difficulty=easy&style=mixed&seed=2");
     await user.click(button("New puzzle"));
     expect(address()).toBe("/guchopa/");
   });
@@ -364,6 +364,7 @@ describe("the title of the page", () => {
   it("follows the puzzles and the form through the history", async () => {
     const { user } = visit("/", engineWithSeeds("0", "1"));
     await form();
+    await user.click(screen.getByRole("radio", { name: "Any" }));
     await user.click(button("Generate"));
     await board(6);
     // No difficulty was asked for: the title has the one that the puzzle was rated.
@@ -398,7 +399,7 @@ describe("going back and forward", () => {
     await user.click(screen.getByRole("radio", { name: /^4\s×\s4$/ }));
     await user.click(button("Generate"));
     await board(4);
-    expect(address()).toBe("/?size=4&style=mixed&seed=1");
+    expect(address()).toBe("/?size=4&difficulty=easy&style=mixed&seed=1");
     expect(generate).toHaveBeenCalledTimes(2);
 
     await travel("back");
@@ -408,13 +409,14 @@ describe("going back and forward", () => {
 
     await travel("back");
     await board(6);
-    expect(address()).toBe("/?size=6&style=mixed&seed=0");
+    expect(address()).toBe("/?size=6&difficulty=easy&style=mixed&seed=0");
     expect(givens()).toBe(count(fixtures.easy6.puzzle.givens));
     expect(generate).toHaveBeenCalledTimes(3);
     expect(generate).toHaveBeenLastCalledWith({
       rules: { hands: 2 },
       size: 6,
       seed: "0",
+      difficulty: "easy",
       style: "mixed",
     });
 
@@ -428,7 +430,7 @@ describe("going back and forward", () => {
     await form();
     await travel("forward");
     await board(4);
-    expect(address()).toBe("/?size=4&style=mixed&seed=1");
+    expect(address()).toBe("/?size=4&difficulty=easy&style=mixed&seed=1");
   });
 
   it("adds no entries of its own while it follows the history", async () => {

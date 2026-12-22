@@ -99,9 +99,18 @@ function Game({ engine }: { engine: Engine }) {
 `PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
 for the chosen size and style, and the choice of the game appears when the engine lists more than
-one. The difficulties of that list are those that can be asked for. A puzzle that is asked for
+one. The form starts with the easiest puzzles of 6 by 6 cells with mixed clues, or what comes
+nearest to them. Where another size or style does not have the chosen difficulty, the hardest one
+below it takes its place, or the easiest one when none is below it.
+
+The difficulties of that list are those that can be asked for. A puzzle that is asked for
 without one, with the choice "Any", has whatever rating came up, and that can be a rating that
 the list does not hold: the badge above the board then shows it, and the form stays as it was.
+"Any" is chosen only by a person or by an initial request without a difficulty, never by the form
+itself: the generator of this project makes a puzzle comfortable, in the way that
+[How to play](../../docs/rules.md#the-five-difficulties) describes, only when an easy or a medium
+one is asked for.
+
 "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
 "New puzzle" returns to the form with the settings kept and the seed field empty, so the next
 puzzle is another one. When the engine turns a request down, the form says why, in the place of
@@ -143,8 +152,9 @@ An initial request is generated as soon as the engine has said what it offers, a
 that list like the form: where the engine does not offer its game, its size, its style or its
 difficulty, the nearest request that the engine offers is generated in its place, with the same
 seed. The nearest size is taken, mixed clues or else the first style in place of a style that the
-size does not have, and any difficulty in place of one that the size and style do not offer.
-`onGenerated` reports the request that was generated.
+size does not have, and for a difficulty that the size and style do not offer the hardest one
+below it, or the easiest one. A request without a difficulty stays one, so an old link leads to
+the puzzle that it always led to. `onGenerated` reports the request that was generated.
 
 The app keeps nothing outside itself: it never reads or writes the address bar or the storage of
 the browser. A host that wants links to puzzles passes the request of a link as `initialRequest`

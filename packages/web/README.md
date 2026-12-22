@@ -33,14 +33,15 @@ so that the mistake can be seen and corrected. Other parameters are ignored.
 
 A link that reads well but asks for something the engine does not offer leads to the nearest
 puzzle that it offers: the nearest size, mixed clues in place of a style that the size does not
-have, and any difficulty in place of one that the size and style do not offer, always with the
-seed of the link. The address is corrected in place, without a new entry of the history, so it
-says what is on show.
+have, and the hardest difficulty below one that the size and style do not offer, or the easiest
+one where none is below it, always with the seed of the link. The address is corrected in place,
+without a new entry of the history, so it says what is on show.
 
 A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
 be a rating that cannot be asked for with the size and style of the link: the engine lists the
 difficulties that it can aim at, and now and then a seed gives a puzzle that is harder than all
-of them. The badge and the title of the page show the rating; the address stays without one.
+of them. The badge and the title of the page show the rating; the address stays without one. The
+form starts with the easiest puzzles, so it makes such a link only for a visitor who chose "Any".
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle

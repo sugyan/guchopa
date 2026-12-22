@@ -134,7 +134,8 @@ describe("the form", () => {
     expect(choices("Difficulty")).toEqual(["Any", "Easy", "Medium", "Expert", "Master"]);
     expect(size(6)).toBeChecked();
     expect(radio("Mixed")).toBeChecked();
-    expect(radio("Any")).toBeChecked();
+    // The easiest puzzles are the first ones; any difficulty is a choice of its own.
+    expect(radio("Easy")).toBeChecked();
     expect(seedField()).toHaveValue("");
     expect(seedField()).toHaveAccessibleDescription(
       "Optional. The same seed and settings always give the same puzzle.",
@@ -192,10 +193,35 @@ describe("the form", () => {
 
     // The smallest board has no medium puzzles: the choice falls back for good.
     await user.click(size(4));
-    expect(radio("Any")).toBeChecked();
+    expect(radio("Easy")).toBeChecked();
     await user.click(size(6));
-    expect(radio("Any")).toBeChecked();
+    expect(radio("Easy")).toBeChecked();
     expect(radio("Mixed")).toBeChecked();
+
+    // Down to the hardest puzzles below the chosen ones, and up where none are easier.
+    await user.click(radio("Hard"));
+    await user.click(radio("Mostly signs"));
+    expect(radio("Medium")).toBeChecked();
+    await user.click(radio("Easy"));
+    await user.click(radio("Hands only"));
+    expect(radio("Medium")).toBeChecked();
+  });
+
+  it("keeps the choice of any difficulty, which every size and style has", async () => {
+    const engine = offering(rich);
+    const generate = vi.spyOn(engine, "generate");
+    const { user } = setup({ engine });
+    await form();
+    await user.click(radio("Any"));
+    await user.click(radio("Hands only"));
+    expect(radio("Any")).toBeChecked();
+    await user.click(size(4));
+    expect(radio("Any")).toBeChecked();
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(generate.mock.calls[0]?.[0]).not.toHaveProperty("difficulty");
+    await user.click(button("New puzzle"));
+    expect(radio("Any")).toBeChecked();
   });
 
   it("says so when the engine offers nothing", async () => {
@@ -308,6 +334,7 @@ describe("the seed", () => {
       rules: { hands: 2 },
       size: 6,
       seed: "41",
+      difficulty: "easy",
       style: "mixed",
     });
   });
@@ -429,7 +456,7 @@ describe("generating", () => {
       within(summary)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["6 × 6", "Mixed", "Any difficulty", "Seed 123456789"]);
+    ).toEqual(["6 × 6", "Mixed", "Easy", "Seed 123456789"]);
   });
 
   it("names the difficulty that was asked for, next to the one the puzzle has", async () => {
@@ -460,6 +487,7 @@ describe("generating", () => {
     await form();
     await user.click(size(4));
     expect(choices("Difficulty")).toEqual(["Any", "Easy"]);
+    await user.click(radio("Any"));
     await user.click(button("Generate"));
     await screen.findByRole("grid");
 
@@ -937,7 +965,13 @@ describe("an initial request", () => {
       initialRequest: { rules: { hands: 2 }, size: 4, seed: "8", difficulty: "hard" },
     });
     await screen.findByRole("grid", { name: "Puzzle board, 4 by 4 cells" });
-    const nearest = { rules: { hands: 2 }, size: 4, seed: "8", style: "mixed" };
+    const nearest = {
+      rules: { hands: 2 },
+      size: 4,
+      seed: "8",
+      difficulty: "easy",
+      style: "mixed",
+    };
     expect(generate).toHaveBeenCalledTimes(1);
     expect(generate).toHaveBeenCalledWith(nearest);
     expect(onGenerated).toHaveBeenCalledTimes(1);
@@ -949,6 +983,20 @@ describe("an initial request", () => {
     // The form shows what was generated, not what was asked for.
     await user.click(button("New puzzle"));
     expect(size(4)).toBeChecked();
+    expect(radio("Easy")).toBeChecked();
+  });
+
+  it("asks for no difficulty where it names none, and neither does the form after it", async () => {
+    const engine = engineWith();
+    const generate = vi.spyOn(engine, "generate");
+    const unnamed: GenerateRequest = { rules: { hands: 2 }, size: 6, seed: "1" };
+    const { user, onGenerated } = setup({ engine, initialRequest: unnamed });
+    await screen.findByRole("grid");
+    // A link that was made without a difficulty leads to the puzzle that it always led to.
+    expect(generate).toHaveBeenCalledWith(unnamed);
+    expect(onGenerated.mock.calls[0]?.[0]).toBe(unnamed);
+    expect(screen.getByText("Difficulty: Medium")).toBeInTheDocument();
+    await user.click(button("New puzzle"));
     expect(radio("Any")).toBeChecked();
   });
 
