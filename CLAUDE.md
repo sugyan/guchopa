@@ -393,11 +393,11 @@ never add `rand` or `getrandom` to it.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
   the table does not list is refused before a random number is drawn
-  (`GeneratorParams::is_offered`), which includes three hands until that game can be rated and
-  the boards above 8x8, although `sample_solution` draws them. `generate` makes attempts, each
-  from where the random numbers of the one before stopped: a full board, the removal under the
-  cap (the difficulty of the request, or `master` without one) and the rating by the logic
-  solver with its default limits. Without a difficulty the first attempt is the puzzle; with
+  (`GeneratorParams::is_offered`), which includes three hands until the generator serves that
+  game and the boards above 8x8, although `sample_solution` draws them. `generate` makes
+  attempts, each from where the random numbers of the one before stopped: a full board, the
+  removal under the cap (the difficulty of the request, or `master` without one) and the rating
+  by the logic solver with its default limits. Without a difficulty the first attempt is the puzzle; with
   one, the first attempt whose rating is that difficulty. After `MAX_ATTEMPTS` the error is
   `TargetNotReached` with the ratings that were seen. `supported_sizes` lists the sizes of a
   game that the table has.

@@ -1039,7 +1039,7 @@ mod tests {
             assert!(error.message.contains(expected), "{value}: {error}");
         }
         // The same puzzle under the rules of the other game is a puzzle,
-        // and the solver does not know that game.
+        // and the module does not serve that game yet.
         let error = served(json!({ "puzzle": odd, "board": board })).unwrap_err();
         assert_eq!(error.code, ErrorCode::Unsupported);
     }
