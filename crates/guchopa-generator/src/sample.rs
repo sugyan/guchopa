@@ -826,6 +826,37 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "draws 10,000 boards of size 9, which takes minutes without optimisation"]
+    fn boards_of_size_9_have_as_many_equal_neighbours_as_uniform_ones() {
+        // The example `sampler_stats` draws boards of this size exactly
+        // uniformly by another method, and a million of them have 28.047
+        // pairs of neighbouring cells with the same hand on average, with a
+        // standard error of 0.004. Boards that are drawn in another way
+        // differ: with rows from the table of the lines alone there would be
+        // 28.4, and the first boards that the exact solver finds in a random
+        // order have more than 32.
+        let equal_neighbours = |solution: &Solution| {
+            let equal = |line: Line| {
+                let hands: Vec<Hand> = solution.line(line).collect();
+                hands.windows(2).filter(|pair| pair[0] == pair[1]).count()
+            };
+            Line::all(9).map(equal).sum::<usize>() as f64
+        };
+        let boards = 10_000;
+        let mut rng = GameRng::new(9);
+        let (mut sum, mut squares) = (0.0, 0.0);
+        for _ in 0..boards {
+            let equal = equal_neighbours(&sample_solution(&mut rng, THREE, 9).unwrap());
+            sum += equal;
+            squares += equal * equal;
+        }
+        let mean = sum / f64::from(boards);
+        let error = ((squares / f64::from(boards) - mean * mean) / f64::from(boards)).sqrt();
+        assert!((mean - 28.047).abs() < 4.0 * error, "{mean} +- {error}");
+        assert!(error < 0.05, "{error}");
+    }
+
     /// The mean number of cells in which the board of a chain agrees with
     /// the board it started from, less what two boards without a relation
     /// agree in, which is half the cells with two hands and a third of them
