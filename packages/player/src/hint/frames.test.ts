@@ -219,7 +219,7 @@ describe("simple steps", () => {
     const same = framesOf(sampleSteps.signSame);
     expect(same[0]?.highlight).toEqual({ lines: [{ row: 3 }] });
     expect(texts(defined(same[1]))).toEqual([
-      "In row 4, a =\u00a0sign joins the cells in columns 2 and 3: they hold the same hand. " +
+      "In row 4, an =\u00a0sign joins the cells in columns 2 and 3: they hold the same hand. " +
         "The cell in column 3 holds paper.",
       "So the cell in column 2 must be paper.",
     ]);
@@ -235,7 +235,7 @@ describe("simple steps", () => {
   test("the = pairs point at their sign", () => {
     const capped = defined(framesOf(sampleSteps.equalPairCapped)[1]);
     expect(texts(capped)).toEqual([
-      "In column 2, a =\u00a0sign joins the empty cells in rows 2 and 3: they hold the same hand. " +
+      "In column 2, an =\u00a0sign joins the empty cells in rows 2 and 3: they hold the same hand. " +
         "Next to them, the cell in row 4 holds rock, so rock in both would make three in a row.",
       "So the cells in rows 2 and 3 must be paper.",
     ]);
@@ -246,7 +246,7 @@ describe("simple steps", () => {
 
     const quota = defined(framesOf(sampleSteps.equalPairQuota)[1]);
     expect(texts(quota)).toEqual([
-      "In column 2, a =\u00a0sign joins the empty cells in rows 3 and 4: they hold the same hand. " +
+      "In column 2, an =\u00a0sign joins the empty cells in rows 3 and 4: they hold the same hand. " +
         "The column may hold paper in 4 cells and already does in 3, " +
         "so there is no room for two more.",
       "So the cells in rows 3 and 4 must be rock.",
@@ -267,7 +267,7 @@ describe("simple steps", () => {
   test("a balanced block names its four cells and the pairs beside it", () => {
     const frame = defined(framesOf(sampleSteps.balancedBlock)[1]);
     expect(texts(frame)).toEqual([
-      "In column 5, rows 3 to 6 are empty and a =\u00a0sign joins the middle two. Whatever those " +
+      "In column 5, rows 3 to 6 are empty and an =\u00a0sign joins the middle two. Whatever those " +
         "two hold, the cells beside them hold the other hand, so the four cells hold paper " +
         "exactly twice.",
       "In column 5, a ×\u00a0sign joins the empty cells in rows 7 and 8: exactly one of them is paper.",
@@ -496,7 +496,7 @@ describe("what-if steps", () => {
         "Then… (2 of 2)",
         "The cell in row 3 is still empty for this step, which follows from the same board as " +
           "the step that filled it.",
-        "In column 2, a =\u00a0sign joins the cells in rows 2 and 3: they hold the same hand. " +
+        "In column 2, an =\u00a0sign joins the cells in rows 2 and 3: they hold the same hand. " +
           "The cell in row 2 holds rock.",
         "So the cell in row 3 must be rock.",
       ],
@@ -600,7 +600,7 @@ describe("what-if steps", () => {
     expect(texts(defined(capped))).toEqual([
       "The cell in column 2 is shown empty again: this step follows from the same board as " +
         "the step that filled it.",
-      "In row 1, a =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand. " +
+      "In row 1, an =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand. " +
         "Next to them, the cell in column 3 holds rock, so rock in both would make three in a row.",
       "So the cell in column 1 must be paper.",
     ]);
@@ -760,7 +760,7 @@ describe("what-if steps", () => {
     expect([frame.title, ...texts(frame)]).toEqual([
       "Then… (3 of 4)",
       "Row 2 may hold paper in 3 cells and holds it in 1, so it needs exactly two more. " +
-        "A =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand.",
+        "An =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand.",
       "If both were paper, the row would have all its paper: every other empty cell would be " +
         "rock, and columns 3 to 5 would hold rock three times in a row.",
       "So the cell in column 1 must be rock.",
@@ -1123,7 +1123,7 @@ describe("a last-pair", () => {
       ["When a line needs two more of a hand, try both in an empty = pair.", "Look at row 5."],
       [
         "Row 5 may hold rock in 3 cells and holds it in 1, so it needs exactly two more. " +
-          "A = sign joins the empty cells in columns 1 and 2: they hold the same hand.",
+          "An = sign joins the empty cells in columns 1 and 2: they hold the same hand.",
       ],
       [
         "If both were rock, the row would have all its rock: every other empty cell would be " +
@@ -1204,7 +1204,7 @@ describe("a last-pair", () => {
     expect(frames.slice(1).map((frame) => texts(frame))).toEqual([
       [
         "Column 4 may hold paper in 3 cells and holds it in 1, so it needs exactly two more. " +
-          "A = sign joins the empty cells in rows 5 and 6: they hold the same hand.",
+          "An = sign joins the empty cells in rows 5 and 6: they hold the same hand.",
       ],
       [
         "If both were paper, the column would have all its paper: every other empty cell would " +
@@ -1248,7 +1248,7 @@ describe("a last-pair", () => {
     expect([move.title, ...texts(move)]).toEqual([
       "Then… (1 of 3)",
       "Column 1 may hold paper in 3 cells and holds it in 1, so it needs exactly two more. " +
-        "A = sign joins the empty cells in rows 5 and 6: they hold the same hand.",
+        "An = sign joins the empty cells in rows 5 and 6: they hold the same hand.",
       "If both were paper, the column would have all its paper: every other empty cell would " +
         "be rock, and rows 2 to 4 would hold rock three times in a row.",
       "So the cells in rows 5 and 6 must be rock.",

@@ -139,7 +139,7 @@ describe("hint texts", () => {
   it("says what a sign means", () => {
     const cells = [at(0, 2), at(0, 3)] as const;
     expect(hints.sign({ line: row, sign: "same", cells, from: cells[0], hand: "rock" })).toBe(
-      "In row 1, a =\u00a0sign joins the cells in columns 3 and 4: they hold the same hand. " +
+      "In row 1, an =\u00a0sign joins the cells in columns 3 and 4: they hold the same hand. " +
         "The cell in column 3 holds rock.",
     );
     expect(hints.sign({ line: row, sign: "differ", cells, from: cells[1], hand: "paper" })).toBe(
@@ -160,7 +160,7 @@ describe("hint texts", () => {
       "That makes 3, as many as the row may hold.",
     );
     expect(hints.equalPairQuota({ ...count, count: 2, pair: [at(3, 5), at(4, 5)] })).toBe(
-      "In column 6, a =\u00a0sign joins the empty cells in rows 4 and 5: they hold the same hand. " +
+      "In column 6, an =\u00a0sign joins the empty cells in rows 4 and 5: they hold the same hand. " +
         "The column may hold paper in 3 cells and already does in 2, " +
         "so there is no room for two more.",
     );
@@ -181,7 +181,7 @@ describe("hint texts", () => {
     );
     const block = (start: number) => [0, 1, 2, 3].map((offset) => at(start + offset, 5));
     expect(hints.blocks({ line: col, blocks: [block(0), block(4)], hand: "rock" })).toBe(
-      "In column 6, rows 1 to 4 and rows 5 to 8 are empty and a =\u00a0sign joins the middle two " +
+      "In column 6, rows 1 to 4 and rows 5 to 8 are empty and an =\u00a0sign joins the middle two " +
         "of each group. Whatever those two hold, the cells beside them hold the other hand, " +
         "so each group holds rock exactly twice.",
     );
@@ -196,7 +196,7 @@ describe("hint texts", () => {
         hand: "paper",
       }),
     ).toBe(
-      "In row 1, a =\u00a0sign joins the empty cells in columns 2 and 3: they hold the same hand. " +
+      "In row 1, an =\u00a0sign joins the empty cells in columns 2 and 3: they hold the same hand. " +
         "Next to them, the cell in column 1 holds paper, so paper in both would make three " +
         "in a row.",
     );
@@ -228,13 +228,13 @@ describe("hint texts", () => {
     const pair = [at(0, 0), at(0, 1)] as const;
     expect(hints.lastPair({ line: row, hand: "rock", count: 1, quota: 3, pair })).toBe(
       "Row 1 may hold rock in 3 cells and holds it in 1, so it needs exactly two more. " +
-        "A =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand.",
+        "An =\u00a0sign joins the empty cells in columns 1 and 2: they hold the same hand.",
     );
     expect(
       hints.lastPair({ line: col, hand: "paper", count: 0, quota: 2, pair: [at(2, 5), at(3, 5)] }),
     ).toBe(
       "Column 6 may hold paper in 2 cells and holds none yet, so it needs exactly two more. " +
-        "A =\u00a0sign joins the empty cells in rows 3 and 4: they hold the same hand.",
+        "An =\u00a0sign joins the empty cells in rows 3 and 4: they hold the same hand.",
     );
     expect(hints.lastPairRefuted({ line: row, pair, hand: "rock" })).toBe(
       "The two cells hold the same hand, and it cannot be rock.",
@@ -466,7 +466,7 @@ describe("the rules of the game", () => {
   });
 
   it("keeps a sign and the word after it together", () => {
-    expect(help.signs).toBe("A = sign joins two equal hands, a × sign joins two different hands.");
+    expect(help.signs).toBe("An = sign joins two equal hands, a × sign joins two different hands.");
   });
 });
 

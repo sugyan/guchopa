@@ -475,6 +475,12 @@ function boardBefore(cells: readonly Cell[], steps: number): string {
 /** A sign and the word after it stay on one line, hence the no-break spaces around here. */
 const SIGNS = { same: "=", differ: "×" } as const;
 
+/** A sign with the article that its name takes: "an equals sign", "a cross". */
+const A_SIGN = {
+  same: `an ${SIGNS.same}\u00a0sign`,
+  differ: `a ${SIGNS.differ}\u00a0sign`,
+} as const;
+
 const SIGN_MEANINGS = {
   same: "they hold the same hand",
   differ: "they hold different hands",
@@ -509,7 +515,7 @@ const hints: HintMessages = {
       description: "An empty =\u00a0pair next to a hand cannot hold that hand twice.",
     },
     "equal-pair-quota": {
-      name: "No room for a =\u00a0pair",
+      name: "No room for an =\u00a0pair",
       description: "An empty =\u00a0pair needs room for the same hand twice.",
     },
     "cross-pair-count": {
@@ -562,17 +568,17 @@ const hints: HintMessages = {
     `In ${lineName(line)}, the empty cell in ${placesIn(line, [middle])} lies between two cells ` +
     `that hold ${hand}. A third ${hand} there would make three in a row.`,
   sign: ({ line, sign, cells, from, hand }) =>
-    `In ${lineName(line)}, a ${SIGNS[sign]}\u00a0sign joins ${cellsIn(line, cells)}: ` +
+    `In ${lineName(line)}, ${A_SIGN[sign]} joins ${cellsIn(line, cells)}: ` +
     `${SIGN_MEANINGS[sign]}. ${capitalised(cellsIn(line, [from]))} holds ${hand}.`,
   quotaFull: ({ line, hand, count }) =>
     `${capitalised(lineName(line))} already holds ${hand} in ${count} cells, ` +
     `as many as a ${lineNoun(line)} may hold.`,
   equalPairCapped: ({ line, pair, cap, hand }) =>
-    `In ${lineName(line)}, a =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `In ${lineName(line)}, an =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. Next to them, ${cellsIn(line, [cap])} holds ${hand}, ` +
     `so ${hand} in both would make three in a row.`,
   equalPairQuota: ({ line, pair, hand, count, quota }) =>
-    `In ${lineName(line)}, a =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `In ${lineName(line)}, an =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. The ${lineNoun(line)} may hold ${hand} in ${quota} cells and ` +
     `already does in ${count}, so there is no room for two more.`,
   crossPairs: ({ line, pairs, hand }) =>
@@ -585,10 +591,10 @@ const hints: HintMessages = {
   blocks: ({ line, blocks: groups, hand }) => {
     const spans = listed(groups.map((cells) => spanIn(line, cells)));
     return groups.length === 1
-      ? `In ${lineName(line)}, ${spans} are empty and a =\u00a0sign joins the middle two. ` +
+      ? `In ${lineName(line)}, ${spans} are empty and an =\u00a0sign joins the middle two. ` +
           `Whatever those two hold, the cells beside them hold the other hand, ` +
           `so the four cells hold ${hand} exactly twice.`
-      : `In ${lineName(line)}, ${spans} are empty and a =\u00a0sign joins the middle two of ` +
+      : `In ${lineName(line)}, ${spans} are empty and an =\u00a0sign joins the middle two of ` +
           `each group. Whatever those two hold, the cells beside them hold the other hand, ` +
           `so each group holds ${hand} exactly twice.`;
   },
@@ -614,7 +620,7 @@ const hints: HintMessages = {
   lastPair: ({ line, pair, hand, count, quota }) =>
     `${capitalised(lineName(line))} may hold ${hand} in ${quota} cells and ` +
     `${count === 0 ? "holds none yet" : `holds it in ${count}`}, so it needs exactly two more. ` +
-    `A =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ${SIGN_MEANINGS.same}.`,
+    `An =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ${SIGN_MEANINGS.same}.`,
   lastPairTrial: ({ line, hand, other, rest, flaw }) => {
     const broken =
       flaw.kind === "triple"
@@ -739,7 +745,7 @@ const help: HelpMessages = {
   balanceExample: ({ fine, line, hand, count, quota }) =>
     `${capitalised(lineName(fine))} is fine. ${capitalised(lineName(line))} holds ${hand} ` +
     `in ${count} cells, but it may hold it in ${quota} only.`,
-  signs: "A =\u00a0sign joins two equal hands, a ×\u00a0sign joins two different hands.",
+  signs: "An =\u00a0sign joins two equal hands, a ×\u00a0sign joins two different hands.",
   signsExample: "Equal hands around every =\u00a0sign, different hands around every ×\u00a0sign.",
   playTitle: "Playing",
   tap: (hands) => `Tap or click a cell to change it: empty, ${hands.join(", ")}, and empty again.`,
