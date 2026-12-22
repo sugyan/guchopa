@@ -39,6 +39,9 @@ fn told(step: &Step) -> String {
             (line, Some(*hand))
         }
         Reason::LineEnumeration { line, .. } => (*line, None),
+        Reason::LastHand { .. } | Reason::LastPlace { .. } => {
+            panic!("the two-hand game has no such reason: {step:?}")
+        }
         Reason::WhatIf { .. } => panic!("a what-if is no instance of a line"),
     };
     let mut text = step.technique.to_string();

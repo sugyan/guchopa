@@ -12,7 +12,9 @@
 //! | `Technique`     | its name, such as `"quota-full"` or `"what-if-short"`   |
 //! | `Action`        | `{ "kind": "place", "cell": ..., "hand": 1 }`, or the kind `eliminate` |
 //! | `Step`          | `{ "technique": ..., "actions": [...], "reason": ... }` |
-//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and twelve more kinds |
+//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and fourteen more kinds |
+//! | `Excluded`      | `{ "cell": ..., "hand": 0, "why": ... }`                |
+//! | `Exclusion`     | `{ "kind": "quota", "line": ..., "cells": [...] }` and six more kinds |
 //! | `Blocked`       | `{ "cell": ..., "witness": ... }`                       |
 //! | `CappedPair`    | `{ "cells": [..., ...], "cap": ... }`                   |
 //! | `Witness`       | `{ "kind": "triple", "cells": [...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
@@ -21,8 +23,10 @@
 //! | `Hint`          | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
 //!
 //! The kind of a reason is the name of its technique, except that the two
-//! what-if techniques share the kind `what-if`. The fields of a reason are
-//! those of [`Reason`], under the same names and in the same order.
+//! what-if techniques share the kind `what-if` and that the `linked-` and
+//! the `chained-` form of `last-hand` and of `last-place` have the kind of
+//! the plain form. The fields of a reason are those of [`Reason`], under the
+//! same names and in the same order, and so are the fields of an exclusion.
 //!
 //! Reading is as strict as in `guchopa-core`: a value with named fields is
 //! read from a map of exactly these fields and from nothing else, and a
@@ -40,8 +44,8 @@ use serde::ser::{Serialize, Serializer};
 
 use super::hint::Hint;
 use super::step::{
-    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
-    Witness,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
+    Reason, Step, Technique, Witness,
 };
 
 /// The JSON shape of a type with named fields: a copy of its declaration
@@ -192,7 +196,7 @@ impl<'de> Deserialize<'de> for Technique {
         from_name(
             deserializer,
             "a technique",
-            &Technique::LADDER,
+            &Technique::ALL,
             Technique::name,
         )
     }
@@ -226,7 +230,7 @@ struct StepShape {
 shaped!(Step, StepShape, "a step");
 
 /// The JSON shape of a [`Reason`]. The kinds are the names of the
-/// techniques; both what-if techniques have the kind `what-if`.
+/// techniques; techniques that share a kind of reason share its name.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(
     remote = "Reason",
@@ -309,6 +313,17 @@ enum ReasonShape {
         total: u16,
         completions: Vec<Vec<Hand>>,
     },
+    LastHand {
+        cell: Cell,
+        hand: Hand,
+        excluded: [Excluded; 2],
+    },
+    LastPlace {
+        line: Line,
+        hand: Hand,
+        cells: Vec<Cell>,
+        blocked: Vec<Excluded>,
+    },
     WhatIf {
         cell: Cell,
         assumed: Hand,
@@ -318,6 +333,59 @@ enum ReasonShape {
 }
 
 shaped!(Reason, ReasonShape, "a reason");
+
+/// The JSON shape of an [`Excluded`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Excluded", rename = "Excluded", deny_unknown_fields)]
+struct ExcludedShape {
+    cell: Cell,
+    hand: Hand,
+    why: Exclusion,
+}
+
+shaped!(Excluded, ExcludedShape, "an excluded hand");
+
+/// The JSON shape of an [`Exclusion`]. The kind without a field is declared
+/// with an empty list of fields, so that a field next to it is rejected as
+/// unknown.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(
+    remote = "Exclusion",
+    rename = "Exclusion",
+    tag = "kind",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
+enum ExclusionShape {
+    Noted {},
+    Quota {
+        line: Line,
+        cells: Vec<Cell>,
+    },
+    Triple {
+        cells: [Cell; 2],
+    },
+    Differ {
+        edge: Edge,
+    },
+    PairQuota {
+        edge: Edge,
+        line: Line,
+        cells: Vec<Cell>,
+    },
+    PairCapped {
+        edge: Edge,
+        cap: Cell,
+    },
+    Linked {
+        edge: Edge,
+        via: Cell,
+        hand: Hand,
+        why: Box<Exclusion>,
+    },
+}
+
+shaped!(Exclusion, ExclusionShape, "an exclusion");
 
 /// The JSON shape of a [`Blocked`].
 #[derive(serde::Serialize, serde::Deserialize)]

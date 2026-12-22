@@ -151,6 +151,8 @@ fn named(reason: &Reason, puzzle: &Puzzle, cells: &Grid) -> Named {
         Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
+        | Reason::LastHand { .. }
+        | Reason::LastPlace { .. }
         | Reason::WhatIf { .. } => {
             panic!("no move of a chain has this reason: {reason:?}")
         }

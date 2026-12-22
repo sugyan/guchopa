@@ -4,12 +4,12 @@ use std::fmt;
 
 use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 
-/// Every technique with its tier, in the order in which the solver tries
-/// them: the ladder.
+/// Every technique with its tier, in the order of the type, which is the
+/// order of the ladder of either game.
 ///
-/// The tiers and the three limits below are the constants that a calibration
-/// of the difficulty sets. They are defined here and nowhere else.
-const TIERS: [(Technique, Difficulty); 14] = [
+/// The tiers and the limits below are the constants that a calibration of
+/// the difficulty sets. They are defined here and nowhere else.
+const TIERS: [(Technique, Difficulty); 23] = [
     (Technique::Pair, Difficulty::Easy),
     (Technique::Sandwich, Difficulty::Easy),
     (Technique::Sign, Difficulty::Easy),
@@ -22,6 +22,15 @@ const TIERS: [(Technique, Difficulty); 14] = [
     (Technique::GroupCount, Difficulty::Hard),
     (Technique::BalancedBlock, Difficulty::Hard),
     (Technique::LineEnumeration, Difficulty::Hard),
+    (Technique::LastHand, Difficulty::Easy),
+    (Technique::LastPlace, Difficulty::Easy),
+    (Technique::LinkedLastHand, Difficulty::Medium),
+    (Technique::LinkedLastPlace, Difficulty::Medium),
+    (Technique::ChainedLastHand, Difficulty::Hard),
+    (Technique::ChainedLastPlace, Difficulty::Hard),
+    (Technique::LineCount, Difficulty::Hard),
+    (Technique::HandFit, Difficulty::Hard),
+    (Technique::LineFit, Difficulty::Hard),
     (Technique::WhatIfShort, Difficulty::Expert),
     (Technique::WhatIfLong, Difficulty::Master),
 ];
@@ -40,11 +49,27 @@ pub(crate) const LONG_CHAIN: u8 = 12;
 pub(crate) const MAX_COMPLETIONS: u8 = 3;
 
 // The table is indexed by the technique, so it has to list the techniques in
-// the order of their declaration.
+// the order of their declaration. A solver tries the techniques of its game
+// from the cheapest on, and the type is ordered in the same way, so both
+// ladders have to ascend as well.
 const _: () = {
     let mut rung = 0;
     while rung < TIERS.len() {
         assert!(TIERS[rung].0 as usize == rung);
+        rung += 1;
+    }
+    let mut rung = 1;
+    while rung < Technique::LADDER.len() {
+        assert!((Technique::LADDER[rung - 1] as usize) < Technique::LADDER[rung] as usize);
+        rung += 1;
+    }
+    let mut rung = 1;
+    while rung < Technique::THREE_HAND_LADDER.len() {
+        let [lower, upper] = [
+            Technique::THREE_HAND_LADDER[rung - 1],
+            Technique::THREE_HAND_LADDER[rung],
+        ];
+        assert!((lower as usize) < upper as usize);
         rung += 1;
     }
 };
@@ -98,14 +123,26 @@ impl fmt::Display for Difficulty {
 
 /// A technique of the logic solver: one way to conclude what cells hold.
 ///
-/// The techniques are declared, and ordered, as the solver tries them: from
-/// the cheapest to the most demanding. [`Technique::LADDER`] lists them in
-/// that order.
+/// Each of the two games has a ladder of its own, which lists its
+/// techniques as the solver tries them, from the cheapest to the most
+/// demanding: [`Technique::LADDER`] for two hands and
+/// [`Technique::THREE_HAND_LADDER`] for three. [`Technique::Sign`] and the
+/// two what-if techniques are on both. The techniques are declared, and
+/// ordered, so that both ladders ascend: a technique that a game tries
+/// later is the greater one.
 ///
-/// In the descriptions, A is one of the two hands and B is the other one. A
-/// cell is *placed* when its hand is known and *empty* otherwise, and a line
-/// holds each hand `h` times, where `h` is half the size of the board. Every
-/// technique but the last two looks at a single row or column.
+/// A cell is *placed* when its hand is known and *empty* otherwise.
+///
+/// In the descriptions of the techniques up to
+/// [`Technique::LineEnumeration`], A is one of the two hands and B is the
+/// other one, and a line holds each hand `h` times, where `h` is half the
+/// size of the board. Each of them looks at a single row or column.
+///
+/// The techniques from [`Technique::LastHand`] to [`Technique::LineFit`]
+/// belong to the three-hand game, where knowing that a cell does not hold a
+/// hand still leaves two. They read what each empty cell cannot hold off an
+/// [`Exclusion`], which looks at the row, the column and the signs of the
+/// cell and has a *reach*: the number of signs that it looks through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Technique {
     /// Two neighbouring cells of a line hold A. The empty cells next to the
@@ -153,8 +190,43 @@ pub enum Technique {
     /// The ways to complete a line are few enough to list, and some empty
     /// cell holds the same hand in all of them.
     LineEnumeration,
+    /// Three hands: an empty cell cannot hold two of the hands, each for a
+    /// reason that the placed cells of its lines or a placed neighbour show
+    /// (reach 0). It holds the third.
+    LastHand,
+    /// Three hands: a line needs a hand as many times more as it has empty
+    /// cells that can still hold it, and what keeps the hand out of the
+    /// other empty cells has reach 0. All of the former hold the hand.
+    LastPlace,
+    /// Like [`Technique::LastHand`], with a look through one sign at an
+    /// empty neighbour (reach 1) for at least one of the two hands.
+    LinkedLastHand,
+    /// Like [`Technique::LastPlace`], with a look through one sign at an
+    /// empty neighbour (reach 1) for at least one of the cells.
+    LinkedLastPlace,
+    /// Like [`Technique::LastHand`], with a look through a path of two or
+    /// more signs for at least one of the two hands.
+    ChainedLastHand,
+    /// Like [`Technique::LastPlace`], with a look through a path of two or
+    /// more signs for at least one of the cells.
+    ChainedLastPlace,
+    /// Three hands: the empty cells of a line that signs tie together have
+    /// three states at most. A state in which they hold a hand more often
+    /// than the line can still take beside the least that the other empty
+    /// cells hold, or less often than it still needs beside the most that
+    /// they hold, is impossible.
+    LineCount,
+    /// Three hands: like [`Technique::LineCount`], but with every way to
+    /// put the missing hands of one kind into the line written down, which
+    /// also have to leave no three of them in a row.
+    HandFit,
+    /// Three hands: the ways to complete a line are few enough to list. A
+    /// cell that holds the same hand in all of them holds it, and a hand
+    /// that a cell has in none of them is ruled out there.
+    LineFit,
     /// Assuming a hand in an empty cell forces a short chain of deductions
-    /// that ends in a contradiction. The cell holds the other hand.
+    /// that ends in a contradiction. The cell does not hold the hand: with
+    /// two hands it holds the other one.
     WhatIfShort,
     /// Like [`Technique::WhatIfShort`], with a longer chain. The solver
     /// follows a chain up to a limit; a hint for a board on which the
@@ -164,17 +236,54 @@ pub enum Technique {
 }
 
 impl Technique {
-    /// Every technique in the order in which the solver tries them, the
-    /// cheapest first.
-    pub const LADDER: [Technique; 14] = {
-        let mut ladder = [Technique::Pair; 14];
-        let mut rung = 0;
-        while rung < TIERS.len() {
-            ladder[rung] = TIERS[rung].0;
-            rung += 1;
+    /// Every technique of either game, in the order of the type.
+    pub const ALL: [Technique; 23] = {
+        let mut all = [Technique::Pair; 23];
+        let mut index = 0;
+        while index < TIERS.len() {
+            all[index] = TIERS[index].0;
+            index += 1;
         }
-        ladder
+        all
     };
+
+    /// The ladder of the two-hand game: its techniques in the order in
+    /// which the solver tries them, the cheapest first.
+    pub const LADDER: [Technique; 14] = [
+        Technique::Pair,
+        Technique::Sandwich,
+        Technique::Sign,
+        Technique::QuotaFull,
+        Technique::EqualPairCapped,
+        Technique::EqualPairQuota,
+        Technique::CrossPairCount,
+        Technique::LastOne,
+        Technique::LastPair,
+        Technique::GroupCount,
+        Technique::BalancedBlock,
+        Technique::LineEnumeration,
+        Technique::WhatIfShort,
+        Technique::WhatIfLong,
+    ];
+
+    /// The ladder of the three-hand game: its techniques in the order in
+    /// which the solver tries them, the cheapest first.
+    ///
+    /// The solver does not try them yet: it refuses a puzzle of that game.
+    pub const THREE_HAND_LADDER: [Technique; 12] = [
+        Technique::Sign,
+        Technique::LastHand,
+        Technique::LastPlace,
+        Technique::LinkedLastHand,
+        Technique::LinkedLastPlace,
+        Technique::ChainedLastHand,
+        Technique::ChainedLastPlace,
+        Technique::LineCount,
+        Technique::HandFit,
+        Technique::LineFit,
+        Technique::WhatIfShort,
+        Technique::WhatIfLong,
+    ];
 
     /// The name of the technique in kebab case, such as `quota-full`. It
     /// identifies the technique in every data format.
@@ -192,6 +301,15 @@ impl Technique {
             Technique::GroupCount => "group-count",
             Technique::BalancedBlock => "balanced-block",
             Technique::LineEnumeration => "line-enumeration",
+            Technique::LastHand => "last-hand",
+            Technique::LastPlace => "last-place",
+            Technique::LinkedLastHand => "linked-last-hand",
+            Technique::LinkedLastPlace => "linked-last-place",
+            Technique::ChainedLastHand => "chained-last-hand",
+            Technique::ChainedLastPlace => "chained-last-place",
+            Technique::LineCount => "line-count",
+            Technique::HandFit => "hand-fit",
+            Technique::LineFit => "line-fit",
             Technique::WhatIfShort => "what-if-short",
             Technique::WhatIfLong => "what-if-long",
         }
@@ -264,10 +382,17 @@ pub struct Step {
 ///
 /// A reason is a certificate: together with the board that the step was
 /// found on, its fields are enough to check that the actions follow. In the
-/// descriptions, A is the hand of the field `hand` and B is the other hand;
-/// a cell is *placed* when its hand is known and *empty* otherwise. Inside
-/// the chain of a [`Reason::WhatIf`], the assumed cell and the cells that
-/// earlier links of the chain filled count as placed.
+/// descriptions, A is the hand of the field `hand` and B is the other hand
+/// of the two-hand game; a cell is *placed* when its hand is known and
+/// *empty* otherwise. Inside the chain of a [`Reason::WhatIf`], the assumed
+/// cell and the cells that earlier links of the chain filled count as
+/// placed.
+///
+/// [`Reason::LastHand`] and [`Reason::LastPlace`] belong to the three-hand
+/// game. Each serves three techniques, which differ only in how far the
+/// [`Exclusion`]s of the reason reach: 0 for the technique with the name of
+/// the reason, 1 at most and at least once for its `linked-` form, and 2 or
+/// more at least once for its `chained-` form.
 ///
 /// Lists of cells are in the order of their positions in the line, and lists
 /// of edges, of capped pairs and of triples in the order of their first
@@ -444,8 +569,34 @@ pub enum Reason {
         /// lists the hands of the line in the order of their positions.
         completions: Vec<Vec<Hand>>,
     },
+    /// The empty `cell` cannot hold either of the two hands other than
+    /// `hand`. The action puts `hand` into it.
+    LastHand {
+        /// The cell that is left with one hand.
+        cell: Cell,
+        /// The hand that is left.
+        hand: Hand,
+        /// The two other hands, the lower one first, each with what rules
+        /// it out in the cell.
+        excluded: [Excluded; 2],
+    },
+    /// The line needs `hand` as many times more as it has empty cells that
+    /// `blocked` does not list. The actions put the hand into each of
+    /// these.
+    LastPlace {
+        /// The line that still needs the hand.
+        line: Line,
+        /// The hand that it needs.
+        hand: Hand,
+        /// The cells of the line that hold the hand.
+        cells: Vec<Cell>,
+        /// The empty cells of the line that cannot hold the hand, each
+        /// with what rules it out there.
+        blocked: Vec<Excluded>,
+    },
     /// The hand `assumed` in `cell` forces the moves of `chain`, which end
-    /// in `contradiction`. The action puts the other hand into `cell`.
+    /// in `contradiction`. The action puts the other hand of the two-hand
+    /// game into `cell`.
     WhatIf {
         /// The cell that the assumption is about.
         cell: Cell,
@@ -462,6 +613,100 @@ pub enum Reason {
         /// What goes wrong at the end of the chain.
         contradiction: Contradiction,
     },
+}
+
+/// A hand that an empty cell cannot hold, with the certificate for it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Excluded {
+    /// The empty cell.
+    pub cell: Cell,
+    /// The hand that the cell cannot hold.
+    pub hand: Hand,
+    /// What rules the hand out.
+    pub why: Exclusion,
+}
+
+/// Why an empty cell of the three-hand game cannot hold a hand: a
+/// certificate that a reader can check on the board.
+///
+/// In the descriptions, "the cell" and "the hand" are those of the
+/// [`Excluded`] or, inside an [`Exclusion::Linked`], its `via` and its
+/// `hand`. A line holds each hand `q` times, where `q` is a third of the
+/// size of the board. Lists of cells are in the order of their positions in
+/// their line.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Exclusion {
+    /// An earlier step ruled the hand out in the cell: a mark, as
+    /// [`Marks`](crate::logic::Marks) holds them.
+    Noted,
+    /// A line of the cell holds the hand `q` times already.
+    Quota {
+        /// The row or the column of the cell.
+        line: Line,
+        /// The cells of the line that hold the hand.
+        cells: Vec<Cell>,
+    },
+    /// Two placed cells hold the hand and lie next to the cell in one of
+    /// its lines so that the three would be three in a row.
+    Triple {
+        /// The two cells.
+        cells: [Cell; 2],
+    },
+    /// The sign `differ` joins the cell to a placed cell with the hand.
+    Differ {
+        /// The edge with the sign.
+        edge: Edge,
+    },
+    /// An `=` joins the cell to an empty cell, so both would hold the hand,
+    /// but their line needs it only once more.
+    PairQuota {
+        /// The edge with the `=`.
+        edge: Edge,
+        /// The line of the edge.
+        line: Line,
+        /// The cells of the line that hold the hand.
+        cells: Vec<Cell>,
+    },
+    /// An `=` joins the cell to an empty cell, so both would hold the hand
+    /// and make three in a row with the cell next to the two.
+    PairCapped {
+        /// The edge with the `=`.
+        edge: Edge,
+        /// The placed cell before or behind the pair in the line of the
+        /// edge. It holds the hand.
+        cap: Cell,
+    },
+    /// A sign that ties two cells together, `=` or one that names the
+    /// winner, joins the cell to an empty cell. With the hand in the cell,
+    /// that one would have to hold a hand that it cannot hold.
+    Linked {
+        /// The edge with the sign.
+        edge: Edge,
+        /// The empty cell at the other end of the edge.
+        via: Cell,
+        /// The hand that `via` would have to hold.
+        hand: Hand,
+        /// What rules that hand out in `via`.
+        why: Box<Exclusion>,
+    },
+}
+
+impl Exclusion {
+    /// The number of signs that the certificate looks through: 0 when the
+    /// placed cells or an earlier step say that the cell cannot hold the
+    /// hand, 1 when they say so of the pair that an `=` makes of the cell
+    /// and its neighbour, and one more than the certificate that it rests
+    /// on for an [`Exclusion::Linked`].
+    pub fn reach(&self) -> usize {
+        match self {
+            Exclusion::Noted
+            | Exclusion::Quota { .. }
+            | Exclusion::Triple { .. }
+            | Exclusion::Differ { .. } => 0,
+            Exclusion::PairQuota { .. } | Exclusion::PairCapped { .. } => 1,
+            Exclusion::Linked { why, .. } => 1 + why.reach(),
+        }
+    }
 }
 
 /// An empty cell that cannot take the missing hand of a line, in a
@@ -583,6 +828,8 @@ pub enum Contradiction {
 
 #[cfg(test)]
 mod tests {
+    use guchopa_core::Dir;
+
     use super::*;
 
     #[test]
@@ -620,11 +867,99 @@ mod tests {
         );
         // The order of the ladder is the order of the type.
         assert!(Technique::LADDER.is_sorted_by(|a, b| a < b));
-        for (rung, technique) in Technique::LADDER.into_iter().enumerate() {
-            assert_eq!(technique as usize, rung);
+        for technique in Technique::LADDER {
             assert_eq!(technique.to_string(), technique.name());
         }
         assert_eq!(format!("{:<6}|", Technique::Pair), "pair  |");
+    }
+
+    #[test]
+    fn the_ladder_of_the_three_hand_game_has_names_and_tiers() {
+        use Difficulty::{Easy, Expert, Hard, Master, Medium};
+        let ladder = Technique::THREE_HAND_LADDER;
+        let rungs = ladder.map(|technique| (technique.name(), technique.difficulty()));
+        assert_eq!(
+            rungs,
+            [
+                ("sign", Easy),
+                ("last-hand", Easy),
+                ("last-place", Easy),
+                ("linked-last-hand", Medium),
+                ("linked-last-place", Medium),
+                ("chained-last-hand", Hard),
+                ("chained-last-place", Hard),
+                ("line-count", Hard),
+                ("hand-fit", Hard),
+                ("line-fit", Hard),
+                ("what-if-short", Expert),
+                ("what-if-long", Master),
+            ]
+        );
+        assert!(ladder.is_sorted_by(|a, b| a < b));
+        assert!(ladder.map(Technique::difficulty).is_sorted());
+    }
+
+    #[test]
+    fn the_two_ladders_hold_every_technique() {
+        assert!(Technique::ALL.is_sorted_by(|a, b| a < b));
+        let on = |ladder: &[Technique], technique| ladder.contains(&technique);
+        let shared = Technique::ALL.into_iter().filter(|&technique| {
+            let two = on(&Technique::LADDER, technique);
+            let three = on(&Technique::THREE_HAND_LADDER, technique);
+            assert!(two || three, "{technique}");
+            two && three
+        });
+        let shared: Vec<Technique> = shared.collect();
+        assert_eq!(
+            shared,
+            [
+                Technique::Sign,
+                Technique::WhatIfShort,
+                Technique::WhatIfLong
+            ]
+        );
+        // No two techniques share a name.
+        let mut names = Technique::ALL.map(Technique::name);
+        names.sort_unstable();
+        assert!(names.is_sorted_by(|a, b| a < b), "{names:?}");
+    }
+
+    #[test]
+    fn the_reach_of_an_exclusion_counts_the_signs_on_its_way() {
+        let cell = Cell::new(0, 0);
+        let edge = Edge::new(cell, Dir::Right);
+        let line = Line::Row(0);
+        let direct = [
+            Exclusion::Noted,
+            Exclusion::Quota {
+                line,
+                cells: vec![cell; 2],
+            },
+            Exclusion::Triple { cells: [cell; 2] },
+            Exclusion::Differ { edge },
+        ];
+        let pairs = [
+            Exclusion::PairQuota {
+                edge,
+                line,
+                cells: vec![cell],
+            },
+            Exclusion::PairCapped { edge, cap: cell },
+        ];
+        let linked = |why: &Exclusion| Exclusion::Linked {
+            edge,
+            via: cell,
+            hand: Hand::Rock,
+            why: Box::new(why.clone()),
+        };
+        for why in &direct {
+            assert_eq!(why.reach(), 0, "{why:?}");
+            assert_eq!(linked(why).reach(), 1, "{why:?}");
+        }
+        for why in &pairs {
+            assert_eq!(why.reach(), 1, "{why:?}");
+            assert_eq!(linked(&linked(why)).reach(), 3, "{why:?}");
+        }
     }
 
     #[test]

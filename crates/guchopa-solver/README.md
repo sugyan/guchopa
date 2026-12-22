@@ -51,6 +51,7 @@ assert_eq!(solver.count(&open, usize::MAX), 8);
 | `logic::LogicSolver`, `logic::LogicConfig`, `logic::SolveResult` | The solver that fills a board step by step with techniques that a person can follow, the limits it works within, and what it made of a puzzle. |
 | `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, the cells it fills and the reason, which is enough to check the step. |
 | `logic::Technique`, `logic::Difficulty` | The techniques in the order in which the solver tries them, and the five tiers of difficulty. |
+| `logic::Excluded`, `logic::Exclusion`, `logic::Marks` | For the three-hand game: a hand that an empty cell cannot hold with the certificate for it, and the hands that earlier steps have ruled out. |
 | `logic::Hint`, `logic::HintError`, `logic::InvalidBoard` | What the solver tells a player about a board in progress, and why it has no answer for a puzzle or a board. |
 
 ## Line tables
@@ -416,7 +417,9 @@ that crate.
 | `Technique` | Its name, as in the table of the ladder: `"quota-full"`, `"what-if-short"`. |
 | `Action` | `{ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }`; the kind `eliminate` exists for the three-hand game. |
 | `Step` | `{ "technique": ..., "actions": [...], "reason": ... }` |
-| `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`. |
+| `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`, and the `linked-` and `chained-` forms of `last-hand` and `last-place` have the kind of the plain form. |
+| `Excluded` | `{ "cell": ..., "hand": 0, "why": ... }`, with an `Exclusion` in `why` |
+| `Exclusion` | `{ "kind": "noted" }`, or one of the kinds `quota`, `triple`, `differ`, `pair-quota`, `pair-capped` and `linked` with the fields of that kind: `{ "kind": "linked", "edge": ..., "via": ..., "hand": 2, "why": ... }` |
 | `Blocked` | `{ "cell": ..., "witness": ... }` |
 | `CappedPair` | `{ "cells": [..., ...], "cap": ... }` |
 | `Witness` | `{ "kind": "triple", "cells": [..., ..., ...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |

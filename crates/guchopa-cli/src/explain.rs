@@ -159,9 +159,10 @@ fn line_of(reason: &Reason) -> Line {
         | Reason::LastPair { line, .. }
         | Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
-        | Reason::LineEnumeration { line, .. } => *line,
+        | Reason::LineEnumeration { line, .. }
+        | Reason::LastPlace { line, .. } => *line,
         Reason::Sign { edge, .. } => edge.line(),
-        Reason::WhatIf { cell, .. } => Line::Row(cell.row),
+        Reason::LastHand { cell, .. } | Reason::WhatIf { cell, .. } => Line::Row(cell.row),
     }
 }
 
@@ -379,6 +380,25 @@ fn premise(puzzle: &Puzzle, reason: &Reason, actions: &[Action]) -> String {
                     noun(*line)
                 ),
             }
+        }
+        // The two reasons of the three-hand game are told without what
+        // rules a hand out. The tool refuses puzzles of that game for now,
+        // so nobody gets to read them.
+        Reason::LastHand { cell, excluded, .. } => format!(
+            "{} can hold neither {} nor {}.",
+            cell_name(*cell),
+            excluded[0].hand,
+            excluded[1].hand
+        ),
+        Reason::LastPlace { line, hand, .. } => {
+            let more = match actions.len() {
+                1 => String::from("1 more cell, and only 1"),
+                count => format!("{count} more cells, and only {count}"),
+            };
+            format!(
+                "in {}, {hand} has to go into {more} of the empty cells can hold it.",
+                line_name(*line)
+            )
         }
         Reason::WhatIf { cell, assumed, .. } => format!(
             "{} cannot hold {assumed}, as trying it out shows.",
@@ -901,8 +921,8 @@ pub fn technique_counts(steps: &[Step]) -> Vec<(Technique, usize)> {
 #[cfg(test)]
 mod tests {
     use guchopa_core::Board;
-    use guchopa_core::Hand::{Paper as P, Rock as R};
-    use guchopa_solver::logic::LogicSolver;
+    use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
+    use guchopa_solver::logic::{Excluded, Exclusion, LogicSolver};
 
     use super::*;
 
@@ -1674,6 +1694,60 @@ mod tests {
              R R P P R P. These are all the ways to fill the row without breaking a rule: \
              the row needs 2 more rock and 2 more paper, and no three equal hands may stand \
              in a row. A cell that holds the same hand in all of them is certain."
+        );
+    }
+
+    #[test]
+    fn the_reasons_of_the_three_hand_game_are_told_in_short() {
+        let board = format!("hands=3\n{}", empty(6));
+        let noted = |row, col, hand| Excluded {
+            cell: Cell::new(row, col),
+            hand,
+            why: Exclusion::Noted,
+        };
+        let step = Step {
+            technique: Technique::LastHand,
+            actions: vec![place(0, 3, S)],
+            reason: Reason::LastHand {
+                cell: Cell::new(0, 3),
+                hand: S,
+                excluded: [noted(0, 3, R), noted(0, 3, P)],
+            },
+        };
+        assert_eq!(
+            told_of(&board, step),
+            [
+                "last-hand (easy)",
+                "Row 1, column 4 can hold neither rock nor paper.",
+                "So row 1, column 4 is scissors.",
+            ]
+        );
+        let last_place = |actions: Vec<Action>, blocked| Step {
+            technique: Technique::LinkedLastPlace,
+            actions,
+            reason: Reason::LastPlace {
+                line: Line::Col(1),
+                hand: S,
+                cells: vec![],
+                blocked,
+            },
+        };
+        assert_eq!(
+            told_of(
+                &board,
+                last_place(vec![place(4, 1, S), place(5, 1, S)], vec![noted(0, 1, S)])
+            ),
+            [
+                "linked-last-place (medium)",
+                "In column 2, scissors has to go into 2 more cells, and only 2 of the empty \
+                 cells can hold it.",
+                "So in column 2, rows 5 and 6 are scissors.",
+            ]
+        );
+        assert_eq!(
+            told_of(&board, last_place(vec![place(4, 1, S)], vec![]))[1],
+            "In column 2, scissors has to go into 1 more cell, and only 1 of the empty cells \
+             can hold it."
         );
     }
 

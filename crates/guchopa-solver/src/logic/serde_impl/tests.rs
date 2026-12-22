@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use super::super::{LogicConfig, LogicSolver};
 use super::*;
 
+mod three;
+
 /// Checks that `value` is written as `json` and read back from it.
 fn check<T>(value: &T, json: Value)
 where
@@ -75,6 +77,11 @@ fn a_technique_is_its_name() {
     assert_eq!(names.len(), Technique::LADDER.len());
     for (technique, name) in Technique::LADDER.into_iter().zip(names) {
         check(&technique, json!(name));
+    }
+    // The techniques of the three-hand game are read under their names as
+    // well, which the tests of the type pin.
+    for technique in Technique::ALL {
+        check(&technique, json!(technique.name()));
     }
     // The kind of the reason of both what-if techniques is no technique.
     assert!(refused::<Technique>(json!("what-if")).starts_with(

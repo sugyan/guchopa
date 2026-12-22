@@ -121,6 +121,7 @@ pub fn verify_step(
             }
             Technique::LineEnumeration
         }
+        Reason::LastHand { .. } | Reason::LastPlace { .. } => return Err(of_three_hands()),
         Reason::WhatIf { chain, .. } => {
             let length = length(chain);
             if length <= usize::from(config.short_chain) {
@@ -943,6 +944,7 @@ fn conclusions(
                 .collect();
             Ok(follow)
         }
+        Reason::LastHand { .. } | Reason::LastPlace { .. } => Err(of_three_hands()),
         Reason::WhatIf {
             cell,
             assumed,
@@ -1276,6 +1278,8 @@ fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
         Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
+        | Reason::LastHand { .. }
+        | Reason::LastPlace { .. }
         | Reason::WhatIf { .. } => Vec::new(),
     }
 }
@@ -1316,8 +1320,11 @@ fn order(n: u8, link: &Implication) -> [usize; 5] {
         } => (8, *line, hand.index(), usize::from(edge.position())),
         Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
-        | Reason::LineEnumeration { line, .. } => (9, *line, 0, 0),
-        Reason::WhatIf { cell, .. } => (9, Line::Row(cell.row), 0, 0),
+        | Reason::LineEnumeration { line, .. }
+        | Reason::LastPlace { line, .. } => (9, *line, 0, 0),
+        Reason::LastHand { cell, .. } | Reason::WhatIf { cell, .. } => {
+            (9, Line::Row(cell.row), 0, 0)
+        }
     };
     [
         rung,
@@ -1326,6 +1333,12 @@ fn order(n: u8, link: &Implication) -> [usize; 5] {
         second,
         position(line, link.action.cell()),
     ]
+}
+
+/// What is wrong with a reason of the three-hand game on a board of the
+/// two-hand game.
+fn of_three_hands() -> String {
+    "the reason is one of the three-hand game".to_owned()
 }
 
 /// The other hand of the two-hand game.

@@ -464,6 +464,16 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
             }
         }
         Technique::WhatIfShort | Technique::WhatIfLong => {}
+        // The techniques of the three-hand game.
+        Technique::LastHand
+        | Technique::LastPlace
+        | Technique::LinkedLastHand
+        | Technique::LinkedLastPlace
+        | Technique::ChainedLastHand
+        | Technique::ChainedLastPlace
+        | Technique::LineCount
+        | Technique::HandFit
+        | Technique::LineFit => {}
     }
     found
 }

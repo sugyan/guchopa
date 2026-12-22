@@ -38,6 +38,7 @@ use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
 mod chain;
 mod comfort;
 mod hint;
+mod marks;
 #[cfg(feature = "serde")]
 mod serde_impl;
 mod state;
@@ -47,9 +48,10 @@ mod techniques;
 pub mod verify;
 
 pub use hint::{Hint, HintError, InvalidBoard};
+pub use marks::Marks;
 pub use step::{
-    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
-    Witness, deductions,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
+    Reason, Step, Technique, Witness, deductions,
 };
 
 use chain::{Refutation, Search};

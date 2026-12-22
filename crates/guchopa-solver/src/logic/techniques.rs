@@ -86,6 +86,16 @@ pub(crate) fn scan_line(
         Technique::BalancedBlock => balanced_block::scan(view, visit),
         Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
         Technique::WhatIfShort | Technique::WhatIfLong => ControlFlow::Continue(()),
+        // The techniques of the three-hand game.
+        Technique::LastHand
+        | Technique::LastPlace
+        | Technique::LinkedLastHand
+        | Technique::LinkedLastPlace
+        | Technique::ChainedLastHand
+        | Technique::ChainedLastPlace
+        | Technique::LineCount
+        | Technique::HandFit
+        | Technique::LineFit => ControlFlow::Continue(()),
     }
 }
 
