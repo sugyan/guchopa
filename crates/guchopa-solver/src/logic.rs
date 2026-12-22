@@ -45,13 +45,14 @@
 //!
 //! The techniques of the hard tier that look at a line as a whole can also
 //! rule a hand out without filling the cell. A solution carries these
-//! eliminations along as [`Marks`]. They speak of the [`Unit`]s of a line,
-//! the empty cells that signs tie together.
+//! eliminations along as [`Marks`]. Two of these techniques speak of the
+//! [`Unit`]s of a line, the empty cells that signs tie together.
 //!
-//! The solver knows the first nine techniques of
-//! [`Technique::THREE_HAND_LADDER`] so far. A puzzle that needs one of the
-//! others is left unsolved and has no rating. Hints and the comfort
-//! condition do not know this game yet and refuse it with [`Unsupported`].
+//! The solver knows the first ten techniques of
+//! [`Technique::THREE_HAND_LADDER`] so far and not the two what-ifs. A
+//! puzzle that needs one is left unsolved and has no rating. Hints and the
+//! comfort condition do not know this game yet and refuse it with
+//! [`Unsupported`].
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -185,9 +186,9 @@ impl LogicSolver {
     /// never gets that far, and one without a solution ends on a board
     /// that breaks a rule or where no technique applies.
     ///
-    /// A puzzle of the three-hand game that needs one of the techniques of
-    /// that game which the solver does not know yet ends in the same way,
-    /// on the board where the technique is needed.
+    /// A puzzle of the three-hand game that needs a what-if, which the
+    /// solver does not know in that game yet, ends in the same way, on the
+    /// board where the what-if is needed.
     ///
     /// # Errors
     ///
@@ -638,8 +639,14 @@ mod tests {
         let step = next(&three).unwrap().unwrap();
         assert_eq!(step.technique, Technique::LastHand);
         assert_eq!(step.actions, [place(0, 1, Hand::Scissors)]);
+        // The row has three completions then, which agree on that cell.
         let listed = solver.instances_with_marks(&three, three.givens(), &marks);
-        assert_eq!(listed, Ok(vec![step]));
+        let [first, second] = listed.as_deref().unwrap() else {
+            panic!("the row has two instances: {listed:?}");
+        };
+        assert_eq!(first, &step);
+        assert_eq!(second.technique, Technique::LineFit);
+        assert_eq!(second.actions, step.actions);
         let result = solver.solve_with_difficulty(&three).unwrap();
         assert_eq!((result.steps, result.solution), (vec![], None));
     }

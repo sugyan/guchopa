@@ -18,6 +18,7 @@ fn told(step: &Step) -> String {
         Reason::LastPlace { line, hand, .. }
         | Reason::LineCount { line, hand, .. }
         | Reason::HandFit { line, hand, .. } => (Some(*line), Some(*hand)),
+        Reason::LineFit { line, .. } => (Some(*line), None),
         Reason::LastHand { .. } => (None, None),
         reason => panic!("no instance has this reason: {reason:?}"),
     };
@@ -104,7 +105,10 @@ fn one_instance_fills_every_place_that_a_hand_has_left() {
     // scissors that the column needs. In column 6 r5c6 and r6c6 have a rock
     // and a paper, so r1c6 is no rock and has to be the other paper.
     //
-    // No list of places says more than these counts.
+    // No list of places says more than these counts. The lines that can be
+    // completed in one way are row 5 and columns 4 and 6. Row 6 and column 2
+    // have two ways each. Columns 1 and 3 and rows 3 and 4 have three or two
+    // as well, but these leave every cell all that it had.
     let expected = [
         "last-place row 5 scissors: r5c1=S r5c4=S",
         "last-place column 2 scissors: r6c2=S",
@@ -128,6 +132,11 @@ fn one_instance_fills_every_place_that_a_hand_has_left() {
         "hand-fit column 4 scissors: r1c4=S r4c4=P r5c4=S",
         "hand-fit column 6 rock: r1c6=P",
         "hand-fit column 6 paper: r1c6=P",
+        "line-fit row 5: r5c1=S r5c4=S r5c5=P r5c6=R",
+        "line-fit row 6: r6c2!P r6c3=R r6c6=P",
+        "line-fit column 2: r6c2=S",
+        "line-fit column 4: r1c4=S r3c4=R r4c4=P r5c4=S",
+        "line-fit column 6: r1c6=P r5c6=R r6c6=P",
     ];
     assert_eq!(found, expected);
 }
@@ -195,6 +204,10 @@ fn a_cell_can_be_an_instance_of_two_techniques_at_once() {
         "hand-fit column 1 scissors: r1c1=R r2c1=R",
         "hand-fit column 3 rock: r4c3=R r5c3=R",
         "hand-fit column 3 paper: r4c3=R r5c3=R",
+        "line-fit row 2: r2c2=S r2c3=P r2c4=P r2c6!P",
+        "line-fit row 6: r6c1=S r6c2=P r6c3=P",
+        "line-fit column 1: r1c1=R r2c1=R r6c1=S",
+        "line-fit column 3: r2c3=P r4c3=R r5c3=R r6c3=P",
     ];
     assert_eq!(found, expected);
 }
@@ -217,7 +230,7 @@ fn a_mark_adds_instances_to_a_board() {
     // The row needs one rock and two scissors. The pair cannot be rock, as
     // that would be three of them, and the row is full of paper. So the
     // pair is scissors, and the first cell is the only place for the rock.
-    // The counts say the same.
+    // The counts and the one way to complete the row say the same.
     let expected = [
         "linked-last-hand: r1c3=S",
         "linked-last-hand: r1c4=S",
@@ -226,6 +239,7 @@ fn a_mark_adds_instances_to_a_board() {
         "line-count row 1 scissors: r1c1=R",
         "hand-fit row 1 rock: r1c1=R",
         "hand-fit row 1 scissors: r1c1=R",
+        "line-fit row 1: r1c1=R r1c3=S r1c4=S",
     ];
     assert_eq!(listed(board, &[]), expected);
     // Once an earlier step has ruled scissors out in the first cell, what
@@ -237,6 +251,7 @@ fn a_mark_adds_instances_to_a_board() {
         "linked-last-hand: r1c3=S",
         "linked-last-hand: r1c4=S",
         "linked-last-place row 1 rock: r1c1=R",
+        "line-fit row 1: r1c1=R r1c3=S r1c4=S",
     ];
     let marked = [(Cell::new(0, 0), Hand::Scissors)];
     assert_eq!(listed(board, &marked), expected);
@@ -268,7 +283,9 @@ fn a_longer_path_comes_before_the_look_at_a_whole_line() {
     // would ask for above it, and is paper.
     //
     // So row 4 has its two rocks and row 5 its second scissors, and their
-    // other cells have none.
+    // other cells have none. The three cells that are left in rows 4, 5 and
+    // 6 hold two of one hand and one of the other in any order: three ways
+    // each, which agree on what is known.
     let expected = [
         "chained-last-hand: r4c4=R",
         "chained-last-hand: r4c5=R",
@@ -278,6 +295,9 @@ fn a_longer_path_comes_before_the_look_at_a_whole_line() {
         "line-count row 5 scissors: r5c3!S r5c5!S r5c6!S",
         "hand-fit row 4 rock: r4c1!R r4c3!R r4c6!R",
         "hand-fit row 5 scissors: r5c3!S r5c5!S r5c6!S",
+        "line-fit row 4: r4c1!R r4c3!R r4c4=R r4c5=R r4c6!R",
+        "line-fit row 5: r5c3!S r5c4=S r5c5!S r5c6!S",
+        "line-fit row 6: r6c4=P",
     ];
     assert_eq!(found, expected);
 }
@@ -306,6 +326,38 @@ fn the_places_of_a_hand_can_say_what_its_count_does_not() {
     // one, which the pair cannot give, but one is between the least and the
     // most of the count. The list of the places shows it: both scissors are
     // in the pair, or both are in r5c3 and r5c4.
-    let expected = ["hand-fit row 5 scissors: r5c3!P r5c4!P r5c5!S"];
+    //
+    // The row has two completions, SSRRPP and PPSSRR, which also keep rock
+    // out of the pair.
+    let expected = [
+        "hand-fit row 5 scissors: r5c3!P r5c4!P r5c5!S",
+        "line-fit row 5: r5c1!R r5c2!R r5c3!P r5c4!P r5c5!S",
+    ];
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn the_completions_of_a_line_can_be_all_that_helps() {
+    let found = listed(
+        "+-------------+
+         | P=P S<R R S |
+         |       v   v |
+         | . . P S<R P |
+         |   =         |
+         | S . . . . . |
+         |     v       |
+         | P . . . . S |
+         |             |
+         | . . . . . . |
+         |   v         |
+         | . . . .=. R |
+         +-------------+",
+        &[],
+    );
+    // The pair r2c2=r3c2 is no paper, since row 2 is full of it. If it is
+    // rock, the last three cells hold two scissors and a paper, and if it is
+    // scissors, two rocks and a paper. As r5c2 beats r6c2, they are SSP or
+    // RPR.
+    let expected = ["line-fit column 2: r4c2!P r5c2!R r6c2!S"];
     assert_eq!(found, expected);
 }

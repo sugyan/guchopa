@@ -2,10 +2,10 @@
 //! show one technique each, before the solution of a puzzle, before the
 //! reader of the certificates and before the definition of the solver.
 //!
-//! The solver does not know the whole ladder of this game yet. It stops
-//! where one of the missing techniques is needed, so a puzzle from which no
-//! clue can be removed is often left half solved, and the tests start again
-//! from boards on which more cells are filled.
+//! The solver does not know the what-if of this game yet. It stops where one
+//! is needed, so a puzzle from which no clue can be removed is often left
+//! half solved, and the tests start again from boards on which more cells
+//! are filled.
 
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Sign, Signs, Solution};
 use guchopa_generator::{GameRng, Style, sample_solution};
@@ -24,7 +24,7 @@ const THREE: Rules = Rules {
 
 /// How many techniques of the ladder the solver knows, from the first one
 /// on.
-const KNOWN: usize = 9;
+const KNOWN: usize = 10;
 
 /// A board of a solution in progress: the placed cells and what the steps so
 /// far have ruled out.

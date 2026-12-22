@@ -187,7 +187,10 @@ mod tests {
         marked: &[(Cell, Hand)],
         (line, hand): (Line, Hand),
     ) -> Option<(Vec<Vec<u8>>, Vec<Action>)> {
-        let limits = Limits { fits: max_fits };
+        let limits = Limits {
+            completions: 0,
+            fits: max_fits,
+        };
         let found = steps_within(limits, Technique::HandFit, board, marked);
         let mut found = found.into_iter().filter_map(|step| match step.reason {
             Reason::HandFit {

@@ -256,10 +256,34 @@ impl LineTable {
     /// Makes `set` the set of all patterns.
     pub(crate) fn fill(&self, set: &mut [u64]) {
         set.fill(u64::MAX);
-        let rest = self.masks.len() % WORD_BITS;
-        if rest != 0 {
-            set[self.words - 1] = (1 << rest) - 1;
+        let last = self.words - 1;
+        set[last] = self.word_of_all(last);
+    }
+
+    /// The word with the number `at` of the set of all patterns.
+    fn word_of_all(&self, at: usize) -> u64 {
+        // The last word may have bits behind the last pattern.
+        let left = self.masks.len() - at * WORD_BITS;
+        if left < WORD_BITS {
+            (1 << left) - 1
+        } else {
+            u64::MAX
         }
+    }
+
+    /// Iterates over the patterns that are in every set of `within` and in
+    /// none of `outside`, in ascending order. The sets are only read as far
+    /// as the caller goes on asking.
+    pub(crate) fn common(
+        &self,
+        within: &[&[u64]],
+        outside: &[&[u64]],
+    ) -> impl Iterator<Item = usize> {
+        ones_of((0..self.words).map(move |at| {
+            let all = self.word_of_all(at);
+            let kept = within.iter().fold(all, |word, set| word & set[at]);
+            outside.iter().fold(kept, |word, set| word & !set[at])
+        }))
     }
 
     /// The patterns that have `hand` at position `pos`.
@@ -476,7 +500,16 @@ pub(crate) fn count(set: &[u64]) -> usize {
 
 /// Iterates over the elements of a set in ascending order.
 pub(crate) fn ones(set: &[u64]) -> impl Iterator<Item = usize> + Clone + '_ {
-    set.iter().enumerate().flat_map(|(at, &word)| {
+    ones_of(set.iter().copied())
+}
+
+/// Iterates over the elements of the set with the given words, in ascending
+/// order.
+fn ones_of<W>(words: W) -> impl Iterator<Item = usize> + Clone + use<W>
+where
+    W: Iterator<Item = u64> + Clone,
+{
+    words.enumerate().flat_map(|(at, word)| {
         let mut word = word;
         std::iter::from_fn(move || {
             (word != 0).then(|| {
@@ -804,6 +837,39 @@ mod tests {
                 seen_several |= expected.len() > 1;
             }
             assert!(seen_empty && seen_several, "{rules:?} {n}");
+        }
+    }
+
+    #[test]
+    fn what_sets_have_in_common_is_in_all_of_them() {
+        let mut rng = Lcg(11);
+        for (rules, n, _) in SIZES {
+            let table = table(rules, n);
+            assert!(table.common(&[], &[]).eq(0..table.len()));
+            for _ in 0..10 {
+                // Up to three sets, each with a share of the patterns.
+                let mut drawn = |percent: usize| -> Vec<Vec<u64>> {
+                    let mut sets = vec![vec![0; table.words()]; rng.below(4)];
+                    for set in &mut sets {
+                        for index in (0..table.len()).filter(|_| rng.chance(percent)) {
+                            set[index / WORD_BITS] |= 1 << (index % WORD_BITS);
+                        }
+                    }
+                    sets
+                };
+                let (within, outside) = (drawn(80), drawn(20));
+                let has = |set: &Vec<u64>, index: usize| {
+                    set[index / WORD_BITS] >> (index % WORD_BITS) & 1 != 0
+                };
+                let expected = (0..table.len()).filter(|&index| {
+                    within.iter().all(|set| has(set, index))
+                        && !outside.iter().any(|set| has(set, index))
+                });
+                let within: Vec<&[u64]> = within.iter().map(Vec::as_slice).collect();
+                let outside: Vec<&[u64]> = outside.iter().map(Vec::as_slice).collect();
+                let found = table.common(&within, &outside);
+                assert!(found.eq(expected), "{rules:?} {n}");
+            }
         }
     }
 

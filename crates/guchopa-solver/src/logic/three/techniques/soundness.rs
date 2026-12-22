@@ -108,7 +108,7 @@ fn what_is_said_about_every_line_of_six_holds_in_every_completion() {
         lines: 145_702,
         exclusions: 347_160,
         instances: [
-            209_100, 34_560, 25_920, 65_016, 30_906, 4_344, 4_176, 56_976, 55_308,
+            209_100, 34_560, 25_920, 65_016, 30_906, 4_344, 4_176, 56_976, 55_308, 138_888,
         ],
     };
     assert_eq!(check_every_line(&LINKS, 1), expected);
@@ -116,7 +116,7 @@ fn what_is_said_about_every_line_of_six_holds_in_every_completion() {
         lines: 725_292,
         exclusions: 1_895_820,
         instances: [
-            776_196, 273_780, 188_082, 241_572, 126_678, 12_324, 10_260, 290_256, 287_328,
+            776_196, 273_780, 188_082, 241_572, 126_678, 12_324, 10_260, 290_256, 287_328, 672_546,
         ],
     };
     assert_eq!(check_every_line(&Sign::ALL, 1), expected);

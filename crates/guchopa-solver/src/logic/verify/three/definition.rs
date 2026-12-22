@@ -20,7 +20,7 @@ use crate::logic::step::{Excluded, Exclusion, Reason, Step, Technique, Unit, Uni
 /// The techniques that conclude from the board as it is, in the order of
 /// the ladder. The two families of three are told apart by the largest
 /// reach that each of them looks at.
-const ON_BOARD: [(Technique, Scan); 9] = [
+const ON_BOARD: [(Technique, Scan); 10] = [
     (Technique::Sign, Scan::Sign),
     (Technique::LastHand, Scan::LastHand(DIRECT)),
     (Technique::LastPlace, Scan::LastPlace(DIRECT)),
@@ -30,6 +30,7 @@ const ON_BOARD: [(Technique, Scan); 9] = [
     (Technique::ChainedLastPlace, Scan::LastPlace(FULL)),
     (Technique::LineCount, Scan::LineCount),
     (Technique::HandFit, Scan::HandFit),
+    (Technique::LineFit, Scan::LineFit),
 ];
 
 /// How a technique goes through the board.
@@ -40,6 +41,7 @@ enum Scan {
     LastPlace(Level),
     LineCount,
     HandFit,
+    LineFit,
 }
 
 /// A level of the table: the largest reach that counts, and the largest one
@@ -105,6 +107,7 @@ pub(in crate::logic::verify) fn instances(known: Known<'_>, config: &LogicConfig
             Scan::LastPlace(level) => known.last_places(&table, level),
             Scan::LineCount => known.line_counts(&table),
             Scan::HandFit => known.hand_fits(&table, usize::from(config.max_fits)),
+            Scan::LineFit => known.line_fits(&table, usize::from(config.max_completions)),
         };
         for reason in reasons {
             let conclusion = known
@@ -461,6 +464,40 @@ impl Known<'_> {
             })
         };
         self.drafts(table).into_iter().filter_map(reason).collect()
+    }
+
+    /// `line-fit`: every line with an empty cell, at least one completion
+    /// and at most `most`, and something that follows from them.
+    fn line_fits(&self, table: &Table, most: usize) -> Vec<Reason> {
+        let mut found = Vec::new();
+        for line in Line::all(self.puzzle.size()) {
+            let view = View::read(self.puzzle, self.placed, line).expect("a line of the board");
+            let of_cell = |pos: usize| -> Vec<Hand> {
+                let excluded = |hand: &Hand| table.excludes(view.cell(pos), *hand, FULL.reach);
+                Hand::ALL.into_iter().filter(excluded).collect()
+            };
+            let excluded: Vec<Vec<Hand>> = (0..view.len()).map(of_cell).collect();
+            let completions = units::completions(&view, &excluded, most + 1);
+            if view.open().is_empty() || completions.is_empty() || completions.len() > most {
+                continue;
+            }
+            if units::fit_actions(&view, &excluded, &completions).is_empty() {
+                continue;
+            }
+            let entries = (0..view.len()).flat_map(|pos| {
+                let hands = excluded[pos].iter();
+                hands.map(move |&hand| (pos, hand))
+            });
+            found.push(Reason::LineFit {
+                line,
+                total: u16::try_from(completions.len()).expect("a line has few patterns"),
+                completions,
+                excluded: entries
+                    .map(|(pos, hand)| table.entry(view.cell(pos), hand))
+                    .collect(),
+            });
+        }
+        found
     }
 }
 

@@ -5,17 +5,20 @@
 //! and the definition of the solver, which has to list the same steps.
 //!
 //! The reader is shown copies of the steps as well that are wrong in one
-//! detail, and has to refuse each of them.
+//! detail, and has to refuse each of them. A copy that leaves out one of the
+//! exclusions of a `line-fit` can still be right, and the test works out for
+//! itself when it is.
 
-use guchopa_core::{Cell, Grid, Hand, Puzzle, Solution};
+use guchopa_core::{Cell, Grid, Hand, HandSet, Hands, Puzzle, Solution};
 use guchopa_generator::Style;
+use guchopa_solver::LineTable;
 use guchopa_solver::logic::verify::{instances_with_marks, verify_step_with_marks};
 use guchopa_solver::logic::{
     Action, Excluded, Exclusion, LogicSolver, Reason, SolveResult, Step, Technique, Unit,
     UnitStatus,
 };
 
-use super::{KNOWN, Progress, full_board, minimal_puzzle};
+use super::{KNOWN, Progress, THREE, full_board, minimal_puzzle};
 use crate::common::Lcg;
 
 /// What a sweep over puzzles has seen.
@@ -31,6 +34,9 @@ struct Seen {
     steps: [usize; KNOWN],
     /// The wrong copies of steps that the reader refused.
     refused: usize,
+    /// The copies of a `line-fit` without one of its exclusions: those that
+    /// are wrong and those that are right.
+    shortened: [usize; 2],
 }
 
 /// The two hands other than `hand`.
@@ -63,6 +69,7 @@ fn entries(reason: &mut Reason) -> Vec<&mut Excluded> {
         Reason::LastHand { excluded, .. } => excluded.iter_mut().collect(),
         Reason::LastPlace { blocked, .. } => blocked.iter_mut().collect(),
         Reason::LineCount { units, .. } | Reason::HandFit { units, .. } => dead(units),
+        Reason::LineFit { excluded, .. } => excluded.iter_mut().collect(),
         reason => panic!("the solver has no such reason yet: {reason:?}"),
     }
 }
@@ -155,6 +162,28 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
         Reason::LineCount { .. } | Reason::HandFit { .. } => {
             copies.extend(miscounted(step));
         }
+        Reason::LineFit {
+            total, completions, ..
+        } => {
+            for total in [total - 1, total + 1] {
+                let mut copy = step.clone();
+                if let Reason::LineFit { total: told, .. } = &mut copy.reason {
+                    *told = total;
+                }
+                add(format!("the total {total}"), copy);
+            }
+            for index in 0..completions.len() {
+                let mut copy = step.clone();
+                if let Reason::LineFit {
+                    total, completions, ..
+                } = &mut copy.reason
+                {
+                    completions.remove(index);
+                    *total -= 1;
+                }
+                add(format!("completion {index} left out"), copy);
+            }
+        }
         reason => panic!("the solver has no such reason yet: {reason:?}"),
     }
     copies
@@ -223,6 +252,52 @@ fn miscounted(step: &Step) -> Vec<(String, Step)> {
     copies
 }
 
+/// The copies of `step`, if it is a `line-fit`, that leave out one of its
+/// exclusions each, with whether the copy is right.
+///
+/// It is when the line still has the listed completions and no others and
+/// when the step puts a hand into the cell. Otherwise either a completion
+/// is missing, or the hand is one that the cell loses, by an action that
+/// the step does not have.
+fn shortened(puzzle: &Puzzle, placed: &Grid, step: &Step) -> Vec<(Step, bool)> {
+    let Reason::LineFit {
+        line,
+        completions,
+        excluded,
+        ..
+    } = &step.reason
+    else {
+        return Vec::new();
+    };
+    let table = LineTable::get(THREE, puzzle.size()).unwrap();
+    let mut copies = Vec::new();
+    for index in 0..excluded.len() {
+        let mut copy = step.clone();
+        let Reason::LineFit { excluded, .. } = &mut copy.reason else {
+            panic!("the copy has the reason of the step");
+        };
+        let left_out = excluded.remove(index);
+        let candidates = line.cells(puzzle.size()).map(|cell| {
+            if let Some(hand) = placed.get(cell) {
+                return HandSet::only(hand);
+            }
+            let mut hands = HandSet::full(Hands::Three);
+            for entry in excluded.iter().filter(|entry| entry.cell == cell) {
+                hands.remove(entry.hand);
+            }
+            hands
+        });
+        let fitting = table.matching(candidates, puzzle.signs().line(*line));
+        let fills = |action: &Action| match action {
+            Action::Place { cell, .. } => *cell == left_out.cell,
+            Action::Eliminate { .. } => false,
+        };
+        let right = fitting.len() == completions.len() && step.actions.iter().any(fills);
+        copies.push((copy, right));
+    }
+    copies
+}
+
 /// Brings `step`, which the solver can take on `board`, before the solution
 /// and the reader. With `spoil`, the reader sees the wrong copies too.
 fn judge(
@@ -249,6 +324,11 @@ fn judge(
                 context()
             );
             seen.refused += 1;
+        }
+        for (copy, right) in shortened(puzzle, &board.placed, step) {
+            let accepted = read(&copy).is_ok();
+            assert_eq!(accepted, right, "{copy:#?}\nmade from {}", context());
+            seen.shortened[usize::from(right)] += 1;
         }
     }
     assert!(!step.actions.is_empty(), "{}", context());
@@ -356,6 +436,7 @@ fn every_step_passes_the_judges_and_no_wrong_copy_does() {
     assert!(seen.solved > 5, "{seen:?}");
     assert!(seen.steps.iter().all(|&count| count > 10), "{seen:?}");
     assert!(seen.refused > 10_000, "{seen:?}");
+    assert!(seen.shortened.iter().all(|&count| count > 10), "{seen:?}");
 }
 
 #[test]
@@ -366,4 +447,5 @@ fn every_step_on_many_puzzles_passes_the_judges() {
     assert!(seen.steps.iter().all(|&count| count > 1_000), "{seen:?}");
     println!("{seen:?}");
     assert!(seen.refused > 1_000_000, "{seen:?}");
+    assert!(seen.shortened.iter().all(|&count| count > 100), "{seen:?}");
 }

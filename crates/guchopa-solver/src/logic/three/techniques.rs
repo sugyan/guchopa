@@ -12,9 +12,10 @@
 //! which leaves out what the level below finds: an instance belongs to the
 //! lowest level that shows it.
 //!
-//! `line-count` and `hand-fit` look at a line as a whole, by its [`units`],
-//! and use every exclusion of the table. They do not only fill cells but
-//! also rule hands out, which the solver carries along as marks.
+//! `line-count`, `hand-fit` and `line-fit` look at a line as a whole and use
+//! every exclusion of the table. They do not only fill cells but also rule
+//! hands out, which the solver carries along as marks. The first two speak
+//! of the [`units`] of a line.
 
 use std::ops::ControlFlow;
 
@@ -30,6 +31,7 @@ mod hand_fit;
 mod last_hand;
 mod last_place;
 mod line_count;
+mod line_fit;
 mod sign;
 #[cfg(test)]
 mod soundness;
@@ -41,7 +43,7 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 
 /// The techniques that conclude from the board as it is, in the order of the
 /// ladder.
-pub(crate) const ON_BOARD: [Technique; 9] = [
+pub(crate) const ON_BOARD: [Technique; 10] = [
     Technique::Sign,
     Technique::LastHand,
     Technique::LastPlace,
@@ -51,12 +53,15 @@ pub(crate) const ON_BOARD: [Technique; 9] = [
     Technique::ChainedLastPlace,
     Technique::LineCount,
     Technique::HandFit,
+    Technique::LineFit,
 ];
 
 /// How long the lists of a reason may be. A technique leaves out an instance
 /// that would need a longer one.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Limits {
+    /// The most completions of a line that a `line-fit` lists.
+    pub(crate) completions: usize,
     /// The most fits of a hand in a line that a `hand-fit` lists.
     pub(crate) fits: usize,
 }
@@ -65,6 +70,7 @@ impl Limits {
     /// The limits of `config`.
     pub(crate) fn of(config: &LogicConfig) -> Limits {
         Limits {
+            completions: usize::from(config.max_completions),
             fits: usize::from(config.max_fits),
         }
     }
@@ -92,6 +98,7 @@ pub(crate) fn scan(
         Technique::ChainedLastPlace => last_place::scan(state, table, Level::Full, visit),
         Technique::LineCount => line_count::scan(state, table, visit),
         Technique::HandFit => hand_fit::scan(state, table, limits.fits, visit),
+        Technique::LineFit => line_fit::scan(state, table, limits.completions, visit),
         _ => ControlFlow::Continue(()),
     }
 }
@@ -139,6 +146,8 @@ enum Kind {
     LineCount { hand: Hand },
     /// A state of a unit agrees with none of the few fits of `hand`.
     HandFit { hand: Hand },
+    /// The few completions of the line have something in common.
+    LineFit,
 }
 
 impl Instance {
@@ -166,6 +175,7 @@ impl Instance {
             },
             Kind::LineCount { .. } => Technique::LineCount,
             Kind::HandFit { .. } => Technique::HandFit,
+            Kind::LineFit => Technique::LineFit,
         }
     }
 
@@ -226,6 +236,7 @@ impl Instance {
             }
             Kind::LineCount { hand } => line_count::reason(state, table, self.line, hand),
             Kind::HandFit { hand } => hand_fit::reason(state, table, self.line, hand),
+            Kind::LineFit => line_fit::reason(state, table, self.line),
         }
     }
 }

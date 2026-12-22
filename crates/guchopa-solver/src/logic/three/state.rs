@@ -215,10 +215,14 @@ impl State {
             Dir::Down => Side::Down,
         };
         let first = edge.first();
-        Sign::ALL.into_iter().find(|&sign| match steps_of(sign) {
-            Some(steps) => self.links(side, steps).contains(first),
-            None => self.differ(side).contains(first),
-        })
+        let mut signs = Sign::ALL.into_iter();
+        signs.find(|&sign| self.first_ends(side, sign).contains(first))
+    }
+
+    /// The slots of `line` that carry `sign`, each by the position of its
+    /// first cell.
+    pub(crate) fn slots(&self, line: Line, sign: Sign) -> u16 {
+        self.first_ends(along(line), sign).line(line)
     }
 
     /// The slots of `line` with a link, each by the position of its first
@@ -226,6 +230,15 @@ impl State {
     /// many steps on the way to the second cell.
     pub(crate) fn link_slots(&self, line: Line) -> [u16; 3] {
         [0, 1, 2].map(|steps| self.links(along(line), steps).line(line))
+    }
+
+    /// The first ends of the edges with `sign`: of those that point right,
+    /// when `side` is the right one, or of those that point down.
+    fn first_ends(&self, side: Side, sign: Sign) -> Cells {
+        match steps_of(sign) {
+            Some(steps) => self.links(side, steps),
+            None => self.differ(side),
+        }
     }
 
     /// The hand that the sign on `edge` forces in the other end when the
@@ -306,14 +319,16 @@ mod tests {
                     assert_eq!(state.sign(edge), puzzle.signs().get(edge), "{edge:?}");
                 }
                 for line in Line::all(n) {
-                    for (steps, slots) in state.link_slots(line).into_iter().enumerate() {
-                        let turns = |sign: Option<Sign>| sign.and_then(steps_of) == Some(steps);
+                    for sign in Sign::ALL {
                         let signs = puzzle.signs().line(line);
                         let expected = signs
                             .enumerate()
-                            .filter(|&(_, sign)| turns(sign))
+                            .filter(|&(_, found)| found == Some(sign))
                             .fold(0, |slots, (slot, _)| slots | 1 << slot);
-                        assert_eq!(slots, expected, "{line:?} {steps}");
+                        assert_eq!(state.slots(line, sign), expected, "{line:?} {sign}");
+                        if let Some(steps) = steps_of(sign) {
+                            assert_eq!(state.link_slots(line)[steps], expected);
+                        }
                     }
                 }
             }

@@ -31,15 +31,16 @@
 //! order of the ladder and, within a technique, in the order of its scan:
 //! `sign` by line, the rows before the columns, and position; the
 //! `last-hand` forms by cell in row-major order; the `last-place` forms,
-//! `line-count` and `hand-fit` by line and then by hand. The step of the
-//! solver is the first instance in this order.
+//! `line-count` and `hand-fit` by line and then by hand; `line-fit` by line.
+//! The step of the solver is the first instance in this order.
 //!
 //! # What is missing
 //!
-//! The solver knows the first nine techniques of
-//! [`Technique::THREE_HAND_LADDER`](super::Technique::THREE_HAND_LADDER). On
-//! a board where only a later one has an instance it stops, as it does under
-//! a cap that leaves that technique out, and the puzzle has no rating.
+//! The solver knows the first ten techniques of
+//! [`Technique::THREE_HAND_LADDER`](super::Technique::THREE_HAND_LADDER),
+//! which conclude from the board as it is, and not the two what-ifs. On a
+//! board where only these have something to say it stops, as it does under a
+//! cap that leaves them out, and the puzzle has no rating.
 
 use std::ops::ControlFlow;
 

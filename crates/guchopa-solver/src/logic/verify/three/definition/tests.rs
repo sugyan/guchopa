@@ -184,6 +184,22 @@ fn the_table_and_the_scans_follow_the_definition_on_many_boards() {
     );
 }
 
+#[test]
+fn the_limits_on_the_lists_of_a_reason_are_those_of_the_definition() {
+    let limits = [(0, 0), (1, 2), (2, 1), (5, 6), (40, 40), (255, 255)];
+    let configs = limits.map(|(max_completions, max_fits)| LogicConfig {
+        max_completions,
+        max_fits,
+        ..LogicConfig::default()
+    });
+    let seen = sweep(65, [120, 24, 6], &configs);
+    assert_eq!(seen.boards, 300);
+    assert!(
+        seen.instances[7..].iter().all(|&count| count > 300),
+        "{seen:?}"
+    );
+}
+
 /// Compares the boards with every `stride`-th line of six cells and nothing
 /// else, and those with `sampled` random lines of nine and of twelve cells.
 fn compare_lines(seed: u64, stride: usize, sampled: [usize; 2]) -> Seen {
