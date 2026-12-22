@@ -241,11 +241,12 @@ test.describe("generating", () => {
     const signs = await shownSigns(page);
 
     // An entry of the game is not part of the puzzle and does not survive.
-    await page
-      .getByRole("gridcell", { name: /, empty/ })
-      .first()
-      .click();
-    await expect(page.getByRole("gridcell", { name: /, rock$|, rock;/ })).not.toHaveCount(0);
+    // The seed is a random one, so the entry can break a rule: the test asks
+    // only that a cell was filled.
+    const empty = page.getByRole("gridcell", { name: /, empty/ });
+    const count = await empty.count();
+    await empty.first().click();
+    await expect(empty).toHaveCount(count - 1);
     await page.reload();
     await expect(page.getByRole("grid")).toBeVisible();
     expect(page.url()).toBe(address);
