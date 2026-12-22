@@ -3,7 +3,7 @@
  * `LAYOUT`, by which the project `chromium-wide-font` finds them: it runs
  * them once more in a font with wide letters.
  */
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** The tag of the tests that measure where things are, how large they are and whether they fit. */
 export const LAYOUT = "@layout";
@@ -13,6 +13,16 @@ export function overflow(page: Page): Promise<number> {
   return page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
+}
+
+/** The number of lines that the text of an element takes. */
+export function lines(element: Locator): Promise<number> {
+  return element.evaluate((node) => {
+    const content = document.createRange();
+    content.selectNodeContents(node);
+    // One box for every line of the text.
+    return new Set([...content.getClientRects()].map(({ top }) => Math.round(top))).size;
+  });
 }
 
 /** A button of the page as it is drawn, in pixels. */

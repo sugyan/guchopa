@@ -19,7 +19,7 @@ import {
   signMarks,
   startSettings,
 } from "./contract.js";
-import { expectOneRow, LAYOUT, overflow } from "./layout.js";
+import { expectOneRow, LAYOUT, lines, overflow, shownButtons } from "./layout.js";
 
 // Puzzles that the contract file pins, each with the link that leads to it.
 const small = generated("generate-with-defaults");
@@ -189,6 +189,31 @@ test.describe("the start screen", () => {
       expect(await overflow(page)).toBe(0);
     });
   });
+
+  for (const [width, height, text] of [
+    [320, 568, "100%"],
+    [360, 740, "112.5%"],
+  ] as const) {
+    test.describe(`in a window of ${width} by ${height}, text at ${text}`, { tag: LAYOUT }, () => {
+      test.use({ viewport: { width, height } });
+
+      test("keeps its title and the button of the rules on one line", async ({ page }) => {
+        await page.goto("./");
+        const form = page.getByRole("form", { name: "New puzzle" });
+        await expect(form).toBeVisible();
+        // As for a visitor who sets a larger font size.
+        await page.addStyleTag({ content: `html { font-size: ${text}; }` });
+        expect(await lines(form.getByRole("heading", { name: "New puzzle" }))).toBe(1);
+        expect(await lines(form.getByRole("button", { name: "How to play" }))).toBe(1);
+        for (const { name, side, space, hidden } of await shownButtons(page)) {
+          expect(side, `the shorter side of ${name}`).toBeGreaterThanOrEqual(44);
+          expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
+          expect(hidden, `what ${name} does not show of its label`).toBe(0);
+        }
+        expect(await overflow(page)).toBe(0);
+      });
+    });
+  }
 });
 
 test.describe("generating", () => {
