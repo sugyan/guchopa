@@ -90,7 +90,12 @@ export function falseClaims(
   const holders = (line: Line, hand: Hand) =>
     lineCells(line, size).filter((cell) => handAt(board, cell) === hand);
   const allMarked = (list: readonly Cell[]) => list.every((cell) => marked.has(cellKey(cell)));
-  const numbers = (list: string) => (list.match(/\d+/g) ?? []).map(Number);
+  /** The numbers of "columns 1, 3 and 4" or of "rows 3 to 5". */
+  const numbers = (list: string): number[] => {
+    const [first = 0, last = 0, ...more] = (list.match(/\d+/g) ?? []).map(Number);
+    if (!/\d to \d/.test(list)) return (list.match(/\d+/g) ?? []).map(Number);
+    return more.length > 0 ? [] : Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  };
   /** The cells that a sentence names by their places in the line of the frame. */
   const along = (places: string): Cell[] => {
     const [line] = highlight.lines ?? [];
@@ -145,6 +150,78 @@ export function falseClaims(
       sentence,
     );
     claim(open(neighbour) && allMarked([neighbour]), sentence);
+  };
+
+  /** The groups of the line as the board outlines them, with the ways that the panel lists. */
+  const groups = (highlight.groups ?? []).map((group) => group.map(cellKey).join(" "));
+  const listed = frame.pieces.find((piece) => piece.kind === "units")?.units ?? [];
+  const indexOf = (places: string) => groups.indexOf(along(places).map(cellKey).join(" "));
+
+  /** The groups that a sentence introduces are those that the board outlines, and all of them. */
+  const readGroups = (sentence: string) => {
+    const [, list] = /^Signs join the empty cells in (.+?): there/.exec(sentence) ?? [];
+    if (list === undefined) return;
+    const joined = list.split(/,(?: and)? in /).map(indexOf);
+    const several = groups.flatMap((group, index) => (group.includes(" ") ? [index] : []));
+    const singles = sentence.includes("An empty cell without such a sign is a group of its own.");
+    claim(joined.join() === several.join(), sentence);
+    claim(singles === several.length < groups.length, sentence);
+  };
+
+  /**
+   * The count of a way that is ruled out: the way is on the list with that
+   * count, and what the other empty cells bring at least or at most follows
+   * from their ways on the list. A way counts there unless one of its hands
+   * is out before the step.
+   */
+  const readCount = (sentence: string) => {
+    const [, ways = "", places = "", count, name = "", bound, rest, sum] =
+      /^(\S+(?:(?:,| or) \S+)*) in ((?:rows?|columns?) .+?) brings (no|\d+) (\w+)(?:.*? at (least|most) (\d+)\. That makes (\d+))?/.exec(
+        sentence,
+      ) ?? [];
+    if (count === undefined) return;
+    const [line] = highlight.lines ?? [];
+    const own = indexOf(places);
+    if (line === undefined || own === -1) {
+      claim(false, sentence);
+      return;
+    }
+    const hand = handOf(name);
+    const brought = count === "no" ? 0 : Number(count);
+    const wanted = ways.toLowerCase().split(/, | or /);
+    const named = listed[own]?.ways.filter(({ hands }) =>
+      wanted.includes(hands.map((item) => NAMES[item]).join("-")),
+    );
+    const counted = listed.every(({ ways: all }) =>
+      all.every((way) => way.count === way.hands.filter((item) => item === hand).length),
+    );
+    claim(
+      counted &&
+        named?.length === wanted.length &&
+        named.every((way) => way.status === "refuted" && way.count === brought),
+      sentence,
+    );
+
+    const others = listed
+      .filter((_, index) => index !== own)
+      .map((unit) => unit.ways.filter(({ status }) => status !== "out").map((way) => way.count));
+    const total = (pick: (...counts: number[]) => number) =>
+      others.reduce((all, counts) => all + pick(...counts), 0);
+    const need = each - holders(line, hand).length;
+    const many = sentence.endsWith("too many.");
+    const bring = total(many ? Math.min : Math.max);
+    const alone = sentence.includes("no other cell is empty");
+    claim(
+      bring === Number(rest ?? 0) &&
+        (bound === undefined || (bound === "least") === many) &&
+        brought + bring === Number(sum ?? brought) &&
+        (many ? brought + bring > need : brought + bring < need) &&
+        (alone ? others.length === 0 : many || others.length > 0),
+      sentence,
+    );
+    // The groups are all empty cells of the line, so the others are the other empty cells.
+    const inGroups = (highlight.groups ?? []).flat().map(cellKey).sort().join(" ");
+    claim(inGroups === lineCells(line, size).filter(open).map(cellKey).sort().join(" "), sentence);
   };
 
   for (const sentence of sentencesOf(frame)) {
@@ -222,6 +299,8 @@ export function falseClaims(
       claim(list.every(open) && list.length === missing, sentence);
     }
     readExclusion(sentence);
+    readGroups(sentence);
+    readCount(sentence);
   }
 
   // The marked signs are there, and a cell that shows candidates is empty.

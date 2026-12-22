@@ -669,32 +669,43 @@ describe("hint texts of the three-hand game", () => {
   });
 
   it("says what a way brings, too much or too little", () => {
-    const parts = { line: row, cells: [at(0, 0)], hand: "rock", need: 2 };
-    expect(
-      threeHands.miscounted({
-        ...parts,
-        ways: [["paper"], ["scissors"]],
-        count: 0,
-        rest: 1,
-        excess: false,
-        alone: false,
-      }),
-    ).toBe(
-      "Paper or scissors in column 1 brings no rock, and the rest of the row at most 1. " +
+    const parts = { line: row, cells: [at(0, 0)], hand: "rock", need: 2, alone: false };
+    const none = { ...parts, ways: [["paper"], ["scissors"]], count: 0, excess: false };
+    expect(threeHands.miscounted({ ...none, rest: 1 })).toBe(
+      "Paper or scissors in column 1 brings no rock, and the other empty cells at most 1. " +
         "That makes 1, too few.",
     );
-    expect(
-      threeHands.miscounted({
-        ...parts,
-        cells: [at(0, 0), at(0, 1), at(0, 2)],
-        ways: [["rock", "paper", "scissors"]],
-        count: 1,
-        rest: 0,
-        excess: false,
-        alone: true,
-      }),
-    ).toBe(
-      "Rock-paper-scissors in columns 1 to 3 brings 1 rock, and nothing else can. That is too few.",
+    expect(threeHands.miscounted({ ...none, rest: 0 })).toBe(
+      "Paper or scissors in column 1 brings no rock, and the other empty cells cannot bring any. " +
+        "That is too few.",
+    );
+    const three = { ...parts, cells: [at(0, 0), at(0, 1), at(0, 2)] };
+    const one = { ...three, ways: [["rock", "paper", "scissors"]], count: 1 };
+    expect(threeHands.miscounted({ ...one, rest: 0, excess: false, alone: true })).toBe(
+      "Rock-paper-scissors in columns 1 to 3 brings 1 rock, and no other cell is empty. " +
+        "That is too few.",
+    );
+    const two = { ...three, ways: [["rock", "scissors", "rock"]], count: 2, need: 1, excess: true };
+    expect(threeHands.miscounted({ ...two, rest: 1 })).toBe(
+      "Rock-scissors-rock in columns 1 to 3 brings 2 rock, and the other empty cells at least 1. " +
+        "That makes 3, too many.",
+    );
+    for (const alone of [true, false]) {
+      expect(threeHands.miscounted({ ...two, rest: 0, alone })).toBe(
+        "Rock-scissors-rock in columns 1 to 3 brings 2 rock. That alone is too many.",
+      );
+    }
+  });
+
+  it("introduces the groups of a line, those of one cell only where there are any", () => {
+    const parts = { line: row, hand: "rock", groups: [[at(0, 1), at(0, 2), at(0, 3)]] };
+    expect(threeHands.groups({ ...parts, singles: false })).toBe(
+      "Signs join the empty cells in columns 2 to 4: there, one hand decides the others. " +
+        "Every group can be filled in three ways, one for each hand of its first cell. " +
+        "The number behind a way counts its rock.",
+    );
+    expect(threeHands.groups({ ...parts, singles: true })).toContain(
+      "decides the others. An empty cell without such a sign is a group of its own. Every group",
     );
   });
 

@@ -234,6 +234,15 @@ describe("what a frame says is true of the board that it is shown with", () => {
     expect(misread(threeLineCountMany, 3, "column 3 cannot be", "column 1 cannot be")).not.toEqual(
       [],
     );
+    const counted = (part: string, other: string) => misread(threeLineCountMany, -2, part, other);
+    expect(counted("brings 1", "brings 1")).toEqual([]);
+    expect(counted("brings 1", "brings 2")).not.toEqual([]);
+    expect(counted("at least 1. That makes 2", "at least 2. That makes 3")).toHaveLength(1);
+    expect(counted("at least 1", "at most 1")).toHaveLength(1);
+    expect(counted("Paper in column 1", "Rock in column 1")).toHaveLength(1);
+    const joined = (part: string, other: string) => misread(threeLineCountMany, 1, part, other);
+    expect(joined("columns 3 and 4", "columns 2 and 3")).toHaveLength(1);
+    expect(joined("An empty cell without such a sign is a group of its own. ", "")).toHaveLength(1);
   });
 
   test.each(simple)("$name crosses out no hand that the cell holds in the solution", (sample) => {
@@ -474,8 +483,9 @@ describe("the groups of a line", () => {
     expect(sentencesOf(intro)).toEqual([
       "Row 1 holds paper in 2 cells and needs it in 1 more.",
       "Signs join the empty cells in columns 3 and 4, and in columns 6 and 7: there, one hand " +
-        "decides the others of its group. Every group can be filled in three ways, one for each " +
-        "hand of its first cell. The number behind a way counts its paper.",
+        "decides the others of its group. An empty cell without such a sign is a group of its own. " +
+        "Every group can be filled in three ways, one for each hand of its first cell. The number " +
+        "behind a way counts its paper.",
     ]);
     expect(waysOf(intro)).toEqual([
       ["0:0 possible", "1:1 possible", "2:0 possible"],
@@ -509,10 +519,12 @@ describe("the groups of a line", () => {
     const many = defined(framesOf(threeLineCountMany).at(-2));
     expect(sentencesOf(many)).toEqual([
       "Row 1 needs paper in exactly 1 more cell. The framed ways do not add up to that:",
-      "Paper in column 1 brings 1 paper, and the rest of the row at least 1. That makes 2, too many.",
-      "Rock-paper or paper-scissors in columns 6 and 7 brings 1 paper, and the rest of the row " +
+      "Paper in column 1 brings 1 paper, and the other empty cells at least 1. That makes 2, " +
+        "too many.",
+      "Rock-paper or paper-scissors in columns 6 and 7 brings 1 paper, and the other empty cells " +
         "at least 1. That makes 2, too many.",
-      "Paper in column 8 brings 1 paper, and the rest of the row at least 1. That makes 2, too many.",
+      "Paper in column 8 brings 1 paper, and the other empty cells at least 1. That makes 2, " +
+        "too many.",
     ]);
     expect(waysOf(many)).toEqual([
       ["0:0 possible", "1:1 refuted", "2:0 possible"],
@@ -523,9 +535,33 @@ describe("the groups of a line", () => {
     ]);
     const few = defined(framesOf(threeLineCountPlaces).at(-2));
     expect(sentencesOf(few)).toContain(
-      "Rock-rock in columns 3 and 4 brings no scissors, and the rest of the row at most 1. " +
+      "Rock-rock in columns 3 and 4 brings no scissors, and the other empty cells at most 1. " +
         "That makes 1, too few.",
     );
+  });
+
+  test("a count leaves out the cells that hold the hand already", () => {
+    // Column 1 holds rock in row 9, which is no part of what the empty cells can bring.
+    const game = defined(games.find(({ name }) => name === "9x9 three hands, hard"));
+    const { puzzle, solution, steps = [] } = game;
+    const index = steps.findIndex(
+      ({ reason }) => reason.kind === "line-count" && "col" in reason.line && reason.line.col === 0,
+    );
+    const { cells } = steps
+      .slice(0, index)
+      .reduce(
+        (state, { actions }) => gameReducer(state, { type: "applyHint", actions }),
+        createGame(puzzle, solution),
+      );
+    expect(handAt(cells, at(8, 0))).toBe(0);
+    const context = { puzzle, cells, symbols: handSymbols, messages: defaultMessages };
+    const counts = defined(hintFrames(defined(steps[index]), context).at(-2));
+    expect(sentencesOf(counts)).toEqual([
+      "Column 1 needs rock in exactly 2 more cells. The framed ways do not add up to that:",
+      "Scissors-paper in rows 4 and 5 brings no rock, and the other empty cells at most 1. " +
+        "That makes 1, too few.",
+      "Scissors in row 7 brings no rock, and the other empty cells at most 1. That makes 1, too few.",
+    ]);
   });
 
   test("the numbers of a count are those of the reason", () => {
@@ -572,7 +608,7 @@ describe("the groups of a line", () => {
     ]);
     const one = framesOf(threeHandSampleSteps.threeLineCountOne);
     expect(one.map((frame) => sentencesOf(frame).at(-1)).slice(-2)).toEqual([
-      "Rock in row 2 brings 1 rock, and the rest of the column at least 1. That makes 2, too many.",
+      "Rock in row 2 brings 1 rock, and the other empty cells at least 1. That makes 2, too many.",
       "So the cell in row 2 cannot be rock.",
     ]);
   });

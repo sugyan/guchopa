@@ -833,6 +833,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const counted = inOrder(line, reason.cells);
     // Where every cell stands alone, its ways are its hands, which the board shows.
     const grouped = ties.length > 0;
+    const joined = units.map(({ cells }) => cells).filter((cells) => cells.length > 1);
     const intro: OpenStage = {
       pieces: [
         text(needed),
@@ -840,7 +841,8 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           threeHands.groups({
             line,
             hand: name(hand),
-            groups: units.map(({ cells }) => cells).filter((cells) => cells.length > 1),
+            groups: joined,
+            singles: joined.length < units.length,
           }),
         ),
         unitsPiece(sorted, units, () => "possible"),

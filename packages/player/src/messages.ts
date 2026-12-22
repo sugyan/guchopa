@@ -189,11 +189,17 @@ export interface ThreeHandHintMessages {
   /**
    * The groups of a line: empty cells that signs join, so that one hand
    * decides the others. `groups` lists those of several cells; every other
-   * empty cell stands alone. The frame lists the three ways of every group
-   * after this text, each with a number that counts the hand. A line without
-   * a group of several cells has no such frame.
+   * empty cell is a group of its own, and `singles` tells whether there is
+   * one. The frame lists the three ways of every group after this text, each
+   * with a number that counts the hand. A line without a group of several
+   * cells has no such frame.
    */
-  groups(parts: { line: Line; hand: string; groups: readonly (readonly Cell[])[] }): string;
+  groups(parts: {
+    line: Line;
+    hand: string;
+    groups: readonly (readonly Cell[])[];
+    singles: boolean;
+  }): string;
   /** Leads into the ways that are out before anything is counted. */
   waysOut: string;
   /** A hand that is out in one cell of a group takes this whole way with it. */
@@ -207,8 +213,10 @@ export interface ThreeHandHintMessages {
   countLead(parts: { line: Line; hand: string; need: number }): string;
   /**
    * Each of `ways` to fill a group brings `count` of the hand, and the other
-   * groups of the line at least or at most `rest`. Together that is more or
-   * less than the line needs. `alone` tells that the line has no other group.
+   * empty cells of the line at least `rest` where that is an `excess`, and
+   * else at most `rest`. Together that is more or less than the line needs.
+   * The cells that hold the hand already have no part in these numbers.
+   * `alone` tells that the group has all empty cells of the line.
    */
   miscounted(
     parts: HintWays & {
@@ -978,13 +986,15 @@ const threeHands: ThreeHandHintMessages = {
     `${capitalised(cellsIn(line, cells))} ${cells.length === 1 ? "takes" : "take"} ${hand} ` +
     `as well, but the chain does not need ${cells.length === 1 ? "it" : "them"}.`,
 
-  groups: ({ line, hand, groups }) => {
-    const places = groups.map((cells) => groupPlaces(line, cells));
-    return (
-      `Signs join the empty cells ${listedApart(places.map((item) => `in ${item}`))}: there, one ` +
-      `hand decides the others${groups.length === 1 ? "" : " of its group"}. Every group can be filled in three ways, one for each hand of its first cell. ` +
-      `The number behind a way counts its ${hand}.`
-    );
+  groups: ({ line, hand, groups, singles }) => {
+    const places = groups.map((cells) => `in ${groupPlaces(line, cells)}`);
+    return [
+      `Signs join the empty cells ${listedApart(places)}: there, one hand decides the ` +
+        `others${groups.length === 1 ? "" : " of its group"}.`,
+      ...(singles ? ["An empty cell without such a sign is a group of its own."] : []),
+      "Every group can be filled in three ways, one for each hand of its first cell.",
+      `The number behind a way counts its ${hand}.`,
+    ].join(" ");
   },
   waysOut: "Some of these ways are out from the start:",
   wayOut: (way) => `So it is not ${wayName(way)}.`,
@@ -993,13 +1003,14 @@ const threeHands: ThreeHandHintMessages = {
     `${capitalised(lineName(line))} needs ${hand} in exactly ${moreCells(need)}. ` +
     `The framed ways do not add up to that:`,
   miscounted: ({ count, rest, excess, alone, hand, ...group }) => {
-    const sum = count + rest;
-    const verdict = excess ? "too many" : "too few";
     const brings = `${capitalised(wayNames(group))} brings ${count === 0 ? "no" : count} ${hand}`;
-    if (alone) return `${brings}, and nothing else can. That is ${verdict}.`;
+    if (excess && rest === 0) return `${brings}. That alone is too many.`;
+    if (alone) return `${brings}, and no other cell is empty. That is too few.`;
+    if (rest === 0)
+      return `${brings}, and the other empty cells cannot bring any. That is too few.`;
     return (
-      `${brings}, and the rest of the ${lineNoun(group.line)} ` +
-      `${excess ? "at least" : "at most"} ${rest}. That makes ${sum}, ${verdict}.`
+      `${brings}, and the other empty cells ${excess ? "at least" : "at most"} ${rest}. ` +
+      `That makes ${count + rest}, ${excess ? "too many" : "too few"}.`
     );
   },
   fits: ({ line, hand, need, total, grouped }) =>
