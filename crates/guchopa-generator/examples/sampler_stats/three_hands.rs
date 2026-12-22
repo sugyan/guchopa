@@ -1,5 +1,6 @@
 //! The sections for the three-hand game: the chain of switch moves and
-//! trades behind `sample_solution` at 9x9 and 12x12.
+//! trades, which draws the boards of 12x12 for `sample_solution`, and the
+//! frequency squares, from which it draws those of 9x9.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,11 +8,10 @@ use std::time::Instant;
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Puzzle, Rules, Signs, Solution};
 use guchopa_generator::{
-    Draw, GameRng, SwitchChain, chain_proposals, diagonal_board, sample_solution,
+    Draw, FrequencySquares, GameRng, SwitchChain, chain_proposals, diagonal_board, sample_solution,
 };
 use guchopa_solver::{ExactSolver, LineTable};
 
-use crate::squares::Squares;
 use crate::{
     ChiSquare, Graph, Part, decay_time, distance, in_parallel, largest, second_eigenvalue,
 };
@@ -29,14 +29,14 @@ const LINES: usize = 12;
 
 /// The hands of a board: 0 for rock, 1 for paper and 2 for scissors.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Cells {
+struct Cells {
     size: usize,
     hands: [[u8; LINES]; LINES],
 }
 
 impl Cells {
     /// A board of rocks, to be filled.
-    pub(crate) fn empty(size: usize) -> Cells {
+    fn empty(size: usize) -> Cells {
         let hands = [[0; LINES]; LINES];
         Cells { size, hands }
     }
@@ -50,7 +50,7 @@ impl Cells {
         cells
     }
 
-    pub(crate) fn set(&mut self, row: usize, col: usize, hand: u8) {
+    fn set(&mut self, row: usize, col: usize, hand: u8) {
         self.hands[row][col] = hand;
     }
 
@@ -78,18 +78,6 @@ impl Cells {
 
     fn rows(&self) -> &[[u8; LINES]] {
         &self.hands[..self.size]
-    }
-
-    pub(crate) fn three_equal_in_row(&self, row: usize) -> bool {
-        self.hands[row][..self.size]
-            .windows(3)
-            .any(|hands| hands[0] == hands[1] && hands[1] == hands[2])
-    }
-
-    /// Whether a cell and the two above it hold the same hand.
-    pub(crate) fn three_equal_above(&self, row: usize, col: usize) -> bool {
-        let hand = self.hands[row][col];
-        row >= 2 && self.hands[row - 1][col] == hand && self.hands[row - 2][col] == hand
     }
 
     /// In how many cells two boards hold the same hand.
@@ -140,9 +128,15 @@ fn equal_places(line: &[u8], other: &[u8]) -> u32 {
     line.iter().zip(other).map(|(a, b)| u32::from(a == b)).sum()
 }
 
-/// The chain at the board where the sampler starts.
+/// The chain at the board where every chain starts.
 fn start_of(size: u8) -> SwitchChain {
     SwitchChain::new(&diagonal_board(THREE, size).expect("the size is allowed"))
+}
+
+/// A board from the sampler.
+fn sampled(rng: &mut GameRng, size: u8) -> SwitchChain {
+    let board = sample_solution(rng, THREE, size).expect("the size is sampled");
+    SwitchChain::new(&board)
 }
 
 /// The board after `proposals` proposals from `start`.
@@ -215,7 +209,7 @@ fn sets(size: u8) -> [f64; 2] {
 
 /// The probabilities with which one proposal makes a given switch move and
 /// a given trade when one proposal in `trade_one_in` is a trade; with 4 it
-/// is the chain of the sampler.
+/// is the chain of the crate.
 fn weights(size: u8, trade_one_in: f64) -> [f64; 2] {
     let [pairs, triples] = sets(size);
     [
@@ -262,7 +256,7 @@ fn board_of_key(key: u64) -> Cells {
 const SYMMETRIES: u32 = 36 * 64;
 
 /// Calls `found` with images of a board of 6x6 under the symmetries that
-/// keep the board where the sampler starts, as its rows with two bits for
+/// keep the board where the chain starts, as its rows with two bits for
 /// every hand.
 ///
 /// No line of this size can hold three equal hands, so any exchange of two
@@ -395,7 +389,7 @@ fn small_graph(remainders: bool) -> Graph {
 }
 
 /// The total variation distances to the uniform distribution after 0, 1,
-/// ... `horizon` proposals from the start of the sampler.
+/// ... `horizon` proposals from the start of the chain.
 fn distances(graph: &Graph, horizon: usize) -> Vec<f64> {
     let mut now = vec![0.0; graph.len()];
     now[graph.start] = 1.0 / f64::from(graph.classes[graph.start]);
@@ -477,21 +471,20 @@ pub(crate) fn graph3_section() {
 // mixing3
 // ----------------------------------------------------------------------
 
-/// The classes of the boards of chains of `proposals` proposals from the
-/// start: how many of `chunks` times `per_chunk` boards are in every class.
+/// The classes of the boards from `draw`: how many of `chunks` times
+/// `per_chunk` boards are in every class.
 fn class_counts(
     graph: &Graph,
-    proposals: u32,
     seed: u64,
     chunks: usize,
     per_chunk: usize,
+    draw: impl Fn(&mut GameRng) -> Cells + Sync,
 ) -> Vec<u64> {
-    let start = start_of(6);
     let parts = in_parallel(chunks, |chunk| {
         let mut rng = GameRng::new(seed << 32 | chunk as u64);
         (0..per_chunk)
             .map(|_| {
-                let (key, _) = least_image(&sample(&mut rng, &start, proposals), true);
+                let (key, _) = least_image(&draw(&mut rng), true);
                 graph.boards.binary_search(&key).expect("a class")
             })
             .collect::<Vec<_>>()
@@ -520,7 +513,10 @@ pub(crate) fn mixing3_section() {
     for (probability, &class) in exact.iter_mut().zip(&graph.classes) {
         *probability *= f64::from(class);
     }
-    let counts = class_counts(&graph, PROPOSALS as u32, 3, 64, 25_000);
+    let start = start_of(6);
+    let counts = class_counts(&graph, 3, 64, 25_000, |rng| {
+        sample(rng, &start, PROPOSALS as u32)
+    });
     let check = ChiSquare::against(&counts, &exact);
     println!(
         "The computation against the chain itself: 1600000 chains of {PROPOSALS} proposals give a\n\
@@ -851,7 +847,9 @@ pub(crate) fn compare3_section() {
         let counts = look(SIZE, &patterns, 60 + seed, CHUNKS, PER_CHUNK, |rng| {
             sample(rng, &start, proposals)
         });
-        let classes = class_counts(&graph, proposals, 60 + seed, CHUNKS, PER_CHUNK);
+        let classes = class_counts(&graph, 60 + seed, CHUNKS, PER_CHUNK, |rng| {
+            sample(rng, &start, proposals)
+        });
         let distance = distances
             .get(proposals as usize)
             .map_or("below 1e-6".to_string(), |distance| {
@@ -863,21 +861,35 @@ pub(crate) fn compare3_section() {
             ChiSquare::against(&classes, &class_shares).z()
         );
     }
-    // The exact sampler is slow at this size, so it draws a fifth of the
-    // boards; z is on the same scale for any number of boards.
-    let counts = look(SIZE, &patterns, 80, CHUNKS, PER_CHUNK / 5, |rng| {
-        let board = sample_solution(rng, THREE, SIZE).expect("the size is sampled");
+    // The method that draws the boards of 9x9, at this size.
+    let squares = FrequencySquares::get(SIZE).expect("the squares are counted");
+    let square = |rng: &mut GameRng| {
+        let board = squares.draw(rng).expect("every square of 6x6 is a board");
         Cells::of(&SwitchChain::new(&board))
+    };
+    let counts = look(SIZE, &patterns, 81, CHUNKS, PER_CHUNK, square);
+    let classes = class_counts(&graph, 81, CHUNKS, PER_CHUNK, square);
+    println!(
+        "  squares            {} {:>9.1}",
+        numbers(counts.against(&exact, against_exact)),
+        ChiSquare::against(&classes, &class_shares).z()
+    );
+    // The sampler of this size is slow, so it draws a fifth of the boards; z
+    // is on the same scale for any number of boards.
+    let counts = look(SIZE, &patterns, 80, CHUNKS, PER_CHUNK / 5, |rng| {
+        Cells::of(&sampled(rng, SIZE))
     });
     println!(
-        "exact sampler        {}",
+        "     rows            {}",
         numbers(counts.against(&exact, against_exact))
     );
     println!();
+    println!("The last two rows are the methods that are exact: boards drawn as squares,");
     println!(
-        "The last row is a control: {} boards of the exact sampler.",
+        "which is how the sampler draws 9x9, and {} boards drawn row by row, which is",
         CHUNKS * PER_CHUNK / 5
     );
+    println!("how it draws this size.");
     println!();
 }
 
@@ -886,23 +898,23 @@ pub(crate) fn compare9_section() {
     const PER_CHUNK: usize = 1_000;
     const CONTROLS: u64 = 5;
     const SIZE: u8 = 9;
-    println!("== compare9: boards of the chain against uniform boards, three hands at 9x9 ==");
+    println!("== compare9: boards of the chain against the sampler, three hands at 9x9 ==");
     println!();
     let patterns = Patterns::new(SIZE);
     let start = start_of(SIZE);
-    let squares = Squares::new(SIZE.into());
     let uniform = |seed: u64, per_chunk: usize| {
         look(SIZE, &patterns, seed, CHUNKS, per_chunk, |rng| {
-            squares.board(rng).0
+            Cells::of(&sampled(rng, SIZE))
         })
     };
     let reference = uniform(90, 5 * PER_CHUNK);
     println!(
-        "{} boards per row, against {} boards that are drawn exactly uniformly",
+        "{} boards of the chain per row, against {} boards of the sampler,",
         CHUNKS * PER_CHUNK,
         5 * CHUNKS * PER_CHUNK
     );
-    println!("by another method, which takes no part in the sampler.");
+    println!("which draws this size from the frequency squares, exactly uniformly. The two");
+    println!("methods have nothing in common.");
     explain_numbers();
     println!();
     println!("proposals {HEADS}");
@@ -1008,29 +1020,38 @@ pub(crate) fn count3_section() {
     println!("A frequency square holds every hand equally often in every line and is a");
     println!("board when no line holds three equal hands in a row. The squares are counted");
     println!("exactly, and the boards among them are the share of the squares, drawn");
-    println!("uniformly, that are boards.");
+    println!("uniformly, that are boards. The sampler draws squares until one is a board, so");
+    println!("the last two columns are the number of squares that it takes for a board, on");
+    println!("average and at most.");
     println!();
-    println!("size                 squares      share of boards       boards");
+    println!(
+        "size                 squares      share of boards       boards     drawn  mean  most"
+    );
     for (size, per_chunk) in [(6_u8, 100), (9, 2_000)] {
-        let squares = Squares::new(size.into());
-        let attempts: u64 = in_parallel(CHUNKS, |chunk| {
+        let squares = FrequencySquares::get(size).expect("the squares are counted");
+        let attempts: Vec<u64> = in_parallel(CHUNKS, |chunk| {
             let mut rng = GameRng::new(u64::from(size) << 36 | chunk as u64);
             (0..per_chunk)
-                .map(|_| squares.board(&mut rng).1)
-                .sum::<u64>()
+                .map(|_| {
+                    let thrown_away = std::iter::repeat_with(|| squares.draw(&mut rng))
+                        .take_while(Option::is_none);
+                    thrown_away.count() as u64 + 1
+                })
+                .collect::<Vec<_>>()
         })
-        .iter()
-        .sum();
+        .concat();
         if size == 6 {
             assert_eq!(squares.count(), u128::from(BOARDS));
         }
-        let boards = (CHUNKS * per_chunk) as f64;
-        let share = boards / attempts as f64;
+        let boards = attempts.len() as f64;
+        let mean = attempts.iter().sum::<u64>() as f64 / boards;
+        let share = 1.0 / mean;
         println!(
-            "{size:>4} {:>23} {share:>9.6} +- {:.6} {:>12.4e}",
+            "{size:>4} {:>23} {share:>9.6} +- {:.6} {:>12.4e} {boards:>9} {mean:>5.1} {:>5}",
             squares.count(),
             share * ((1.0 - share) / boards).sqrt(),
-            squares.count() as f64 * share
+            squares.count() as f64 * share,
+            attempts.iter().max().expect("boards")
         );
     }
     println!();
@@ -1166,10 +1187,10 @@ pub(crate) fn decay3_section() {
     println!("{RUNS} runs per size and kind, each of 0.6 n^4 proposals. Each column is the");
     println!("time tau of a decay like exp(-t / tau), fitted where the share that is left");
     println!("is in the given range:");
-    println!("  - `start`: from the start of the sampler, the excess of the cells that agree");
+    println!("  - `start`: from the start of the chain, the excess of the cells that agree");
     println!("    with it over a third of the cells, which agree by chance;");
-    println!("  - `late, cells`: the same from a board that a chain has reached after the");
-    println!("    proposals of the sampler and more, which stands for any board;");
+    println!("  - `late, cells`: the same from a board that a chain has reached after");
+    println!("    n^5 proposals and more, which stands for any board;");
     println!("  - `late, pairs`: the same for the pairs of neighbouring cells that agree in");
     println!("    both cells;");
     println!("  - `late, equal`: the correlation of the number of equal neighbours with its");
@@ -1205,8 +1226,8 @@ pub(crate) fn decay3_section() {
     println!("any board is closer than 0.001 to uniform after ln(500 sqrt(N)) tau proposals.");
     println!("This is a theorem about chains like this one; that nothing decays more slowly");
     println!("than the columns above is not known. `enough` is that number for the slowest");
-    println!("time above, and the last column the largest tau for which the proposals of the");
-    println!("sampler would still be enough, in units of the slowest time above.");
+    println!("time above, and the last column the largest tau for which n^5 proposals would");
+    println!("still be enough, in units of the slowest time above.");
     println!();
     println!("size         N  times tau    enough  proposals  / slowest  largest tau");
     for ((&size, count), slowest) in THREE.sizes().iter().zip(COUNTS).zip(slowest_times) {
@@ -1346,23 +1367,22 @@ pub(crate) fn reach3_section() {
     const LIMIT: u32 = 100_000_000;
     println!("== reach3: boards of three hands that are led to the start ==");
     println!();
-    println!("Every board is led to the board where the sampler starts by accepted switch");
+    println!("Every board is led to the board where the chain starts by accepted switch");
     println!("moves and trades. The moves back are the same, so the chain can reach every");
-    println!("board that arrives. At 9x9 the boards are drawn exactly uniformly, so when");
-    println!("all of n boards arrive, at least the share 1 - 3 / n of all boards can be");
+    println!("board that arrives. At 9x9 the sampler draws the boards exactly uniformly, so");
+    println!("when all of n boards arrive, at least the share 1 - 3 / n of all boards can be");
     println!("reached, at a confidence of 95 %. At 12x12 the boards are the first ones that");
     println!("the exact solver finds in a random order, which are not uniform, so there no");
     println!("such share follows.");
     println!();
     println!("size    boards  arrived  moves of a walk on average");
-    let squares = Squares::new(9);
     for (size, per_chunk) in [(9_u8, 5_000), (12, 50)] {
         let parts = in_parallel(CHUNKS, |chunk| {
             let mut rng = GameRng::new(u64::from(500 + u32::from(size)) << 32 | chunk as u64);
             let mut sums = [0_u64; 2];
             for _ in 0..per_chunk {
                 let mut chain = if size == 9 {
-                    squares.board(&mut rng).0.chain()
+                    sampled(&mut rng, size)
                 } else {
                     solver_board(&mut rng)
                 };
@@ -1665,12 +1685,11 @@ pub(crate) fn moves3_section() {
     const CHUNKS: usize = 100;
     println!("== moves3: how many moves the boards of three hands have ==");
     println!();
-    println!("Moves of boards from the exactly uniform sampler at 9x9 and from the chain at");
-    println!("12x12, and the share of proposals that a board accepts:");
+    println!("Moves of boards from the sampler, which are exactly uniform at 9x9 and come from");
+    println!("the chain at 12x12, and the share of proposals that a board accepts:");
     println!();
     println!("size   boards   switch moves           trades          accepted");
     println!("                least    mean    least    mean    least    mean  at the start");
-    let squares = Squares::new(9);
     for (size, per_chunk) in [(9_u8, 1_000), (12, 100)] {
         let begin = start_of(size);
         let [switch, trade] = weights(size, 4.0);
@@ -1680,12 +1699,7 @@ pub(crate) fn moves3_section() {
             let mut rng = GameRng::new(u64::from(600 + u32::from(size)) << 32 | chunk as u64);
             (0..per_chunk)
                 .map(|_| {
-                    let chain = if size == 9 {
-                        squares.board(&mut rng).0.chain()
-                    } else {
-                        let board = sample_solution(&mut rng, THREE, size);
-                        SwitchChain::new(&board.expect("the size is sampled"))
-                    };
+                    let chain = sampled(&mut rng, size);
                     [false, true].map(|trades| moves(&chain, trades))
                 })
                 .collect::<Vec<_>>()
@@ -1804,7 +1818,7 @@ pub(crate) fn diagnostics12_section() {
         "Nothing exact is known at this size. {} boards per row from each of two kinds",
         100 * PER_CHUNK
     );
-    println!("of first boards: the start of the sampler, and the first board that the exact");
+    println!("of first boards: the start of the chain, and the first board that the exact");
     println!("solver finds in a random order, which is another one for every chain and holds");
     println!("more equal neighbours than uniform boards do. Each number is on the scale of a");
     println!("standard normal variable:");

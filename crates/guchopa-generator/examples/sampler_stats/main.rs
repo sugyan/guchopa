@@ -1,6 +1,7 @@
 //! Measures the samplers of the large boards: the chain of switch and cycle
-//! moves behind `sample_solution` with two hands at 10x10 and above, and the
-//! chain of switch moves and trades with three hands at 9x9 and 12x12.
+//! moves behind `sample_solution` with two hands at 10x10 and above, the
+//! chain of switch moves and trades with three hands at 12x12, and the
+//! frequency squares from which the boards of 9x9 are drawn.
 //!
 //! ```bash
 //! cargo run --release -p guchopa-generator --example sampler_stats -- [SECTION]...
@@ -52,10 +53,12 @@
 //!   against the chain itself.
 //! - `shares3`: how fast the chain would be with more or fewer trades.
 //! - `compare3`: boards of the chain at 6x6 against the exact frequencies of
-//!   several properties, for several numbers of proposals.
-//! - `count3`: how many boards there are at 9x9 and at 12x12.
-//! - `compare9`: boards of the chain at 9x9 against boards that another
-//!   method draws exactly uniformly (`squares.rs`).
+//!   several properties, for several numbers of proposals, and boards of the
+//!   two exact methods as well.
+//! - `count3`: how many boards there are at 9x9 and at 12x12, and how many
+//!   squares the sampler draws for a board of 9x9.
+//! - `compare9`: boards of the chain at 9x9 against those of the sampler,
+//!   which are exactly uniform and come from another method.
 //! - `decay3`: how fast a chain forgets an earlier board at every size, and
 //!   how many proposals are enough if nothing is forgotten more slowly.
 //! - `stuck3` (only when asked for, it takes a quarter of an hour): a
@@ -68,7 +71,8 @@
 //!
 //! One section is for both games:
 //!
-//! - `speed`: the time that `sample_solution` takes for a board.
+//! - `speed`: the time that `sample_solution` takes for a board, and the time
+//!   to count the squares of 9x9, which the first board of that size needs.
 //!
 //! Every board is drawn from a fixed seed, so all numbers but the times are
 //! the same on every run.
@@ -81,12 +85,11 @@ use std::time::Instant;
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Rules, Solution};
 use guchopa_generator::{
-    Draw, GameRng, SwitchChain, chain_proposals, diagonal_board, exact_sizes, sample_solution,
-    sampled_sizes,
+    Draw, FrequencySquares, GameRng, SwitchChain, chain_proposals, diagonal_board, exact_sizes,
+    sample_solution, sampled_sizes,
 };
 use guchopa_solver::LineTable;
 
-mod squares;
 mod three_hands;
 
 const TWO: Rules = Rules { hands: Hands::Two };
@@ -1999,6 +2002,14 @@ fn stay_section() {
 fn speed_section() {
     println!("== speed: the time of sample_solution per board ==");
     println!();
+    // The squares are counted once, so this has to come first.
+    let clock = Instant::now();
+    black_box(FrequencySquares::get(9));
+    println!(
+        "Counting the squares of 9x9, unless an earlier section did it: {:.1} milliseconds.",
+        clock.elapsed().as_secs_f64() * 1e3
+    );
+    println!();
     println!("hands  size  method      proposals  milliseconds");
     for hands in [Hands::Two, Hands::Three] {
         let rules = Rules { hands };
@@ -2015,10 +2026,12 @@ fn speed_section() {
                 black_box(board).expect("the size is sampled");
             }
             let millis = clock.elapsed().as_secs_f64() * 1e3 / f64::from(boards);
-            let (method, proposals) = if exact_sizes(rules).contains(&size) {
-                ("rejection", "-".to_string())
-            } else {
+            let (method, proposals) = if !exact_sizes(rules).contains(&size) {
                 ("chain", chain_proposals(size).to_string())
+            } else if (hands, size) == (Hands::Three, 9) {
+                ("squares", "-".to_string())
+            } else {
+                ("rows", "-".to_string())
             };
             println!("{hands:>5} {size:>5}  {method:<9} {proposals:>11}  {millis:>12.3}");
         }
