@@ -101,8 +101,8 @@ impl std::error::Error for NotSampled {}
 /// left are the boards, so the boards are uniformly distributed as well,
 /// and this is just as exact. A board takes about 71 attempts.
 ///
-/// The first board of the process waits until the squares are counted,
-/// which takes about a thousand times as long as drawing a board.
+/// The first board of this size in a process waits until the squares are
+/// counted, which takes about a thousand times as long as drawing a board.
 ///
 /// # A chain: from 10x10 with two hands, 12x12 with three
 ///

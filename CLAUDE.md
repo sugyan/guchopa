@@ -268,13 +268,13 @@ never add `rand` or `getrandom` to it.
   up to 64 bits together from calls of `below`, without a bias.
 - `sample.rs`: `sample_solution` draws a random full board. At the `exact_sizes` the boards are
   exactly uniformly distributed. Two hands up to 8x8 and three hands at 6x6 are drawn row by row
-  from the line table, starting over at the first row that breaks a column. Three hands at 9x9
-  are drawn from the squares of `squares.rs`, starting over when a line holds three equal hands;
-  the boards of 6x6 stay with the rows, because seeds of that size are in use. The other
+  from the line table, starting over at the first row that breaks a column. Three hands at 9x9 are
+  drawn from the squares of `squares.rs`, starting over when a line holds three equal hands; the
+  boards of 6x6 stay with the rows, because seeds of that size are in use. The other
   `sampled_sizes`, two hands from 10x10 to 16x16 and three hands at 12x12, come from the chain of
-  `chain.rs`: randomised, not proven uniform. Every other size is refused with `NotSampled`. `generate` offers fewer sizes than are drawn, and no size of the three-hand
-  game, so a loop over what can be generated goes over `supported_sizes` or `capabilities()`,
-  not over `sampled_sizes`.
+  `chain.rs`: randomised, not proven uniform. Every other size is refused with `NotSampled`.
+  `generate` offers fewer sizes than are drawn, and no size of the three-hand game, so a loop over
+  what can be generated goes over `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
 - `squares.rs`: `FrequencySquares`, the squares of 6x6 and of 9x9 that hold rock, paper and
   scissors equally often in every line. How such a square can go on depends only on how often the
   columns hold every hand, so the squares are counted case by case, from the last row upwards, and
@@ -356,17 +356,17 @@ never add `rand` or `getrandom` to it.
   orders, with the instance of every board drawn from `LogicSolver::instances`, and counts
   the boards that leave a single place to look. It measures what the comfort condition, which
   speaks of two orders only, leaves for the others. Run it in release mode.
-- `examples/sampler_stats/`: the measurements behind the chain. `main.rs` has the sections for
-  two hands: connectivity and exact mixing on the small boards, comparisons with all boards of
-  8x8, the decay of the agreement with an earlier board, diagnostics at 10x10 to 16x16, the
-  boards without a switch move and how long the chain stays on them. `three_hands.rs` has those
-  for three hands: the same on all boards of 6x6, comparisons with exactly uniform boards of 9x9,
-  the decays with a bound on the proposals that are enough, a search for boards without a move,
-  and boards that are led to the start; its unit tests, which `cargo test` runs, hold the rule
-  by which that search turns back to the moves that the chain accepts. `squares.rs` draws the
-  exactly uniform boards of 9x9; it exists to be compared with and is no part of the sampler.
-  Run the example in release mode after a change to the chain, together with the ignored tests of
-  `chain.rs`, `chain/trade.rs` and `sample.rs`, and bring the numbers in the README up to date.
+- `examples/sampler_stats/`: the measurements behind the large boards. `main.rs` has the sections
+  for two hands: connectivity and exact mixing on the small boards, comparisons with all boards of
+  8x8, the decay of the agreement with an earlier board, diagnostics at 10x10 to 16x16, the boards
+  without a switch move and how long the chain stays on them. `three_hands.rs` has those for three
+  hands: the same on all boards of 6x6, comparisons of the chain with the uniform boards that the
+  sampler draws at 9x9, the number of squares that such a board takes, the decays with a bound on
+  the proposals that are enough, a search for boards without a move, and boards that are led to the
+  start; its unit tests, which `cargo test` runs, hold the rule by which that search turns back to
+  the moves that the chain accepts. Run the example in release mode after a change to the chain or
+  to the squares, together with the ignored tests of `chain.rs`, `chain/trade.rs` and `sample.rs`,
+  and bring the numbers in the README up to date.
 
 ### WebAssembly module (`guchopa-wasm`)
 
