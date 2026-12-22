@@ -176,6 +176,23 @@ function allGroups(reason: ReasonOf<"group-count">): Cell[][] {
   );
 }
 
+/** The four cells of a block, in line order: an empty = pair with the cell on either side of it. */
+function blockOf({ row, col, dir }: Edge): Cell[] {
+  return [-1, 0, 1, 2].map((step) =>
+    dir === "right" ? { row, col: col + step } : { row: row + step, col },
+  );
+}
+
+/** What a frame marks of groups of cells: the outline of each, its cells and those that count besides. */
+function withGroups(
+  line: Line,
+  counted: readonly Cell[],
+  groups: readonly (readonly Cell[])[],
+): Pick<BoardHighlight, "cells" | "groups"> {
+  const sorted = [...groups].sort((a, b) => startIn(line, a) - startIn(line, b));
+  return { cells: [...counted, ...sorted.flat()], groups: sorted.map((cells) => [...cells]) };
+}
+
 /** The line a reason is about. A sign lies in the row or column of its edge. */
 function lineOf(reason: SimpleReason): Line {
   return reason.kind === "sign" ? lineOfEdge(reason.edge) : reason.line;
@@ -196,10 +213,43 @@ function shownBlocked(reason: ReasonOf<"last-one">, actions: readonly Action[]):
 }
 
 /**
- * The filled cells and the signs that the explanation of a reason speaks
- * of, for the step that fills the cells of `actions`.
+ * The placement in an = pair that follows from a reason but is not among
+ * `actions`, which fill the other cell of the pair. The argument is about
+ * both cells, while a move of a what-if fills only those that its chain
+ * needs. `null` where both are filled and for a reason that is not about an
+ * empty = pair.
+ */
+function leftOut(reason: SimpleReason, actions: readonly Action[]): Action | null {
+  switch (reason.kind) {
+    case "equal-pair-capped":
+    case "equal-pair-quota":
+    case "last-pair": {
+      const filled = new Set(actions.map((action) => cellKey(action.cell)));
+      const cell = edgeEnds(reason.edge).find((end) => !filled.has(cellKey(end)));
+      return cell === undefined ? null : { kind: "place", cell, hand: other(reason.hand) };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * What the explanation of a reason speaks of, for the step that fills the
+ * cells of `actions`: the filled cells, the signs and the groups of empty
+ * cells. An = pair of which the step fills only one cell is such a group,
+ * so that the other cell is seen to belong to the argument.
  */
 function premise(
+  reason: SimpleReason,
+  actions: readonly Action[],
+): Pick<BoardHighlight, "cells" | "edges" | "groups"> {
+  const named = namedBy(reason, actions);
+  if (leftOut(reason, actions) === null || !("edge" in reason)) return named;
+  return { ...named, groups: [[...edgeEnds(reason.edge)]] };
+}
+
+/** The part of `premise` that the fields of a reason name. */
+function namedBy(
   reason: SimpleReason,
   actions: readonly Action[],
 ): Pick<BoardHighlight, "cells" | "edges" | "groups"> {
@@ -214,8 +264,20 @@ function premise(
       return { cells: [reason.cap], edges: [reason.edge] };
     case "equal-pair-quota":
       return { cells: reason.cells, edges: [reason.edge] };
+    // The cells that hold the hand, and every pair or block with its sign.
     case "cross-pair-count":
-      return { cells: reason.cells, edges: reason.pairs };
+      return {
+        ...withGroups(reason.line, reason.cells, reason.pairs.map(edgeEnds)),
+        edges: reason.pairs,
+      };
+    case "balanced-block":
+      return {
+        ...withGroups(reason.line, reason.cells, [
+          ...reason.blocks.map(blockOf),
+          ...reason.pairs.map(edgeEnds),
+        ]),
+        edges: [...reason.blocks, ...reason.pairs],
+      };
     case "last-one":
       return {
         cells: reason.cells,
@@ -246,8 +308,7 @@ function premise(
         groups,
       };
     }
-    case "balanced-block":
-      return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
+    // What limits the completions depends on the board: see `openSigns`.
     case "line-enumeration":
       return {};
   }
@@ -258,7 +319,9 @@ function premise(
  * line although the reason was found without it. That is so when the hand
  * lies in a cell that the reason calls empty, or when it is one more of the
  * hand that the reason counts. A reason about filled cells and the cells
- * that it fills itself reads the same with any other hand in the line.
+ * that it fills itself reads the same with any other hand in the line, and
+ * so does a `last-pair` with the other hand in a cell outside its pair:
+ * its trial puts that hand there as well.
  */
 function disturbs(reason: SimpleReason, action: Action): boolean {
   const key = cellKey(action.cell);
@@ -273,12 +336,12 @@ function disturbs(reason: SimpleReason, action: Action): boolean {
     case "equal-pair-capped":
       return onEdge(reason.edge);
     case "equal-pair-quota":
+    case "last-pair":
       return action.hand === reason.hand || onEdge(reason.edge);
     case "cross-pair-count":
       return action.hand === reason.hand || reason.pairs.some(onEdge);
     // These speak about every empty cell of the line.
     case "last-one":
-    case "last-pair":
     case "group-count":
     case "balanced-block":
     case "line-enumeration":
@@ -309,6 +372,19 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const signs = edge.dir === "right" ? puzzle.signs.right : puzzle.signs.down;
     const sign = signs[edge.row]?.[edge.col];
     return sign === "same" || sign === "differ" ? sign : unsupported("an edge without = or x");
+  }
+
+  /** The signs of a line that still say something about an empty cell of `board`, in line order. */
+  function openSigns(line: Line, board: Grid): Edge[] {
+    const dir = "row" in line ? "right" : "down";
+    const signs = puzzle.signs[dir];
+    return lineCells(line, puzzle.size)
+      .map((cell): Edge => ({ ...cell, dir }))
+      .filter(
+        (edge) =>
+          signs[edge.row]?.[edge.col] != null &&
+          edgeEnds(edge).some((cell) => handAt(board, cell) === null),
+      );
   }
 
   function handCount(line: Line, hand: Hand, count: number): HandCount {
@@ -488,10 +564,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         );
       case "balanced-block": {
         const hand = name(reason.hand);
-        const blocks = inOrder(line, reason.blocks).map((edge) => {
-          const start = positionIn(line, edge) - 1;
-          return lineCells(line, puzzle.size).slice(start, start + 4);
-        });
+        const blocks = inOrder(line, reason.blocks).map(blockOf);
         return text(
           hints.blocks({ line, blocks, hand }),
           ...(reason.pairs.length > 0
@@ -519,8 +592,29 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         const at = lineCells(line, puzzle.size);
         const positions = (wanted: (cell: Cell) => boolean) =>
           at.flatMap((cell, position) => (wanted(cell) ? [position] : []));
+        const needs = ([0, 1] as const)
+          .map((hand) => ({
+            hand: name(hand),
+            count:
+              quota(puzzle.rules, puzzle.size) -
+              at.filter((cell) => handAt(board, cell) === hand).length,
+          }))
+          .filter(({ count }) => count > 0);
+        const signs = openSigns(line, board).map((edge) => ({
+          sign: signOn(edge),
+          pair: pairOf(edge),
+        }));
         return [
-          { kind: "text", text: hints.lineEnumeration({ line, total: reason.total }) },
+          {
+            kind: "text",
+            text: hints.lineEnumeration({
+              line,
+              total: reason.total,
+              needs,
+              signs,
+              agreeing: targets.size,
+            }),
+          },
           {
             kind: "completions",
             rows: [...reason.completions]
@@ -699,6 +793,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
                 pieces: explain(reason, step.actions, boardCells),
                 highlight: {
                   ...premise(reason, step.actions),
+                  ...(reason.kind === "line-enumeration"
+                    ? { edges: openSigns(line, boardCells) }
+                    : {}),
                   targets: step.actions.map((action) => action.cell),
                   ghosts: step.actions,
                 },
@@ -804,6 +901,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       return { round, reason: why, actions: implications.map(({ action }) => action) };
     });
 
+    /** The cells that the chain fills. */
+    const chained = new Set(chain.map(({ action }) => cellKey(action.cell)));
+
     // The moves of one round all start from the board at the end of the
     // round before, and the reason of a move is true of that board: a cell
     // that it calls empty may be filled by an earlier move of its round. A
@@ -852,12 +952,31 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           ? [hints.sameCell({ line, cells: refilled.cells, steps: refilled.steps })]
           : []),
       ];
+      // The board that the frame shows, without the cells that it fills.
+      const left = (cell: Cell) => !hidden.keys.has(cellKey(cell)) && !own.has(cellKey(cell));
+      const shown = withHands(
+        before,
+        found.flatMap(({ action }) => (left(action.cell) ? [action] : [])),
+      );
+      // The other cell of an = pair stays empty on the board, unless a
+      // move of the chain fills it, so the frame says what becomes of it.
+      const rest = leftOut(why, actions);
+      const remarks: HintPiece[] =
+        rest === null || chained.has(cellKey(rest.cell))
+          ? []
+          : [
+              {
+                kind: "text",
+                text: hints.pairRest({ line, cell: rest.cell, hand: name(rest.hand) }),
+              },
+            ];
       frames.push({
         kind: "implication",
         title: hints.implicationTitle(index + 1, moves.length),
         pieces: [
           ...leadIns.map((text): HintPiece => ({ kind: "text", text })),
-          ...explain(why, actions, before),
+          ...explain(why, actions, shown),
+          ...remarks,
         ],
         highlight: {
           lines: [line],
@@ -926,7 +1045,9 @@ export function hasHints(rules: Rules): boolean {
  * - every hint starts with a nudge, the name of the technique and where to
  *   look, without the answer;
  * - a simple step then has one explanation: the reason, with the premise
- *   highlighted and the placements shown as ghost hands;
+ *   highlighted and the placements shown as ghost hands. A
+ *   `line-enumeration` names and marks the signs that limit the completions
+ *   it lists;
  * - a `last-pair` is explained in three frames: what the line needs and
  *   its = pair; the trial, which shows the hand in both cells of the pair
  *   and the other hand in every other empty cell of the line as ghost
@@ -937,7 +1058,9 @@ export function hasHints(rules: Rules): boolean {
  *   conclusion, which marks all groups and the cells that hold the hand.
  *   The highlight of each of these frames lists its groups, so that the
  *   board outlines every one of them: two groups without a sign can lie
- *   side by side, and the marks of their cells are the same;
+ *   side by side, and the marks of their cells are the same. The pairs of a
+ *   `cross-pair-count` and the blocks of a `balanced-block` are groups of
+ *   the highlight as well;
  * - a what-if shows its assumption, the forced moves in the order of the
  *   chain, the contradiction and the conclusion. Moves of one round that
  *   have the same reason share a frame. The ghost hands accumulate along
@@ -951,6 +1074,9 @@ export function hasHints(rules: Rules): boolean {
  *   board that the move follows from; the contradiction comes next.
  *   A `last-pair` in a chain is told in one frame, which names what its
  *   trial breaks and marks those cells or that sign.
+ *   Where a chain needs only one cell of an = pair, the frame marks the pair
+ *   as a group, because its argument is about both cells, and says that the
+ *   other cell takes the same hand, unless a move of the chain fills it.
  *   A move that follows from the last missing hand of a line is told with
  *   what stops that hand in the cells that the move fills; when the hand
  *   fits no cell at all, the frame shows that for every empty cell of the

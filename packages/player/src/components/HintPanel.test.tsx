@@ -183,7 +183,7 @@ describe("HintPanel", () => {
   it("draws the completions of a line as rows of hands and marks where they agree", () => {
     const { container } = setup(sampleSteps.lineEnumeration, { index: 1, symbols: letterSymbols });
     const rows = screen.getAllByRole("img");
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveAccessibleName("paper, rock, rock, paper, rock, rock, paper, paper");
     expect(rows[0]).toHaveTextContent("PRRPRRPP");
     for (const row of rows) {
@@ -191,7 +191,7 @@ describe("HintPanel", () => {
       expect(slots).toHaveLength(8);
       const marked = (attribute: string) =>
         slots.flatMap((slot, position) => (slot.hasAttribute(attribute) ? [position] : []));
-      expect(marked("data-placed")).toEqual([1]);
+      expect(marked("data-placed")).toEqual([1, 4]);
       expect(marked("data-agreeing")).toEqual([0, 2, 3]);
     }
     expect(container.querySelector(".guchopa-hint-completions")).toHaveStyle({

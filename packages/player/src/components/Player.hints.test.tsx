@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { deductionsOf } from "../engine/deductions.js";
 import { createEngineError } from "../engine/errors.js";
 import type { Board, Engine, Hint, Puzzle, Step } from "../engine/types.js";
 import { defaultMessages } from "../messages.js";
@@ -375,36 +376,46 @@ describe("a step", () => {
     expect(content(3, 0)).toBe("paper");
   });
 
-  it("walks through a chain of more than twelve moves and applies its end", async () => {
+  it("walks through a chain of more than twelve deductions and applies its end", async () => {
     const sample = sampleSteps.whatIfBeyond;
     if (sample.step.reason.kind !== "what-if") throw new Error("not a what-if");
-    const moves = sample.step.reason.chain.length;
-    expect(moves).toBeGreaterThan(12);
+    const { chain } = sample.step.reason;
+    const deductions = deductionsOf(chain);
+    const length = deductions.length;
+    expect(length).toBeGreaterThan(12);
     const { user } = setupSample(sample);
     await user.click(button("Hint"));
     const region = await panel();
     expect(within(region).getByText("What if? Long chain")).toBeInTheDocument();
-    expect(within(region).getByText(`Step 1 of ${moves + 4}`)).toBeInTheDocument();
+    expect(within(region).getByText(`Step 1 of ${length + 4}`)).toBeInTheDocument();
     await user.click(button("Next"));
-    expect(ghosts()).toEqual(["4,4"]);
-    for (let move = 1; move <= moves; move++) {
+    expect(ghosts()).toEqual(["0,0"]);
+    for (const [index, implications] of deductions.entries()) {
       await user.click(button("Next"));
-      expect(within(region).getByText(`Then… (${move} of ${moves})`)).toBeInTheDocument();
-      // The board collects the hands; a frame can leave out one of its own round.
-      expect(ghosts()).toContain("4,4");
-      expect(ghosts().length).toBeGreaterThan(move / 2);
-      expect(ghosts().length).toBeLessThanOrEqual(move + 1);
+      expect(within(region).getByText(`Then… (${index + 1} of ${length})`)).toBeInTheDocument();
+      expect(marked("data-highlight", "target")).toEqual(
+        implications.map(({ action: { cell } }) => `${cell.row},${cell.col}`),
+      );
+      // The board collects the hands; a frame can leave out those of its own round.
+      const settled = chain.filter(({ round }) => round < implications[0].round);
+      expect(ghosts()).toEqual(
+        expect.arrayContaining([
+          "0,0",
+          ...settled.map(({ action: { cell } }) => `${cell.row},${cell.col}`),
+        ]),
+      );
     }
     expect(within(region).getByText(/is still empty for this step/)).toBeInTheDocument();
     await user.click(button("Next"));
     expect(within(region).getByText("Contradiction")).toBeInTheDocument();
-    expect(marked("data-conflict")).toEqual(["4,3"]);
-    expect(ghosts()).toHaveLength(moves - 1);
+    expect(marked("data-conflict")).toEqual(["3,0"]);
+    // The assumed hand and every cell of the chain but the one with two demands.
+    expect(ghosts()).toHaveLength(1 + chain.length - 2);
     await user.click(button("Next"));
-    expect(within(region).getByText(`Step ${moves + 4} of ${moves + 4}`)).toBeInTheDocument();
+    expect(within(region).getByText(`Step ${length + 4} of ${length + 4}`)).toBeInTheDocument();
     await user.click(button("Apply"));
     expect(closed()).toBe(true);
-    expect(content(4, 4)).toBe("rock");
+    expect(content(0, 0)).toBe("paper");
   });
 
   it("shows what a last-pair tries out, and what that breaks, before its conclusion", async () => {

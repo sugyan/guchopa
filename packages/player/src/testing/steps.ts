@@ -15,16 +15,27 @@ import { parseGrid } from "./text.js";
  * A hint step on a state of a fixture puzzle, written by hand. The samples
  * cover every kind of reason the engine can give, so that hints can be
  * tested and looked at without a solver. A sample is a valid step for its
- * board; it is not always the step a solver would name first there. One
- * sample has a chain of more than twelve moves, because the chain of a hint
- * has no greatest length. The chain of a what-if sample ends in the one
- * contradiction it names: the assumption alone breaks no rule, and nothing
- * else is broken at the end.
+ * board; it is not always the step a solver would name first there. The
+ * chain of a what-if sample ends in the one contradiction it names: the
+ * assumption alone breaks no rule, and nothing else is broken at the end.
  *
- * The samples of a `last-pair` and of a `group-count`, and the what-if with
- * a `last-pair` in its chain, are built by hand as well and say so: they are
- * no answers of an engine. Three of them are the examples of the engine
- * contract, to the letter.
+ * Two samples are no work of a hand but answers of the engine on the board
+ * of the sample, because no board that is made by hand shows the same:
+ * `whatIfNoRoom` and `whatIfBeyond`. Each is the `step` of
+ *
+ *     hint({ puzzle: sample.fixture.puzzle, board: { cells: sample.cells } })
+ *
+ * of the WebAssembly module, which `guchopa hint puzzle.txt --board
+ * board.txt --format json` of the command-line tool prints as well. The
+ * tests of the web app make this call and compare. A change to the logic
+ * solver that gives another step there asks for a new sample.
+ *
+ * The samples of a `last-pair` and of a `group-count` are written by hand
+ * like the others, and three of them are the examples of the engine
+ * contract, to the letter. `lastPair`, `lastPairColumn`, `lastPairSign` and
+ * `groupCount` are also steps that the engine takes on their fixtures when
+ * it comes to them. On the boards of the other group counts and of the
+ * what-if with a `last-pair` as its first deduction it has an easier step.
  */
 export interface SampleStep {
   /** A short name for test titles and demo menus. */
@@ -424,12 +435,12 @@ const balancedBlock: SampleStep = {
   },
 };
 
-/** A row of an 8x8 board with five completions that agree in three empty cells. */
+/** A row of an 8x8 board with three completions, as many as a step lists, that agree in three empty cells. */
 const lineEnumeration: SampleStep = {
   name: "line-enumeration",
   fixture: fixtures.easy8,
   cells: parseGrid(
-    ".....RR. / ........ / ......P. / ..PR.RP. / PP...... / ....P... / .R...... / ..P.P...",
+    ".....RR. / ........ / ......P. / ..PR.RP. / PP...... / ....P... / .R..R... / ..P.P...",
   ),
   step: {
     technique: "line-enumeration",
@@ -437,13 +448,11 @@ const lineEnumeration: SampleStep = {
     reason: {
       kind: "line-enumeration",
       line: { row: 6 },
-      total: 5,
+      total: 3,
       completions: [
         [P, R, R, P, R, R, P, P],
         [P, R, R, P, R, P, R, P],
         [P, R, R, P, R, P, P, R],
-        [P, R, R, P, P, R, R, P],
-        [P, R, R, P, P, R, P, R],
       ],
     },
   },
@@ -630,13 +639,17 @@ const whatIfLastPair: SampleStep = {
   },
 };
 
-/** A chain of five implications over two rounds. */
-const whatIfLong: SampleStep = {
-  name: "what-if, long",
+/**
+ * A short chain of four deductions over two rounds, as long as a short chain
+ * can be. One of them is a `last-one` that places its hand, and another one
+ * fills two cells, so the chain has five implications.
+ */
+const whatIfLastOne: SampleStep = {
+  name: "what-if, last one",
   fixture: fixtures.easy6,
   cells: parseGrid("...... / .R..R. / ...PP. / R..... / .R...P / P.R..."),
   step: {
-    technique: "what-if-long",
+    technique: "what-if-short",
     actions: [place(3, 4, P)],
     reason: {
       kind: "what-if",
@@ -690,258 +703,251 @@ const whatIfLong: SampleStep = {
 };
 
 /**
- * A chain whose last move rests on a row that cannot be completed: no empty
- * cell can take the last paper of the first row. The move fills one of the
- * blocked cells, and two cells of that row are filled in the same round.
- * Its first round fills a blocked cell of a row whose last paper still has
- * two cells to go to. An engine gives this step on this board.
+ * A chain that ends in a column that cannot be completed: no empty cell can
+ * take the last rock of the first column. That one deduction fills three
+ * of the four cells that it blocks. A deduction of the second round fills a
+ * blocked cell of a row whose last paper still has two cells to go to, and
+ * another one is a `last-pair` of which the chain needs only one cell.
+ *
+ * An answer of the engine on the puzzle of the fixture with one right
+ * entry, the paper in the third row.
  */
 const whatIfNoRoom: SampleStep = {
   name: "what-if, no cell for the last one",
   fixture: fixtures.master6,
-  cells: parseGrid("...... / ..P..R / ...... / ...... / P..... / ......"),
+  cells: parseGrid("...... / ...... / ....P. / ...... / .P.... / ......"),
   step: {
-    technique: "what-if-long",
-    actions: [place(4, 5, R)],
+    technique: "what-if-short",
+    actions: [place(0, 5, P)],
     reason: {
       kind: "what-if",
-      cell: at(4, 5),
-      assumed: P,
+      cell: at(0, 5),
+      assumed: R,
       chain: [
-        implies(1, place(5, 5, R), {
-          kind: "sign",
-          edge: down(4, 5),
-          sign: "differ",
-          from: at(4, 5),
-          hand: P,
-        }),
-        implies(1, place(4, 4, R), {
+        ...[1, 2].map((row) =>
+          implies(1, place(row, 5, P), {
+            kind: "equal-pair-capped",
+            line: { col: 5 },
+            edge: down(1, 5),
+            cap: at(0, 5),
+            hand: R,
+          }),
+        ),
+        implies(2, place(2, 0, R), {
           kind: "last-one",
-          line: { row: 4 },
+          line: { row: 2 },
           hand: P,
-          cells: [at(4, 0), at(4, 5)],
+          cells: [at(2, 4), at(2, 5)],
           blocked: [
             {
-              cell: at(4, 1),
-              witness: { kind: "triple", cells: [at(4, 2), at(4, 3), at(4, 4)], hand: R },
+              cell: at(2, 0),
+              witness: { kind: "triple", cells: [at(2, 1), at(2, 2), at(2, 3)], hand: R },
             },
             {
-              cell: at(4, 4),
-              witness: { kind: "triple", cells: [at(4, 1), at(4, 2), at(4, 3)], hand: R },
+              cell: at(2, 3),
+              witness: { kind: "triple", cells: [at(2, 0), at(2, 1), at(2, 2)], hand: R },
             },
           ],
-          free: [at(4, 2), at(4, 3)],
+          free: [at(2, 1), at(2, 2)],
         }),
-        implies(2, place(5, 4, R), {
-          kind: "sign",
-          edge: down(4, 4),
-          sign: "same",
-          from: at(4, 4),
-          hand: R,
-        }),
-        implies(2, place(0, 5, P), {
-          kind: "last-one",
-          line: { col: 5 },
-          hand: R,
-          cells: [at(1, 5), at(5, 5)],
-          blocked: [
-            {
-              cell: at(0, 5),
-              witness: { kind: "triple", cells: [at(2, 5), at(3, 5), at(4, 5)], hand: P },
-            },
-          ],
-          free: [at(2, 5), at(3, 5)],
-        }),
-        implies(3, place(0, 4, P), {
-          kind: "cross-pair-count",
-          line: { col: 4 },
-          pairs: [down(2, 4)],
-          hand: R,
-          cells: [at(4, 4), at(5, 4)],
-        }),
-        implies(4, place(0, 1, R), {
-          kind: "equal-pair-quota",
-          line: { row: 0 },
-          edge: right(0, 1),
+        implies(2, place(1, 0, R), {
+          kind: "last-pair",
+          line: { row: 1 },
+          edge: right(1, 0),
           hand: P,
-          cells: [at(0, 4), at(0, 5)],
+          cells: [at(1, 5)],
+          witness: { kind: "triple", cells: [at(1, 2), at(1, 3), at(1, 4)], hand: R },
         }),
-        implies(4, place(0, 2, R), {
-          kind: "equal-pair-quota",
-          line: { row: 0 },
-          edge: right(0, 1),
-          hand: P,
-          cells: [at(0, 4), at(0, 5)],
-        }),
-        implies(4, place(0, 0, R), {
-          kind: "last-one",
-          line: { row: 0 },
-          hand: P,
-          cells: [at(0, 4), at(0, 5)],
-          blocked: [
-            {
-              cell: at(0, 0),
-              witness: { kind: "triple", cells: [at(0, 1), at(0, 2), at(0, 3)], hand: R },
-            },
-            { cell: at(0, 1), witness: { kind: "sign", edge: right(0, 1) } },
-            { cell: at(0, 2), witness: { kind: "sign", edge: right(0, 1) } },
-            {
-              cell: at(0, 3),
-              witness: { kind: "triple", cells: [at(0, 0), at(0, 1), at(0, 2)], hand: R },
-            },
-          ],
-          free: [],
-        }),
+        ...[3, 4, 5].map((row) =>
+          implies(3, place(row, 0, P), {
+            kind: "last-one",
+            line: { col: 0 },
+            hand: R,
+            cells: [at(1, 0), at(2, 0)],
+            blocked: [
+              {
+                cell: at(0, 0),
+                witness: { kind: "triple", cells: [at(0, 0), at(1, 0), at(2, 0)], hand: R },
+              },
+              {
+                cell: at(3, 0),
+                witness: { kind: "triple", cells: [at(1, 0), at(2, 0), at(3, 0)], hand: R },
+              },
+              { cell: at(4, 0), witness: { kind: "sign", edge: down(0, 0) } },
+              { cell: at(5, 0), witness: { kind: "sign", edge: down(0, 0) } },
+            ],
+            free: [],
+          }),
+        ),
       ],
       contradiction: {
         kind: "rule",
-        violation: { kind: "triple", line: { row: 0 }, start: 0, hand: R },
+        violation: { kind: "triple", line: { col: 0 }, start: 3, hand: P },
       },
     },
   },
 };
 
 /**
- * A chain of fourteen implications over seven rounds, which is longer than
- * the twelve that a rating follows. An engine gives this step on this board:
- * the puzzle is rated without it, and one right entry of a player, the paper
- * in the third row, leaves no shorter way on.
+ * A chain of thirteen deductions over seven rounds, which is longer than
+ * the twelve that a rating follows; two of the deductions fill two cells
+ * each. An answer of the engine: the puzzle is rated without this chain,
+ * and one right entry of a player, the paper in the fourth row, leaves no
+ * shorter way on.
  */
 const whatIfBeyond: SampleStep = {
-  name: "what-if, beyond twelve",
+  name: "what-if, longer than rated",
   fixture: fixtures.master6,
-  cells: parseGrid("...... / ..P..R / .....P / ...... / ...... / ......"),
+  cells: parseGrid("...... / ...... / ...... / ..P... / .P.... / ......"),
   step: {
     technique: "what-if-long",
-    actions: [place(4, 4, R)],
+    actions: [place(0, 0, P)],
     reason: {
       kind: "what-if",
-      cell: at(4, 4),
-      assumed: P,
+      cell: at(0, 0),
+      assumed: R,
       chain: [
-        implies(1, place(5, 4, P), {
+        implies(1, place(1, 0, R), {
           kind: "sign",
-          edge: down(4, 4),
+          edge: down(0, 0),
           sign: "same",
-          from: at(4, 4),
-          hand: P,
-        }),
-        implies(2, place(5, 3, R), {
-          kind: "sign",
-          edge: right(5, 3),
-          sign: "differ",
-          from: at(5, 4),
-          hand: P,
-        }),
-        implies(2, place(1, 4, R), {
-          kind: "cross-pair-count",
-          line: { col: 4 },
-          pairs: [down(2, 4)],
-          hand: P,
-          cells: [at(4, 4), at(5, 4)],
-        }),
-        implies(2, place(2, 4, P), {
-          kind: "last-one",
-          line: { col: 4 },
-          hand: P,
-          cells: [at(4, 4), at(5, 4)],
-          blocked: [
-            {
-              cell: at(0, 4),
-              witness: { kind: "triple", cells: [at(1, 4), at(2, 4), at(3, 4)], hand: R },
-            },
-            { cell: at(1, 4), witness: { kind: "sign", edge: down(2, 4) } },
-            {
-              cell: at(3, 4),
-              witness: { kind: "triple", cells: [at(0, 4), at(1, 4), at(2, 4)], hand: R },
-            },
-          ],
-          free: [at(2, 4)],
-        }),
-        implies(3, place(2, 3, R), {
-          kind: "pair",
-          line: { row: 2 },
-          cells: [at(2, 4), at(2, 5)],
-          hand: P,
-        }),
-        implies(3, place(1, 1, R), {
-          kind: "last-one",
-          line: { row: 1 },
-          hand: R,
-          cells: [at(1, 4), at(1, 5)],
-          blocked: [
-            {
-              cell: at(1, 0),
-              witness: { kind: "triple", cells: [at(1, 1), at(1, 2), at(1, 3)], hand: P },
-            },
-            {
-              cell: at(1, 3),
-              witness: { kind: "triple", cells: [at(1, 0), at(1, 1), at(1, 2)], hand: P },
-            },
-          ],
-          free: [at(1, 1)],
-        }),
-        implies(4, place(0, 1, P), {
-          kind: "sign",
-          edge: down(0, 1),
-          sign: "differ",
-          from: at(1, 1),
+          from: at(0, 0),
           hand: R,
         }),
-        implies(4, place(2, 1, P), {
+        implies(2, place(1, 1, R), {
           kind: "sign",
-          edge: down(1, 1),
-          sign: "differ",
-          from: at(1, 1),
-          hand: R,
-        }),
-        implies(5, place(0, 2, P), {
-          kind: "sign",
-          edge: right(0, 1),
+          edge: right(1, 0),
           sign: "same",
-          from: at(0, 1),
-          hand: P,
+          from: at(1, 0),
+          hand: R,
         }),
-        implies(5, place(2, 2, R), {
-          kind: "quota-full",
-          line: { row: 2 },
+        ...[2, 5].map((row) =>
+          implies(2, place(row, 0, P), {
+            kind: "last-one",
+            line: { col: 0 },
+            hand: R,
+            cells: [at(0, 0), at(1, 0)],
+            blocked: [
+              {
+                cell: at(2, 0),
+                witness: { kind: "triple", cells: [at(0, 0), at(1, 0), at(2, 0)], hand: R },
+              },
+              {
+                cell: at(5, 0),
+                witness: { kind: "triple", cells: [at(2, 0), at(3, 0), at(4, 0)], hand: P },
+              },
+            ],
+            free: [at(3, 0), at(4, 0)],
+          }),
+        ),
+        ...[2, 5].map((col) =>
+          implies(3, place(1, col, P), {
+            kind: "last-one",
+            line: { row: 1 },
+            hand: R,
+            cells: [at(1, 0), at(1, 1)],
+            blocked: [
+              {
+                cell: at(1, 2),
+                witness: { kind: "triple", cells: [at(1, 0), at(1, 1), at(1, 2)], hand: R },
+              },
+              { cell: at(1, 3), witness: { kind: "sign", edge: right(1, 4) } },
+              {
+                cell: at(1, 5),
+                witness: { kind: "triple", cells: [at(1, 2), at(1, 3), at(1, 4)], hand: P },
+              },
+            ],
+            free: [at(1, 4)],
+          }),
+        ),
+        implies(3, place(5, 5, R), {
+          kind: "last-pair",
+          line: { row: 5 },
+          edge: right(5, 4),
           hand: P,
-          cells: [at(2, 1), at(2, 4), at(2, 5)],
+          cells: [at(5, 0)],
+          witness: { kind: "triple", cells: [at(5, 1), at(5, 2), at(5, 3)], hand: R },
         }),
-        implies(6, place(0, 3, R), {
-          kind: "pair",
-          line: { row: 0 },
-          cells: [at(0, 1), at(0, 2)],
-          hand: P,
-        }),
-        implies(6, place(4, 2, P), {
-          kind: "last-one",
-          line: { col: 2 },
-          hand: P,
-          cells: [at(0, 2), at(1, 2)],
-          blocked: [
-            { cell: at(3, 2), witness: { kind: "sign", edge: down(4, 2) } },
-            {
-              cell: at(5, 2),
-              witness: { kind: "triple", cells: [at(2, 2), at(3, 2), at(4, 2)], hand: R },
-            },
-          ],
-          free: [at(4, 2)],
-        }),
-        implies(7, place(4, 3, R), {
+        implies(4, place(2, 2, R), {
           kind: "sandwich",
-          line: { row: 4 },
-          cells: [at(4, 2), at(4, 4)],
+          line: { col: 2 },
+          cells: [at(1, 2), at(3, 2)],
           hand: P,
         }),
-        implies(7, place(4, 3, P), {
-          kind: "quota-full",
-          line: { col: 3 },
+        implies(4, place(2, 5, P), {
+          kind: "sign",
+          edge: down(1, 5),
+          sign: "same",
+          from: at(1, 5),
+          hand: P,
+        }),
+        implies(5, place(2, 1, R), {
+          kind: "last-one",
+          line: { row: 2 },
+          hand: P,
+          cells: [at(2, 0), at(2, 5)],
+          blocked: [
+            {
+              cell: at(2, 1),
+              witness: { kind: "triple", cells: [at(2, 2), at(2, 3), at(2, 4)], hand: R },
+            },
+            {
+              cell: at(2, 4),
+              witness: { kind: "triple", cells: [at(2, 1), at(2, 2), at(2, 3)], hand: R },
+            },
+          ],
+          free: [at(2, 3)],
+        }),
+        implies(5, place(4, 5, P), {
+          kind: "last-one",
+          line: { col: 5 },
+          hand: P,
+          cells: [at(1, 5), at(2, 5)],
+          blocked: [
+            {
+              cell: at(0, 5),
+              witness: { kind: "triple", cells: [at(0, 5), at(1, 5), at(2, 5)], hand: P },
+            },
+            {
+              cell: at(3, 5),
+              witness: { kind: "triple", cells: [at(1, 5), at(2, 5), at(3, 5)], hand: P },
+            },
+          ],
+          free: [at(4, 5)],
+        }),
+        implies(6, place(3, 1, P), {
+          kind: "pair",
+          line: { col: 1 },
+          cells: [at(1, 1), at(2, 1)],
           hand: R,
-          cells: [at(0, 3), at(2, 3), at(5, 3)],
+        }),
+        implies(6, place(4, 0, R), {
+          kind: "last-one",
+          line: { row: 4 },
+          hand: P,
+          cells: [at(4, 1), at(4, 5)],
+          blocked: [
+            {
+              cell: at(4, 0),
+              witness: { kind: "triple", cells: [at(4, 2), at(4, 3), at(4, 4)], hand: R },
+            },
+          ],
+          free: [at(4, 2), at(4, 3), at(4, 4)],
+        }),
+        implies(7, place(3, 0, R), {
+          kind: "pair",
+          line: { row: 3 },
+          cells: [at(3, 1), at(3, 2)],
+          hand: P,
+        }),
+        implies(7, place(3, 0, P), {
+          kind: "quota-full",
+          line: { col: 0 },
+          hand: R,
+          cells: [at(0, 0), at(1, 0), at(4, 0)],
         }),
       ],
-      contradiction: { kind: "conflict", cell: at(4, 3) },
+      contradiction: { kind: "conflict", cell: at(3, 0) },
     },
   },
 };
@@ -972,7 +978,7 @@ export const sampleSteps = {
   whatIfQuota,
   whatIfSign,
   whatIfLastPair,
-  whatIfLong,
+  whatIfLastOne,
   whatIfNoRoom,
   whatIfBeyond,
 };

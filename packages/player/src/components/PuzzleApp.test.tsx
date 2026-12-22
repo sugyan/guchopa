@@ -131,7 +131,7 @@ describe("the form", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(choices("Size")).toEqual(["4 × 4", "6 × 6", "8 × 8", "10 × 10"]);
     expect(choices("Clues")).toEqual(["Mixed"]);
-    expect(choices("Difficulty")).toEqual(["Any", "Easy", "Medium"]);
+    expect(choices("Difficulty")).toEqual(["Any", "Easy", "Medium", "Expert", "Master"]);
     expect(size(6)).toBeChecked();
     expect(radio("Mixed")).toBeChecked();
     expect(radio("Any")).toBeChecked();

@@ -141,6 +141,27 @@ const FLAWS: Flaw[] = [
     message: /Source has 3 element\(s\) but target allows only 2/,
   },
   {
+    name: "a last-pair without what its trial breaks",
+    spoil: (entries) => {
+      delete find(entries, answeredBy("hint"), kind("last-pair")).witness;
+    },
+    message: /'witness' is missing/,
+  },
+  {
+    name: "a group-count without one of its lists of groups",
+    spoil: (entries) => {
+      delete find(entries, answeredBy("hint"), kind("group-count")).triples;
+    },
+    message: /'triples' is missing/,
+  },
+  {
+    name: "a capped pair without its cap",
+    spoil: (entries) => {
+      delete find(entries, answeredBy("hint"), (value) => "cap" in value && !("kind" in value)).cap;
+    },
+    message: /'cap' is missing/,
+  },
+  {
     name: "a round that is a text",
     spoil: (entries) => {
       find(entries, answeredBy("hint"), (value) => "round" in value).round = "1";
