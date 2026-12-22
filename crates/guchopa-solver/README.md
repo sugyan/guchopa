@@ -640,6 +640,6 @@ that crate.
 
 Rows and columns are counted from zero, and every list is in the order that the documentation
 of its field gives, so a board always gives the same document. Reading is strict, as in
-`guchopa-core`: a value with named fields is read from a map of exactly these fields, and a tier
-or a technique from its name. Reading checks the shape only; whether a step that was read is
-right on a board is a question for the solver or for `logic::verify`.
+`guchopa-core`: a value with named fields is read from a map of exactly these fields, and a
+kind, a tier or a technique from its name. Reading checks the shape only; whether a step that
+was read is right on a board is a question for the solver or for `logic::verify`.

@@ -91,9 +91,10 @@ One module per concept; everything public is re-exported from the crate root.
   carries the line and the column. The format is described in the README of the crate.
 - `serde_impl.rs` (feature `serde`): the JSON shapes, also listed in the README of the crate.
   Reading goes through the validating constructors and is strict: a type with named fields is
-  read with `from_map`, from a map only and with every unknown field rejected, and `Dir` and
-  `Sign` are read from their names only. A new type with named fields is read the same way; a
-  derived `Deserialize` alone would also accept a list of the field values.
+  read with `from_map`, from a map only and with every unknown field rejected, and `Dir`,
+  `Sign` and the kind of a `Violation` are read from their names only. A new type with named
+  fields is read the same way; a derived `Deserialize` alone would also accept a list of the
+  field values, and the number of a kind.
 - `testing.rs`: example puzzles and helpers for the unit tests.
 
 The crate lists itself as a dev-dependency with the `serde` feature, so `cargo test` and

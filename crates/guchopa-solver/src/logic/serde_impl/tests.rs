@@ -1447,6 +1447,76 @@ fn a_missing_or_wrong_field_is_refused() {
     assert!(refused::<Hint>(json!({ "step": pair_json() })).contains("missing field `kind`"));
 }
 
+/// Every copy of `json` in which one field `kind`, at whatever depth, holds
+/// a number in place of the name.
+fn with_a_number_as_a_kind(json: &Value) -> Vec<Value> {
+    let mut copies = Vec::new();
+    let mut add = |key: &dyn Fn(&mut Value) -> &mut Value, part: &Value| {
+        for part in with_a_number_as_a_kind(part) {
+            let mut copy = json.clone();
+            *key(&mut copy) = part;
+            copies.push(copy);
+        }
+    };
+    match json {
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                add(&|copy| &mut copy[index], item);
+            }
+        }
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                add(&|copy| &mut copy[name], field);
+            }
+            if fields.contains_key("kind") {
+                // Every type with a kind has a first and a second one.
+                for number in [0, 1] {
+                    let mut copy = json.clone();
+                    copy["kind"] = json!(number);
+                    copies.push(copy);
+                }
+            }
+        }
+        _ => {}
+    }
+    copies
+}
+
+/// Checks that no kind in the step of `json` can be a number.
+fn check_kinds(json: &Value) {
+    assert!(serde_json::from_value::<Step>(json.clone()).is_ok());
+    let copies = with_a_number_as_a_kind(json);
+    assert!(copies.len() >= 4, "an action and a reason: {json}");
+    for copy in copies {
+        // As a value and as text, which are two readers.
+        let read = serde_json::from_str::<Step>(&copy.to_string());
+        for message in [refused::<Step>(copy.clone()), read.unwrap_err().to_string()] {
+            assert!(message.contains("expected a string"), "{message}: {copy}");
+        }
+    }
+}
+
+#[test]
+fn a_kind_is_read_from_its_name_and_not_from_a_number() {
+    let steps = [CONFLICT, LONG].map(|text| serde_json::to_value(first_step(text)).unwrap());
+    for json in &steps {
+        check_kinds(json);
+    }
+    // A what-if has kinds inside of kinds: those of the moves, of their
+    // reasons, of the witnesses and of what is broken in the end.
+    let count = steps
+        .each_ref()
+        .map(|json| with_a_number_as_a_kind(json).len());
+    assert!(count.iter().all(|&count| count > 20), "{count:?}");
+    check_kinds(&serde_json::from_str(LAST_PAIR).unwrap());
+    for hint in [
+        json!({ "kind": 2 }),
+        json!({ "kind": 1, "step": pair_json() }),
+    ] {
+        assert!(refused::<Hint>(hint).contains("expected a string"));
+    }
+}
+
 #[test]
 fn a_list_of_the_field_values_is_not_read() {
     // A list is the other way in which the derived code would read a

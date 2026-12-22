@@ -32,16 +32,18 @@
 //!
 //! Reading is as strict as in `guchopa-core`: a value with named fields is
 //! read from a map of exactly these fields and from nothing else, and a
-//! tier or a technique from its name and from nothing else. Reading checks
-//! the shape only. Whether a step that was read is right on a board is a
-//! question for the solver.
+//! kind, a tier or a technique from its name and from nothing else. Reading
+//! checks the shape only. Whether a step that was read is right on a board
+//! is a question for the solver.
 
 use std::fmt;
 use std::marker::PhantomData;
 
 use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 use serde::de::value::MapAccessDeserializer;
-use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
+use serde::de::{
+    self, Deserialize, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
+};
 use serde::ser::{Serialize, Serializer};
 
 use super::hint::Hint;
@@ -69,7 +71,7 @@ trait Shape<'de> {
 /// over the declared fields only, so that the derived code never sees a
 /// field that it should reject as unknown. Asking for a map leaves no
 /// choice: the format refuses everything else, and the derived code is
-/// shown every entry.
+/// shown every entry, of which [`Entries`] checks the kind.
 fn from_map<'de, D, T>(deserializer: D, what: &'static str) -> Result<T::Value, D::Error>
 where
     D: Deserializer<'de>,
@@ -88,7 +90,8 @@ where
         }
 
         fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<T::Value, A::Error> {
-            T::read(MapAccessDeserializer::new(map))
+            let at_kind = false;
+            T::read(MapAccessDeserializer::new(Entries { map, at_kind }))
         }
     }
 
@@ -96,6 +99,43 @@ where
         what,
         shape: PhantomData,
     })
+}
+
+/// The entries of a map, whose field `kind` has to hold a string.
+///
+/// The field names the kind of a value that has several. The derived code
+/// also takes the number of a kind there, from a value that it has put aside
+/// while it looked for the kind of the value around it.
+struct Entries<A> {
+    map: A,
+    /// Whether the value that comes next is the one of `kind`.
+    at_kind: bool,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Entries<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, A::Error>
+    where
+        K: DeserializeSeed<'de>,
+    {
+        let Some(name) = self.map.next_key::<String>()? else {
+            return Ok(None);
+        };
+        self.at_kind = name == "kind";
+        seed.deserialize(name.into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, A::Error>
+    where
+        V: DeserializeSeed<'de>,
+    {
+        if self.at_kind {
+            let kind: String = self.map.next_value()?;
+            return seed.deserialize(kind.into_deserializer());
+        }
+        self.map.next_value_seed(seed)
+    }
 }
 
 /// Writes and reads the type `$value` in the shape `$shape`, which is

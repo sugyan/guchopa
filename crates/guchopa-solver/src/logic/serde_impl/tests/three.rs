@@ -571,6 +571,15 @@ fn a_state_of_a_unit_says_what_rules_it_out_when_it_is_dead_and_only_then() {
 }
 
 #[test]
+fn a_kind_is_read_from_its_name_and_not_from_a_number() {
+    for text in [
+        LAST_HAND, LAST_PLACE, LINE_COUNT, HAND_FIT, LINE_FIT, NO_HAND, NO_PLACE,
+    ] {
+        check_kinds(&serde_json::from_str(text).unwrap());
+    }
+}
+
+#[test]
 fn a_wrong_shape_is_refused() {
     let step = |text: &str| serde_json::from_str::<Value>(text).unwrap();
 
