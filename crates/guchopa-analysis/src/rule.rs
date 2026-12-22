@@ -106,7 +106,7 @@ mod tests {
     /// table is a decision: the disagreement is reported and decided, and
     /// neither the table nor [`TOO_SLOW`] is changed to make the test pass.
     #[test]
-    #[ignore = "makes a hundred thousand attempts: one to three minutes in release mode"]
+    #[ignore = "makes a hundred thousand attempts: one to four minutes in release mode"]
     fn the_capability_table_keeps_its_rule() {
         let scope = Scope {
             sizes: supported_sizes(TWO).to_vec(),

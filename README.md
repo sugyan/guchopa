@@ -31,8 +31,9 @@ The [command-line tool](#command-line) makes the same puzzles as text, to print 
 paper.
 
 The workflow `deploy-web` publishes the app on GitHub Pages with every push to `main`, as soon as
-the repository has a site for it. In a fork you turn that on under Settings, Pages, by choosing the
-source "GitHub Actions"; until then the workflow ends with a notice and publishes nothing.
+the repository has a site for it. To turn that on in a fork, enable its workflows under Actions and
+choose the source "GitHub Actions" under Settings, Pages; until then the workflow ends with a
+notice and publishes nothing.
 
 ## The two-hand game
 

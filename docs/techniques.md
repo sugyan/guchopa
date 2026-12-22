@@ -321,9 +321,9 @@ You need this one on boards of 8x8. On smaller boards *last one* finds the same 
 
 An `=` joins two empty cells, and the cells on both sides of them are empty as well. That is a
 block of four cells. Whatever the middle two are, the outer two are the other hand, because the
-middle two would otherwise be part of three in a row. So the block holds two rocks and two papers. You do not know where, but you can
-count it. When the rocks on the board, two for every block and one for every `x` pair beside it
-are all that the row may hold, every other empty cell is paper.
+middle two would otherwise be part of three in a row. So the block holds two rocks and two papers.
+You do not know where, but you can count it. When the rocks on the board, two for every block and
+one for every `x` pair beside it are all that the row may hold, every other empty cell is paper.
 
 ```text
 +-------------+
@@ -406,7 +406,8 @@ Suppose the cell in row 1, column 2 is a **paper**.
   as well (*sign*). In row 3 there is another `=` between the same columns, and it does the same
   (*sign*).
 - **The end.** Column 3 has rocks in rows 2 and 3 now, and there is one in row 4. That is three in
-  a row, which cannot be.
+  a row, which cannot be. (Other chains end with too many of one hand in a row, or with a sign that
+  does not hold.)
 
 So the cell in row 1, column 2 is not a paper. It is a rock. In short:
 
@@ -435,8 +436,7 @@ The solver looks at both hands in every empty cell and takes the shortest chain 
 board. Inside a chain it uses the techniques 1 to 9 only. It never supposes a second thing inside
 the first, and it uses none of the hard techniques there.
 
-Here is a longer one. It ends in the other way that a chain can end: one cell would have to be two
-hands at once.
+Here is a longer one. It ends in yet another way: one cell would have to be two hands at once.
 
 ```text
 +---------+
