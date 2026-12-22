@@ -559,11 +559,11 @@ describe("verifyStep", () => {
     expect(check(whatIfConflict, nested)).toThrow("a what-if chain uses a what-if");
   });
 
-  test("covers the two-hand game only", () => {
+  test("keeps what belongs to one game out of the other", () => {
     const { puzzle } = sampleSteps.pair.fixture;
     expect(() => {
       verifyStep({ ...puzzle, rules: { hands: 3 } }, pair.cells, pair.step);
-    }).toThrow("only the two-hand game has hint steps");
+    }).toThrow("pair is not of the three-hand game");
 
     const techniqueOnly = structuredClone(pair.step);
     techniqueOnly.technique = "line-count";
@@ -632,9 +632,9 @@ describe("verifyImplication", () => {
     }).toThrow("does not give its action");
   });
 
-  test("covers the two-hand game only", () => {
+  test("refuses a move that the chains of the other game do not have", () => {
     expect(() => {
       verifyImplication({ ...fixture.puzzle, rules: { hands: 3 } }, board(), pair);
-    }).toThrow("only the two-hand game has hint steps");
+    }).toThrow("a what-if chain uses a pair");
   });
 });

@@ -1,5 +1,5 @@
 import { sameValue } from "./equal.js";
-import type { Implication } from "./types.js";
+import type { Implication, Reason } from "./types.js";
 
 /** The implications of one deduction of a what-if chain, in the order of the chain: at least one. */
 export type Deduction = [Implication, ...Implication[]];
@@ -25,4 +25,19 @@ export function deductionsOf(chain: readonly Implication[]): Deduction[] {
     }
   }
   return deductions;
+}
+
+/**
+ * The length of a what-if as the solver counts it: the number of its
+ * deductions, and one more for a contradiction that has to be worked out,
+ * which is a cell without a hand or a line without the places for one. The
+ * other contradictions stand on the board for everybody to see. With two
+ * hands every contradiction is of that kind.
+ */
+export function chainLength({
+  chain,
+  contradiction,
+}: Pick<Extract<Reason, { kind: "what-if" }>, "chain" | "contradiction">): number {
+  const worked = contradiction.kind === "no-hand" || contradiction.kind === "no-place";
+  return deductionsOf(chain).length + (worked ? 1 : 0);
 }
