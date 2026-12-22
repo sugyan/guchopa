@@ -4,16 +4,16 @@
 //! A cell that does not hold one hand holds the other, so every step of
 //! this game fills cells, and its last sentence says with what.
 
-use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign, Violation};
+use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign};
 use guchopa_solver::logic::{
     Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Witness,
 };
 
 use super::line_of;
-use super::what_if::{Telling, WhatIf};
+use super::what_if::{Telling, WhatIf, broken_rule};
 use super::words::{
     capitalised, cell_name, cross_noun, ends, letters, line_name, listed, listed_apart, noun,
-    number_in, places, span, symbol, symbol_on,
+    number_in, places, signs_at, span, symbol, symbol_on,
 };
 
 #[cfg(test)]
@@ -58,8 +58,15 @@ impl Telling for Chain<'_> {
         link_premise(self.puzzle, reason, &actions_of(deduction)) + &pair_rest(self.links, reason)
     }
 
+    /// # Panics
+    ///
+    /// Panics if the contradiction belongs to the three-hand game or is one
+    /// of two hands for a cell, which the frame tells itself.
     fn dead_end(&self, contradiction: &Contradiction) -> String {
-        broken_rule(self.puzzle, contradiction)
+        match *contradiction {
+            Contradiction::Rule { violation } => broken_rule(self.puzzle, violation),
+            _ => panic!("no rule of the two-hand game is broken here: {contradiction:?}"),
+        }
     }
 }
 
@@ -435,30 +442,9 @@ fn restrictions(
         needed(Hand::Rock),
         needed(Hand::Paper)
     )];
-    // A sign between two placed cells holds already and rules nothing out.
-    // The signs of a kind are told together, the kind first that comes
-    // first in the line.
-    let mut signs: Vec<(Sign, Vec<String>)> = Vec::new();
-    for pos in 0..n.saturating_sub(1) {
-        let edge = line.edge(pos);
-        let Some(sign) = puzzle.signs().get(edge) else {
-            continue;
-        };
-        if empty(pos) || empty(pos + 1) {
-            let joined = format!("in {}", places(line, &ends(edge)));
-            match signs.iter_mut().find(|(kind, _)| *kind == sign) {
-                Some((_, all)) => all.push(joined),
-                None => signs.push((sign, vec![joined])),
-            }
-        }
-    }
-    for (sign, joined) in &signs {
-        let symbol = symbol(*sign, line.dir());
-        rules.push(match joined.as_slice() {
-            [one] => format!("an {symbol} sign joins the cells {one}"),
-            all => format!("{symbol} signs join the cells {}", listed(all)),
-        });
-    }
+    rules.extend(signs_at(puzzle, line, |cell| {
+        line.position(cell).is_some_and(empty)
+    }));
     // The parts hold an "and" themselves.
     format!("{}, and {no_three}", rules.join(", "))
 }
@@ -626,44 +612,6 @@ fn blocked_text(puzzle: &Puzzle, line: Line, blocked: &Blocked) -> String {
             symbol_on(puzzle, edge),
             places(line, &ends(edge))
         ),
-    }
-}
-
-/// The rule that is broken at the end of a what-if, as a sentence about the
-/// board.
-///
-/// # Panics
-///
-/// Panics if the contradiction belongs to the three-hand game or is one of
-/// two hands for a cell, which the frame of a what-if tells itself.
-fn broken_rule(puzzle: &Puzzle, contradiction: &Contradiction) -> String {
-    let Contradiction::Rule { violation } = *contradiction else {
-        panic!("no rule of the two-hand game is broken here: {contradiction:?}");
-    };
-    let quota = puzzle.rules().quota(puzzle.size());
-    match violation {
-        Violation::Triple { line, start, hand } => format!(
-            "Now {} holds {hand} three times in a row, in {}.",
-            line_name(line),
-            span(line, line.cell(start), line.cell(start.saturating_add(2)))
-        ),
-        Violation::Quota { line, hand, count } => format!(
-            "Now {} holds {hand} in {count} cells, but it may hold it in {quota} only.",
-            line_name(line)
-        ),
-        Violation::Sign { edge } => {
-            let sign = puzzle.signs().get(edge);
-            let hands = match sign {
-                Some(Sign::Same) => "different hands",
-                _ => "equal hands",
-            };
-            format!(
-                "Now the {} sign in {} joins two {hands}, in {}.",
-                symbol_on(puzzle, edge),
-                line_name(edge.line()),
-                places(edge.line(), &ends(edge))
-            )
-        }
     }
 }
 

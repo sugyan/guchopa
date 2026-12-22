@@ -91,6 +91,49 @@ pub(super) fn symbol_on(puzzle: &Puzzle, edge: Edge) -> &'static str {
         .map_or("", |sign| symbol(sign, edge.dir))
 }
 
+/// `sign` on an edge in the direction `dir` with its article: `an = sign`, `a v
+/// sign`.
+pub(super) fn a_sign(sign: Sign, dir: Dir) -> String {
+    let article = match sign {
+        Sign::Same | Sign::Differ => "an",
+        Sign::FirstWins | Sign::SecondWins => "a",
+    };
+    format!("{article} {} sign", symbol(sign, dir))
+}
+
+/// The signs of `line` that what goes into its empty cells has to respect: `an
+/// = sign joins the cells in rows 1 and 2`, `x signs join the cells in rows 1
+/// and 2 and in rows 5 and 6`. A sign between two filled cells holds already
+/// and rules nothing out. The signs of a kind are told together, the kind first
+/// that comes first in the line.
+pub(super) fn signs_at(
+    puzzle: &Puzzle,
+    line: Line,
+    is_empty: impl Fn(Cell) -> bool,
+) -> Vec<String> {
+    let mut signs: Vec<(Sign, Vec<String>)> = Vec::new();
+    for edge in line.edges(puzzle.size()) {
+        let Some(sign) = puzzle.signs().get(edge) else {
+            continue;
+        };
+        if ends(edge).into_iter().any(&is_empty) {
+            let joined = format!("in {}", places(line, &ends(edge)));
+            match signs.iter_mut().find(|(kind, _)| *kind == sign) {
+                Some((_, all)) => all.push(joined),
+                None => signs.push((sign, vec![joined])),
+            }
+        }
+    }
+    let told = |(sign, joined): &(Sign, Vec<String>)| match joined.as_slice() {
+        [one] => format!("{} joins the cells {one}", a_sign(*sign, line.dir())),
+        all => {
+            let symbol = symbol(*sign, line.dir());
+            format!("{symbol} signs join the cells {}", listed(all))
+        }
+    };
+    signs.iter().map(told).collect()
+}
+
 /// The hands of a line as letters: `R R P P R P`.
 pub(super) fn letters(hands: &[Hand]) -> String {
     let letters: Vec<String> = hands.iter().map(|hand| hand.letter().to_string()).collect();

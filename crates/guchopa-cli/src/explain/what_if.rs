@@ -1,16 +1,17 @@
 //! The frame of a what-if: the supposition, the rounds of its chain with
 //! their deductions, the contradiction and the conclusion.
 //!
-//! What a deduction does and rests on and what a broken rule looks like is for
-//! the module of the game to say, through a [`Telling`]. What the frame says
+//! What a deduction does and rests on and what goes wrong at the end is for the
+//! module of the game to say, through a [`Telling`]. What the frame says
 //! itself holds in every game: a deduction is told once, with all the cells
 //! that the chain takes from it, the deductions of a round stand side by
-//! side, and two hands for one cell are one statement.
+//! side, and two hands for one cell are one statement. [`broken_rule`] has the
+//! words for the rules that the games share.
 
-use guchopa_core::{Cell, Hand};
+use guchopa_core::{Cell, Hand, Puzzle, Sign, Violation};
 use guchopa_solver::logic::{Contradiction, Implication, Reason, deductions};
 
-use super::words::{capitalised, cell_name, listed};
+use super::words::{capitalised, cell_name, ends, line_name, listed, places, span, symbol_on};
 
 /// What the frame of a what-if asks the game for.
 ///
@@ -163,4 +164,35 @@ fn clash(told: &[&[Implication]], cell: Cell) -> Option<(usize, usize)> {
     let (first, second) = (halves.next()?, halves.next()?);
     let disagree = told[first][0].action.hand() != told[second][0].action.hand();
     (halves.next().is_none() && disagree).then_some((first, second))
+}
+
+/// A rule that the filled cells break at the end of a what-if, as a sentence
+/// about the board. A sign that names the winner is told by the three-hand
+/// game itself.
+pub(super) fn broken_rule(puzzle: &Puzzle, violation: Violation) -> String {
+    let quota = puzzle.rules().quota(puzzle.size());
+    match violation {
+        Violation::Triple { line, start, hand } => format!(
+            "Now {} holds {hand} three times in a row, in {}.",
+            line_name(line),
+            span(line, line.cell(start), line.cell(start.saturating_add(2)))
+        ),
+        Violation::Quota { line, hand, count } => format!(
+            "Now {} holds {hand} in {count} cells, but it may hold it in {quota} only.",
+            line_name(line)
+        ),
+        Violation::Sign { edge } => {
+            let sign = puzzle.signs().get(edge);
+            let hands = match sign {
+                Some(Sign::Same) => "different hands",
+                _ => "equal hands",
+            };
+            format!(
+                "Now the {} sign in {} joins two {hands}, in {}.",
+                symbol_on(puzzle, edge),
+                line_name(edge.line()),
+                places(edge.line(), &ends(edge))
+            )
+        }
+    }
 }

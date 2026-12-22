@@ -18,8 +18,8 @@ use guchopa_solver::logic::{Action, Excluded, Reason, Step};
 
 use super::line_of;
 use super::words::{
-    capitalised, cell_name, count_of_cells, ends, letters, line_name, listed_apart, noun, places,
-    symbol, the_cells,
+    a_sign, capitalised, cell_name, count_of_cells, ends, letters, line_name, listed_apart, noun,
+    places, the_cells,
 };
 
 mod exclusions;
@@ -162,15 +162,14 @@ fn known_end(edge: Edge, sign: Sign, from: Cell, hand: Hand) -> String {
         Sign::SecondWins => Some(edge.second()),
         Sign::Same | Sign::Differ => None,
     };
-    let article = if sign == Sign::Same { "an" } else { "a" };
     let meaning = match winner {
         Some(winner) => format!("the one in {} wins", places(line, &[winner])),
         None => String::from("they hold the same hand"),
     };
     let text = format!(
-        "in {}, {article} {} sign joins {}: {meaning}. {} holds {hand}",
+        "in {}, {} joins {}: {meaning}. {} holds {hand}",
         line_name(line),
-        symbol(sign, edge.dir),
+        a_sign(sign, edge.dir),
         the_cells(line, &ends(edge)),
         capitalised(&the_cells(line, &[from])),
     );
