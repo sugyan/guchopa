@@ -9,6 +9,7 @@ use crate::logic::step::{Action, Excluded, Exclusion, Reason, Step, Technique, U
 use crate::logic::{LogicConfig, Marks};
 use units::{PerState, Run};
 
+mod chain;
 pub(super) mod definition;
 mod units;
 
@@ -60,6 +61,26 @@ pub(super) fn verify_step(
         (Reason::LineFit { completions, .. }, _) => {
             check_length("completions", completions.len(), config.max_completions)?;
             Technique::LineFit
+        }
+        (
+            Reason::WhatIf {
+                chain,
+                contradiction,
+                ..
+            },
+            _,
+        ) => {
+            let length = chain::length(chain, contradiction);
+            if length <= usize::from(config.short_chain) {
+                Technique::WhatIfShort
+            } else if length <= usize::from(config.long_chain) {
+                Technique::WhatIfLong
+            } else {
+                return Err(format!(
+                    "the what-if has the length {length}, more than the {} that a step may have",
+                    config.long_chain
+                ));
+            }
         }
         // No other reason passes `conclude`.
         _ => Technique::Sign,
@@ -201,27 +222,7 @@ impl<'a> Known<'a> {
                         cells.len()
                     ));
                 }
-                let mut taking = view.open();
-                let mut last = None;
-                let mut reach = 0;
-                for entry in blocked {
-                    let pos = view.position(entry.cell)?;
-                    if entry.hand != *hand {
-                        return Err(format!(
-                            "the entry of the cell {} is about {}, not {hand}",
-                            at(entry.cell),
-                            entry.hand
-                        ));
-                    }
-                    if last.is_some_and(|last| last >= pos) {
-                        return Err(
-                            "the blocked cells are not in the order of their positions".to_owned()
-                        );
-                    }
-                    last = Some(pos);
-                    reach = reach.max(self.excludes(entry)?);
-                    taking.retain(|&free| free != pos);
-                }
+                let (taking, reach) = self.left_for(&view, *hand, blocked)?;
                 if cells.len() + taking.len() != view.quota() {
                     return Err(format!(
                         "the line holds {hand} {} times and has {} cells left for it, which is \
@@ -329,8 +330,50 @@ impl<'a> Known<'a> {
                 }
                 conclusion(units::fit_actions(&view, &lost, &all))
             }
+            Reason::WhatIf {
+                cell,
+                assumed,
+                chain,
+                contradiction,
+            } => {
+                self.refutes(*cell, *assumed, chain, contradiction)?;
+                let (cell, hand) = (*cell, *assumed);
+                conclusion(vec![Action::Eliminate { cell, hand }])
+            }
             _ => Err("the reason is no reason of the three-hand game".to_owned()),
         }
+    }
+
+    /// Reads `blocked`, the empty cells of the line that a reason names
+    /// because they cannot hold `hand`, each with its certificate and in the
+    /// order of their positions. Returns the positions of the other empty
+    /// cells and the largest reach of a certificate, or 0 without one.
+    fn left_for(
+        &self,
+        view: &View,
+        hand: Hand,
+        blocked: &[Excluded],
+    ) -> Result<(Vec<usize>, usize), String> {
+        let mut left = view.open();
+        let mut last = None;
+        let mut reach = 0;
+        for entry in blocked {
+            let pos = view.position(entry.cell)?;
+            if entry.hand != hand {
+                return Err(format!(
+                    "the entry of the cell {} is about {}, not {hand}",
+                    at(entry.cell),
+                    entry.hand
+                ));
+            }
+            if last.is_some_and(|last| last >= pos) {
+                return Err("the blocked cells are not in the order of their positions".to_owned());
+            }
+            last = Some(pos);
+            reach = reach.max(self.excludes(entry)?);
+            left.retain(|&free| free != pos);
+        }
+        Ok((left, reach))
     }
 
     /// Reads `units`, which a reason about `hand` lists for the line: they

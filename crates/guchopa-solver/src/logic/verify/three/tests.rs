@@ -15,14 +15,14 @@ use crate::logic::verify::{verify_step, verify_step_with_marks};
 use crate::testing::THREE;
 
 /// A board with its marks, as a reader gets it.
-struct Board {
-    puzzle: Puzzle,
+pub(super) struct Board {
+    pub(super) puzzle: Puzzle,
     marks: Marks,
 }
 
 /// The board that `text` draws, without the line that names the hands. The
 /// givens are the placed cells.
-fn board(text: &str) -> Board {
+pub(super) fn board(text: &str) -> Board {
     let puzzle: Puzzle = format!("hands=3\n{text}")
         .parse()
         .expect("the text draws a board");
@@ -55,13 +55,15 @@ impl Board {
     }
 
     /// Reads `reason` with `actions`.
-    fn read(&self, actions: &[Action], reason: &Reason) -> Result<(), String> {
+    pub(super) fn read(&self, actions: &[Action], reason: &Reason) -> Result<(), String> {
         verify_reason(self.known(), actions, reason)
     }
 }
 
+/// Checks that a reader has refused something for a reason that contains
+/// `cause`.
 #[track_caller]
-fn refused(result: Result<(), String>, cause: &str) {
+pub(super) fn refused(result: Result<(), String>, cause: &str) {
     match result {
         Ok(()) => panic!("a wrong certificate is accepted; expected: {cause}"),
         Err(error) => assert!(error.contains(cause), "refused for another cause: {error}"),
@@ -852,11 +854,11 @@ fn units_of_scissors(middle: UnitStatus) -> Vec<Unit> {
 
 /// A change to a reason that makes it wrong, with the cause for which the
 /// reader refuses the changed one.
-type Wrong<'a> = (&'a dyn Fn(&mut Reason), &'a str);
+pub(super) type Wrong<'a> = (&'a dyn Fn(&mut Reason), &'a str);
 
 /// Reads a copy of `right` with each of the changes in `wrong`.
 #[track_caller]
-fn refuse_each(board: &Board, actions: &[Action], right: &Reason, wrong: &[Wrong<'_>]) {
+pub(super) fn refuse_each(board: &Board, actions: &[Action], right: &Reason, wrong: &[Wrong<'_>]) {
     for (spoil, cause) in wrong {
         let mut copy = right.clone();
         spoil(&mut copy);

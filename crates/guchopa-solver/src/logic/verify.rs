@@ -115,6 +115,20 @@
 //! Of the two kinds of actions, the one that rules a hand out has to say
 //! something new: the reason knows of no certificate against the hand there.
 //!
+//! A what-if rules its assumed hand out. Its chain is replayed as with two
+//! hands: the rounds start at 1 and ascend, and every move is one of a `sign`,
+//! a `last-hand` or a `last-place` that holds on the board with the moves of
+//! the earlier rounds, with certificates that look through one sign at most.
+//! A cell that takes two hands stays empty, ends the chain and has to be the
+//! one of the conflict. The other contradictions have to be there on the
+//! board that is left: the broken rule, with the stated count of a hand too
+//! many; a certificate against every hand of an empty cell; or, for a line
+//! without enough places, all cells that hold the hand and certificates for
+//! empty cells, so that the other empty cells are too few. The last two count
+//! as one more deduction. Unlike with two hands the reader does not ask
+//! whether every move is needed: a line can be short of places by more than
+//! one, and then it does not take all that the chain shows.
+//!
 //! A cell can have several certificates for the same hand. The reader
 //! accepts every valid one and cannot tell whether it is the one that the
 //! definition of the solver keeps.
