@@ -216,8 +216,9 @@ of a chain, the largest number of completions that a step lists and, for three h
 number of fits. All questions are answered for both games.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
-8x8 and as many at 6x6 and 9x9 with three hands, and prints how the solver rates them, how often each
-technique makes a step, how long the chains of the what-if steps are and how long a call takes:
+8x8 and as many at 6x6 and 9x9 with three hands, and prints how the solver rates them, how often
+each technique makes a step, how long the chains of the what-if steps are and how long a call
+takes:
 
 ```bash
 cargo run --release -p guchopa-solver --example logic_stats
@@ -324,9 +325,10 @@ instance of every board, which is the path of the solver, and the one that takes
 instance, which belongs to the last technique of the ladder that has one, in the last line that
 has one.
 
-With three hands `instances` lists the techniques 1 to 10 of that ladder, and an instance can rule a
-hand out instead of filling a cell. The cells of an instance are all cells to which it does something.
-Up to the medium tier every instance of either game fills cells and does nothing else.
+With three hands `instances` lists the techniques 1 to 10 of that ladder, and an instance can
+rule a hand out instead of filling a cell. The cells of an instance are all cells to which it
+does something. Up to the medium tier every instance of either game fills cells and does nothing
+else.
 
 This is a filter on two orders of play and not a property of every order. A player who takes
 the deductions in another order can still come to a board with one place to look; the README
@@ -497,17 +499,18 @@ A what-if is defined like the one of the two-hand game, with these differences:
   one sign. Every round makes the table anew from its own board. The marks stay in force.
 - The contradictions are looked for on the board with the assumed hand alone as well, before the
   first round. There are two more kinds, which come after the conflicts and the broken rules: an
-  empty cell in which all three hands are excluded, and a line that cannot take a hand as often as it
-  has to, because the cells that hold it and the ones in which it is not excluded are too few. They
-  carry the certificates for what is excluded. The first two kinds stand on the board, but these a
-  reader still has to see, so each of them adds one to the length, which `logic::chain_length` gives.
+  empty cell in which all three hands are excluded, and a line that cannot take a hand as often
+  as it has to, because the cells that hold it and the ones in which it is not excluded are too
+  few. They carry the certificates for what is excluded. The first two kinds stand on the board,
+  but these a reader still has to see, so each of them adds one to the length, which
+  `logic::chain_length` gives.
 - An exclusion is no deduction. It is written out where it is used, and what it rests on belongs to
   the premise of the deduction: the placed cells that its certificate names.
 - The step rules the assumed hand out. The cell is left with two hands or with one.
 
-The search gives an assumption up as soon as its what-if can be no shorter than the best so far. That
-is always safe here: a contradiction at the end of round `r` makes a length of at least `r`. It skips
-the hands of a solution as with two hands, as long as the marks are true in it.
+The search gives an assumption up as soon as its what-if can be no shorter than the best so far.
+That is always safe here: a contradiction at the end of round `r` makes a length of at least `r`.
+It skips the hands of a solution as with two hands, as long as the marks are true in it.
 
 A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated. Of the
 puzzles that `logic_stats` builds, from which no clue can be removed, larger samples of 3,000 at 6x6
@@ -519,27 +522,28 @@ and 400 at 9x9 are rated like this:
 | 9x9 | 0 % | 0 % | 5 % | 11 % | 22 % | 63 % |
 
 At 6x6 the what-if steps of these puzzles have the lengths 1 to 5 in 657, 2,500, 2,340, 1,664 and
-1,076 cases and fewer after that. A call takes ten to twenty microseconds at 6x6 for a puzzle that
-needs no what-if. For each what-if the solver goes through about a hundred rounds there, which take
-about a microsecond each. On average an expert puzzle takes a few hundred microseconds at 6x6 and about
-a millisecond at 9x9, and a master puzzle one to four milliseconds.
+1,076 cases and fewer after that. A call takes ten to twenty microseconds at 6x6 for a puzzle
+that needs no what-if. For each what-if the solver goes through about a hundred rounds there,
+which take about a microsecond each. On average an expert puzzle takes a few hundred microseconds
+at 6x6 and about a millisecond at 9x9, and a master puzzle one to four milliseconds.
 
 #### Hints and notes with three hands
 
-A step of this game can rule a hand out without filling the cell, and the filled cells of a board do
-not tell whether the player knows it already. The notes do. A note is the set of hands that the player
-still holds possible in an empty cell. It *shows* the elimination of every hand that it does not hold,
-and an empty note shows nothing.
+A step of this game can rule a hand out without filling the cell, and the filled cells of a board
+do not tell whether the player knows it already. The notes do. A note is the set of hands that
+the player still holds possible in an empty cell. It *shows* the elimination of every hand that
+it does not hold, and an empty note shows nothing.
 
-`hint` concludes nothing from a note, and a note is never a mistake. The solver finds its eliminations
-itself, and the notes only decide which of them the player has:
+`hint` concludes nothing from a note, and a note is never a mistake. The solver finds its
+eliminations itself, and the notes only decide which of them the player has:
 
-1. The solver goes through the puzzle from its givens, as for a rating. The eliminations of these steps
-   that the notes show are in force from the start. They are marks like those of a solution.
-2. On the board with these marks the solver looks for its first step, or failing that for the shortest
-   what-if of any length. When all actions of the step are eliminations that the notes show, it is
-   applied and not returned, and the solver looks again. Every other step is the hint, also when the
-   notes show a part of it.
+1. The solver goes through the puzzle from its givens, as for a rating. The eliminations of these
+   steps that the notes show are in force from the start. They are marks like those of a
+   solution.
+2. On the board with these marks the solver looks for its first step, or failing that for the
+   shortest what-if of any length. When all actions of the step are eliminations that the notes
+   show, it is applied and not returned, and the solver looks again. Every other step is the
+   hint, also when the notes show a part of it.
 
 ```rust
 use guchopa_core::{Board, Cell, Hand, HandSet, Puzzle};
@@ -578,14 +582,14 @@ board.set_note(cell, HandSet::from_iter([Hand::Paper, Hand::Scissors]));
 assert_eq!(actions(&board), [Action::Place { cell, hand: Hand::Paper }]);
 ```
 
-So a certificate `noted` in a hint speaks of a hand that the note of its cell does not hold, and a
-reader checks it there. A program that shows hints takes the hand of an elimination out of the note of
-the cell when the player accepts it, and sets a note that is empty, or would become empty, to the two
-other hands. In a game with hints alone the hints are then the steps of `solve_with_difficulty` one by
-one, and none is harder than the rating. This also holds when the notes are candidates that the program
-keeps itself, as long as these leave out only what the filled cells rule out. After entries of the
-player that the solver would have made later, a hint can be harder than the rating, for the reason that
-[Hints](#hints) gives.
+So a certificate `noted` in a hint speaks of a hand that the note of its cell does not hold, and
+a reader checks it there. A program that shows hints takes the hand of an elimination out of the
+note of the cell when the player accepts it, and sets a note that is empty, or would become
+empty, to the two other hands. In a game with hints alone the hints are then the steps of
+`solve_with_difficulty` one by one, and none is harder than the rating. This also holds when the
+notes are candidates that the program keeps itself, as long as these leave out only what the
+filled cells rule out. After entries of the player that the solver would have made later, a hint
+can be harder than the rating, for the reason that [Hints](#hints) gives.
 
 #### Comparing two implementations
 
@@ -599,10 +603,10 @@ cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt
 other-solver puzzles.txt | cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt -
 ```
 
-With `--hints` it does the same for hints. A further file has a line for every board: the number of
-the puzzle, the rows of the board as letters, and the notes, such as
-`0 ...SS./..P.../....../....../....../....RR 1,4:PS`. The documentation of the example describes both
-kinds of lines.
+With `--hints` it does the same for hints. A further file has a line for every board: the number
+of the puzzle, the rows of the board as letters, and the notes, such as
+`0 ...SS./..P.../....../....../....../....RR 1,4:PS`. The documentation of the example describes
+both kinds of lines.
 
 ```bash
 cargo run --release -p guchopa-solver --example step_lines -- --hints puzzles.txt boards.txt
