@@ -519,10 +519,10 @@ and 400 at 9x9 are rated like this:
 | 9x9 | 0 % | 0 % | 5 % | 11 % | 22 % | 63 % |
 
 At 6x6 the what-if steps of these puzzles have the lengths 1 to 5 in 657, 2,500, 2,340, 1,664 and
-1,076 cases and fewer after that. A call takes about ten microseconds at 6x6 for a puzzle that needs
-no what-if. One that does goes through about a hundred rounds for each, which take less than a
-microsecond, so an expert puzzle takes some hundreds of microseconds at either size and a master
-puzzle one to three milliseconds.
+1,076 cases and fewer after that. A call takes ten to twenty microseconds at 6x6 for a puzzle that
+needs no what-if. For each what-if the solver goes through about a hundred rounds there, which take
+about a microsecond each. On average an expert puzzle takes a few hundred microseconds at 6x6 and about
+a millisecond at 9x9, and a master puzzle one to four milliseconds.
 
 #### Hints and notes with three hands
 
