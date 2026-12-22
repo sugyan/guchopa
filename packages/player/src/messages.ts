@@ -114,7 +114,8 @@ export type HintBar =
  *
  * `about` tells what the frame is talking about, and with it how the cells
  * are named: one `cell` and its hands, one hand and its places in a `line`,
- * or both, the hands of the cells of a line.
+ * or both, the hands of the cells of a line. A text about both has to name
+ * the cell: the line that crosses there may well hold the hand.
  */
 export interface HintExclusion {
   cells: readonly Cell[];
@@ -831,13 +832,14 @@ function across({ side, relation, hand }: HintLink): string {
 /**
  * Why a cell cannot hold a hand, as a clause that begins in lower case. The
  * cell is the one that the sentence is about, or, `along` the signs, the one
- * that they have led to: then the names have to do without it.
+ * that they have led to: then the names have to do without it. `it` tells
+ * whether the word can only mean the hand, and not a cell.
  */
-function barred(bar: HintBar, along: boolean): string {
+function barred(bar: HintBar, along: boolean, it = !along): string {
   const beside = ({ cell, side }: HintNeighbour) => (along ? place(cell) : NEIGHBOURS[side]);
   switch (bar.kind) {
     case "noted":
-      return `${along ? bar.hand : "it"} has been struck out there before`;
+      return `${it ? "it" : bar.hand} has been struck out there before`;
     case "quota":
       return (
         `${lineName(bar.line)} already holds ${bar.hand} in ${counted(bar.count, "cell", "cells")}, ` +
@@ -867,7 +869,11 @@ function barred(bar: HintBar, along: boolean): string {
   }
 }
 
-/** What a frame rules out: "Not rock", "Not in column 3" or "No rock in column 3". */
+/**
+ * What a frame rules out: "Not rock", "Not in column 3" or "The cell in
+ * column 3 cannot be rock". The last one names the cell and not the column,
+ * which can hold the hand all the same, and often does: that is why it is out.
+ */
 function ruledOutTitle({ about, cells, hand }: HintExclusion): string {
   switch (about.kind) {
     case "cell":
@@ -875,8 +881,13 @@ function ruledOutTitle({ about, cells, hand }: HintExclusion): string {
     case "place":
       return `Not in ${placesIn(about.line, cells)}`;
     case "both":
-      return `No ${hand} in ${placesIn(about.line, cells)}`;
+      return `${capitalised(cellsIn(about.line, cells))} cannot be ${hand}`;
   }
+}
+
+/** Leads from what is ruled out to what would follow without that: the hand is tried in the cell. */
+function supposed({ about, hand }: HintExclusion): string {
+  return about.kind === "place" ? `if that cell were ${hand}` : "if it were";
 }
 
 /** Neighbouring cells of a line: "row 2", "rows 2 and 3" or "rows 2 to 5". */
@@ -914,13 +925,23 @@ const threeHands: ThreeHandHintMessages = {
   },
 
   excluded: (parts) => {
+    const { about, bar } = parts;
     const [link] = parts.links;
     const title = ruledOutTitle(parts);
-    if (link === undefined) return `${title}: ${barred(parts.bar, false)}.`;
-    return `${title}: then ${across(link)}. But ${barred(parts.bar, true)}.`;
+    if (link !== undefined) {
+      return `${title}: ${supposed(parts)}, ${across(link)}. But ${barred(bar, true)}.`;
+    }
+    const looksBehind = bar.kind === "pair-quota" || bar.kind === "pair-capped";
+    return (
+      `${title}: ${looksBehind ? `${supposed(parts)}, ` : ""}` +
+      `${barred(bar, false, about.kind !== "both")}.`
+    );
   },
-  excludedLead: (parts) =>
-    `${ruledOutTitle(parts)}. Suppose it were ${parts.hand} there, and follow the signs:`,
+  excludedLead: (parts) => {
+    const supposition =
+      parts.about.kind === "both" ? "Suppose it were" : `Suppose it were ${parts.hand} there`;
+    return `${ruledOutTitle(parts)}. ${supposition}, and follow the signs:`;
+  },
   excludedLink: ({ cell, relation, before, hand }) => {
     switch (relation) {
       case "same":
@@ -933,7 +954,7 @@ const threeHands: ThreeHandHintMessages = {
   },
   excludedEnd: (bar) => `but ${barred(bar, true)}.`,
   excludedToo: ({ line, items }) => {
-    const parts = items.map(({ cell, hand }) => `${hand} in ${placesIn(line, [cell])}`);
+    const parts = items.map(({ cell, hand }) => `${hand} for ${cellsIn(line, [cell])}`);
     return `That also rules out ${listedApart(parts)}.`;
   },
 
@@ -998,7 +1019,7 @@ const threeHands: ThreeHandHintMessages = {
     `${total === 1 ? "It does not go" : "None of them goes"} with ${wayNames(group)}.`,
   wayLeft: (way) =>
     way.cells.length === 1
-      ? `Only ${way.hands.join("")} is left in ${placesIn(way.line, way.cells)}.`
+      ? `Only ${way.hands.join("")} is left for ${cellsIn(way.line, way.cells)}.`
       : `Only one way is left in ${groupPlaces(way.line, way.cells)}: ${way.hands.join("-")}.`,
   groupName: ({ line, cells }) => {
     const [first = 0, last = first] = [numbersIn(line, cells)[0], numbersIn(line, cells).at(-1)];

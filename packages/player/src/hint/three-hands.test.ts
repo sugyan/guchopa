@@ -214,6 +214,28 @@ describe("what a frame says is true of the board that it is shown with", () => {
     expect(falseClaims(puzzle, sample.cells, unstruck).wrong).toHaveLength(2);
   });
 
+  test("the check notices a sentence that is not true", () => {
+    /** What the check says of a frame in whose texts one part is replaced. */
+    const misread = (sample: SampleStep, index: number, part: string, other: string) => {
+      const frame = defined(framesOf(sample).at(index));
+      const said = JSON.stringify(frame.pieces);
+      expect(said).toContain(part);
+      const pieces = JSON.parse(said.replace(part, other)) as HintPiece[];
+      return falseClaims(sample.fixture.puzzle, sample.cells, { ...frame, pieces }).wrong;
+    };
+    const { threeLinkedLastHand, threeLineCountMany } = threeHandSampleSteps;
+    const beside = (part: string, other: string) => misread(threeLinkedLastHand, 2, part, other);
+    expect(beside("scissors: if", "scissors: if")).toEqual([]);
+    expect(beside("the cell below", "the cell above")).not.toEqual([]);
+    expect(beside("have to beat it and be rock", "have to lose to it and be paper")).toHaveLength(
+      1,
+    );
+    expect(beside("be rock.", "be scissors.")).toHaveLength(1);
+    expect(misread(threeLineCountMany, 3, "column 3 cannot be", "column 1 cannot be")).not.toEqual(
+      [],
+    );
+  });
+
   test.each(simple)("$name crosses out no hand that the cell holds in the solution", (sample) => {
     for (const { highlight } of framesOf(sample)) {
       for (const { cell, struck = [] } of highlight.candidates ?? []) {
@@ -306,8 +328,8 @@ describe("exclusions", () => {
       "Not paper: row 2 already holds paper in 2 cells, as many as a row may hold.",
     ]);
     expect(sentencesOf(defined(far))).toEqual([
-      "Not scissors: then the cell below would have to beat it and be rock. But row 3 already " +
-        "holds rock in 2 cells, as many as a row may hold.",
+      "Not scissors: if it were, the cell below would have to beat it and be rock. But row 3 " +
+        "already holds rock in 2 cells, as many as a row may hold.",
     ]);
     // The hand of the other cell is out as well, and what the frame before found stays.
     expect(drawn(defined(far), at(1, 5))).toBe("0 1x 2x");
@@ -318,14 +340,14 @@ describe("exclusions", () => {
   test("an = pair needs room for two, and no equal hand beside it", () => {
     const [, full] = framesOf(threeHandSampleSteps.threeLinkedLastHandPair);
     expect(sentencesOf(defined(full))[1]).toBe(
-      "Not paper: the cell below would be paper as well (=\u00a0sign), and column 6 has room for " +
-        "only one more paper.",
+      "Not paper: if it were, the cell below would be paper as well (=\u00a0sign), and column 6 " +
+        "has room for only one more paper.",
     );
     expect(drawn(defined(full), at(2, 5))).toBe("1x");
     const [, , capped] = framesOf(threeHandSampleSteps.threeLinkedLastHandCapped);
     expect(sentencesOf(defined(capped))).toEqual([
-      "Not paper: the cell below would be paper as well (=\u00a0sign), and with the cell in row 6 " +
-        "of column 5 that would be three in a row.",
+      "Not paper: if it were, the cell below would be paper as well (=\u00a0sign), and with the " +
+        "cell in row 6 of column 5 that would be three in a row.",
     ]);
     expect(defined(capped).highlight.cells).toContainEqual(at(5, 4));
   });
@@ -414,10 +436,14 @@ describe("last places", () => {
     expect(frames.map((frame) => sentencesOf(frame).at(-1))).toEqual([
       "Column 4 needs scissors in 1 more cell. Where can it go?",
       "Not in row 4: it has been struck out there before.",
-      ...["row 2: the cell below", "row 3: the cell above", "row 5: the cell above"].map(
-        (start) =>
-          `Not in ${start} would be scissors as well (=\u00a0sign), and column 4 has room for ` +
-          `only one more scissors.`,
+      ...[
+        ["row 2", "below"],
+        ["row 3", "above"],
+        ["row 5", "above"],
+      ].map(
+        ([row, side]) =>
+          `Not in ${row}: if that cell were scissors, the cell ${side} would be scissors as well ` +
+          `(=\u00a0sign), and column 4 has room for only one more scissors.`,
       ),
       "So the cell in row 6 must be scissors.",
     ]);
@@ -472,8 +498,8 @@ describe("the groups of a line", () => {
     expect(sentencesOf(defined(frames[2]))[0]).toBe("Some of these ways are out from the start:");
     const far = defined(frames[3]);
     expect(sentencesOf(far)).toEqual([
-      "No rock in column 3: then the cell on its right would have to lose to it and be scissors. " +
-        "But with the cells in rows 2 and 3 of column 4 that would be scissors three times in a row.",
+      "The cell in column 3 cannot be rock: if it were, the cell on its right would have to lose " +
+        "to it and be scissors. But with the cells in rows 2 and 3 of column 4 that would be scissors three times in a row.",
       "So it is not rock-scissors in columns 3 and 4.",
     ]);
     expect([drawn(far, at(0, 2)), drawn(far, at(0, 3))]).toEqual(["0x 1 2", "0 1 2x"]);
@@ -540,7 +566,7 @@ describe("the groups of a line", () => {
   test("end with what is left of a group and what its cells take or lose", () => {
     expect(sentencesOf(defined(framesOf(threeLineCountMany).at(-1)))).toEqual([
       "Only one way is left in columns 6 and 7: scissors-rock.",
-      "Only rock is left in column 8.",
+      "Only rock is left for the cell in column 8.",
       "So the cell in column 6 must be scissors, the cells in columns 7 and 8 must be rock, " +
         "and the cell in column 1 cannot be paper.",
     ]);
@@ -585,7 +611,8 @@ describe("the groups of a line", () => {
       "Row 2 holds paper in 1 cell and needs it in 2 more.",
       "Some hands are out in row 2 already:",
       // The same reason for three cells is given once.
-      "No scissors in columns 6, 7 and 9: row 2 already holds scissors in 3 cells, as many as a row may hold.",
+      "The cells in columns 6, 7 and 9 cannot be scissors: row 2 already holds scissors in 3 " +
+        "cells, as many as a row may hold.",
     ]);
   });
 });
@@ -643,9 +670,9 @@ describe("the completions of a line", () => {
     expect(frames).toHaveLength(3);
     expect(sentencesOf(defined(frames[1]))).toEqual([
       "Some hands are out in column 5 already:",
-      "No paper in row 1: then the cell below would be paper as well (=\u00a0sign). " +
-        "But paper has been struck out there before.",
-      "That also rules out paper in row 2.",
+      "The cell in row 1 cannot be paper: if it were, the cell below would be paper as well " +
+        "(=\u00a0sign). But paper has been struck out there before.",
+      "That also rules out paper for the cell in row 2.",
     ]);
   });
 });
@@ -771,12 +798,12 @@ describe("a what-if of the three-hand game", () => {
     const frames = framesOf(threeHandSampleSteps.threeWhatIfNoHandAtOnce).slice(2, -1);
     expect(frames.flatMap(sentencesOf)).toEqual([
       "Now look at the cell in row 6, column 6: no hand is left for it.",
-      "Not rock: the cell on its left would be rock as well (=\u00a0sign), and row 6 has room for " +
-        "only one more rock.",
-      "Not paper: then the cell on its left would be paper as well (=\u00a0sign). But column 5 " +
-        "already holds paper in 2 cells, as many as a column may hold.",
-      "Not scissors: then the cell above would have to lose to it and be paper. But row 5 already " +
-        "holds paper in 2 cells, as many as a row may hold.",
+      "Not rock: if it were, the cell on its left would be rock as well (=\u00a0sign), and row 6 " +
+        "has room for only one more rock.",
+      "Not paper: if it were, the cell on its left would be paper as well (=\u00a0sign). But " +
+        "column 5 already holds paper in 2 cells, as many as a column may hold.",
+      "Not scissors: if it were, the cell above would have to lose to it and be paper. But row 5 " +
+        "already holds paper in 2 cells, as many as a row may hold.",
       "That rules out all three hands, so the cell cannot be filled at all.",
     ]);
     expect(frames.map((frame) => drawn(frame, at(5, 5)))).toEqual([

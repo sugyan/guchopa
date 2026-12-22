@@ -597,7 +597,27 @@ describe("hint texts of the three-hand game", () => {
       "Not rock: it has been struck out there before.",
     );
     expect(threeHands.excluded({ ...near, about: { kind: "both", line: row }, bar })).toBe(
-      "No rock in column 3: it has been struck out there before.",
+      "The cell in column 3 cannot be rock: rock has been struck out there before.",
+    );
+  });
+
+  it("names the cell where the line that crosses there holds the hand", () => {
+    // Column 3 holds rock, so no sentence may say that there is none in it.
+    const bar = { kind: "quota", line: { col: 2 }, hand: "rock", count: 2, quota: 2 } as const;
+    const both = { kind: "both", line: row } as const;
+    expect(threeHands.excluded({ ...near, about: both, bar })).toBe(
+      "The cell in column 3 cannot be rock: column 3 already holds rock in 2 cells, " +
+        "as many as a column may hold.",
+    );
+    const items = [
+      { cell: at(0, 2), hand: "rock" },
+      { cell: at(0, 3), hand: "paper" },
+    ];
+    expect(threeHands.excludedToo({ line: row, items })).toBe(
+      "That also rules out rock for the cell in column 3, and paper for the cell in column 4.",
+    );
+    expect(threeHands.wayLeft({ line: row, cells: [at(0, 2)], hands: ["rock"] })).toBe(
+      "Only rock is left for the cell in column 3.",
     );
   });
 
@@ -615,8 +635,9 @@ describe("hint texts of the three-hand game", () => {
         },
       }),
     ).toBe(
-      "Not in column 3: then the cell below would have to lose to it and be scissors. But row 2, " +
-        "column 4 holds scissors, and the ×\u00a0sign between them wants different hands.",
+      "Not in column 3: if that cell were rock, the cell below would have to lose to it and be " +
+        "scissors. But row 2, column 4 holds scissors, and the ×\u00a0sign between them wants " +
+        "different hands.",
     );
     expect(
       threeHands.excluded({
@@ -631,12 +652,19 @@ describe("hint texts of the three-hand game", () => {
         },
       }),
     ).toBe(
-      "Not in column 3: then the cell below would be rock as well (=\u00a0sign). But row 2, " +
-        "column 4 would be rock as well (=\u00a0sign), and with the cell in column 5 of row 2 " +
+      "Not in column 3: if that cell were rock, the cell below would be rock as well " +
+        "(=\u00a0sign). But row 2, column 4 would be rock as well (=\u00a0sign), and with the cell in column 5 of row 2 " +
         "that would be three in a row.",
     );
     expect(threeHands.excludedLink({ ...links[0], relation: "same" })).toBe(
       "row 2, column 3 would be scissors as well (=\u00a0sign),",
+    );
+    const bar = { kind: "noted", hand: "rock" } as const;
+    expect(threeHands.excludedLead({ ...near, bar })).toBe(
+      "Not in column 3. Suppose it were rock there, and follow the signs:",
+    );
+    expect(threeHands.excludedLead({ ...near, about: { kind: "both", line: row }, bar })).toBe(
+      "The cell in column 3 cannot be rock. Suppose it were, and follow the signs:",
     );
   });
 

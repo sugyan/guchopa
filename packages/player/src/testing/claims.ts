@@ -5,6 +5,16 @@ import { quota, signAt } from "../state/rules.js";
 
 const NAMES = ["rock", "paper", "scissors"];
 
+const HANDS: readonly Hand[] = [0, 1, 2];
+
+/** Where the neighbour lies that a sentence names by its side, in rows and columns. */
+const SIDES: Record<string, readonly [number, number]> = {
+  "on its left": [0, -1],
+  "on its right": [0, 1],
+  above: [-1, 0],
+  below: [1, 0],
+};
+
 /** The hands that lose to rock, paper and scissors, and those that beat them. */
 const LOSES_TO: readonly Hand[] = [2, 0, 1];
 const BEATS: readonly Hand[] = [1, 2, 0];
@@ -81,6 +91,61 @@ export function falseClaims(
     lineCells(line, size).filter((cell) => handAt(board, cell) === hand);
   const allMarked = (list: readonly Cell[]) => list.every((cell) => marked.has(cellKey(cell)));
   const numbers = (list: string) => (list.match(/\d+/g) ?? []).map(Number);
+  /** The cells that a sentence names by their places in the line of the frame. */
+  const along = (places: string): Cell[] => {
+    const [line] = highlight.lines ?? [];
+    const cells = line === undefined ? [] : lineCells(line, size);
+    return numbers(places).flatMap((place) => cells[place - 1] ?? []);
+  };
+  const open = ({ row, col }: Cell) => board[row]?.[col] === null;
+  /** The hand that a sign between two neighbours wants in the second one while the first holds `hand`. */
+  const followed = (from: Cell, to: Cell, hand: Hand): Hand | undefined => {
+    const forwards = to.row > from.row || to.col > from.col;
+    const dir = from.row === to.row ? "right" : "down";
+    const sign = signAt(puzzle, { ...(forwards ? from : to), dir });
+    if (sign === "same") return hand;
+    if (sign !== "first-wins" && sign !== "second-wins") return undefined;
+    // The first cell of the sign wins with `first-wins`, and `from` is the first one going forwards.
+    return ((sign === "first-wins") === forwards ? LOSES_TO : BEATS)[hand];
+  };
+
+  /**
+   * A hand that is said to be out in a cell is crossed out there. Where the
+   * sentence tries it in the cell, the sign to the neighbour asks for the
+   * hand that the sentence gives it.
+   */
+  const readExclusion = (sentence: string) => {
+    const [title, own, places, cells = "", other] =
+      /^(?:Not (rock|paper|scissors)\b|Not in ([\w, ]+)|The cells? in ([\w, ]+) cannot be (\w+))/.exec(
+        sentence,
+      ) ?? [];
+    if (title === undefined) return;
+    const tried = /(?:if that cell|Suppose it) were (\w+)/.exec(sentence)?.[1];
+    const name = own ?? other ?? tried;
+    const list = own === undefined ? along(places ?? cells) : (highlight.targets ?? []).slice(0, 1);
+    const out = list.every((cell) =>
+      (name === undefined ? HANDS : [handOf(name)]).some((hand) =>
+        struck.has(`${cellKey(cell)} ${hand}`),
+      ),
+    );
+    claim(list.length > 0 && out, sentence);
+
+    const [, side = "", same, how, answer] =
+      /: if .*? were.*?, the cell (on its left|on its right|above|below) would (?:be (\w+) as well|have to (beat|lose to) it and be (\w+))/.exec(
+        sentence,
+      ) ?? [];
+    const [cell] = list;
+    const [row, col] = SIDES[side] ?? [];
+    if (cell === undefined || row === undefined || col === undefined || name === undefined) return;
+    const hand = handOf(name);
+    const neighbour = { row: cell.row + row, col: cell.col + col };
+    const said = same === undefined ? (how === "beat" ? BEATS : LOSES_TO)[hand] : hand;
+    claim(
+      followed(cell, neighbour, hand) === said && NAMES[said ?? -1] === (same ?? answer),
+      sentence,
+    );
+    claim(open(neighbour) && allMarked([neighbour]), sentence);
+  };
 
   for (const sentence of sentencesOf(frame)) {
     for (const [, noun = "", number = "", name = "", count] of sentence.matchAll(
@@ -112,8 +177,8 @@ export function falseClaims(
     for (const [, places = "", noun = "", number = "", name = ""] of sentence.matchAll(
       /with the cells in (?:rows|columns) (\d+ and \d+) of (row|column) (\d+) that would be (\w+) three/g,
     )) {
-      const along = lineCells(lineOf(noun, number), size);
-      const list = numbers(places).flatMap((place) => along[place - 1] ?? []);
+      const cellsOf = lineCells(lineOf(noun, number), size);
+      const list = numbers(places).flatMap((place) => cellsOf[place - 1] ?? []);
       const [first = 0, second = 0] = numbers(places);
       const near = second - first === 1 || second - first === 2;
       const held = list.every((cell) => handAt(board, cell) === handOf(name));
@@ -147,42 +212,16 @@ export function falseClaims(
       const answers = (how === "beat" ? BEATS : LOSES_TO)[handOf(before)];
       claim(answers === handOf(name), sentence);
     }
-    for (const [, title = "", how, name = ""] of sentence.matchAll(
-      /^(?:Not|No) (\w+).*?: then the cell .*? would have to (beat|lose to) it and be (\w+)/g,
-    )) {
-      if (title === "in") continue;
-      claim((how === "beat" ? BEATS : LOSES_TO)[handOf(title)] === handOf(name), sentence);
-    }
     // What is left of a line is empty, and as much as the line needs.
     for (const [, places = "", name = ""] of sentence.matchAll(
       /^Only the cells? in ((?:rows?|columns?) [\d, and]+) (?:is|are) left for (\w+)/g,
     )) {
-      const line = highlight.lines?.[0];
-      const along = line === undefined ? [] : lineCells(line, size);
-      const list = numbers(places).flatMap((place) => along[place - 1] ?? []);
-      const free = list.every((cell) => handAt(board, cell) === null);
+      const [line] = highlight.lines ?? [];
+      const list = along(places);
       const missing = line === undefined ? 0 : each - holders(line, handOf(name)).length;
-      claim(free && list.length === missing, sentence);
+      claim(list.every(open) && list.length === missing, sentence);
     }
-    // A hand that is said to be out in a cell is crossed out there.
-    for (const [, hand, places = "", what] of sentence.matchAll(
-      /^(?:Not|No (\w+)) in ((?:rows?|columns?) [\d, and]+)(?:\. Suppose it were (\w+))?/g,
-    )) {
-      const line = highlight.lines?.[0];
-      const along = line === undefined ? [] : lineCells(line, size);
-      const list = numbers(places).flatMap((place) => along[place - 1] ?? []);
-      const name = hand ?? what;
-      const outs = list.map((cell) =>
-        name === undefined
-          ? [0, 1, 2].some((item) => struck.has(`${cellKey(cell)} ${item}`))
-          : struck.has(`${cellKey(cell)} ${handOf(name)}`),
-      );
-      claim(list.length > 0 && outs.every(Boolean), sentence);
-    }
-    for (const [, name = ""] of sentence.matchAll(/^Not (rock|paper|scissors)\b/g)) {
-      const target = [...(highlight.targets ?? [])][0];
-      claim(target !== undefined && struck.has(`${cellKey(target)} ${handOf(name)}`), sentence);
-    }
+    readExclusion(sentence);
   }
 
   // The marked signs are there, and a cell that shows candidates is empty.
