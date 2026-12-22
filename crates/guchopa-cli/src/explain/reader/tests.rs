@@ -66,11 +66,35 @@ impl Walk {
         }
     }
 
-    /// Follows the hints of a puzzle with one solution, and reads the steps
-    /// on any other board.
+    /// Reads the hint for a board of a player, who has filled some cells
+    /// rightly and has notes of any kind, also wrong ones.
+    fn ask(&mut self, rng: &mut GameRng, puzzle: &Puzzle, solution: &Solution) {
+        let mut board = Board::new(puzzle.givens().clone());
+        for cell in Cell::all(puzzle.size()) {
+            if rng.below(4) == 0 {
+                board.set(cell, Some(solution.get(cell)));
+            }
+            if rng.below(3) == 0 {
+                let note = HandSet::from_bits(rng.below(8) as u8);
+                board.set_note(cell, note.expect("three hands have three bits"));
+            }
+        }
+        match LogicSolver::default().hint(puzzle, &board).unwrap() {
+            Hint::Step(step) => drop(self.read(puzzle, &board, Some(solution), step)),
+            hint => assert!(matches!(hint, Hint::Solved | Hint::Stuck), "{hint:?}"),
+        }
+    }
+
+    /// Goes through a puzzle with one solution, and reads the steps on any
+    /// other board.
     fn visit(&mut self, puzzle: &Puzzle) {
         match ExactSolver::new().uniqueness(puzzle) {
-            Uniqueness::Unique(solution) => self.follow(puzzle, &solution),
+            Uniqueness::Unique(solution) => {
+                self.follow(puzzle, &solution);
+                for seed in 0..3 {
+                    self.ask(&mut GameRng::new(seed), puzzle, &solution);
+                }
+            }
             _ => self.read_instances(puzzle, &Board::new(puzzle.givens().clone()), None),
         }
     }
@@ -275,10 +299,16 @@ fn the_steps_of_many_puzzles_are_told_truly() {
         for seed in 0..seeds {
             let mut rng = GameRng::new(seed);
             let solution = full_board(&mut rng, n);
-            for style in Style::ALL {
-                walk.follow(&reduce(&mut rng, &solution, style), &solution);
+            let mut puzzles: Vec<Puzzle> = Style::ALL
+                .map(|style| reduce(&mut rng, &solution, style))
+                .to_vec();
+            puzzles.push(blurred_puzzle(&mut rng, &solution));
+            for puzzle in puzzles {
+                walk.follow(&puzzle, &solution);
+                for _ in 0..4 {
+                    walk.ask(&mut rng, &puzzle, &solution);
+                }
             }
-            walk.follow(&blurred_puzzle(&mut rng, &solution), &solution);
         }
     }
     println!(
