@@ -7,10 +7,11 @@ no source of entropy and builds for WebAssembly.
 A generated puzzle has exactly one solution, and the techniques of the logic solver find it, so
 every puzzle has a rating: `easy`, `medium`, `hard`, `expert` or `master`. A puzzle can be asked
 for by its difficulty. It keeps no clue that it can do without: when any one of its clues is
-removed, it has several solutions or needs a harder technique than it was allowed. An easy or a
-medium puzzle is also *comfortable*: it opens with at least three cells that can be deduced and
-does not lead a player from one single place to look to the next, and it keeps the clues that
-this takes.
+removed, it has several solutions or needs a harder technique than it was allowed. A puzzle that
+is asked for as easy or medium is also [*comfortable*](#comfort): it opens with at least three
+cells that can be deduced and does not lead a player from one single place to look to the next,
+and it keeps the clues that this takes. A puzzle that is made without a difficulty can be rated
+easy or medium as well, but nothing makes it comfortable.
 
 ## Example
 
@@ -97,16 +98,18 @@ when at least five in a hundred attempts under that cap are rated with it and a 
 takes at most 50 milliseconds on average, which is the mean time of an attempt divided by the
 share of the attempts that reach the difficulty. The time depends on the machine, so the rule
 has a margin: below 40 milliseconds a difficulty is listed, above 60 it is not, and in between
-the table decides. The example `difficulty_stats` measures both numbers and marks every line
-on which the rule and the table disagree; in a run over 10,000 attempts at the sizes 4 and 6
-and 3,000 at size 8 they agreed on every line. A measurement that contradicts the table is a
-reason to look at both, and not by itself a reason to change the table.
+the table decides. The command `report yield --times` of `guchopa-analysis` measures both numbers
+and names every line on which the rule and the table disagree; so far there is none, and a test
+of that crate holds the table to the share of the attempts. A measurement that contradicts the
+table is a reason to look at both, and not by itself a reason to change the table. The
+[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
+has the rule and the numbers of every line.
 
 That is why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
 some need a what-if, and a long what-if is found by one attempt in a hundred with many signs
 and by fewer otherwise. Without signs few puzzles need a technique above `medium` at all: one
-in seventy at size 6, and at size 8 one in thirteen needs a short what-if, so that an expert
-puzzle takes about 80 milliseconds.
+in seventy at size 6, and at size 8 one in thirteen needs a short what-if, so that finding an
+expert puzzle takes far longer than the rule allows.
 
 The table says what can be asked for, not what a rating can be. A puzzle that is made without
 a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
@@ -169,6 +172,11 @@ hundred mixed attempts of size 6 and in 46 of a hundred with many signs, and und
 
 ### Comfort
 
+This section is about the puzzles that are asked for as easy or medium. One that is made without
+a difficulty is made under the cap `master` and is not held to the condition, whatever its
+rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
+medium, and 91.7 % and 83.0 % of these are not comfortable.
+
 A puzzle that is minimal for the easy techniques often leaves exactly one place to look at a
 time, and the next one only after that: the solver gets through, but a player has to find the
 one spot on every board. The generator therefore asks more of the puzzles under the caps
@@ -184,29 +192,33 @@ a single line fills, for the techniques up to the cap. A puzzle is comfortable w
 The condition is `LogicSolver::comfortable` of `guchopa-solver`, whose README gives the
 definition. It is a filter on these two ways and not a promise about every order of play: a
 player who takes the deductions in another order can still come to a board with one place to
-look. The example `comfort_stats` plays the puzzles in random orders and counts such boards.
-On 400 puzzles of each kind and 20 orders per puzzle, the share of the orders that met at
-least one, and the number of such boards on an average order, without the condition and with
-it:
+look. The command `report comfort` of `guchopa-analysis` plays the puzzles in random orders and
+counts such boards. On 500 puzzles of each kind at 6x6 and 300 at 8x8, with 20 orders per
+puzzle, the share of the orders that met at least one, and the number of such boards on an
+average order, without the condition and with it:
 
 | Puzzles | Without comfort | With comfort |
 |---|---|---|
-| 6x6 mixed, easy | 86 %, 4.0 boards | 44 %, 0.9 boards |
-| 6x6 mixed, medium | 60 %, 1.6 | 16 %, 0.2 |
-| 6x6 sign-heavy, easy | 99 %, 8.7 | 65 %, 1.8 |
-| 6x6 sign-heavy, medium | 95 %, 4.0 | 27 %, 0.4 |
-| 8x8 mixed, easy | 88 %, 5.5 | 55 %, 1.5 |
-| 8x8 mixed, medium | 74 %, 3.1 | 33 %, 0.7 |
-| 8x8 sign-heavy, easy | 100 %, 12.5 | 77 %, 3.3 |
-| 8x8 sign-heavy, medium | 98 %, 6.7 | 50 %, 1.2 |
+| 6x6 mixed, easy | 85.2 %, 3.99 boards | 44.4 %, 0.88 boards |
+| 6x6 mixed, medium | 60.6 %, 1.69 | 17.6 %, 0.27 |
+| 6x6 sign-heavy, easy | 99.5 %, 8.75 | 65.0 %, 1.78 |
+| 6x6 sign-heavy, medium | 94.8 %, 3.97 | 27.2 %, 0.45 |
+| 6x6 classic, easy | 49.9 %, 1.52 | 11.2 %, 0.18 |
+| 6x6 classic, medium | 22.3 %, 0.45 | 5.2 %, 0.07 |
+| 8x8 mixed, easy | 89.0 %, 5.57 | 54.7 %, 1.55 |
+| 8x8 mixed, medium | 74.1 %, 3.12 | 32.3 %, 0.68 |
+| 8x8 sign-heavy, easy | 99.7 %, 12.18 | 77.5 %, 3.27 |
+| 8x8 sign-heavy, medium | 97.5 %, 6.65 | 48.0 %, 1.13 |
+| 8x8 classic, easy | 70.7 %, 2.97 | 26.2 %, 0.55 |
+| 8x8 classic, medium | 37.6 %, 1.21 | 11.0 %, 0.19 |
 
-So the condition takes most of these boards away, not all of them. It costs clues. Over the
-seeds 0 to 199, an easy puzzle of size 6 keeps 5.7 hands and 7.0 signs on average in the mixed
-style, where the removal without the condition left 4.9 and 6.5; with many signs it keeps 14.4
-signs instead of 12.0, and without signs 10.2 hands instead of 9.6. A medium puzzle keeps 0.3
-hands and 0.6 signs more in the mixed style and 1.9 signs more with many signs. The effect is
+So the condition takes most of these boards away, not all of them. It costs clues. Of the
+same puzzles, an easy one of size 6 keeps 5.75 hands and 6.77 signs on average in the mixed
+style, where the removal without the condition left 4.94 and 6.34; with many signs it keeps 14.40
+signs instead of 11.89, and without signs 10.20 hands instead of 9.62. A medium puzzle keeps 0.36
+hands and 0.52 signs more in the mixed style and 1.94 signs more with many signs. The effect is
 largest with many signs, because a single given hand with signs around it rarely opens three
-cells: without the condition, such a puzzle opened 1.2 cells on average.
+cells: without the condition, such an easy puzzle opened 1.19 cells on average.
 
 `reduce` is the removal with the first test alone. Its puzzles lose their single solution with
 any clue, and some of them are beyond every technique, more of them on the larger boards.
@@ -228,21 +240,18 @@ signs, but on a small board the signs can all turn out to be spare: about 2 in a
 puzzles of size 4 that are made without a difficulty show hands only, and about 9 in a hundred
 of the easy ones. No puzzle of size 6 or 8 did in a sample of 3,000 and of 600 under any cap.
 And a sign-heavy puzzle nearly always keeps a single hand, but an easy one now and then keeps
-two: about 3 in a hundred at size 4 and 1 in a hundred at size 6.
+two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 
 ### Time
 
 Nothing in an attempt is approximated or cut short to save time: every removal is tested as
-described, and the measured times leave room. On a desktop machine, an attempt takes a
-millisecond and a half or less at 4x4 and 6x6. At 8x8 it takes 6 to 15 milliseconds on average,
-of which about 5.5 go into drawing the full board; the tests of a removal add less, even under
-the caps `expert` and `master`, where the logic solver searches for a what-if. With the comfort
-condition, an attempt under the caps `easy` and `medium` takes up to two and a half times as
-long at 4x4 and 6x6 as without it, which is still 1.2 milliseconds or less, and up to 3.5
-milliseconds longer at 8x8. A whole call of `generate` takes 26 milliseconds or less on average
-for every request; the slowest are a master and a hard puzzle in the mixed style at 8x8, which
-need three attempts on average. Over the seeds 0 to 29 the longest call took about a tenth of
-a second, for a hard puzzle of that kind.
+described, and the measured times leave room. The
+[table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
+made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
+average there at 4x4 and 6x6. At 8x8 it took 7 to 19 milliseconds, of which 7 went into drawing the
+full board. A whole call of `generate` took less than 50 milliseconds on average for every request.
+The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
+longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mixed style.
 
 ## Full boards
 
@@ -263,7 +272,9 @@ the order of the choices and of the draws for the squares, and the start of a ch
 the order of its draws and the number of its proposals. A change to any of them then needs a new
 `GENERATOR_VERSION`.
 
-### Two hands: the chain of switch and cycle moves
+### Two hands
+
+#### The chain of switch and cycle moves
 
 A `SwitchChain` holds a full board. A *switch move* names two rows and two columns. When the
 four cells at their crossings form a checkerboard, `x y` above `y x` with two different hands,
@@ -290,7 +301,7 @@ board to another as to come back. A chain like that visits all the boards that i
 equally often in the long run; what has to be measured is which boards it reaches and how long
 the long run is.
 
-### Two hands: what the measurements say
+#### What the measurements say
 
 The example `sampler_stats` produces the numbers of this section.
 
@@ -343,7 +354,7 @@ The example `sampler_stats` produces the numbers of this section.
 - **Time.** A board takes about 3 ms at 10x10, 7 ms at 12x12, 16 ms at 14x14 and 32 ms at
   16x16 on one core.
 
-### Two hands: what is not known
+#### What is not known
 
 - Whether the chain reaches every board at 10x10 and above. The boards are too many to list.
   The search above rules out boards without a move up to 12x12 and cannot be run beyond that,
@@ -365,7 +376,9 @@ The example `sampler_stats` produces the numbers of this section.
   16x16 have boards without a switch move, and with how few cycle moves, is not known. With 25
   of them such a board would stay about once in 8 times at 14x14 and once in 6 times at 16x16.
 
-### Three hands: the squares of 9x9
+### Three hands
+
+#### The squares of 9x9
 
 Without the rule about three equal hands in a row, a board of 9x9 only has to hold every hand
 three times in every row and in every column. Such a square is a *frequency square*, and
@@ -432,7 +445,7 @@ has the native times). The table then stays for the rest of the process: 5,022 c
 choices, 12 bytes for each choice and about 4.6 MB in all. The memory of a WebAssembly module
 grows by about 8.8 MB while the table is built.
 
-### Three hands: the chain of switch moves and trades
+#### The chain of switch moves and trades
 
 At 12x12 the squares would not do. A square has 24 lines there that must keep the rule about three
 equal hands, and only 21,084 of the 34,650 patterns of a line do, so nearly every square would be
@@ -464,7 +477,7 @@ rows, one a trade of two columns and every other number a switch move. A switch 
 that make the exchange and `below(t)` for the three lines that cross them, with p, t and the
 numbers of the pairs and of the sets as above.
 
-### Three hands: what is proved about the chain
+#### What is proved about the chain
 
 By an argument, or by a computation that goes through every case. The sections `graph3`,
 `mixing3` and `stuck3` of the example `sampler_stats` repeat the computations.
@@ -506,7 +519,7 @@ By an argument, or by a computation that goes through every case. The sections `
   chain cannot reach all boards, the bound holds for the boards that it can reach. What is not
   proved is how large tau is.
 
-### Three hands: what was measured about the chain
+#### What was measured about the chain
 
 With fixed seeds, by the sections of the example that are named.
 
@@ -576,7 +589,7 @@ With fixed seeds, by the sections of the example that are named.
   and 864. One in four lies between the two and is no sharp optimum.
 - **Time** (`speed`). A board of 12x12 takes about 8 ms on one core.
 
-### Three hands: what is not known
+#### What is not known
 
 This is about 12x12 only, because the boards of 6x6 and of 9x9 come from exact methods. At 12x12
 the sampler relies on two things about the chain that nothing above proves.
@@ -617,36 +630,16 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
 
 ## Measuring
 
-The example `generate_stats` generates puzzles for a range of seeds and prints the average,
-the smallest and the largest number of givens and of signs, and the time per puzzle, for every
-size and style and there for a request without a difficulty and for every difficulty that is
-offered:
+The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches
+each difficulty and the time per puzzle, which are the two numbers of the rule behind the
+capability table, the numbers of clues and the attempts of every request, and what the comfort
+condition does. Run it after a change to the removal, to the ladder of the logic solver or to
+one of its limits. A line on which the rule and the table disagree is something to report and
+to decide, not something to fix in the table on the spot:
 
 ```bash
-cargo run --release -p guchopa-generator --example generate_stats
-```
-
-The example `difficulty_stats` gives the numbers of the rule behind the capability table. For
-every size, style and tier it makes the first attempt of the seeds from 0 on, 1,500 of them at
-the sizes 4 and 6 and 300 at size 8 unless told otherwise, and prints how many were rated with
-the tier, how the others were rated, how long an attempt takes and how long a puzzle of the
-tier, what the rule says and whether the table says the same; then it times `generate` for
-everything that the table offers and counts the attempts. Run it after a change to the removal,
-to the ladder of the logic solver or to one of its limits. A line on which the rule and the
-table disagree is something to report and to decide, not something to fix in the table on the
-spot:
-
-```bash
-cargo run --release -p guchopa-generator --example difficulty_stats
-cargo run --release -p guchopa-generator --example difficulty_stats -- 10000 3000 30
-```
-
-The example `comfort_stats` plays the easy and the medium puzzles of 6x6 and 8x8 in random
-orders and counts the boards that leave a single place to look, as the section on comfort
-reports:
-
-```bash
-cargo run --release -p guchopa-generator --example comfort_stats
+cargo run --release -p guchopa-analysis -- report --times
+cargo run --release -p guchopa-analysis -- report yield comfort texture
 ```
 
 The example `sampler_stats` measures how the large boards are drawn. Without an argument

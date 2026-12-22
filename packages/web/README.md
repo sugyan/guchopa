@@ -249,3 +249,8 @@ BASE_PATH=/guchopa/ npm run build
 The workflow `web` in `.github/workflows/` runs `build:wasm`, `check`, `build` and `e2e` in this
 order for every push to `main` and every pull request. It installs DejaVu Sans for the browser
 tests.
+
+The workflow `deploy-web` publishes the app on GitHub Pages with every push to `main`. It takes
+`BASE_PATH` from the address of the site and cuts the paths of the build machine out of the module.
+A repository without a site gets a notice and nothing else; the
+[README of the project](../../README.md#playing) says how to turn the site on.
