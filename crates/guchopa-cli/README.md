@@ -349,9 +349,25 @@ A sign is called by the mark that the text format draws for it. `=` ties two cel
 are open towards the winner: `>` and `<` between two cells of a row, `v` for an upper cell that wins
 and `^` for a lower one. `x` only says that two hands differ.
 
-The steps `sign`, `last-hand` and `last-place` with their `linked-` and `chained-` forms are told in
-this way. A `line-count`, a `hand-fit`, a `line-fit` and a what-if are told in short: the hint names
-the line or the assumed hand and what follows, but not every reason for it.
+The steps of a whole row or column look at the cells that signs tie together, because the hand of
+one decides those of the others. A `line-count` names these groups with the ways to fill them and
+what is out from the start, and then counts: a way is impossible when the line would get the hand too
+often, whatever the other cells hold, or not often enough. A `hand-fit` lists every choice of cells
+for one hand instead, of which there are at most three, and a way that goes with none of them is
+impossible. A `line-fit` lists every way to complete the line, like a `line-enumeration` of the
+two-hand game, after the hands that are out there. The letters `R`, `P` and `S` stand for the hands
+of neighbouring cells, from left to right or from top to bottom:
+
+```text
+$ guchopa hint three.txt
+line-count (hard)
+Column 5 holds rock in 1 cell and needs it in 1 more. Signs tie the empty cells in rows 3 to 5 together: from top to bottom they are R P S, P S R or S R P. With rock in row 2, the column would get rock in at least 2 more cells, 1 there and 1 in rows 3 to 5, but it needs only 1.
+So row 2, column 5 cannot be rock.
+In the notes, write PS (paper or scissors) for row 2, column 5.
+```
+
+A what-if is told in short: the hint names the assumed hand and what follows, but not the reasons for
+it.
 
 ### Notes with three hands
 

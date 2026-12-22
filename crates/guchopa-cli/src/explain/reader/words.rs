@@ -16,6 +16,8 @@ pub(super) enum Word<'t> {
     Noun(Line),
     /// What to write into a note.
     Note(HandSet),
+    /// The hands of neighbouring cells, one list for every way to fill them.
+    Ways(Vec<Vec<Hand>>),
 }
 
 impl Word<'_> {
@@ -57,7 +59,9 @@ impl Places {
 /// | `{line}` | `row 2`, `column 3` |
 /// | `{cell}` | `row 2, column 3` |
 /// | `{places}` | `column 3`, `columns 3 and 5`, `rows 1, 2 and 6` |
+/// | `{either}` | `column 3`, `column 3 or 5`, `row 1, 2 or 6` |
 /// | `{span}` | `columns 3 to 5` |
+/// | `{group}` | neighbours: `column 3`, `columns 3 and 4`, `columns 3 to 5` |
 /// | `{cells}` | `the cell in column 3`, `the cells in columns 3 and 5` |
 /// | `{hand}` | `rock`, `paper`, `scissors` |
 /// | `{count}` | `2` |
@@ -66,6 +70,8 @@ impl Places {
 /// | `{mark}` | `=`, `x`, `>`, `<`, `v`, `^` |
 /// | `{noun}` | `row`, `column` |
 /// | `{note}` | `RS (rock or scissors)` |
+/// | `{ways or}` | `R P S`, `R P S, P S R or S R P` |
+/// | `{ways and}` | `R P S`, `R P S, P S R and S R P` |
 ///
 /// A line, a cell and cells may start with a capital letter.
 pub(super) fn start<'t>(template: &str, text: &'t str) -> Option<(Vec<Word<'t>>, &'t str)> {
@@ -105,20 +111,17 @@ fn word<'t>(name: &str, text: &'t str) -> Option<(Word<'t>, &'t str)> {
         "places" => {
             let (columns, rest) = noun(text)?;
             let many = rest.strip_prefix("s ");
-            let (first, mut rest) = number(many.or_else(|| rest.strip_prefix(' '))?)?;
-            let mut numbers = vec![first];
-            if many.is_some() {
-                while let Some((next, after)) = rest.strip_prefix(", ").and_then(number) {
-                    numbers.push(next);
-                    rest = after;
-                }
-                let (last, after) = number(rest.strip_prefix(" and ")?)?;
-                numbers.push(last);
-                rest = after;
-            }
-            // A list goes along its line and names no cell twice.
-            let ascends = numbers.is_sorted_by(|one, next| one < next);
-            ascends.then_some((Word::Places(Places { columns, numbers }), rest))
+            let (numbers, rest) = match many {
+                Some(rest) => list(rest, " and ", number)?,
+                None => single(rest.strip_prefix(' ')?, number)?,
+            };
+            (many.is_some() == (numbers.len() > 1)).then_some(())?;
+            ascending(columns, numbers, rest)
+        }
+        "either" => {
+            let (columns, rest) = noun(text)?;
+            let (numbers, rest) = list(rest.strip_prefix(' ')?, " or ", number)?;
+            ascending(columns, numbers, rest)
         }
         "span" => {
             let (columns, rest) = noun(text)?;
@@ -126,6 +129,27 @@ fn word<'t>(name: &str, text: &'t str) -> Option<(Word<'t>, &'t str)> {
             let (last, rest) = number(rest.strip_prefix(" to ")?)?;
             let numbers = (first..=last).collect();
             Some((Word::Places(Places { columns, numbers }), rest))
+        }
+        "group" => {
+            // Three neighbours and more are told from the first to the last.
+            if let Some((Word::Places(places), rest)) = word("span", text) {
+                return (places.numbers.len() > 2).then_some((Word::Places(places), rest));
+            }
+            let (found, rest) = word("places", text)?;
+            let Word::Places(places) = &found else {
+                return None;
+            };
+            let near = match places.numbers[..] {
+                [_] => true,
+                [first, second] => second == first + 1,
+                _ => false,
+            };
+            near.then_some((found, rest))
+        }
+        "ways or" | "ways and" => {
+            let last = name.strip_prefix("ways")?;
+            let (ways, rest) = list(text, &format!("{last} "), hands)?;
+            Some((Word::Ways(ways), rest))
         }
         "cells" => {
             let rest = text
@@ -171,6 +195,62 @@ fn word<'t>(name: &str, text: &'t str) -> Option<(Word<'t>, &'t str)> {
         }
         _ => panic!("`{{{name}}}` is no word of a template"),
     }
+}
+
+/// The items at the start of `text`, one of which `item` takes, listed with
+/// commas and with `last` before the last one.
+fn list<'t, T>(
+    text: &'t str,
+    last: &str,
+    item: impl Fn(&'t str) -> Option<(T, &'t str)>,
+) -> Option<(Vec<T>, &'t str)> {
+    let (first, mut rest) = item(text)?;
+    let mut items = vec![first];
+    while let Some((next, after)) = rest.strip_prefix(", ").and_then(&item) {
+        items.push(next);
+        rest = after;
+    }
+    match rest.strip_prefix(last).and_then(&item) {
+        Some((next, after)) => {
+            items.push(next);
+            Some((items, after))
+        }
+        // Commas alone make no list.
+        None => (items.len() == 1).then_some((items, rest)),
+    }
+}
+
+fn single<'t, T>(
+    text: &'t str,
+    item: impl Fn(&'t str) -> Option<(T, &'t str)>,
+) -> Option<(Vec<T>, &'t str)> {
+    let (item, rest) = item(text)?;
+    Some((vec![item], rest))
+}
+
+/// Cells by their numbers. A list goes along its line and names no cell twice.
+fn ascending(columns: bool, numbers: Vec<u8>, rest: &str) -> Option<(Word<'_>, &str)> {
+    let ascends = numbers.is_sorted_by(|one, next| one < next);
+    ascends.then_some((Word::Places(Places { columns, numbers }), rest))
+}
+
+/// The hands of `R P S`.
+fn hands(text: &str) -> Option<(Vec<Hand>, &str)> {
+    let letter = |text: &str| {
+        let hand = Hand::from_letter(text.chars().next()?)?;
+        let ends = !text[1..].starts_with(|c: char| c.is_ascii_alphanumeric());
+        ends.then_some(hand)
+    };
+    let mut hands = vec![letter(text)?];
+    let mut rest = &text[1..];
+    while let Some((hand, after)) = rest
+        .strip_prefix(' ')
+        .and_then(|text| Some((letter(text)?, &text[1..])))
+    {
+        hands.push(hand);
+        rest = after;
+    }
+    Some((hands, rest))
 }
 
 /// The names of the hands in the texts.

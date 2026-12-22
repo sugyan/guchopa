@@ -4,11 +4,11 @@
 //! step rests on is what cells *cannot* hold ([`exclusions`]), and a step
 //! can rule a hand out in a cell without filling it.
 //!
-//! The reasons of one cell and of one hand, which are `sign`, `last-hand`
-//! and `last-place` with their `linked-` and `chained-` forms, are told with
-//! every certificate. Those of a whole line and the what-if are told in
-//! short: one or two sentences that are true of the board, without what they
-//! rest on.
+//! This module has the reasons of one cell and of one hand, which are `sign`,
+//! `last-hand` and `last-place` with their `linked-` and `chained-` forms, and
+//! the last lines of every hint: what follows, and what to write into the
+//! notes. The reasons of a whole line are in [`lines`]. The what-if is told in
+//! short: two sentences that are true of the board, without what they rest on.
 //!
 //! Every sentence speaks of a [`Scene`], the board on which it is true. For a
 //! step that is the board of the hint.
@@ -18,11 +18,12 @@ use guchopa_solver::logic::{Action, Excluded, Reason, Step};
 
 use super::line_of;
 use super::words::{
-    a_sign, capitalised, cell_name, count_of_cells, ends, letters, line_name, listed_apart, noun,
-    places, the_cells,
+    a_sign, capitalised, cell_name, count_of_cells, ends, line_name, listed_apart, noun, places,
+    the_cells,
 };
 
 mod exclusions;
+mod lines;
 
 #[cfg(test)]
 mod tests;
@@ -58,7 +59,7 @@ pub(super) fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
     let line = line_of(reason);
     let mut text = format!(
         "{}\nSo {}.",
-        capitalised(&premise(scene, reason)),
+        capitalised(&premise(scene, reason, &step.actions)),
         conclusion(line, &step.actions)
     );
     if let Some(notes) = notes(board, line, &step.actions) {
@@ -68,12 +69,12 @@ pub(super) fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
 }
 
 /// What a reason rests on, as one or more sentences that start with a small
-/// letter.
+/// letter. `actions` are what its step does.
 ///
 /// # Panics
 ///
 /// Panics if the reason belongs to the two-hand game.
-fn premise(scene: Scene<'_>, reason: &Reason) -> String {
+fn premise(scene: Scene<'_>, reason: &Reason, actions: &[Action]) -> String {
     match reason {
         Reason::Sign {
             edge,
@@ -96,42 +97,28 @@ fn premise(scene: Scene<'_>, reason: &Reason) -> String {
             cells,
             blocked,
         } => last_place(scene, *line, *hand, cells, blocked),
-        // The reasons of a whole line and the what-if, in short.
         Reason::LineCount {
-            line, hand, need, ..
-        } => format!(
-            "in {}, {hand} has to go into exactly {}. Some of the ways to fill the empty \
-             cells, with those that signs tie together filled as one, would put it into more \
-             cells than that or into fewer.",
-            line_name(*line),
-            more_cells(usize::from(*need))
-        ),
+            line,
+            hand,
+            need,
+            cells,
+            units,
+        } => lines::line_count(scene, *line, *hand, usize::from(*need), cells, units),
         Reason::HandFit {
             line,
             hand,
             need,
+            cells,
+            units,
             fits,
-            ..
-        } => {
-            let fits: Vec<String> = fits.iter().map(|cells| places(*line, cells)).collect();
-            format!(
-                "in {}, {hand} has to go into exactly {}, and only this choice is left for \
-                 it: {}.",
-                line_name(*line),
-                more_cells(usize::from(*need)),
-                fits.join(", or ")
-            )
-        }
+        } => lines::hand_fit(scene, *line, *hand, usize::from(*need), cells, units, fits),
         Reason::LineFit {
-            line, completions, ..
-        } => {
-            let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
-            format!(
-                "{} can only be completed like this: {}.",
-                line_name(*line),
-                completions.join(", or ")
-            )
-        }
+            line,
+            completions,
+            excluded,
+            ..
+        } => lines::line_fit(scene, *line, completions, excluded, actions),
+        // The what-if, in short.
         Reason::WhatIf { cell, assumed, .. } => format!(
             "suppose {} holds {assumed}. What that forces ends in a contradiction.",
             cell_name(*cell)
@@ -198,27 +185,12 @@ fn last_place(
     cells: &[Cell],
     blocked: &[Excluded],
 ) -> String {
-    let need = scene.quota().saturating_sub(cells.len());
-    let mut text = match cells.len() {
-        0 => format!(
-            "{} holds no {hand} yet and needs it in {}.",
-            line_name(line),
-            count_of_cells(need)
-        ),
-        count => format!(
-            "{} holds {hand} in {} and needs it in {need} more.",
-            line_name(line),
-            count_of_cells(count)
-        ),
-    };
+    let mut text = needs(scene, line, hand, cells.len());
     for excluded in blocked {
         let subject = capitalised(&the_cells(line, &[excluded.cell]));
         text += &format!(" {}", exclusions::sentence(scene, &subject, excluded));
     }
-    let free: Vec<Cell> = scene
-        .empty_cells(line)
-        .filter(|&cell| blocked.iter().all(|excluded| excluded.cell != cell))
-        .collect();
+    let free = free_cells(scene, line, blocked);
     // One cell needs no count.
     let alone = free.len() == 1;
     let left = the_cells(line, &free);
@@ -232,6 +204,30 @@ fn last_place(
         text += &format!(", as many as the {} needs", noun(line));
     }
     text + "."
+}
+
+/// The empty cells of `line` that are not `blocked`.
+fn free_cells(scene: Scene<'_>, line: Line, blocked: &[Excluded]) -> Vec<Cell> {
+    let is_free = |cell: &Cell| blocked.iter().all(|excluded| excluded.cell != *cell);
+    scene.empty_cells(line).filter(is_free).collect()
+}
+
+/// How often `line`, which holds `hand` in `count` cells, needs it: `row 5 holds
+/// scissors in 1 cell and needs it in 1 more.`
+fn needs(scene: Scene<'_>, line: Line, hand: Hand, count: usize) -> String {
+    let need = scene.quota().saturating_sub(count);
+    match count {
+        0 => format!(
+            "{} holds no {hand} yet and needs it in {}.",
+            line_name(line),
+            count_of_cells(need)
+        ),
+        count => format!(
+            "{} holds {hand} in {} and needs it in {need} more.",
+            line_name(line),
+            count_of_cells(count)
+        ),
+    }
 }
 
 /// What follows from a step, as the main part of a sentence: `row 2, column 3
@@ -332,10 +328,4 @@ fn left_over(board: &Board, actions: &[Action]) -> Vec<(Cell, HandSet)> {
         *hands = if noted.is_empty() { all } else { noted };
     }
     out
-}
-
-/// `1 more cell` or `2 more cells`.
-fn more_cells(count: usize) -> String {
-    let cells = if count == 1 { "cell" } else { "cells" };
-    format!("{count} more {cells}")
 }

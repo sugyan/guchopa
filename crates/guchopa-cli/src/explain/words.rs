@@ -64,6 +64,15 @@ pub(super) fn span(line: Line, first: Cell, last: Cell) -> String {
     )
 }
 
+/// Neighbouring cells of `line`: `column 3`, `columns 3 and 4` or `columns 3 to
+/// 5`.
+pub(super) fn group_places(line: Line, cells: &[Cell]) -> String {
+    match cells {
+        [first, _, .., last] => span(line, *first, *last),
+        _ => places(line, cells),
+    }
+}
+
 /// The two cells of an edge.
 pub(super) fn ends(edge: Edge) -> [Cell; 2] {
     [edge.first(), edge.second()]
@@ -157,6 +166,23 @@ pub(super) fn listed_apart(items: &[String]) -> String {
     }
 }
 
+/// `a`, `a or b` or `a, b or c`.
+pub(super) fn either(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => items.concat(),
+    }
+}
+
+/// The same with a comma before the last item, for items that are long or hold
+/// an `and` or an `or` themselves: `columns 1 and 2, or columns 3 and 4`.
+pub(super) fn either_apart(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{}, or {last}", rest.join(", ")),
+        _ => items.concat(),
+    }
+}
+
 /// `text` with a capital first letter.
 pub(super) fn capitalised(text: &str) -> String {
     let mut chars = text.chars();
@@ -181,4 +207,11 @@ pub(super) fn count_of_cells(count: usize) -> String {
 pub(super) fn the_cells(line: Line, cells: &[Cell]) -> String {
     let noun = if cells.len() == 1 { "cell" } else { "cells" };
     format!("the {noun} in {}", places(line, cells))
+}
+
+/// Cells of `line` of which one is meant: `column 3`, `column 3, 5 or 6`.
+pub(super) fn cells_or(line: Line, cells: &[Cell]) -> String {
+    let numbers = cells.iter().map(|&cell| number_in(line, cell).to_string());
+    let numbers: Vec<String> = numbers.collect();
+    format!("{} {}", cross_noun(line), either(&numbers))
 }

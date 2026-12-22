@@ -1,7 +1,7 @@
-//! The sentences of the reasons: a sign, what a line needs, what is left,
-//! and those of the reasons that are told in short.
+//! The sentences of the reasons of one cell and of one hand: a sign, what a
+//! line needs and what is left, and those of the what-if.
 
-use guchopa_core::{Cell, Hand, Hands, Line, Sign};
+use guchopa_core::{Hand, Sign};
 use guchopa_solver::logic::Action;
 
 use super::words::Word;
@@ -155,17 +155,13 @@ impl Page<'_> {
         Ok(true)
     }
 
-    /// The sentences of the reasons that are told in short.
+    /// The sentences of the what-if, which is told in short.
     pub(super) fn in_short(&mut self, text: &str) -> Read<bool> {
-        let vague = [
-            "Some of the ways to fill the empty cells, with those that signs tie together \
-             filled as one, would put it into more cells than that or into fewer",
-            "What that forces ends in a contradiction",
-        ];
-        for form in vague {
-            if self.form(form, text).is_some() {
-                return Ok(true);
-            }
+        if self
+            .form("What that forces ends in a contradiction", text)
+            .is_some()
+        {
+            return Ok(true);
         }
 
         let supposed = "Suppose {cell} holds {hand}";
@@ -177,69 +173,6 @@ impl Page<'_> {
             return Ok(true);
         }
 
-        let needs = "In {line}, {hand} has to go into exactly {count more cells}";
-        let (start, fits) = match text.split_once(", and only this choice is left for it: ") {
-            Some((start, fits)) => (start, Some(fits)),
-            None => (text, None),
-        };
-        if let Some([Word::Line(line), Word::Hand(hand), Word::Count(need)]) =
-            self.form(needs, start).as_deref()
-        {
-            self.claim(self.count(*line, *hand) + need == self.quota(), text)?;
-            for fit in fits.into_iter().flat_map(|fits| fits.split(", or ")) {
-                let words = self.form("{places}", fit).ok_or(fit)?;
-                let [Word::Places(cells)] = &words[..] else {
-                    return Err(fit.to_owned());
-                };
-                let cells = cells.in_line(*line).ok_or(fit)?;
-                let empty = cells.iter().all(|&cell| self.is_empty(cell));
-                self.claim(empty && cells.len() == *need, text)?;
-            }
-            return Ok(true);
-        }
-
-        let Some((start, ways)) = text.split_once(" can only be completed like this: ") else {
-            return Ok(false);
-        };
-        let words = self.form("{line}", start).ok_or(text)?;
-        let [Word::Line(line)] = words[..] else {
-            return Err(text.to_owned());
-        };
-        for way in ways.split(", or ") {
-            let hands = letters(way).ok_or(way)?;
-            self.claim(self.completes(line, &hands), way)?;
-        }
-        Ok(true)
+        Ok(false)
     }
-
-    /// Whether `hands` fill `line` as its placed cells, its signs and the
-    /// rules want it.
-    fn completes(&self, line: Line, hands: &[Hand]) -> bool {
-        let cells: Vec<Cell> = line.cells(self.size()).collect();
-        let count = |hand| hands.iter().filter(|&&other| other == hand).count();
-        let agrees = |(&cell, &hand): (&Cell, &Hand)| self.placed(cell).is_none_or(|h| h == hand);
-        let signs_hold = (1..cells.len()).all(|at| {
-            self.sign_between(cells[at - 1], cells[at])
-                .is_none_or(|(_, sign)| sign.allows(hands[at - 1], hands[at], Hands::Three))
-        });
-        hands.len() == cells.len()
-            && cells.iter().zip(hands).all(agrees)
-            && Hand::ALL
-                .into_iter()
-                .all(|hand| count(hand) == self.quota())
-            && hands
-                .windows(3)
-                .all(|three| three[0] != three[1] || three[1] != three[2])
-            && signs_hold
-    }
-}
-
-/// The hands of `R P S`.
-fn letters(text: &str) -> Option<Vec<Hand>> {
-    let letter = |word: &str| {
-        let mut chars = word.chars();
-        let hand = Hand::from_letter(chars.next()?);
-        chars.next().is_none().then_some(hand)?
-    };
-    text.split(' ').map(letter).collect()
 }

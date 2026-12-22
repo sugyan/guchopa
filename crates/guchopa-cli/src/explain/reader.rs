@@ -19,26 +19,34 @@
 //! ruled out by then. A last sentence that says more or less than what the
 //! others have shown is wrong as well.
 //!
-//! The reasons of a whole line and the what-if are told in short, and so
-//! they are read: the reader holds the numbers and the cells of their
+//! Where a sentence lists everything of a kind, such as the ways to complete a
+//! line, the reader finds the list itself and compares. It also knows every
+//! hand that the board rules out, so a text about a whole line that keeps one of
+//! them back is refused as well.
+//!
+//! The what-if is told in short, and so it is read: the reader holds its
 //! sentences to the board, but it cannot follow the conclusion from them.
 //!
-//! [`reasons`] and [`exclusions`] have the sentences of what a step rests
-//! on. This module has the frame of a text around them, its last lines, and
-//! what the reader knows of the board.
+//! [`reasons`], [`exclusions`], [`lines`] and [`completions`] have the sentences
+//! of what a step rests on. This module has the frame of a text around them, its
+//! last lines, and what the reader knows of the board.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use guchopa_core::{Board, Cell, Edge, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution};
+use guchopa_core::{Board, Cell, Dir, Edge, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution};
 use guchopa_solver::logic::{Action, Reason, Step, Technique, chain_length};
 
+mod completions;
 mod exclusions;
+mod lines;
 mod reasons;
 mod words;
 
 #[cfg(test)]
 mod tests;
 
+use completions::Completion;
+use lines::Tally;
 use words::{Places, Word};
 
 /// What a text says that a player should do.
@@ -82,7 +90,11 @@ impl Reader {
             edge: None,
             wanted: None,
             out: Vec::new(),
+            fresh: Vec::new(),
+            way: Vec::new(),
             signs: 0,
+            tally: Tally::default(),
+            completion: None,
             shown: Vec::new(),
         };
         page.read(step, text).map_err(|error| {
@@ -116,8 +128,16 @@ struct Page<'a> {
     wanted: Option<(Hand, usize)>,
     /// The hands that the text has ruled out.
     out: Vec<(Cell, Hand)>,
+    /// Those of them that the last sentence of the kind has ruled out.
+    fresh: Vec<(Cell, Hand)>,
+    /// The hands that the signs of that sentence ask for on their way.
+    way: Vec<(Cell, Hand)>,
     /// The most signs that a sentence has looked through.
     signs: usize,
+    /// The groups of cells of the line, and what is left of their ways.
+    tally: Tally,
+    /// The ways to complete the line, once the text has listed them.
+    completion: Option<Completion>,
     /// What the text has shown to follow.
     shown: Vec<Action>,
 }
@@ -159,15 +179,20 @@ impl Page<'_> {
         if let Some(line) = lines.next() {
             return Err(format!("there is no more to say: {line}"));
         }
-        let told_in_full = match technique {
+        let told = match technique {
             Technique::Sign => true,
             Technique::LastHand | Technique::LastPlace => self.signs == 0,
             Technique::LinkedLastHand | Technique::LinkedLastPlace => self.signs == 1,
             Technique::ChainedLastHand | Technique::ChainedLastPlace => self.signs >= 2,
+            Technique::LineCount | Technique::HandFit => {
+                self.settle(technique == Technique::HandFit)?;
+                true
+            }
+            Technique::LineFit => self.is_complete(),
             // In short: the text shows nothing that the end could be held to.
             _ => return Ok(Reading { actions, notes }),
         };
-        self.claim(told_in_full, "the signs that the text looks through")?;
+        self.claim(told, "what the text rests on for this technique")?;
         self.claim(same(&actions, &self.shown.clone()), last)?;
         Ok(Reading { actions, notes })
     }
@@ -215,6 +240,11 @@ impl Page<'_> {
         Some(words)
     }
 
+    /// The line that the text is about, for a sentence that does not name it.
+    fn along(&self, text: &str) -> Read<Line> {
+        self.line.ok_or(format!("of which line? {text}"))
+    }
+
     // What is on the board.
 
     fn placed(&self, cell: Cell) -> Option<Hand> {
@@ -248,11 +278,16 @@ impl Page<'_> {
     /// The edge between two neighbouring cells with its sign, or `None` when
     /// they are no neighbours or have no sign.
     fn sign_between(&self, one: Cell, other: Cell) -> Option<(Edge, Sign)> {
-        let edge = one.edges(self.size()).find(|edge| {
-            let ends = (edge.first(), edge.second());
-            ends == (one, other) || ends == (other, one)
-        })?;
-        Some((edge, self.puzzle.signs().get(edge)?))
+        let first = one.min(other);
+        let dir = if one.row == other.row {
+            Dir::Right
+        } else {
+            Dir::Down
+        };
+        let edge = Edge::new(first, dir);
+        let are_ends = edge.is_inside(self.size()) && edge.second() == one.max(other);
+        let sign = are_ends.then(|| self.puzzle.signs().get(edge));
+        Some((edge, sign??))
     }
 
     /// The mark of a sign, as the text format draws it.
@@ -288,6 +323,12 @@ impl Page<'_> {
         let known = self.sign(text)?
             || self.exclusion(text)?
             || self.what_a_line_needs(text)?
+            || self.groups(text)?
+            || self.miscount(text)?
+            || self.choices(text)?
+            || self.beside_the_choices(text)?
+            || self.what_the_count_leaves(text)?
+            || self.completions(text)?
             || self.what_is_left(text)?
             || self.in_short(text)?;
         if known {

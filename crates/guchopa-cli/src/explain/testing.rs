@@ -35,6 +35,16 @@ pub(super) fn told_by(
     text: &str,
     notes: &str,
 ) -> Vec<String> {
+    let wanted = |step: &Step| {
+        let mut cells = step.actions.iter().map(|action| action.cell());
+        step.technique == technique && cells.any(|cell| cell == Cell::new(row, col))
+    };
+    told_where(wanted, text, notes)
+}
+
+/// The words for the first step on the board that `text` draws, with the
+/// `notes` of a player or nothing, for which `wanted` holds, line by line.
+pub(super) fn told_where(wanted: impl Fn(&Step) -> bool, text: &str, notes: &str) -> Vec<String> {
     let puzzle = puzzle(text);
     let mut board = Board::new(puzzle.givens().clone());
     if !notes.is_empty() {
@@ -42,10 +52,6 @@ pub(super) fn told_by(
     }
     let solver = LogicSolver::default();
     let steps = solver.instances_with_marks(&puzzle, board.cells(), &shown(&board));
-    let wanted = |step: &Step| {
-        let mut cells = step.actions.iter().map(|action| action.cell());
-        step.technique == technique && cells.any(|cell| cell == Cell::new(row, col))
-    };
     let step = steps.unwrap().into_iter().find(wanted);
     told_on(&puzzle, &board, step.expect("the board has such a step"))
 }

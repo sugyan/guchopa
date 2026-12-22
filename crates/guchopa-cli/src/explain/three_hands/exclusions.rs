@@ -27,7 +27,7 @@ use guchopa_solver::logic::{Excluded, Exclusion};
 
 use super::Scene;
 use crate::explain::words::{
-    cell_name, count_of_cells, line_name, noun, places, span, symbol_on, the_cells,
+    capitalised, cell_name, count_of_cells, line_name, noun, places, span, symbol_on, the_cells,
 };
 
 /// The sentence for `excluded`. `subject` names its cell and starts the
@@ -38,6 +38,120 @@ pub(super) fn sentence(scene: Scene<'_>, subject: &str, excluded: &Excluded) -> 
         "{subject} cannot be {hand}: {}.",
         certificate(scene, *cell, *hand, why)
     )
+}
+
+/// Tells the exclusions of several cells of a line one after the other.
+pub(super) struct Teller<'a> {
+    scene: Scene<'a>,
+    line: Line,
+    /// Whether the text has said which line the cells are of.
+    named: bool,
+    /// The cell that the last sentence was about, which the next one can call
+    /// `it`.
+    cell: Option<Cell>,
+    /// The sentences so far, each with a space in front of it.
+    text: String,
+}
+
+impl<'a> Teller<'a> {
+    /// `named` tells whether the text in front has named the line already.
+    /// Otherwise the first sentence does, and it starts with a small letter.
+    pub(super) fn new(scene: Scene<'a>, line: Line, named: bool) -> Teller<'a> {
+        Teller {
+            scene,
+            line,
+            named,
+            cell: None,
+            text: String::new(),
+        }
+    }
+
+    /// Adds the sentence for `group`, which is a single exclusion or one of the
+    /// groups of [`by_likeness`]: `The cells in columns 2 and 5 cannot be rock:
+    /// row 4 already holds rock in 2 cells, as many as a row may hold.`
+    ///
+    /// # Panics
+    ///
+    /// Panics if the group is empty.
+    pub(super) fn tell(&mut self, group: &[&Excluded]) {
+        let first = group[0];
+        let hand = first.hand;
+        let mut cells: Vec<Cell> = group.iter().map(|excluded| excluded.cell).collect();
+        cells.sort_by_key(|&cell| self.line.position(cell));
+        let cells = the_cells(self.line, &cells);
+        let subject = if !self.named {
+            format!("in {}, {cells}", line_name(self.line))
+        } else if self.cell == Some(first.cell) && group.len() == 1 {
+            String::from("It")
+        } else {
+            capitalised(&cells)
+        };
+        self.named = true;
+        self.text.push(' ');
+        self.text += &if group.len() > 1 && first.why == Exclusion::Noted {
+            format!("{subject} cannot be {hand}: their notes leave {hand} out.")
+        } else {
+            sentence(self.scene, &subject, first)
+        };
+        self.cell = (group.len() == 1).then_some(first.cell);
+    }
+
+    /// Adds a sentence about anything else, after which no cell is `it`.
+    pub(super) fn add(&mut self, sentence: &str) {
+        self.text.push(' ');
+        self.text += sentence;
+        self.cell = None;
+    }
+
+    /// The sentences, each with a space in front of it.
+    pub(super) fn text(self) -> String {
+        self.text
+    }
+}
+
+/// Puts items whose exclusions can share a sentence into groups, in the order
+/// of the first item of each. They can where the same hand is out and what the
+/// board says about the one cell it says about the other: a full count of a
+/// line of both, two cells with room for a third on either side, or a note.
+pub(super) fn by_likeness<T>(items: Vec<T>, excluded: impl Fn(&T) -> &Excluded) -> Vec<Vec<T>> {
+    let mut groups: Vec<Vec<T>> = Vec::new();
+    for item in items {
+        let Excluded { hand, why, .. } = excluded(&item);
+        let shared = matches!(
+            why,
+            Exclusion::Noted | Exclusion::Quota { .. } | Exclusion::Triple { .. }
+        );
+        let alike = groups.iter_mut().find(|group| {
+            let first = excluded(&group[0]);
+            shared && first.hand == *hand && first.why == *why
+        });
+        match alike {
+            Some(group) => group.push(item),
+            None => groups.push(vec![item]),
+        }
+    }
+    groups
+}
+
+/// The hands of further cells that the certificate of `excluded` shows to be
+/// out as well: every hand that a sign asks for on its way.
+pub(super) fn on_the_way(excluded: &Excluded) -> Vec<(Cell, Hand)> {
+    let mut shown = Vec::new();
+    let (mut cell, mut hand, mut why) = (excluded.cell, excluded.hand, &excluded.why);
+    while let Exclusion::Linked {
+        via,
+        hand: asked,
+        why: rest,
+        ..
+    } = why
+    {
+        shown.push((*via, *asked));
+        (cell, hand, why) = (*via, *asked, rest);
+    }
+    if let Exclusion::PairQuota { edge, .. } | Exclusion::PairCapped { edge, .. } = why {
+        shown.push((across(*edge, cell), hand));
+    }
+    shown
 }
 
 /// What rules `hand` out in `cell`: the clause of the certificate, after

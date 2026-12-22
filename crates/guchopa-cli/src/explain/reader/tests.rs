@@ -159,8 +159,9 @@ fn wrong_copies(text: &str) -> Vec<String> {
         let after = after.strip_prefix(old).expect("the word stands there");
         copies.push(format!("{before}{new}{after}"));
     };
-    let sets: [&[&str]; 8] = [
+    let sets: [&[&str]; 18] = [
         &["rock", "paper", "scissors"],
+        &["R", "P", "S"],
         &["row", "column"],
         &["Row", "Column"],
         &[" = ", " x ", " > ", " < ", " v ", " ^ "],
@@ -168,6 +169,15 @@ fn wrong_copies(text: &str) -> Vec<String> {
         &["as many as", "more than"],
         &["beats", "loses to"],
         &[" is ", " are ", " cannot be "],
+        &["left", "right", "top", "bottom"],
+        &["at least", "at most"],
+        &["none there", "1 there", "2 there"],
+        &["With no ", "With "],
+        &["the other one", "the other 2"],
+        &["takes", "leaves out"],
+        &["cannot be", "can only be"],
+        &["one way", "2 ways", "3 ways"],
+        &["This way", "Neither of the two ways", "None of these ways"],
     ];
     for set in sets {
         for old in set {
@@ -203,7 +213,7 @@ fn wrong_copies(text: &str) -> Vec<String> {
 fn a_text_with_one_wrong_word_is_refused() {
     let text = include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt");
     let solver = LogicSolver::default();
-    let mut refused = 0;
+    let (mut refused, mut also_true) = (0, 0);
     for puzzle in drawings(text) {
         let board = Board::new(puzzle.givens().clone());
         let mut steps = solver.instances(&puzzle, board.cells()).unwrap();
@@ -212,7 +222,7 @@ fn a_text_with_one_wrong_word_is_refused() {
             let text = hint_text(&puzzle, &board, &Hint::Step(step.clone()));
             // What a reason in short says cannot be read closely enough, but
             // its end can.
-            let in_short = step.technique >= Technique::LineCount;
+            let in_short = step.technique >= Technique::WhatIfShort;
             let kept = text.lines().take(if in_short { 2 } else { 0 });
             let kept = kept.map(|line| line.len() + 1).sum();
             for copy in wrong_copies(&text) {
@@ -220,12 +230,36 @@ fn a_text_with_one_wrong_word_is_refused() {
                     continue;
                 }
                 let read = Reader::default().read(&puzzle, &board, None, &step, &copy);
+                if read.is_ok() && names_another_cell(&text, &copy) {
+                    also_true += 1;
+                    continue;
+                }
                 assert!(read.is_err(), "{copy}\n\nis read as true, like\n\n{text}");
                 refused += 1;
             }
         }
     }
     assert!(refused > 5000, "{refused}");
+    assert!(also_true < refused / 1000, "{also_true}");
+}
+
+/// Whether `copy` differs from `text` only in the cell of one exclusion. Where a
+/// way to fill a group of cells is out in two of them, the text tells of one, and
+/// the same words can be true of the other.
+fn names_another_cell(text: &str, copy: &str) -> bool {
+    let differ = text
+        .split(". ")
+        .zip(copy.split(". "))
+        .filter(|(one, other)| one != other);
+    let differ: Vec<(&str, &str)> = differ.collect();
+    let [(one, other)] = differ[..] else {
+        return false;
+    };
+    let ends = |text: &str| {
+        text.split_once(" cannot be ")
+            .map(|(_, end)| end.to_owned())
+    };
+    ends(one).is_some() && ends(one) == ends(other)
 }
 
 /// The rules of the three-hand game.
