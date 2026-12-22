@@ -798,7 +798,7 @@ describe("what-if steps", () => {
   });
 
   test("an implication that places the last hand lists everything that blocks the others", () => {
-    const frame = defined(framesOf(sampleSteps.whatIfLong)[3]);
+    const frame = defined(framesOf(sampleSteps.whatIfLastOne)[3]);
     expect([frame.title, ...texts(frame)]).toEqual([
       "Then… (2 of 4)",
       "Row 4 needs exactly one more rock; its other empty cells will be paper.",
@@ -1043,8 +1043,9 @@ describe("what-if steps", () => {
   });
 
   test("the long chain is named as such", () => {
-    expect(framesOf(sampleSteps.whatIfLong)[0]?.title).toBe("What if? Long chain");
+    expect(framesOf(sampleSteps.whatIfBeyond)[0]?.title).toBe("What if? Long chain");
     expect(framesOf(sampleSteps.whatIfTriple)[0]?.title).toBe("What if?");
+    expect(framesOf(sampleSteps.whatIfLastOne)[0]?.title).toBe("What if?");
   });
 });
 

@@ -639,13 +639,17 @@ const whatIfLastPair: SampleStep = {
   },
 };
 
-/** A chain of five implications over two rounds. */
-const whatIfLong: SampleStep = {
-  name: "what-if, long",
+/**
+ * A short chain of four deductions over two rounds, as long as a short chain
+ * can be. One of them is a `last-one` that places its hand, and another one
+ * fills two cells, so the chain has five implications.
+ */
+const whatIfLastOne: SampleStep = {
+  name: "what-if, last one",
   fixture: fixtures.easy6,
   cells: parseGrid("...... / .R..R. / ...PP. / R..... / .R...P / P.R..."),
   step: {
-    technique: "what-if-long",
+    technique: "what-if-short",
     actions: [place(3, 4, P)],
     reason: {
       kind: "what-if",
@@ -974,7 +978,7 @@ export const sampleSteps = {
   whatIfQuota,
   whatIfSign,
   whatIfLastPair,
-  whatIfLong,
+  whatIfLastOne,
   whatIfNoRoom,
   whatIfBeyond,
 };
