@@ -62,9 +62,9 @@ than that is a judgement about readers, like the next two limits.
 The limit also has to leave enough master puzzles. The attempts under the cap master are the same
 puzzles whatever `short_chain` is, so the table behind the yield can tell what another value would
 do. At 6x6 with mixed clues, the poorest combination that is offered, 11.4 % of them are master
-puzzles now. A limit of 5 would leave 7.8 %. A limit of 6 would leave 4.9 %, which is right at the 5
-% that the capability table asks for: a sample of 5,000 attempts cannot tell the two apart. A limit
-of 3 would cut the common chains in two: those of 4 deductions are as frequent as those of 3.
+puzzles now. A limit of 5 would leave 7.8 %. A limit of 6 would leave 4.9 %, which is right at
+the 5 % that the capability table asks for: a sample of 5,000 attempts cannot tell the two apart. A
+limit of 3 would cut the common chains in two: those of 4 deductions are as frequent as those of 3.
 
 **A long chain has at most 12 deductions.** This is a judgement about readers and not a point that a
 table singles out. A chain of 12 deductions fills 12 to 21 cells, and somebody has to keep them in
@@ -758,8 +758,8 @@ techniques ask for, so it stands next to `last-one`.
 
 The tables show that it is rare where it could decide a rating. Of the medium puzzles with signs, it
 makes a step in 4.9 % at 6x6 and in 6.5 % at 8x8. In the harder puzzles, which have fewer clues, it
-is an everyday tool: it appears in about three of ten expert and master puzzles at both sizes. It
-never makes a step at 4x4.
+turns up more often: in about three of ten expert and master puzzles at both sizes. It never makes a
+step at 4x4.
 
 A what-if follows the easy and the medium techniques and nothing else. This is one rule and not a
 choice for each technique: the moves inside a chain are those that a player of medium puzzles knows.
@@ -911,8 +911,8 @@ then it has a rating that its list lacks.
 - **The share alone as the rule of the capability table.** It would offer the expert puzzles of 8x8
   without signs, and the player would wait for them.
 
-No table here says what the second kind of comfort, comfort for hard puzzles, the refutation inside
-a line or the what-if inside a what-if would do. These four were decided by argument.
+No table here says what comfort on random orders of play, comfort for hard puzzles, the refutation
+inside a line or the what-if inside a what-if would do. These four were decided by argument.
 
 ## The limits of the method
 
