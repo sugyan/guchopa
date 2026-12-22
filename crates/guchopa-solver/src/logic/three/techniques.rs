@@ -27,6 +27,8 @@ use crate::logic::LogicConfig;
 use crate::logic::step::{Action, Reason, Step, Technique};
 use crate::logic::techniques::bits;
 
+#[cfg(test)]
+mod completeness;
 mod hand_fit;
 mod last_hand;
 mod last_place;
