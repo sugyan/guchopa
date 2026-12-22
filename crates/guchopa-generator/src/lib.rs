@@ -644,16 +644,18 @@ mod tests {
 
     #[test]
     fn the_three_hand_game_is_refused_although_its_boards_are_sampled() {
-        assert_eq!(sampled_sizes(THREE), [6]);
-        assert_eq!(
-            generate_seeded(1, &GeneratorParams::new(THREE, 6)),
-            Err(GenerateError::Unsupported {
-                rules: THREE,
-                size: 6,
-                style: Style::Mixed,
-                difficulty: None,
-            })
-        );
+        assert_eq!(sampled_sizes(THREE), [6, 9, 12]);
+        for &size in sampled_sizes(THREE) {
+            assert_eq!(
+                generate_seeded(1, &GeneratorParams::new(THREE, size)),
+                Err(GenerateError::Unsupported {
+                    rules: THREE,
+                    size,
+                    style: Style::Mixed,
+                    difficulty: None,
+                })
+            );
+        }
     }
 
     #[test]
