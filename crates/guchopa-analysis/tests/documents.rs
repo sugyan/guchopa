@@ -350,18 +350,92 @@ fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
     assert!(2 * not > puzzles.len(), "{not} of {}", puzzles.len());
 }
 
+/// The numbers in a text that were measured, as far as they can be told
+/// from others: every percentage, every number with a decimal point and
+/// every whole number from 100 on. A percentage keeps its sign, and the
+/// commas between groups of digits are left out.
+fn measured_numbers(text: &str) -> Vec<String> {
+    let mut words = text.split_whitespace().peekable();
+    let mut numbers = Vec::new();
+    while let Some(word) = words.next() {
+        let word = word.trim_matches(|c: char| !c.is_ascii_digit());
+        let digits = word.replace(',', "");
+        let Ok(number) = digits.parse::<f64>() else {
+            continue;
+        };
+        if words.peek().is_some_and(|next| next.starts_with('%')) {
+            numbers.push(format!("{digits} %"));
+        } else if digits.contains('.') || number >= 100.0 {
+            numbers.push(digits);
+        }
+    }
+    numbers
+}
+
+/// The record of the calibration in two parts: the text that is written by
+/// hand and the generated tables between the markers.
+fn record() -> (String, String) {
+    let document = document("logic-solver-analysis.md");
+    let (before, rest) = document
+        .split_once("\n<!-- guchopa-analysis report: begin -->\n")
+        .expect("the generated part starts");
+    let (generated, after) = rest
+        .split_once("\n<!-- guchopa-analysis report: end -->\n")
+        .expect("the generated part ends");
+    (format!("{before}\n{after}"), String::from(generated))
+}
+
+#[test]
+fn the_numbers_in_a_text_are_found() {
+    assert_eq!(
+        measured_numbers("At 6x6, 5 of 1,457 (54.3 %) and 1.8\n% of 99; 0.88, 300."),
+        ["1457", "54.3 %", "1.8 %", "0.88", "300"]
+    );
+}
+
+/// A number of the text can stand in a table by chance or belong to another
+/// line of it. What this finds is a number that a new report has moved, and
+/// a slip of the pen.
+#[test]
+fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
+    let (written, generated) = record();
+    let generated = measured_numbers(&generated);
+    let check = |text: &str, others: &[&str]| {
+        let prose: Vec<&str> = lines(text)
+            .filter_map(|(fenced, line)| (!fenced).then_some(line))
+            .collect();
+        let numbers = measured_numbers(&prose.join("\n"));
+        let unknown: Vec<&String> = numbers
+            .iter()
+            .filter(|&number| !generated.contains(number))
+            .filter(|&number| !others.contains(&number.as_str()))
+            .collect();
+        assert!(unknown.is_empty(), "in no table: {unknown:?}");
+        for other in others {
+            let used = numbers.iter().any(|number| number == other);
+            assert!(used, "{other} is not in the text any more");
+        }
+        numbers.len()
+    };
+    // The attempts that the rule asks for and that a request may make, and
+    // the shares with their standard errors.
+    let others = ["1500", "10 %", "0.4", "35 %", "1.5"];
+    assert!(check(&written, &others) > 80);
+
+    // The README of the generator quotes the tables on comfort. The others
+    // are differences of two means.
+    let readme = text(&root().join("crates/guchopa-generator/README.md"));
+    let (_, comfort) = readme.split_once("\n### Comfort\n").expect("the section");
+    let (comfort, _) = comfort.split_once("\n`reduce` is ").expect("its end");
+    assert!(check(comfort, &["0.36", "0.52", "1.94"]) > 40);
+}
+
 /// The tables of the record are far too slow to be made here. What can be
 /// checked is that they are those of this version of the generator, which
 /// a change that moves a puzzle or a rating raises, and of this ladder.
 #[test]
 fn the_record_of_the_calibration_is_that_of_this_engine() {
-    let document = document("logic-solver-analysis.md");
-    let (_, rest) = document
-        .split_once("\n<!-- guchopa-analysis report: begin -->\n")
-        .expect("the generated part starts");
-    let (generated, _) = rest
-        .split_once("\n<!-- guchopa-analysis report: end -->\n")
-        .expect("the generated part ends");
+    let (_, generated) = record();
     let version = format!("with version {GENERATOR_VERSION} of the generator");
     assert!(generated.contains(&version), "{version}");
 

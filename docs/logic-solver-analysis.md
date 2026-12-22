@@ -777,7 +777,7 @@ look.
 It is a technique for large boards. A line of six cells has room for a single group, and a
 `last-one` then fills the same cells; the tests of the solver show this for every line of that
 length. So it makes no step at 4x4 and at 6x6. At 8x8 it is used in 40.8 % of the hard puzzles with
-signs and in about 23 % of the expert and master ones. A puzzle without signs has no
+signs and in 23.0 % and 22.7 % of the expert and master ones. A puzzle without signs has no
 `balanced-block`, which needs an `=`, so what makes one hard is a `group-count` or a
 `line-enumeration`.
 
@@ -969,4 +969,6 @@ After a change to a technique, to a tier, to a limit or to the comfort condition
 2. Puzzles have moved, so raise `GENERATOR_VERSION` and bring the pinned puzzles up to date.
    [CLAUDE.md](../CLAUDE.md) lists the files. A test refuses this document until its tables are
    those of the new version.
-3. Make the tables again and read the text around them. Its numbers are written by hand.
+3. Make the tables again and read the text around them. Its numbers are written by hand. A test
+   refuses a percentage or a mean in the text that is in no table, but it does not know which line a
+   sentence speaks of.
