@@ -404,7 +404,7 @@ fn hint(args: &HintArgs) -> Result<(), CliError> {
             HintError::NotUnique => CliError::ManySolutions,
         })?;
     match args.format {
-        HintFormat::Text => print(&explain::hint_text(&puzzle, &hint)),
+        HintFormat::Text => print(&explain::hint_text(&puzzle, &board, &hint)),
         HintFormat::Json => {
             let json = serde_json::to_string(&hint)
                 .expect("the hint has text keys and no value that cannot be written");

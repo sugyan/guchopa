@@ -18,7 +18,7 @@
 //!   deductions and its contradictions.
 //! - [`words`]: the names of cells and lines, and the small words.
 
-use guchopa_core::{Cell, Hands, Line, Puzzle};
+use guchopa_core::{Board, Cell, Hands, Line, Puzzle};
 use guchopa_solver::logic::{Action, Hint, Reason, Step, Technique, chain_length};
 
 mod three_hands;
@@ -29,11 +29,12 @@ mod words;
 #[cfg(test)]
 mod testing;
 
-use words::{cell_name, line_name, places};
+use words::cell_name;
 
-/// What `guchopa hint` prints for `hint`, a hint for a board of `puzzle`.
-/// The text has one or more lines and no line break at its end.
-pub fn hint_text(puzzle: &Puzzle, hint: &Hint) -> String {
+/// What `guchopa hint` prints for `hint`, a hint for `board`, which is a
+/// board of `puzzle`. The text has one or more lines and no line break at
+/// its end.
+pub fn hint_text(puzzle: &Puzzle, board: &Board, hint: &Hint) -> String {
     match hint {
         Hint::Mistakes { cells } => {
             let names: Vec<String> = cells.iter().map(|&cell| cell_name(cell)).collect();
@@ -43,7 +44,7 @@ pub fn hint_text(puzzle: &Puzzle, hint: &Hint) -> String {
             };
             format!("{count} wrong: {}.", names.join("; "))
         }
-        Hint::Step(step) => step_text(puzzle, step),
+        Hint::Step(step) => step_text(puzzle, board, step),
         Hint::Solved => String::from("The board is solved."),
         Hint::Stuck => String::from("No technique finds a step on this board."),
     }
@@ -51,7 +52,7 @@ pub fn hint_text(puzzle: &Puzzle, hint: &Hint) -> String {
 
 /// One step in full: the technique with its tier, what the step rests on
 /// and what follows.
-fn step_text(puzzle: &Puzzle, step: &Step) -> String {
+fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
     let technique = step.technique;
     let mut text = format!("{technique} ({})", technique.difficulty());
     if let Reason::WhatIf {
@@ -68,7 +69,7 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
     text.push('\n');
     text + &match puzzle.rules().hands {
         Hands::Two => two_hands::step_text(puzzle, step),
-        Hands::Three => three_hands::step_text(step),
+        Hands::Three => three_hands::step_text(puzzle, board.cells(), step),
     }
 }
 
@@ -122,37 +123,6 @@ fn line_of(reason: &Reason) -> Line {
     }
 }
 
-/// The cells and hands of `actions`, which all lie in `line`, as the main
-/// part of a sentence: `row 2, column 3 is paper` for a single cell, and
-/// `in row 2, columns 1 and 4 are paper and column 3 is not rock` for
-/// several, where cells that take or that lose the same hand stand
-/// together.
-fn placements(line: Line, actions: &[Action]) -> String {
-    let told = |action: &Action| match action {
-        Action::Place { hand, .. } => hand.to_string(),
-        Action::Eliminate { hand, .. } => format!("not {hand}"),
-    };
-    if let [action] = actions {
-        return format!("{} is {}", cell_name(action.cell()), told(action));
-    }
-    let mut groups: Vec<(String, Vec<Cell>)> = Vec::new();
-    for action in actions {
-        let told = told(action);
-        match groups.iter_mut().find(|(group, _)| *group == told) {
-            Some((_, cells)) => cells.push(action.cell()),
-            None => groups.push((told, vec![action.cell()])),
-        }
-    }
-    let parts: Vec<String> = groups
-        .iter()
-        .map(|(told, cells)| {
-            let verb = if cells.len() == 1 { "is" } else { "are" };
-            format!("{} {verb} {told}", places(line, cells))
-        })
-        .collect();
-    format!("in {}, {}", line_name(line), parts.join(" and "))
-}
-
 /// The techniques with the number of steps that each made in `steps`, in
 /// the order of the ladder. A technique without a step is left out.
 pub fn technique_counts(steps: &[Step]) -> Vec<(Technique, usize)> {
@@ -168,7 +138,6 @@ pub fn technique_counts(steps: &[Step]) -> Vec<(Technique, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use guchopa_core::Board;
     use guchopa_core::Hand::{Paper as P, Rock as R};
     use guchopa_solver::logic::LogicSolver;
 
@@ -189,33 +158,36 @@ mod tests {
             | P . . . |
             +---------+",
         );
+        let mut board = Board::new(puzzle.givens().clone());
         let one = Hint::Mistakes {
             cells: vec![Cell::new(0, 3)],
         };
         assert_eq!(
-            hint_text(&puzzle, &one),
+            hint_text(&puzzle, &board, &one),
             "1 entry is wrong: row 1, column 4."
         );
         let three = Hint::Mistakes {
             cells: vec![Cell::new(0, 3), Cell::new(1, 0), Cell::new(3, 2)],
         };
         assert_eq!(
-            hint_text(&puzzle, &three),
+            hint_text(&puzzle, &board, &three),
             "3 entries are wrong: row 1, column 4; row 2, column 1; row 4, column 3."
         );
-        assert_eq!(hint_text(&puzzle, &Hint::Solved), "The board is solved.");
         assert_eq!(
-            hint_text(&puzzle, &Hint::Stuck),
+            hint_text(&puzzle, &board, &Hint::Solved),
+            "The board is solved."
+        );
+        assert_eq!(
+            hint_text(&puzzle, &board, &Hint::Stuck),
             "No technique finds a step on this board."
         );
 
         // The hints of the solver come out the same way.
-        let mut board = Board::new(puzzle.givens().clone());
         board.set(Cell::new(0, 3), Some(R));
         let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
         assert_eq!(hint, one);
         board.set(Cell::new(0, 3), Some(P));
         let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
-        assert!(hint_text(&puzzle, &hint).starts_with("sign (easy)\n"));
+        assert!(hint_text(&puzzle, &board, &hint).starts_with("sign (easy)\n"));
     }
 }

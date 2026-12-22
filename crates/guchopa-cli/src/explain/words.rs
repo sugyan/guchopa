@@ -105,6 +105,15 @@ pub(super) fn listed(items: &[String]) -> String {
     }
 }
 
+/// The same with a comma before the last item, for items that hold an `and`
+/// themselves: `rows 1 and 2, and rows 4 and 5`.
+pub(super) fn listed_apart(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{}, and {last}", rest.join(", ")),
+        _ => items.concat(),
+    }
+}
+
 /// `text` with a capital first letter.
 pub(super) fn capitalised(text: &str) -> String {
     let mut chars = text.chars();
@@ -112,4 +121,21 @@ pub(super) fn capitalised(text: &str) -> String {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
     }
+}
+
+/// `1 cell` or `2 cells`.
+pub(super) fn count_of_cells(count: usize) -> String {
+    let cells = if count == 1 { "cell" } else { "cells" };
+    format!("{count} {cells}")
+}
+
+/// Cells of `line` by name: `the cell in column 4` or `the cells in columns
+/// 4 and 5`.
+///
+/// The texts of the three-hand game speak of a cell in this way and never of
+/// its row or column alone: `row 4 cannot be paper` would be wrong of a row
+/// that holds paper, which is often why its cell cannot.
+pub(super) fn the_cells(line: Line, cells: &[Cell]) -> String {
+    let noun = if cells.len() == 1 { "cell" } else { "cells" };
+    format!("the {noun} in {}", places(line, cells))
 }

@@ -9,12 +9,12 @@ use guchopa_solver::logic::{
     Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Witness,
 };
 
-use super::what_if::WhatIf;
+use super::line_of;
+use super::what_if::{Telling, WhatIf};
 use super::words::{
-    capitalised, cross_noun, ends, letters, line_name, listed, noun, number_in, places, span,
-    symbol, symbol_on,
+    capitalised, cell_name, cross_noun, ends, letters, line_name, listed, listed_apart, noun,
+    number_in, places, span, symbol, symbol_on,
 };
-use super::{line_of, placements};
 
 #[cfg(test)]
 mod tests;
@@ -23,10 +23,10 @@ mod tests;
 pub(super) fn step_text(puzzle: &Puzzle, step: &Step) -> String {
     let reason = &step.reason;
     if let Some(what_if) = WhatIf::of(reason) {
-        let mut text = what_if.text(
-            |deduction| deduction_text(puzzle, what_if.chain, deduction),
-            |contradiction| dead_end(puzzle, contradiction),
-        );
+        let mut text = what_if.text(&Chain {
+            puzzle,
+            links: what_if.chain,
+        });
         // The cell holds the other hand.
         if let Some(action) = step.actions.first() {
             text += &format!(": it is {}", action.hand());
@@ -40,12 +40,57 @@ pub(super) fn step_text(puzzle: &Puzzle, step: &Step) -> String {
     )
 }
 
-/// What `deduction` rests on, and what becomes of a cell that it fills and
-/// that `chain` leaves out.
-fn deduction_text(puzzle: &Puzzle, chain: &[Implication], deduction: &[Implication]) -> String {
-    let moves: Vec<Action> = deduction.iter().map(|link| link.action).collect();
-    let reason = &deduction[0].reason;
-    link_premise(puzzle, reason, &moves) + &pair_rest(chain, reason)
+/// The chain of a what-if on `puzzle`, in the words of this game.
+struct Chain<'a> {
+    puzzle: &'a Puzzle,
+    links: &'a [Implication],
+}
+
+impl Telling for Chain<'_> {
+    fn moves(&self, deduction: &[Implication]) -> String {
+        placements(line_of(&deduction[0].reason), &actions_of(deduction))
+    }
+
+    /// Where the reason is about an `=` pair and the chain leaves one of its
+    /// cells out, the text says what becomes of that one.
+    fn premise(&self, deduction: &[Implication]) -> String {
+        let reason = &deduction[0].reason;
+        link_premise(self.puzzle, reason, &actions_of(deduction)) + &pair_rest(self.links, reason)
+    }
+
+    fn dead_end(&self, contradiction: &Contradiction) -> String {
+        broken_rule(self.puzzle, contradiction)
+    }
+}
+
+fn actions_of(deduction: &[Implication]) -> Vec<Action> {
+    deduction.iter().map(|link| link.action).collect()
+}
+
+/// The cells and hands of `actions`, which all lie in `line`, as the main
+/// part of a sentence: `row 2, column 3 is paper` for a single cell, and
+/// `in row 2, columns 1 and 4 are paper and column 3 is rock` for several,
+/// where cells that take the same hand stand together.
+fn placements(line: Line, actions: &[Action]) -> String {
+    if let [action] = actions {
+        return format!("{} is {}", cell_name(action.cell()), action.hand());
+    }
+    let mut groups: Vec<(Hand, Vec<Cell>)> = Vec::new();
+    for action in actions {
+        let hand = action.hand();
+        match groups.iter_mut().find(|(group, _)| *group == hand) {
+            Some((_, cells)) => cells.push(action.cell()),
+            None => groups.push((hand, vec![action.cell()])),
+        }
+    }
+    let parts: Vec<String> = groups
+        .iter()
+        .map(|(hand, cells)| {
+            let verb = if cells.len() == 1 { "is" } else { "are" };
+            format!("{} {verb} {hand}", places(line, cells))
+        })
+        .collect();
+    format!("in {}, {}", line_name(line), parts.join(" and "))
 }
 
 /// What a reason other than a what-if rests on, as one or more sentences
@@ -460,13 +505,7 @@ fn cross_pairs(line: Line, pairs: &[Edge], hand: Hand) -> String {
                 .iter()
                 .map(|&pair| places(line, &ends(pair)))
                 .collect();
-            // The names of the pairs hold an "and" themselves.
-            let all = match pairs.split_last() {
-                Some((last, rest)) if !rest.is_empty() => {
-                    format!("{}, and {last}", rest.join(", "))
-                }
-                _ => pairs.concat(),
-            };
+            let all = listed_apart(&pairs);
             format!("x signs join the empty cells in {all}: each pair holds {hand} exactly once.")
         }
     }
@@ -597,7 +636,7 @@ fn blocked_text(puzzle: &Puzzle, line: Line, blocked: &Blocked) -> String {
 ///
 /// Panics if the contradiction belongs to the three-hand game or is one of
 /// two hands for a cell, which the frame of a what-if tells itself.
-fn dead_end(puzzle: &Puzzle, contradiction: &Contradiction) -> String {
+fn broken_rule(puzzle: &Puzzle, contradiction: &Contradiction) -> String {
     let Contradiction::Rule { violation } = *contradiction else {
         panic!("no rule of the two-hand game is broken here: {contradiction:?}");
     };

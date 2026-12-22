@@ -1,17 +1,36 @@
 //! The frame of a what-if: the supposition, the rounds of its chain with
 //! their deductions, the contradiction and the conclusion.
 //!
-//! What a single deduction rests on and what a broken rule looks like is for
-//! the module of the game to say, which hands both in as functions. What the
-//! frame says itself holds in every game: a deduction is told once, with all
-//! the cells that the chain takes from it, the deductions of a round stand
-//! side by side, and two hands for one cell are one statement.
+//! What a deduction does and rests on and what a broken rule looks like is for
+//! the module of the game to say, through a [`Telling`]. What the frame says
+//! itself holds in every game: a deduction is told once, with all the cells
+//! that the chain takes from it, the deductions of a round stand side by
+//! side, and two hands for one cell are one statement.
 
 use guchopa_core::{Cell, Hand};
-use guchopa_solver::logic::{Action, Contradiction, Implication, Reason, deductions};
+use guchopa_solver::logic::{Contradiction, Implication, Reason, deductions};
 
 use super::words::{capitalised, cell_name, listed};
-use super::{line_of, placements};
+
+/// What the frame of a what-if asks the game for.
+///
+/// A `deduction` is one or more moves of the chain with the same round and
+/// the same reason: all of those that the chain takes from it, or one of
+/// them where two hands for a cell are told.
+pub(super) trait Telling {
+    /// What the deduction does, as the main part of a sentence: `row 2,
+    /// column 3 is paper`.
+    fn moves(&self, deduction: &[Implication]) -> String;
+
+    /// What the deduction rests on, as one or more sentences that start
+    /// with a small letter.
+    fn premise(&self, deduction: &[Implication]) -> String;
+
+    /// What goes wrong at the end of the chain, except for two hands in one
+    /// cell, which the frame tells: one or more lines without a line break
+    /// at the end.
+    fn dead_end(&self, contradiction: &Contradiction) -> String;
+}
 
 /// The parts of a [`Reason::WhatIf`].
 #[derive(Clone, Copy)]
@@ -44,17 +63,7 @@ impl<'a> WhatIf<'a> {
 
     /// The what-if in words, up to what the cell cannot hold. The caller
     /// ends the last sentence, since what follows depends on the game.
-    ///
-    /// `premise` tells what a deduction rests on, for one or more of its
-    /// moves: one or more sentences that start with a small letter.
-    /// `dead_end` tells what goes wrong at the end of the chain, except for
-    /// two hands in one cell: one or more lines without a line break at the
-    /// end.
-    pub(super) fn text(
-        &self,
-        premise: impl Fn(&[Implication]) -> String,
-        dead_end: impl Fn(&Contradiction) -> String,
-    ) -> String {
+    pub(super) fn text(&self, game: &impl Telling) -> String {
         // A deduction is one instance of a technique in one round, and it
         // is told once, with all the cells that the chain takes from it.
         let mut told: Vec<&[Implication]> = deductions(self.chain).collect();
@@ -69,9 +78,9 @@ impl<'a> WhatIf<'a> {
                     told.remove(second);
                     told.remove(first);
                 }
-                self.conflict(*cell, halves.is_some().then_some(&premise))
+                self.conflict(*cell, halves.is_some().then_some(game))
             }
-            other => dead_end(other),
+            other => game.dead_end(other),
         };
         // The deductions of a round are found together, on the board as the
         // rounds before left it, so one can speak of a cell as empty that
@@ -89,11 +98,10 @@ impl<'a> WhatIf<'a> {
                 _ => " at the same time:\n",
             };
             for deduction in *round {
-                let moves: Vec<Action> = deduction.iter().map(|link| link.action).collect();
                 text += &format!(
                     "  - {}: {}\n",
-                    capitalised(&placements(line_of(&deduction[0].reason), &moves)),
-                    premise(deduction)
+                    capitalised(&game.moves(deduction)),
+                    game.premise(deduction)
                 );
             }
         }
@@ -108,10 +116,10 @@ impl<'a> WhatIf<'a> {
     }
 
     /// Two hands for `cell`: a sentence with the two deductions that give
-    /// them, each with its `premise`. Neither hand is a fact of the board,
-    /// so neither is told as one. Without `premise` the sentence stands
-    /// alone.
-    fn conflict(&self, cell: Cell, premise: Option<&impl Fn(&[Implication]) -> String>) -> String {
+    /// them, each with its premise in the words of `game`. Neither hand is a
+    /// fact of the board, so neither is told as one. Without `game` the
+    /// sentence stands alone.
+    fn conflict(&self, cell: Cell, game: Option<&impl Telling>) -> String {
         // The two moves that disagree are in the last round.
         let last = self.chain.last().map_or(0, |link| link.round);
         let moves: Vec<&Implication> = self
@@ -128,7 +136,7 @@ impl<'a> WhatIf<'a> {
             cell_name(cell),
             listed(&hands)
         );
-        let Some(premise) = premise else {
+        let Some(game) = game else {
             return text + ".";
         };
         text += ":";
@@ -136,7 +144,7 @@ impl<'a> WhatIf<'a> {
             text += &format!(
                 "\n  - {}, because {}",
                 link.action.hand(),
-                premise(std::slice::from_ref(link))
+                game.premise(std::slice::from_ref(link))
             );
         }
         text

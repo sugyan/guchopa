@@ -1,8 +1,8 @@
 //! Helpers for the tests of the words: puzzles from text, and the words
 //! for a step line by line.
 
-use guchopa_core::{Cell, Hand, Puzzle};
-use guchopa_solver::logic::{Action, Hint, LogicSolver, Step};
+use guchopa_core::{Board, Cell, Hand, Puzzle};
+use guchopa_solver::logic::{Action, Hint, LogicSolver, Step, Technique};
 
 use super::hint_text;
 
@@ -18,18 +18,32 @@ pub(super) fn first_step(text: &str) -> Step {
     step.unwrap().expect("the board has a step")
 }
 
-/// The words for the first step on the board that `text` draws, line
-/// by line.
+/// The words for the first step on the board that `text` draws, line by
+/// line.
 pub(super) fn told(text: &str) -> Vec<String> {
-    let hint = Hint::Step(first_step(text));
-    let told = hint_text(&puzzle(text), &hint);
-    told.lines().map(String::from).collect()
+    told_of(text, first_step(text))
+}
+
+/// The words for the step of `technique` on the board that `text` draws that
+/// does something to the cell in `row` and `col`, line by line. It need not
+/// be the first step of the board.
+pub(super) fn told_by(technique: Technique, (row, col): (u8, u8), text: &str) -> Vec<String> {
+    let puzzle = puzzle(text);
+    let steps = LogicSolver::default().instances(&puzzle, puzzle.givens());
+    let wanted = |step: &Step| {
+        let mut cells = step.actions.iter().map(|action| action.cell());
+        step.technique == technique && cells.any(|cell| cell == Cell::new(row, col))
+    };
+    let step = steps.unwrap().into_iter().find(wanted);
+    told_of(text, step.expect("the board has such a step"))
 }
 
 /// The words for `step` as a hint on the board that `text` draws, line
 /// by line.
 pub(super) fn told_of(text: &str, step: Step) -> Vec<String> {
-    let told = hint_text(&puzzle(text), &Hint::Step(step));
+    let puzzle = puzzle(text);
+    let board = Board::new(puzzle.givens().clone());
+    let told = hint_text(&puzzle, &board, &Hint::Step(step));
     told.lines().map(String::from).collect()
 }
 
