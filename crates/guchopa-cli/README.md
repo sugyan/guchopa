@@ -43,10 +43,11 @@ Not every difficulty can be had on every board:
 
 A request outside this table fails with a message that lists what is offered.
 
-An easy or a medium puzzle is made to be comfortable as well: it opens with at least three
-cells that can be deduced, and it keeps the clues that give a player more than one place to
-look on the way. The README of `guchopa-generator` tells what that means and what it does not
-promise.
+With `--difficulty easy` or `--difficulty medium` the puzzle is made to be comfortable as well: it
+opens with at least three cells that can be deduced, and it keeps the clues that give a player
+more than one place to look on the way. The README of `guchopa-generator` tells what that means
+and what it does not promise. Without the option nothing asks for that, so a puzzle that is
+rated easy or medium by chance is often not comfortable.
 
 The text format is the one of `guchopa-core`, where `.` is an empty cell, `R` and `P` are rock and
 paper, and `=` and `x` join equal and different hands. The rating of the puzzle is printed to
@@ -204,15 +205,15 @@ In row 4, the cells in columns 4 and 5 both hold rock. A third rock next to them
 So in row 4, columns 3 and 6 are paper.
 ```
 
-The first line names the technique and its tier, the lines after it tell what the step rests on
-and what follows. Rows and columns are counted from 1. A what-if is told round by round and
-deduction by deduction. A deduction is one use of a technique, told once with all the cells that
-it fills, and the chain is as long as it has deductions. The deductions of a round follow from
-the assumed hand and from the rounds before it, so within a round none relies on another. Each
-of them speaks of the board before the round, where a cell that the one above it fills is still
-empty; the heading of a round with several of them says that they are made at the same time.
-Where the chain ends with two hands for one cell, neither hand is told as a fact: the last
-statement gives both with what each rests on.
+The first line names the technique and its tier, the lines after it tell what the step rests on and
+what follows; [The techniques](../../docs/techniques.md) explains each with an example. Rows and
+columns are counted from 1. A what-if is told round by round and deduction by deduction. A deduction
+is one use of a technique, told once with all the cells that it fills, and the chain is as long as
+it has deductions. The deductions of a round follow from the assumed hand and from the rounds before
+it, so within a round none relies on another. Each of them speaks of the board before the round,
+where a cell that the one above it fills is still empty; the heading of a round with several of them
+says that they are made at the same time. Where the chain ends with two hands for one cell, neither
+hand is told as a fact: the last statement gives both with what each rests on.
 
 ```text
 $ guchopa hint beyond.txt
@@ -222,7 +223,7 @@ Suppose row 4, column 5 holds rock. That forces:
 Which in turn forces at the same time:
   - Row 5, column 2 is rock: in column 2, an = sign joins the cells in rows 4 and 5: they hold the same hand. The cell in row 4 holds rock.
   - Row 3, column 3 is paper: in column 3, an = sign joins the cells in rows 3 and 4: they hold the same hand. The cell in row 4 holds paper.
-  - Row 5, column 1 is rock: in column 1, an = sign joins the empty cells in rows 5 and 6: they hold the same hand. Next to them, the cell in row 4 holds paper, so paper in both would make three in a row.
+  - Row 5, column 1 is rock: in column 1, an = sign joins the empty cells in rows 5 and 6: they hold the same hand. Next to them, the cell in row 4 holds paper, so paper in both would make three in a row. The cell in row 6 takes rock as well, but the chain does not need it.
 Now row 5, column 3 would have to be paper and rock at once:
   - paper, because in row 5, the cells in columns 1 and 2 both hold rock. A third rock next to them would make three in a row.
   - rock, because in column 3, the cells in rows 3 and 4 both hold paper. A third paper next to them would make three in a row.
@@ -235,6 +236,9 @@ that cell and says nothing about the other cells: the hand in that cell follows 
 alone. Only where the chain fills every empty cell of the line in this way, so that the text
 has told what stops the hand in each of them, does it add that no cell is left and the line
 cannot be completed.
+
+Where a move rests on an `=` pair, its reason speaks of both cells. If the chain fills only one of
+them, the text adds that the other one takes the same hand and that the chain does not need it.
 
 A `line-enumeration` lists every way to complete its row or column, of which there are at most
 three, and names what rules all other ways out: how many cells each hand still needs there,

@@ -158,6 +158,9 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell holds the other hand. |
 | 14 | `what-if-long` | master | The same with a longer chain. |
 
+The document [The techniques](../../docs/techniques.md) explains them in plain words, each with a
+board to follow.
+
 The techniques 1 to 12 look at a single row or column. A `line-enumeration` is a step only
 while the line has at most `max_completions` completions, 3 unless the configuration says
 otherwise, and its reason lists them all. The two what-if techniques have a section of their
@@ -215,29 +218,27 @@ whether a puzzle is at most that hard. The configuration also holds the two limi
 of a chain, the largest number of completions that a step lists and, for three hands, the largest
 number of fits. All questions are answered for both games.
 
-The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
-8x8 and as many at 6x6 and 9x9 with three hands, and prints how the solver rates them, how often
-each technique makes a step, how long the chains of the what-if steps are and how long a call
-takes:
-
-```bash
-cargo run --release -p guchopa-solver --example logic_stats
-```
-
-On larger samples of such puzzles of the two-hand game, 3,000 at 6x6 and 400 at 8x8, the ratings
-are spread like this:
+The program `guchopa-analysis` measures the solver on puzzles of the two-hand game: how it rates
+puzzles from which no clue can be removed, how often each technique makes a step, how long the
+chains of the what-if steps are and how long a call takes. Its tables are in the
+[record of the calibration](../../docs/logic-solver-analysis.md), which also has the reasons for
+the tiers and the limits. The command `report minimal` gives these ratings for puzzles with hands
+and signs that were made without asking the solver, 3,000 at 6x6 and 1,000 at 8x8:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
-| 6x6 | 8 % | 54 % | 8 % | 20 % | 11 % | 1 % |
-| 8x8 | 1 % | 30 % | 12 % | 25 % | 30 % | 2 % |
+| 6x6 | 7.6 % | 55.2 % | 6.5 % | 18.6 % | 11.3 % | 0.8 % |
+| 8x8 | 0.2 % | 29.5 % | 10.2 % | 25.8 % | 27.2 % | 7.1 % |
 
-At 6x6 no what-if step of these puzzles has a chain of fewer than three deductions, and seven
-in ten have three or four: 715, 670, 244, 137 and 81 steps have chains of 3 to 7 deductions. At
-8x8 one step in fifteen has a chain of two deductions, and six in ten have at most four. The
-limit of a short chain, 4 deductions, lies where the numbers fall off. A call takes a few
-microseconds for a puzzle that needs no what-if and some tens to hundreds of microseconds for
-one that does, up to about a millisecond at 8x8.
+Its command `report what-if` counts the deductions in the chains. In 1,000 puzzles of the
+generator at 6x6 with hands and signs, made without a difficulty, no what-if step has a chain of
+fewer than three deductions, and two in three have three or four: 231, 233, 89, 56 and 27 steps
+have chains of 3 to 7 deductions. In 300 such puzzles at 8x8, one step in twelve has a chain of
+two deductions, and three in five have at most four: 64, 161, 218, 95 and 75 steps have chains
+of 2 to 6. The limit of a short chain, 4 deductions, lies where the numbers fall off. A call
+takes up to some twenty microseconds for a puzzle that needs no what-if and some tens to
+hundreds of microseconds on average for one that does; the slowest at 8x8 take one or two
+milliseconds.
 
 ### What-if
 
@@ -335,8 +336,8 @@ the deductions in another order can still come to a board with one place to look
 of `guchopa-generator` reports how often that happens on its puzzles. A what-if takes no part
 in it: a board where only a what-if helps has no instance, so a puzzle that needs one is never
 comfortable. The answer depends on the cap of the configuration, because a technique of a
-higher tier can be the second place to look. `guchopa-generator` asks for comfort in its easy
-and its medium puzzles, with a solver that stops at that tier.
+higher tier can be the second place to look. `guchopa-generator` asks for comfort
+when it is asked for an easy or a medium puzzle, with a solver that stops at that tier.
 
 ### Hints
 
@@ -512,9 +513,17 @@ The search gives an assumption up as soon as its what-if can be no shorter than 
 That is always safe here: a contradiction at the end of round `r` makes a length of at least `r`.
 It skips the hands of a solution as with two hands, as long as the marks are true in it.
 
-A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated. Of the
-puzzles that `logic_stats` builds, from which no clue can be removed, larger samples of 3,000 at 6x6
-and 400 at 9x9 are rated like this:
+A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
+
+The example `logic_stats` measures the solver on puzzles of this game. It builds puzzles from which
+no clue can be removed, 200 at 6x6 and 40 at 9x9, and prints how the solver rates them, how often
+each technique makes a step, how long the what-if steps are and how long a call takes:
+
+```bash
+cargo run --release -p guchopa-solver --example logic_stats
+```
+
+Larger samples of such puzzles, 3,000 at 6x6 and 400 at 9x9, are rated like this:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|

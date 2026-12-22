@@ -1,0 +1,423 @@
+//! Runs the `guchopa-analysis` program and checks what it prints and how it
+//! exits.
+
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+use guchopa_core::{Grid, Hands, Puzzle, Rules, Signs};
+use guchopa_generator::{GeneratorParams, capabilities, generate_seeded, supported_sizes};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique, deductions};
+
+const BEGIN: &str = "<!-- guchopa-analysis report: begin -->";
+const END: &str = "<!-- guchopa-analysis report: end -->";
+
+/// The rules of the two-hand game.
+const TWO: Rules = Rules { hands: Hands::Two };
+
+/// Runs the program with `arguments` and with `input` as its standard
+/// input.
+fn run(arguments: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_guchopa-analysis"))
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the program starts");
+    // A program that refuses its arguments does not read its input.
+    let _ = child
+        .stdin
+        .take()
+        .expect("standard input is a pipe")
+        .write_all(input.as_bytes());
+    child.wait_with_output().expect("the program ends")
+}
+
+/// What the program prints with `arguments`, which it has to accept.
+fn printed(arguments: &[&str]) -> String {
+    let output = run(arguments, "");
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{arguments:?}: {errors}");
+    String::from_utf8(output.stdout).expect("the report is text")
+}
+
+/// What the program says when it refuses `arguments` or `input`.
+fn refused(arguments: &[&str], input: &str) -> String {
+    let output = run(arguments, input);
+    assert!(!output.status.success(), "{arguments:?}");
+    assert!(output.stdout.is_empty(), "{arguments:?}");
+    String::from_utf8(output.stderr).expect("the message is text")
+}
+
+/// A path for a file of the test with the given name.
+fn scratch(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name)
+}
+
+/// A section of a report: its heading and its tables, each a list of rows
+/// with the header first and without the line below it.
+struct Section {
+    heading: String,
+    tables: Vec<Vec<Vec<String>>>,
+}
+
+/// Takes a report apart, and checks on the way that every table is one:
+/// the line below its header is there, and every row has as many cells.
+fn sections(report: &str) -> Vec<Section> {
+    let mut sections: Vec<Section> = Vec::new();
+    let mut table: Vec<Vec<String>> = Vec::new();
+    for line in report.lines().chain([""]) {
+        if let Some(row) = line.strip_prefix("| ") {
+            let row = row.strip_suffix(" |").expect("a row ends like it starts");
+            let cells = row.split(" | ").map(|cell| String::from(cell.trim()));
+            table.push(cells.collect());
+            continue;
+        }
+        if !table.is_empty() {
+            let width = table[0].len();
+            assert!(table.iter().all(|row| row.len() == width), "{table:#?}");
+            assert!(table.iter().flatten().all(|cell| !cell.is_empty()));
+            let rule = table.remove(1);
+            assert!(
+                rule.iter()
+                    .all(|cell| cell.trim_end_matches(':').chars().all(|c| c == '-'))
+            );
+            assert!(table.len() > 1, "a table has at least one row: {table:?}");
+            let section = sections.last_mut().expect("a table has a heading");
+            section.tables.push(std::mem::take(&mut table));
+        }
+        if let Some(heading) = line.strip_prefix("### ") {
+            sections.push(Section {
+                heading: String::from(heading),
+                tables: Vec::new(),
+            });
+        }
+    }
+    sections
+}
+
+/// The numbers of rows of the tables of a section, without the header.
+fn rows(section: &Section) -> Vec<usize> {
+    section.tables.iter().map(|table| table.len() - 1).collect()
+}
+
+/// Checks that the quick report has the same bytes on one thread and on
+/// four, and on a second run.
+fn same_on_every_run(arguments: &[&str]) {
+    let run = |threads: &str| {
+        let report = ["report", "--quick", "--threads", threads];
+        printed(&[&report[..], arguments].concat())
+    };
+    let report = run("4");
+    for threads in ["1", "4"] {
+        let again = run(threads);
+        assert!(report == again, "{threads} threads:\n{report}\n{again}");
+    }
+}
+
+#[test]
+fn the_report_does_not_depend_on_the_number_of_threads() {
+    same_on_every_run(&["--sizes", "4,6"]);
+}
+
+#[test]
+#[ignore = "draws many boards of 8x8: a minute without optimisation, seconds in release mode"]
+fn the_report_on_every_size_does_not_depend_on_the_number_of_threads() {
+    same_on_every_run(&[]);
+}
+
+#[test]
+fn the_quick_report_has_every_table() {
+    let report = printed(&["report", "--quick"]);
+    assert!(report.contains("report --quick\n"), "the command is told");
+    let sections = sections(&report);
+    let headings: Vec<&str> = sections.iter().map(|part| part.heading.as_str()).collect();
+    assert_eq!(
+        headings,
+        [
+            "The ladder",
+            "Minimal puzzles",
+            "Ratings under other limits",
+            "Yield of every difficulty",
+            "Use of the techniques",
+            "What-ifs",
+            "Comfort",
+            "Texture",
+        ]
+    );
+
+    // The rows follow from what the generator offers.
+    let sizes = supported_sizes(TWO).len();
+    let lines = capabilities().len();
+    let listed = |chosen: &dyn Fn(Difficulty) -> bool| -> usize {
+        let difficulties = capabilities().iter().flat_map(|entry| entry.difficulties);
+        difficulties
+            .filter(|&&difficulty| chosen(difficulty))
+            .count()
+    };
+    let [
+        ladder,
+        minimal,
+        limits,
+        yields,
+        techniques,
+        what_ifs,
+        comfort,
+        texture,
+    ] = &sections[..]
+    else {
+        panic!("eight sections");
+    };
+    assert_eq!(rows(ladder), [Technique::LADDER.len()]);
+    assert_eq!(rows(minimal), [3 * sizes]);
+    assert_eq!(rows(limits).len(), 2);
+    assert_eq!(rows(limits)[0] % sizes, 0);
+    assert_eq!(rows(limits)[1], 3 * sizes);
+    assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
+    assert_eq!(rows(techniques), vec![Technique::LADDER.len(); sizes]);
+    let hard = lines + listed(&|difficulty| difficulty >= Difficulty::Expert);
+    let followed = Technique::LADDER.into_iter();
+    let followed = followed.filter(|technique| technique.is_followed()).count();
+    let long = usize::from(LogicConfig::default().long_chain);
+    assert_eq!(rows(what_ifs), [hard, hard, hard, long, followed]);
+    let low = 2 * listed(&|difficulty| difficulty <= Difficulty::Medium);
+    // The third table is about the easy and the medium puzzles that were
+    // made without a difficulty.
+    assert_eq!(rows(comfort), [low, low, 2 * lines]);
+    assert_eq!(rows(texture), [lines + listed(&|_| true)]);
+
+    // Under the limit as it is, the master puzzles of the second table are
+    // those of the first.
+    let short = LogicConfig::default().short_chain;
+    let limits = &yields.tables[1][0];
+    let column = limits
+        .iter()
+        .position(|name| *name == format!("`short_chain` {short}"));
+    let column = column.expect("the limit has a column");
+    let masters: Vec<&String> = yields.tables[1][1..]
+        .iter()
+        .map(|row| &row[column])
+        .collect();
+    let reached = yields.tables[0][1..]
+        .iter()
+        .filter(|row| row[2] == "master");
+    assert_eq!(masters, reached.map(|row| &row[3]).collect::<Vec<_>>());
+
+    // Every combination that the generator offers is marked as listed.
+    let marked = yields.tables[0][1..]
+        .iter()
+        .filter(|row| row[row.len() - 3] == "yes");
+    assert_eq!(marked.count(), listed(&|_| true));
+}
+
+#[test]
+fn the_times_come_last_and_change_nothing_else() {
+    let arguments = ["report", "--quick", "--sizes", "4"];
+    let plain = printed(&arguments);
+    let timed = printed(&[&arguments[..], &["--times"]].concat());
+    let body = |report: &str| {
+        let start = report.find("### ").expect("a report has a heading");
+        String::from(&report[start..])
+    };
+    let timed = body(&timed);
+    let start = timed.find("\n### Times").expect("the times are there");
+    assert_eq!(timed[..start], body(&plain));
+
+    let sections = sections(&timed);
+    let times = sections.last().expect("the section is there");
+    assert_eq!(rows(times)[0], 15);
+    assert_eq!(rows(times).len(), 2);
+}
+
+#[test]
+fn a_part_of_the_report_is_what_the_whole_report_has() {
+    let whole = printed(&["report", "--quick", "--sizes", "4,6"]);
+    let part = printed(&["report", "texture", "ladder", "--quick", "--sizes", "4,6"]);
+    let parts: Vec<&str> = part.split("\n### ").skip(1).collect();
+    assert_eq!(parts.len(), 2);
+    assert!(parts[0].starts_with("The ladder\n"));
+    assert!(parts[1].starts_with("Texture\n"));
+    for part in parts {
+        assert!(whole.contains(part.trim_end()), "{part}");
+    }
+}
+
+#[test]
+fn the_report_goes_between_the_markers_of_a_document() {
+    let path = scratch("report-document.md");
+    let name = path.to_str().expect("the path is text");
+    let document = |part: &str| format!("# Record\n\nBefore.\n\n{BEGIN}\n{part}{END}\n\nAfter.\n");
+    fs::write(&path, document("old\n")).expect("the file can be written");
+    let arguments = ["report", "--quick", "--sizes", "4"];
+    let report = printed(&arguments);
+    for _ in 0..2 {
+        let printed = printed(&[&arguments[..], &["--write", name]].concat());
+        assert_eq!(printed, "");
+        let written = fs::read_to_string(&path).expect("the file is there");
+        assert_eq!(written, document(&format!("\n{report}\n")));
+    }
+    fs::remove_file(&path).expect("the file can be removed");
+}
+
+#[test]
+fn a_document_without_markers_is_left_alone() {
+    let path = scratch("report-without-markers.md");
+    let name = path.to_str().expect("the path is text");
+    fs::write(&path, "# Record\n").expect("the file can be written");
+    // Without `--quick`: the document is looked at before the work starts.
+    let message = refused(&["report", "--write", name], "");
+    assert!(message.contains("there is no line"), "{message}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "# Record\n");
+    fs::remove_file(&path).expect("the file can be removed");
+
+    let message = refused(&["report", "--write", name], "");
+    assert!(message.starts_with("guchopa-analysis: "), "{message}");
+}
+
+#[test]
+fn wrong_arguments_are_refused_with_what_is_right() {
+    let message = refused(&["report", "yields"], "");
+    assert!(
+        message.contains("the parts are ladder, minimal"),
+        "{message}"
+    );
+    let message = refused(&["report", "--sizes", "5"], "");
+    assert!(message.contains("the sizes are 4, 6, 8"), "{message}");
+    let message = refused(&["report", "--styles", "plain"], "");
+    assert!(message.contains("the styles are mixed"), "{message}");
+    let message = refused(&["report", "--attempts", "0"], "");
+    assert!(message.contains("at least one puzzle"), "{message}");
+    refused(&["report", "--threads", "0"], "");
+    refused(&["report", "yield", "--write", "file.md"], "");
+}
+
+/// The puzzle of a seed, with the given size and difficulty.
+fn puzzle(size: u8, seed: u64, difficulty: Difficulty) -> Puzzle {
+    let params = GeneratorParams {
+        difficulty: Some(difficulty),
+        ..GeneratorParams::new(TWO, size)
+    };
+    generate_seeded(seed, &params)
+        .expect("the request is offered")
+        .puzzle
+}
+
+#[test]
+fn a_puzzle_is_described_with_every_chain() {
+    for (seed, difficulty) in [
+        (1, Difficulty::Easy),
+        (1, Difficulty::Expert),
+        (2, Difficulty::Master),
+    ] {
+        let puzzle = puzzle(6, seed, difficulty);
+        let output = run(&["puzzle"], &puzzle.to_string());
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).expect("the description is text");
+
+        let result = LogicSolver::default()
+            .solve_with_difficulty(&puzzle)
+            .expect("a puzzle of the two-hand game");
+        let row = text.lines().nth(2).expect("the first table has a row");
+        let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+        let givens = puzzle.givens().count().to_string();
+        let signs = puzzle.signs().count().to_string();
+        let steps = result.steps.len().to_string();
+        assert_eq!(
+            cells[1..6],
+            ["6x6", difficulty.name(), &givens, &signs, &steps]
+        );
+
+        let chains: Vec<usize> = result
+            .steps
+            .iter()
+            .filter_map(|step| match &step.reason {
+                Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+                _ => None,
+            })
+            .collect();
+        let told: Vec<&str> = text.split("\nStep ").skip(1).collect();
+        assert_eq!(told.len(), chains.len(), "{text}");
+        assert_eq!(told.is_empty(), difficulty == Difficulty::Easy);
+        for (told, length) in told.iter().zip(chains) {
+            assert!(
+                told.contains(&format!("fails after {length} deduction")),
+                "{told}"
+            );
+            let lines = told.lines().filter(|line| line.starts_with("- round"));
+            assert_eq!(lines.count(), length, "{told}");
+            assert_eq!(told.matches("- contradiction: ").count(), 1, "{told}");
+        }
+    }
+}
+
+#[test]
+fn the_example_of_the_readme_is_what_the_program_prints() {
+    let readme = include_str!("../README.md");
+    let puzzle = puzzle(4, 3, Difficulty::Expert).to_string();
+    assert!(readme.contains(&puzzle), "{puzzle}");
+    let output = run(&["puzzle"], &puzzle);
+    let text = String::from_utf8(output.stdout).expect("the description is text");
+    assert!(readme.contains(&text), "{text}");
+}
+
+#[test]
+fn a_puzzle_is_read_from_a_file_or_from_standard_input() {
+    let puzzle = puzzle(6, 3, Difficulty::Expert).to_string();
+    let path = scratch("one-puzzle.txt");
+    fs::write(&path, &puzzle).expect("the file can be written");
+    let name = path.to_str().expect("the path is text");
+    let from_file = printed(&["puzzle", name]);
+    assert_eq!(run(&["puzzle", "-"], &puzzle).stdout, from_file.as_bytes());
+    assert_eq!(run(&["puzzle"], &puzzle).stdout, from_file.as_bytes());
+    fs::remove_file(&path).expect("the file can be removed");
+}
+
+#[test]
+fn what_is_no_puzzle_with_one_solution_is_refused() {
+    let message = refused(&["puzzle"], "no puzzle");
+    assert!(
+        message.starts_with("guchopa-analysis: standard input: "),
+        "{message}"
+    );
+    let board = |first: &str| {
+        let row = "| . . . . |\n";
+        let gap = "|         |\n";
+        format!("+---------+\n{first}{gap}{row}{gap}{row}{gap}{row}+---------+\n")
+    };
+    let message = refused(&["puzzle"], &board("| . . . . |\n"));
+    assert!(message.contains("more than one solution"), "{message}");
+    let message = refused(&["puzzle"], &board("| R=.=. . |\n"));
+    assert!(message.contains("no solution"), "{message}");
+}
+
+#[test]
+fn a_puzzle_of_the_three_hand_game_is_refused_although_the_solver_rates_it() {
+    let rated = "hands=3
+        +-------------+
+        | . . . S=S . |
+        |             |
+        | . . P . . . |
+        |             |
+        | . . . . . . |
+        |   v     ^   |
+        | . . . . .<. |
+        |     ^ ^ ^ v |
+        | .=. . . . . |
+        | v           |
+        | . . . . R=R |
+        +-------------+";
+    let puzzle: Puzzle = rated.parse().expect("the text is a puzzle");
+    let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+    let rating = result.expect("the solver knows the game").difficulty;
+    assert!(rating.is_some());
+    // The game is what is wrong, also with a puzzle that has many solutions.
+    let blank = Puzzle::new(puzzle.rules(), Grid::new(6), Signs::new(6));
+    let blank = blank.expect("a size of the game").to_string();
+    for text in [rated, &blank] {
+        let message = refused(&["puzzle"], text);
+        let expected = "guchopa-analysis: puzzles with 3 hands are not supported yet\n";
+        assert_eq!(message, expected);
+    }
+}

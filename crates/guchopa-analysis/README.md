@@ -1,0 +1,181 @@
+# guchopa-analysis
+
+The measurements behind the difficulty tiers of guchopa logic puzzles: how often the generator
+reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
+chains of a what-if are, and what the comfort condition is worth. The program is made for the
+development of the generator and the solver. Nothing depends on it, and it changes nothing about
+the puzzles. It measures the two-hand game only; for the three-hand game, the solver has
+[an example](../guchopa-solver/README.md#three-hands) with measurements of its own.
+
+| Command | What it does |
+|---|---|
+| `guchopa-analysis report` | Prints the measurements as tables in Markdown, or puts them into a document. |
+| `guchopa-analysis puzzle` | Prints the measurements of one puzzle, with the chains of its what-if steps. |
+
+```bash
+cargo run --release -p guchopa-analysis -- report --quick     # every table on a handful of puzzles
+cargo run --release -p guchopa-analysis -- report             # the tables that no machine changes
+cargo run --release -p guchopa-analysis -- report --times     # the same and the times
+```
+
+Run it in release mode after a change to the removal of the generator, to a technique or to a
+limit of the logic solver.
+
+## `guchopa-analysis report`
+
+```text
+guchopa-analysis report [PART]... [--times] [--write <FILE>] [--quick] [--threads <N>]
+                        [--sizes <N,...>] [--styles <STYLE,...>] [--first-seed <U64>]
+                        [--minimal <N,...>] [--attempts <N,...>] [--puzzles <N,...>]
+                        [--played <N,...>] [--orders <N>] [--timed <N,...>]
+```
+
+| Part | What it shows |
+|---|---|
+| `ladder` | The techniques with their tiers, whether a what-if follows them, and the limits of the solver. |
+| `minimal` | How the solver rates puzzles that the removal made for a single solution and nothing else, unrated ones included. |
+| `limits` | The same ratings with one limit of the solver changed at a time, and the lengths of the chains in these puzzles without a limit. |
+| `yield` | For every size, style and difficulty the share of the attempts that reach the difficulty, next to the capability table, the number of attempts of `generate`, and how many attempts would be master puzzles under other values of `short_chain`. |
+| `techniques` | The steps of every technique in the puzzles of every difficulty. |
+| `what-if` | The lengths of the chains, in deductions, the number of what-if steps in a puzzle, how many of them stand on a board where a single line decides a cell but has too many completions to list, the cells that a chain fills, and the techniques of the deductions. |
+| `comfort` | The easy and the medium puzzles with the comfort condition and without it: what it costs, how often a random order of play still meets a board with a single place to look, and how many of the easy and the medium puzzles that were made without a difficulty are not comfortable. |
+| `texture` | Clues, steps and places to look on the way of the solver, for every request. |
+| `times` | The times, and the whole rule of the capability table, which asks for one. |
+
+Without a part, the report has all of them but `times`, which `--times` adds.
+
+**The report is reproducible.** The same arguments give the same bytes on every machine and with
+any number of threads: a puzzle depends on its seed alone, and the results are put back into the
+order of the seeds before anything is counted. The exception is the part `times`, which stands
+at the end, says so itself, and is only there when it is asked for. The report starts with the
+command that prints it again. How long each sample took goes to standard error.
+
+**In a document.** `--write` puts the report into a document instead of printing it, between
+these two lines, which have to be there once each:
+
+```text
+<!-- guchopa-analysis report: begin -->
+<!-- guchopa-analysis report: end -->
+```
+
+Whatever stands between them is replaced, and the rest of the document stays as it is:
+
+```bash
+cargo run --release -p guchopa-analysis -- report --times --write docs/logic-solver-analysis.md
+```
+
+[`docs/logic-solver-analysis.md`](../../docs/logic-solver-analysis.md) is that document: the record
+of the calibration, with this report in its middle. A test refuses it when its tables are those of
+another version of the generator.
+
+**What is covered.** The sizes are those of the capability table of the generator, so a size that
+the generator offers later is in the tables without a change here. `--sizes` takes any size of
+which full boards can be drawn, also one that is not offered: the parts `minimal`, `limits`,
+`yield` and `times` measure it as well, which is what a decision about the table needs, and the
+parts about the puzzles of `generate` leave it out.
+
+**How much.** Every table says how many puzzles it is about and at which seed they start, which
+is 0 unless `--first-seed` says otherwise. The work for a puzzle grows fast with the board, so a
+number of puzzles is a list of up to three: for the boards up to 6x6, for 8x8 and for larger
+ones. The last number of a shorter list holds for the rest.
+
+| Option | Counts | Default | With `--quick` |
+|---|---|---|---|
+| `--minimal` | puzzles for every size and style | `3000,1000,100` | `6,1` |
+| `--attempts` | attempts for every size, style and difficulty | `5000,1000,300` | `6,1` |
+| `--puzzles` | puzzles for every request that is offered | `1000,300,100` | `3,1` |
+| `--played` | puzzles that are played in random orders, with comfort and as many without, for every size, style and difficulty | `500,300,50` | `3,1` |
+| `--orders` | orders of play for each of them | `20` | `2` |
+| `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
+
+The full report takes about ten minutes of processor time, which the threads share: on four cores
+that other work used as well, it was there after four to eight minutes. The times are taken on
+one thread and add two or three. The quick report takes one or two seconds.
+
+## `guchopa-analysis puzzle`
+
+```text
+guchopa-analysis puzzle [FILE]
+```
+
+Reads a puzzle in the text format of `guchopa-core` from a file, or from standard input, and
+prints what the report averages over many puzzles for this one: the line of the table on
+texture, the steps of every technique, and every what-if step with its chain, one deduction on a
+line. The puzzle has to have exactly one solution, and a puzzle of the three-hand game is refused.
+In the chains, `r3c5=P` is a paper in the third row and the fifth column.
+
+This puzzle comes from
+`guchopa generate --size 4 --seed 3 --difficulty expert`:
+
+```text
++---------+
+| . . . R |
+|         |
+| R . . . |
+|   =     |
+| . . .x. |
+|         |
+| .=. . . |
++---------+
+```
+
+and `guchopa-analysis puzzle` says about it:
+
+```text
+| Size | Rating | Givens | Signs | Steps | Of the tier | Width: givens | All boards | Smallest | Single places |
+| ---- | ------ | -----: | ----: | ----: | ----------: | ------------: | ---------: | -------: | ------------: |
+| 4x4  | expert |      2 |     3 |    13 |           1 |             0 |       2.67 |        0 |             0 |
+
+| Technique           | Tier   | Steps |
+| ------------------- | ------ | ----: |
+| `pair`              | easy   |     4 |
+| `sign`              | easy   |     2 |
+| `quota-full`        | easy   |     5 |
+| `equal-pair-capped` | medium |     1 |
+| `what-if-short`     | expert |     1 |
+
+Step 1 is a `what-if-short`: r1c2=R fails after 3 deductions in 2 rounds, so r1c2=P.
+
+- round 1, `last-one`: r3c2=P r4c2=R
+- round 2, `sign`: r4c1=R
+- round 2, `cross-pair-count`: r3c1=R
+- contradiction: rock three times in a row in column 1, from row 2 to row 4
+```
+
+## What the words mean
+
+- An *attempt* is one round of the generator: a full board, and the removal of its clues under the
+  difficulty that was asked for as the *cap*. It *reaches* the difficulty when the solver rates
+  the puzzle with it. `generate` makes attempts until one does.
+- An *instance* is one place on a board where a technique of a single line applies, with all the
+  cells that it fills: what a player sees as one deduction.
+- The *width* of a board is the number of cells that at least one instance fills. A board with two
+  or more empty cells leaves a *single place to look* when all of its instances fill the same
+  cells.
+- The *length* of a chain is the number of its deductions. A deduction counts once, however many
+  cells it fills.
+
+## The rule of the capability table
+
+The generator lists a difficulty for a size and a style when at least 5 % of the attempts reach it
+and a puzzle takes at most 50 milliseconds on average, with a margin from 40 to 60 milliseconds
+within which the table decides. The part `yield` shows the first half of the rule and the part
+`times` both. A test holds the table to the first half, which does not depend on the machine, and
+names what is left out for its time alone. It is slow, so it only runs when it is asked for:
+
+```bash
+cargo test --release -p guchopa-analysis -- --include-ignored
+```
+
+A line on which the rule and the table disagree is something to report and to decide, not
+something to change in the table on the spot. The
+[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
+gives the reasons for the rule.
+
+## How the comfort condition is measured
+
+The removal of the generator asks for comfort under the caps `easy` and `medium` and has no switch
+to turn that off. The puzzles without it come from a removal of this crate, which makes the same
+tests but this one, on the same boards and with the same random numbers. The tests compare it with
+the removal of the generator: under the other caps the two give the same puzzles, and under these
+two they do as soon as the condition is added.

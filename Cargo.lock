@@ -145,6 +145,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "guchopa-analysis"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "guchopa-core",
+ "guchopa-generator",
+ "guchopa-solver",
+]
+
+[[package]]
 name = "guchopa-cli"
 version = "0.1.0"
 dependencies = [

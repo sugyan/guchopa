@@ -1,0 +1,17 @@
+[package]
+name = "guchopa-analysis"
+description = "Development tool that measures the difficulty tiers of the guchopa logic puzzles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+guchopa-core = { workspace = true }
+guchopa-generator = { workspace = true }
+guchopa-solver = { workspace = true }
+clap = { workspace = true }
+
+[lints]
+workspace = true

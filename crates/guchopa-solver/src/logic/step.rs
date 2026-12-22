@@ -4,6 +4,8 @@ use std::fmt;
 
 use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 
+use super::{techniques, three};
+
 /// Every technique with its tier, in the order of the type, which is the
 /// order of the ladder of either game.
 ///
@@ -326,6 +328,19 @@ impl Technique {
     /// technique that its solution needs.
     pub const fn difficulty(self) -> Difficulty {
         TIERS[self as usize].1
+    }
+
+    /// Whether a what-if follows the technique: whether the deductions of
+    /// its chain can be of this technique. In the two-hand game a what-if
+    /// follows the techniques of the ladder up to [`Technique::LastPair`];
+    /// it never lists the completions of a line, counts groups or blocks, or
+    /// makes another assumption. In the three-hand game it follows those up
+    /// to [`Technique::LinkedLastPlace`]; it never looks through more than
+    /// one sign, reasons about the units of a line, lists its completions or
+    /// makes another assumption. [`Technique::Sign`], which is on both
+    /// ladders, is followed in both games.
+    pub fn is_followed(self) -> bool {
+        techniques::IN_CHAIN.contains(&self) || three::techniques::IN_CHAIN.contains(&self)
     }
 }
 
@@ -1191,6 +1206,28 @@ mod tests {
         // Every tier has a technique.
         for tier in Difficulty::ALL {
             assert!(tiers.contains(&tier), "{tier}");
+        }
+    }
+
+    #[test]
+    fn a_what_if_follows_the_techniques_of_the_two_lowest_tiers() {
+        let followed = |ladder: &[Technique]| -> Vec<Technique> {
+            let followed = ladder.iter().filter(|technique| technique.is_followed());
+            followed.copied().collect()
+        };
+        assert_eq!(followed(&Technique::LADDER), Technique::LADDER[..9]);
+        assert_eq!(
+            followed(&Technique::THREE_HAND_LADDER),
+            Technique::THREE_HAND_LADDER[..5]
+        );
+        assert_eq!(Technique::LADDER[..9], *techniques::IN_CHAIN);
+        assert_eq!(
+            Technique::THREE_HAND_LADDER[..5],
+            three::techniques::IN_CHAIN
+        );
+        for technique in Technique::ALL {
+            let low = technique.difficulty() <= Difficulty::Medium;
+            assert_eq!(technique.is_followed(), low, "{technique}");
         }
     }
 
