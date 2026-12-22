@@ -173,8 +173,12 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
                     .unwrap_or_else(|| panic!("{heading}: the solver has no step"));
                 assert_eq!(*line, step_line(&step), "{heading}");
                 // The board is one that can come up in a game: it can be
-                // completed.
-                assert_eq!(exact.count(&puzzle, 1), 1, "{heading}");
+                // completed. Those of the what-ifs, and no others, have a
+                // single solution, which a hint asks for.
+                let solutions = exact.count(&puzzle, 2);
+                assert!(solutions > 0, "{heading}");
+                let is_what_if = matches!(step.reason, Reason::WhatIf { .. });
+                assert_eq!(solutions == 1, is_what_if, "{heading}");
                 chains = chain_lines(&step);
                 shown.push(step.technique);
             }

@@ -21,7 +21,9 @@ that of the hardest one it needs. If you do not know the rules yet, start with
 Every example is a board with a step below it. It is the first step that the solver, the program
 behind the hints, takes there. Most of these boards are almost empty, so that nothing distracts
 from the cells that matter; they are not whole puzzles. The name in brackets behind each title is
-the one that the command-line tool prints.
+the one that the command-line tool prints. A hint, from the tool or in the app, needs a puzzle with
+exactly one solution. Of these boards only the two in the last section are such puzzles, so the tool
+gives a hint for them and refuses the others.
 
 The solver always takes the first technique of this list that works anywhere on the board. You can
 use them in any order.
