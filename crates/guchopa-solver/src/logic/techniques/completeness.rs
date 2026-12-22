@@ -18,7 +18,7 @@ use guchopa_core::{Hand, HandSet};
 
 use super::testing::{Sketch, every_line, sampled_lines};
 use super::{IN_LINE, Instance, scan_line};
-use crate::logic::step::Technique;
+use crate::logic::step::{Difficulty, Technique};
 use crate::testing::Lcg;
 
 /// The line of `sketch` after the first `rungs` techniques of the ladder
@@ -157,6 +157,35 @@ fn the_ladder_finds_every_forced_cell_of_a_small_line() {
         missed: 16,
     };
     assert_eq!(tally, expected);
+}
+
+/// The techniques of the tier hard have nothing to do in a line of four
+/// cells, nor in one of six cells without a sign: the easier ones find
+/// every forced cell there. This is why no puzzle of 4x4 and no puzzle of
+/// 6x6 without signs is rated hard.
+#[test]
+fn a_line_of_four_and_one_of_six_without_signs_need_no_hard_technique() {
+    let easier = |technique: &&Technique| technique.difficulty() <= Difficulty::Medium;
+    let rungs = IN_LINE.iter().take_while(easier).count();
+    assert!(!IN_LINE[rungs..].iter().any(|technique| easier(&technique)));
+
+    let mut lines = 0;
+    let mut check = |sketch: &Sketch| {
+        if sketch.completions().is_empty() {
+            return;
+        }
+        let easier = climb(sketch, rungs);
+        let all = climb(sketch, IN_LINE.len());
+        assert_eq!(easier.cells, all.cells, "{sketch:?}");
+        lines += 1;
+    };
+    every_line(4, &mut check);
+    every_line(6, &mut |sketch| {
+        if sketch.signs.iter().all(Option::is_none) {
+            check(sketch);
+        }
+    });
+    assert!(lines > 662, "{lines} lines");
 }
 
 /// Prints the tally of the sampled lines of each size; `--nocapture` shows
