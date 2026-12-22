@@ -147,7 +147,7 @@ pub fn default_sizes() -> &'static [u8] {
     supported_sizes(TWO)
 }
 
-/// Reads a board size of which full boards of the two-hand game can be drawn.
+/// Reads a board size of which full boards can be drawn.
 pub fn parse_size(text: &str) -> Result<u8, String> {
     let sizes = sampled_sizes(TWO);
     text.parse()

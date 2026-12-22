@@ -68,9 +68,10 @@ row copies the rock at its left end to the next cell, and two papers complete th
 
 A second game with scissors (`S`) is planned and cannot be played yet: every row and column holds
 each of the three hands equally often, and a sign says either that two neighbours tie or which of
-them wins. The board types, the text format and the exact solver know this game already, and the
-generator can draw its full boards. The logic solver, the function that makes the puzzles and
-everything built on them refuse it with a message that says so.
+them wins. The board types, the text format, the exact solver and the logic solver know this game
+already, and the generator can draw its full boards. The function that makes the puzzles, the
+WebAssembly module, the command-line tool and the analysis program refuse it with a message that
+says so.
 
 ## Repository layout
 

@@ -4,7 +4,8 @@ The measurements behind the difficulty tiers of guchopa logic puzzles: how often
 reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
 chains of a what-if are, and what the comfort condition is worth. The program is made for the
 development of the generator and the solver. Nothing depends on it, and it changes nothing about
-the puzzles.
+the puzzles. It measures the two-hand game only; for the three-hand game, the solver has
+[an example](../guchopa-solver/README.md#three-hands) with measurements of its own.
 
 | Command | What it does |
 |---|---|
@@ -69,9 +70,9 @@ another version of the generator.
 
 **What is covered.** The sizes are those of the capability table of the generator, so a size that
 the generator offers later is in the tables without a change here. `--sizes` takes any size of
-which full boards of the two-hand game can be drawn, also one that is not offered: the parts
-`minimal`, `limits`, `yield` and `times` measure it as well, which is what a decision about the
-table needs, and the parts about the puzzles of `generate` leave it out.
+which full boards can be drawn, also one that is not offered: the parts `minimal`, `limits`,
+`yield` and `times` measure it as well, which is what a decision about the table needs, and the
+parts about the puzzles of `generate` leave it out.
 
 **How much.** Every table says how many puzzles it is about and at which seed they start, which
 is 0 unless `--first-seed` says otherwise. The work for a puzzle grows fast with the board, so a
@@ -100,8 +101,8 @@ guchopa-analysis puzzle [FILE]
 Reads a puzzle in the text format of `guchopa-core` from a file, or from standard input, and
 prints what the report averages over many puzzles for this one: the line of the table on
 texture, the steps of every technique, and every what-if step with its chain, one deduction on a
-line. The puzzle has to have exactly one solution. In the chains, `r3c5=P` is a paper in the
-third row and the fifth column.
+line. The puzzle has to have exactly one solution, and a puzzle of the three-hand game is refused.
+In the chains, `r3c5=P` is a paper in the third row and the fifth column.
 
 This puzzle comes from
 `guchopa generate --size 4 --seed 3 --difficulty expert`:

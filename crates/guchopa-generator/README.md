@@ -89,8 +89,8 @@ Everything else is refused with `GenerateError::Unsupported` before a random num
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.
 
 The steps behind `generate` reach further than the table. `sample_solution` and `reduce` already
-work for the three-hand game, both at every size of that game; `generate` does not offer it,
-because the logic solver cannot rate it yet. And `sample_solution` draws the boards of the
+work for the three-hand game, both at every size of that game, and the logic solver rates its
+puzzles; `generate` does not serve that game yet. And `sample_solution` draws the boards of the
 two-hand game from 10x10 to 16x16, for which the table has no line yet.
 
 The table is a decision with a rule behind it. A difficulty is listed for a size and a style

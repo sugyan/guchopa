@@ -119,6 +119,9 @@ fn chain_lines(step: &Step) -> Vec<String> {
             format!("contradiction: {rock} and {paper} at once")
         }
         Contradiction::Rule { violation } => format!("contradiction: {violation}"),
+        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
+            panic!("a contradiction of the three-hand game")
+        }
     });
     lines
 }

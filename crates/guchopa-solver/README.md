@@ -49,8 +49,10 @@ assert_eq!(solver.count(&open, usize::MAX), 8);
 | `Solver` | The interface of a solver: up to a given number of solutions of a puzzle. |
 | `ExactSolver`, `Uniqueness` | The solver that finds every solution, and its answer to the question whether a puzzle has none, one or several. |
 | `logic::LogicSolver`, `logic::LogicConfig`, `logic::SolveResult` | The solver that fills a board step by step with techniques that a person can follow, the limits it works within, and what it made of a puzzle. |
-| `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, the cells it fills and the reason, which is enough to check the step. |
-| `logic::Technique`, `logic::Difficulty` | The techniques in the order in which the solver tries them, and the five tiers of difficulty. |
+| `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, what it does to which cells and the reason, which is enough to check the step. |
+| `logic::Technique`, `logic::Difficulty` | The techniques of both games in the order in which the solver tries them, and the five tiers of difficulty. |
+| `logic::Excluded`, `logic::Exclusion`, `logic::Marks` | For the three-hand game: a hand that an empty cell cannot hold with the certificate for it, and the hands that earlier steps have ruled out. |
+| `logic::Unit`, `logic::UnitState`, `logic::UnitStatus` | For the three-hand game: empty cells of a line that signs tie together, and what a step says about each of the three ways to fill them. |
 | `logic::Hint`, `logic::HintError`, `logic::InvalidBoard` | What the solver tells a player about a board in progress, and why it has no answer for a puzzle or a board. |
 
 ## Line tables
@@ -114,9 +116,12 @@ that has to answer quickly should measure these sizes before it offers them.
 
 ## Logic solver
 
-`logic::LogicSolver` solves a puzzle of the two-hand game the way a person does. It knows a
-ladder of techniques, each a piece of reasoning about one row or column that can be followed
-without trying anything out. It looks for the first place where the cheapest technique applies,
+`logic::LogicSolver` solves a puzzle the way a person does. Each of the two games has a ladder of
+techniques. This section describes the solver with the ladder of the two-hand game; what is
+different with three hands is the subject of [Three hands](#three-hands).
+
+A technique is a piece of reasoning about one row or column that can be followed without trying
+anything out. The solver looks for the first place where the cheapest technique applies,
 fills the cells that follow there, and starts over from the bottom of the ladder. The search
 order is fixed: the techniques in the order of the ladder, for each technique the rows from top
 to bottom and then the columns from left to right, and within a line the order in which the
@@ -188,7 +193,8 @@ step was found on, with nothing but the puzzle and the placed cells and with no 
 solver, down to every move of a what-if. `first_step` follows the definition of the solver to
 the letter and returns the step that a solver has to take first on a board, and `instances`
 lists every instance of the techniques 1 to 12 on a board by the same definition; both are slow
-and exist to be compared with. The tests of this crate hold every step of the solver on
+and exist to be compared with. For the three-hand game each of them has a form with marks, such
+as `verify_step_with_marks`. The tests of this crate hold every step of the solver on
 generated puzzles to the reader and to `first_step`, and the comfort condition to its
 definition written out on these lists.
 
@@ -209,12 +215,12 @@ The solver answers six questions:
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
 whether a puzzle is at most that hard. The configuration also holds the two limits on the length
-of a chain and the largest number of completions that a step lists. Puzzles of the three-hand
-game are refused with the error `logic::Unsupported`.
+of a chain, the largest number of completions that a step lists and, for three hands, the largest
+number of fits. All questions are answered for both games.
 
-The program `guchopa-analysis` measures the solver: how it rates puzzles from which no clue can
-be removed, how often each technique makes a step, how long the chains of the what-if steps are
-and how long a call takes. Its tables are in the
+The program `guchopa-analysis` measures the solver on puzzles of the two-hand game: how it rates
+puzzles from which no clue can be removed, how often each technique makes a step, how long the
+chains of the what-if steps are and how long a call takes. Its tables are in the
 [record of the calibration](../../docs/logic-solver-analysis.md), which also has the reasons for
 the tiers and the limits. The command `report minimal` gives these ratings for puzzles with hands
 and signs that were made without asking the solver, 3,000 at 6x6 and 1,000 at 8x8:
@@ -320,6 +326,11 @@ instance of every board, which is the path of the solver, and the one that takes
 instance, which belongs to the last technique of the ladder that has one, in the last line that
 has one.
 
+With three hands `instances` lists the techniques 1 to 10 of that ladder, and an instance can
+rule a hand out instead of filling a cell. The cells of an instance are all cells to which it
+does something. Up to the medium tier every instance of either game fills cells and does nothing
+else.
+
 This is a filter on two orders of play and not a property of every order. A player who takes
 the deductions in another order can still come to a board with one place to look; the README
 of `guchopa-generator` reports how often that happens on its puzzles. A what-if takes no part
@@ -396,14 +407,220 @@ did, and none at 4x4. `Hint::Stuck` was not seen on any board of that sample, bu
 it out: a what-if could also stop leading to a contradiction. A caller should keep an answer for
 it, such as revealing a cell.
 
-The notes of the board are not read: they tell what the player thinks, and nothing is concluded
-from them. A board of another size, or one that does not hold every given of the puzzle, is
-refused with `HintError::InvalidBoard`, and a puzzle of the three-hand game with
-`HintError::Unsupported`. Both are checked before the puzzle is solved.
+The notes of the board tell what the player thinks, and nothing is concluded from them. In the
+two-hand game they are not read at all; what they do with three hands is described
+[below](#hints-and-notes-with-three-hands). A board of another size, or one that does not hold every
+given of the puzzle, is refused with `HintError::InvalidBoard` before the puzzle is solved.
 
 The hints of a game that starts at the givens and follows every hint are the steps of
 `solve_with_difficulty`, for as long as the solver has a step. On a puzzle that it does not
 rate they can go on where its steps end.
+
+### Three hands
+
+A cell of the three-hand game that does not hold a hand still has two left. So most of what the
+placed cells and the signs say about an empty cell is what it *cannot* hold, and the techniques
+of this game start from there.
+
+Before a technique looks at a board, the solver notes for every empty cell the hands that are
+*excluded* in it. This bookkeeping, the *exclusion table*, is no step. Every exclusion comes with
+one certificate, a `logic::Exclusion`, and has a *reach*, the number of signs that the
+certificate looks through. In the table, `q` is how often a full line holds each hand, which is a
+third of the size of the board, and a *link* is a sign that fixes the hand at its other end: `=`,
+`<` or `>`, but not `x`.
+
+| Kind | Reach | The hand is excluded in the cell because |
+|---|---|---|
+| `noted` | 0 | an earlier step has ruled it out there |
+| `quota` | 0 | the row or the column of the cell holds it `q` times already |
+| `triple` | 0 | two placed cells next to the cell hold it and would make three in a row with it |
+| `differ` | 0 | an `x` joins the cell to a placed cell that holds it |
+| `pair-quota` | 1 | an `=` joins the cell to an empty cell, both would hold it, and their line lacks it only once |
+| `pair-capped` | 1 | an `=` joins the cell to an empty cell, and the two would make three in a row with the cell before or behind them |
+| `linked` | 1 more than the certificate it rests on | a link joins the cell to an empty cell that would then have to hold a hand that is excluded there |
+
+The table is made in rounds, one for every reach, and an exclusion keeps the first certificate
+of the smallest reach in a fixed order: the kinds in the order above, the row of the cell before
+its column, and its neighbours in the order left, right, up, down. A board therefore always gives
+the same certificates. An exclusion is not remembered: every board gets a table of its own.
+
+| # | Technique | Tier | Premise and conclusion |
+|---|---|---|---|
+| 1 | `sign` | easy | One end of a link is placed: the other end holds the hand that the link asks for. |
+| 2 | `last-hand` | easy | Two of the three hands are excluded in a cell, with reach 0: it holds the third. |
+| 3 | `last-place` | easy | A line needs a hand as many times more as it has empty cells in which the hand is not excluded, with reach 0: it goes into all of them. |
+| 4 | `linked-last-hand` | medium | As 2, with exclusions of reach 1 at most. |
+| 5 | `linked-last-place` | medium | As 3, with exclusions of reach 1 at most. |
+| 6 | `chained-last-hand` | hard | As 2, with every exclusion of the table. |
+| 7 | `chained-last-place` | hard | As 3, with every exclusion of the table. |
+| 8 | `line-count` | hard | A line needs a hand some times more. A state of a unit is impossible when it holds the hand too often beside the least that the other units of the line hold, or not often enough beside the most that they hold. |
+| 9 | `hand-fit` | hard | The ways to put the missing hands of one kind into a line, the *fits*, are few enough to list. A state of a unit that agrees with none of them is impossible. |
+| 10 | `line-fit` | hard | The completions of a line are few enough to list. A cell that holds the same hand in all of them takes it, and any other loses the hands that it holds in none. |
+| 11 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell loses the hand. |
+| 12 | `what-if-long` | master | The same with a longer chain. |
+
+A place belongs to the first of the three forms that shows it: a cell that is left with one hand
+at reach 0 is a `last-hand` and nothing else. The solver goes through the board line by line for
+`sign`, with the rows before the columns; cell by cell in row-major order for the forms of
+`last-hand`; for those of `last-place`, for `line-count` and for `hand-fit` line by line, and in
+each line rock before paper before scissors; and line by line for `line-fit`.
+
+The techniques 8 to 10 look at a line as a whole and use every exclusion of the table. A *unit* of
+a line is a run of consecutive empty cells, as long as possible, in which links join the
+neighbours. A placed cell, a slot without a sign and an `x` end a unit, and an empty cell can be a
+unit of its own. The hand in the first cell of a unit fixes the others, so a unit has three
+*states*. A state with a hand that is excluded in its cell is *dead*; the others are *live*, and
+the premises above speak of these alone. What follows from the impossible states is the same for
+`line-count` and `hand-fit`: a unit that is left with one state takes its hands, and in a unit that
+is left with two every cell loses its hand under the third. Where a unit would be left with none,
+the board has no solution and the technique says nothing.
+
+A fit is a set of as many empty cells as the line still needs of the hand. Inside every unit it is
+where one of the live states has the hand, and together with the placed cells it makes no three in
+a row. A completion keeps every rule inside the line, the `x` signs included, and gives no cell an
+excluded hand. A `hand-fit` lists at most `max_fits` fits and a `line-fit` at most
+`max_completions` completions, 3 each unless the configuration says otherwise.
+
+These limits cost little. A line *says something new* when an empty cell has a hand that is not
+excluded there and that no valid completion of the line gives it. With links alone and no mark,
+every line of six cells that says something new has an instance of one of the ten techniques,
+104,712 of 104,712. With `x` signs as well, which tie no unit together, 1,308 of 494,718 have
+none, and of random lines of nine and twelve cells with signs and marks of every kind fewer than
+one in a hundred. Without the limit on the completions there is no such line.
+
+These three techniques can rule a hand out in a cell without filling it, and a what-if does nothing
+else. A solution carries the eliminations along as *marks*, `logic::Marks`, and
+`next_step_with_marks` and `instances_with_marks` take them next to the placed cells.
+
+A what-if is defined like the one of the two-hand game, with these differences:
+
+- The assumptions are the hands that the table does not exclude: the empty cells in row-major order,
+  and in each cell rock before paper before scissors.
+- The rounds follow the techniques 1 to 5, so no exclusion inside a what-if looks through more than
+  one sign. Every round makes the table anew from its own board. The marks stay in force.
+- The contradictions are looked for on the board with the assumed hand alone as well, before the
+  first round. There are two more kinds, which come after the conflicts and the broken rules: an
+  empty cell in which all three hands are excluded, and a line that cannot take a hand as often
+  as it has to, because the cells that hold it and the ones in which it is not excluded are too
+  few. They carry the certificates for what is excluded. The first two kinds stand on the board,
+  but these a reader still has to see, so each of them adds one to the length, which
+  `logic::chain_length` gives.
+- An exclusion is no deduction. It is written out where it is used, and what it rests on belongs to
+  the premise of the deduction: the placed cells that its certificate names.
+- The step rules the assumed hand out. The cell is left with two hands or with one.
+
+The search gives an assumption up as soon as its what-if can be no shorter than the best so far.
+That is always safe here: a contradiction at the end of round `r` makes a length of at least `r`.
+It skips the hands of a solution as with two hands, as long as the marks are true in it.
+
+A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
+
+The example `logic_stats` measures the solver on puzzles of this game. It builds puzzles from which
+no clue can be removed, 200 at 6x6 and 40 at 9x9, and prints how the solver rates them, how often
+each technique makes a step, how long the what-if steps are and how long a call takes:
+
+```bash
+cargo run --release -p guchopa-solver --example logic_stats
+```
+
+Larger samples of such puzzles, 3,000 at 6x6 and 400 at 9x9, are rated like this:
+
+| Size | easy | medium | hard | expert | master | unrated |
+|---|---|---|---|---|---|---|
+| 6x6 | 1 % | 20 % | 20 % | 35 % | 22 % | 3 % |
+| 9x9 | 0 % | 0 % | 5 % | 11 % | 22 % | 63 % |
+
+At 6x6 the what-if steps of these puzzles have the lengths 1 to 5 in 657, 2,500, 2,340, 1,664 and
+1,076 cases and fewer after that. A call takes ten to twenty microseconds at 6x6 for a puzzle
+that needs no what-if. For each what-if the solver goes through about a hundred rounds there,
+which take about a microsecond each. On average an expert puzzle takes a few hundred microseconds
+at 6x6 and about a millisecond at 9x9, and a master puzzle one to four milliseconds.
+
+#### Hints and notes with three hands
+
+A step of this game can rule a hand out without filling the cell, and the filled cells of a board
+do not tell whether the player knows it already. The notes do. A note is the set of hands that
+the player still holds possible in an empty cell. It *shows* the elimination of every hand that
+it does not hold, and an empty note shows nothing.
+
+`hint` concludes nothing from a note, and a note is never a mistake. The solver finds its
+eliminations itself, and the notes only decide which of them the player has:
+
+1. The solver goes through the puzzle from its givens, as for a rating. The eliminations of these
+   steps that the notes show are in force from the start. They are marks like those of a
+   solution.
+2. On the board with these marks the solver looks for its first step, or failing that for the
+   shortest what-if of any length. When all actions of the step are eliminations that the notes
+   show, it is applied and not returned, and the solver looks again. Every other step is the
+   hint, also when the notes show a part of it.
+
+```rust
+use guchopa_core::{Board, Cell, Hand, HandSet, Puzzle};
+use guchopa_solver::logic::{Action, Hint, LogicSolver};
+
+let puzzle: Puzzle = "hands=3
+    +-------------+
+    | . . . S=S . |
+    |             |
+    | . . P . . . |
+    |             |
+    | . . . . . . |
+    |   v     ^   |
+    | . . . . .<. |
+    |     ^ ^ ^ v |
+    | .=. . . . . |
+    | v           |
+    | . . . . R=R |
+    +-------------+"
+    .parse()
+    .expect("the text is a puzzle");
+let solver = LogicSolver::default();
+let mut board = Board::new(puzzle.givens().clone());
+let actions = |board: &Board| match solver.hint(&puzzle, board) {
+    Ok(Hint::Step(step)) => step.actions,
+    other => panic!("the board has a step: {other:?}"),
+};
+
+// The fifth column has one more rock to come, and three of its cells that
+// signs tie together hold it, whichever of them it is.
+let cell = Cell::new(1, 4);
+assert_eq!(actions(&board), [Action::Eliminate { cell, hand: Hand::Rock }]);
+
+// Once the note of the cell says so, the next step follows from it.
+board.set_note(cell, HandSet::from_iter([Hand::Paper, Hand::Scissors]));
+assert_eq!(actions(&board), [Action::Place { cell, hand: Hand::Paper }]);
+```
+
+So a certificate `noted` in a hint speaks of a hand that the note of its cell does not hold, and
+a reader checks it there. A program that shows hints takes the hand of an elimination out of the
+note of the cell when the player accepts it, and sets a note that is empty, or would become
+empty, to the two other hands. In a game with hints alone the hints are then the steps of
+`solve_with_difficulty` one by one, and none is harder than the rating. This also holds when the
+notes are candidates that the program keeps itself, as long as these leave out only what the
+filled cells rule out. After entries of the player that the solver would have made later, a hint
+can be harder than the rating, for the reason that [Hints](#hints) gives.
+
+#### Comparing two implementations
+
+The example `step_lines` prints the steps of every puzzle of a file, of either game, as lines of
+JSON. With a second file of such lines, or with `-` for lines on standard input, it compares them
+with the steps of the solver instead, as text and as JSON values, and reports the puzzles that
+differ. This is how the solver is held against another implementation of the same definition:
+
+```bash
+cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt
+other-solver puzzles.txt | cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt -
+```
+
+With `--hints` it does the same for hints. A further file has a line for every board: the number
+of the puzzle, the rows of the board as letters, and the notes, such as
+`0 ...SS./..P.../....../....../....../....RR 1,4:PS`. The documentation of the example describes
+both kinds of lines.
+
+```bash
+cargo run --release -p guchopa-solver --example step_lines -- --hints puzzles.txt boards.txt
+cargo run --release -p guchopa-solver --example step_lines -- --hints puzzles.txt boards.txt answers.txt
+```
 
 ### JSON
 
@@ -418,16 +635,20 @@ that crate.
 | `Technique` | Its name, as in the table of the ladder: `"quota-full"`, `"what-if-short"`. |
 | `Action` | `{ "kind": "place", "cell": { "row": 1, "col": 2 }, "hand": 1 }`; the kind `eliminate` exists for the three-hand game. |
 | `Step` | `{ "technique": ..., "actions": [...], "reason": ... }` |
-| `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`. |
+| `Reason` | A map with the field `kind` and the fields of that kind of reason, under the names of the fields of `Reason`: `{ "kind": "pair", "line": { "row": 1 }, "cells": [..., ...], "hand": 0 }`. The kind is the name of the technique; both what-if techniques have the kind `what-if`, and the `linked-` and `chained-` forms of `last-hand` and `last-place` have the kind of the plain form. |
+| `Excluded` | `{ "cell": ..., "hand": 0, "why": ... }`, with an `Exclusion` in `why` |
+| `Exclusion` | `{ "kind": "noted" }`, or one of the kinds `quota`, `triple`, `differ`, `pair-quota`, `pair-capped` and `linked` with the fields of that kind: `{ "kind": "linked", "edge": ..., "via": ..., "hand": 2, "why": ... }` |
+| `Unit` | `{ "cells": [...], "states": [..., ..., ...] }`, with three times a `UnitState` in `states` |
+| `UnitState` | `{ "hands": [0, 1], "count": 1, "status": "kept" }`, or with the status `refuted`; the status `dead` comes with a further field `dead`, which holds an `Excluded` |
 | `Blocked` | `{ "cell": ..., "witness": ... }` |
 | `CappedPair` | `{ "cells": [..., ...], "cap": ... }` |
 | `Witness` | `{ "kind": "triple", "cells": [..., ..., ...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
 | `Implication` | `{ "round": 1, "action": ..., "reason": ... }` |
-| `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
+| `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }`; with three hands also `{ "kind": "no-hand", "cell": ..., "excluded": [..., ..., ...] }` and `{ "kind": "no-place", "line": ..., "hand": 0, "cells": [...], "blocked": [...] }` |
 | `Hint` | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
 
 Rows and columns are counted from zero, and every list is in the order that the documentation
 of its field gives, so a board always gives the same document. Reading is strict, as in
-`guchopa-core`: a value with named fields is read from a map of exactly these fields, and a tier
-or a technique from its name. Reading checks the shape only; whether a step that was read is
-right on a board is a question for the solver or for `logic::verify`.
+`guchopa-core`: a value with named fields is read from a map of exactly these fields, and a
+kind, a tier or a technique from its name. Reading checks the shape only; whether a step that
+was read is right on a board is a question for the solver or for `logic::verify`.

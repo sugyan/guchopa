@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use guchopa_core::{Hands, Puzzle, Rules};
+use guchopa_core::{Grid, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GeneratorParams, capabilities, generate_seeded, supported_sizes};
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique, deductions};
 
@@ -390,14 +390,34 @@ fn what_is_no_puzzle_with_one_solution_is_refused() {
     assert!(message.contains("more than one solution"), "{message}");
     let message = refused(&["puzzle"], &board("| R=.=. . |\n"));
     assert!(message.contains("no solution"), "{message}");
-    let three = Puzzle::new(
-        Rules {
-            hands: Hands::Three,
-        },
-        guchopa_core::Grid::new(6),
-        guchopa_core::Signs::new(6),
-    )
-    .expect("a size of the game");
-    let message = refused(&["puzzle"], &three.to_string());
-    assert!(message.contains("not supported"), "{message}");
+}
+
+#[test]
+fn a_puzzle_of_the_three_hand_game_is_refused_although_the_solver_rates_it() {
+    let rated = "hands=3
+        +-------------+
+        | . . . S=S . |
+        |             |
+        | . . P . . . |
+        |             |
+        | . . . . . . |
+        |   v     ^   |
+        | . . . . .<. |
+        |     ^ ^ ^ v |
+        | .=. . . . . |
+        | v           |
+        | . . . . R=R |
+        +-------------+";
+    let puzzle: Puzzle = rated.parse().expect("the text is a puzzle");
+    let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+    let rating = result.expect("the solver knows the game").difficulty;
+    assert!(rating.is_some());
+    // The game is what is wrong, also with a puzzle that has many solutions.
+    let blank = Puzzle::new(puzzle.rules(), Grid::new(6), Signs::new(6));
+    let blank = blank.expect("a size of the game").to_string();
+    for text in [rated, &blank] {
+        let message = refused(&["puzzle"], text);
+        let expected = "guchopa-analysis: puzzles with 3 hands are not supported yet\n";
+        assert_eq!(message, expected);
+    }
 }
