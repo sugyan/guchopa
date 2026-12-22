@@ -63,10 +63,39 @@ pub(crate) fn fit<K: Ord>(
         value += (other_seen - other_expected).powi(2) / other_expected.max(0.5);
         classes += 1;
     }
-    let freedom = (classes - 1) as f64;
+    (standard(value, classes - 1), classes - 1)
+}
+
+/// How well two samples of the same size fit each other, as [`fit`] says
+/// it: `counts` holds for every class how often it came up in the one and
+/// in the other. The classes that came up fewer than twenty times in both
+/// together are one class.
+pub(crate) fn fit_each_other(counts: impl Iterator<Item = [u32; 2]>) -> f64 {
+    let (mut value, mut classes) = (0.0, 0);
+    let mut add = |[first, second]: [u32; 2]| {
+        let [first, second] = [first, second].map(f64::from);
+        value += (first - second).powi(2) / (first + second);
+        classes += 1;
+    };
+    let mut rare = [0; 2];
+    for [first, second] in counts {
+        if first + second < 20 {
+            rare = [rare[0] + first, rare[1] + second];
+        } else {
+            add([first, second]);
+        }
+    }
+    if rare != [0; 2] {
+        add(rare);
+    }
+    standard(value, classes - 1)
+}
+
+/// A chi-square statistic on the scale of a standard normal variable.
+fn standard(value: f64, freedom: usize) -> f64 {
+    let freedom = freedom as f64;
     let spread = 2.0 / (9.0 * freedom);
-    let z = ((value / freedom).cbrt() - (1.0 - spread)) / spread.sqrt();
-    (z, classes - 1)
+    ((value / freedom).cbrt() - (1.0 - spread)) / spread.sqrt()
 }
 
 /// A 32-bit number for which [`Draw::below`](crate::Draw::below) with the

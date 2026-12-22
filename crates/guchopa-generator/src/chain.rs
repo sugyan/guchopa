@@ -1,5 +1,5 @@
 //! A Markov chain on full boards, for the boards that are too large to be
-//! drawn row by row. This file holds the board of the chain and the moves
+//! drawn exactly. This file holds the board of the chain and the moves
 //! and the proposals of the two-hand game; `trade.rs` adds those of the
 //! three-hand game.
 
@@ -149,7 +149,7 @@ const CYCLE_ONE_IN: u32 = 8;
 /// - **Three hands** draw switch and trade moves. At 6x6 the trade moves
 ///   alone lead from every one of the 35,599,500 boards to every other.
 ///   The switch moves alone do not: 2,700 boards have none, among them the
-///   [`diagonal_board`], where the sampler starts. One proposal in four is
+///   [`diagonal_board`], where a sample starts. One proposal in four is
 ///   a trade move. No line of a 6x6 board can hold three equal hands, so
 ///   this says nothing about how the refused moves of a larger board limit
 ///   the reach there; whether the chain reaches every board of 9x9 and of
@@ -397,7 +397,7 @@ impl SwitchChain {
 
 /// The number of proposals after which [`sample_solution`] takes the board
 /// of a chain that started at the [`diagonal_board`] as its sample:
-/// `size^5`, which is 59,049 at 9x9, 100,000 at 10x10 and 1,048,576 at
+/// `size^5`, which is 100,000 at 10x10, 248,832 at 12x12 and 1,048,576 at
 /// 16x16.
 ///
 /// The number rests on measurements and not on a proof; the example
@@ -438,15 +438,16 @@ impl SwitchChain {
 ///
 /// At 6x6 the distribution is known exactly here as well: the distance
 /// falls below 0.001 after 370 proposals, of the 7,776 that `size^5` gives.
-/// At 9x9 there are boards to compare with that another method draws exactly
-/// uniformly, and 200,000 boards of the chain cannot be told from them from
-/// 3,000 proposals on, a twentieth of `size^5`.
+/// The sampler does not need the chain at 9x9, where the boards come from
+/// [`FrequencySquares`](crate::FrequencySquares) and are exactly uniform. So
+/// they can be compared with boards of the chain, and 200,000 of these cannot
+/// be told from them from 3,000 proposals on, a twentieth of `size^5`.
 ///
 /// The slowest decay that was found has `tau` at 363 proposals at 9x9 and
 /// 1,100 at 12x12. If nothing decays more slowly, `ln(500 * sqrt(N))` times
 /// `tau` proposals bring the distance below 0.001, where `N` is the number
-/// of boards: 28 times `tau` at 9x9 and 49 times at 12x12. The proposals of
-/// the sampler are 5.8 and 4.6 times these. So they would be enough even if
+/// of boards: 28 times `tau` at 9x9 and 49 times at 12x12. `size^5`
+/// proposals are 5.8 and 4.6 times these. So they would be enough even if
 /// something decayed that much more slowly than anything that was found;
 /// that nothing does is not proven.
 ///

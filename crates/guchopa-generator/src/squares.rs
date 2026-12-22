@@ -1,4 +1,5 @@
-//! Frequency squares, among which are the boards of the three-hand game.
+//! Frequency squares, from which the boards of the three-hand game are
+//! drawn at 9x9.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -48,7 +49,8 @@ static SQUARES: [OnceLock<FrequencySquares>; 2] = [const { OnceLock::new() }; 2]
 /// `draw` gives `None` for a square that is no board. Whoever draws until a
 /// board comes gets every board with the same probability, because every
 /// attempt gives each of them with the same probability, and a square is
-/// either returned as it is or thrown away as a whole.
+/// either returned as it is or thrown away as a whole. This is how
+/// [`sample_solution`](crate::sample_solution) draws the boards of 9x9.
 ///
 /// This is a proof and not a measurement, for random numbers that are
 /// independent and uniform. It rests on four things: that the squares are
@@ -93,7 +95,8 @@ static SQUARES: [OnceLock<FrequencySquares>; 2] = [const { OnceLock::new() }; 2]
 ///    are in ascending order before. The columns then take the hands of the
 ///    choice from the first on: the rocks, the papers and the scissors.
 ///
-/// These draws and the order of the choices are part of what a seed means.
+/// These draws and the order of the choices are part of what a seed means
+/// wherever a board of 9x9 is drawn.
 ///
 /// ```
 /// use guchopa_generator::{FrequencySquares, GameRng};

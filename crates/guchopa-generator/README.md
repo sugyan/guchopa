@@ -124,7 +124,7 @@ stopped:
    Every valid board has the same chance in each try, so the boards that come out are exactly
    uniformly distributed. The number of tries grows fast with the board: about 14 at 4x4, 700
    at 6x6 and 144,000 at 8x8 with two hands, and 15,000 at 6x6 with three hands. The boards
-   above 8x8, which `generate` does not offer, are drawn in another way, which
+   above 8x8, which `generate` does not offer, are drawn in other ways, which
    [Full boards](#full-boards) describes.
 2. **Every clue.** The board is given away completely: a hand in every cell and a sign on every
    edge. With three hands a sign says which hand wins, never just that the hands differ.
@@ -252,13 +252,16 @@ a second, for a hard puzzle of that kind.
 |---|---|---|---|
 | two hands | 4, 6, 8 | rows by rejection | exactly uniform |
 | three hands | 6 | rows by rejection | exactly uniform |
+| three hands | 9 | squares by rejection | exactly uniform |
 | two hands | 10, 12, 14, 16 | chain of switch and cycle moves | randomised, not proven uniform |
-| three hands | 9, 12 | chain of switch moves and trades | randomised, not proven uniform |
+| three hands | 12 | chain of switch moves and trades | randomised, not proven uniform |
 
-`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with the exact method. No
-puzzle depends on the boards of a chain yet, because `generate` offers none of these sizes. Once
-it does, the start of the chain, its moves, the order of its draws and the number of its proposals
-are part of what a seed means, and a change to any of them needs a new `GENERATOR_VERSION`.
+`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with an exact method. No
+puzzle depends on the boards above 8x8 yet, because `generate` offers none of these sizes. Once
+it does, everything that decides which board the random numbers give is part of what a seed means:
+the order of the choices and of the draws for the squares, and the start of a chain, its moves,
+the order of its draws and the number of its proposals. A change to any of them then needs a new
+`GENERATOR_VERSION`.
 
 ### Two hands: the chain of switch and cycle moves
 
@@ -361,6 +364,47 @@ The example `sampler_stats` produces the numbers of this section.
   sampler itself, which hardly ever draws any given board of this size. Whether 14x14 and
   16x16 have boards without a switch move, and with how few cycle moves, is not known. With 25
   of them such a board would stay about once in 8 times at 14x14 and once in 6 times at 16x16.
+
+### Three hands: the squares of 9x9
+
+Without the rule about three equal hands in a row, a board of 9x9 only has to hold every hand
+three times in every row and in every column. Such a square is a *frequency square*, and
+`FrequencySquares` counts and draws them. How a square can go on after some rows depends only on
+how often every column holds every hand, and not on which column that is. So 5,022 cases stand for
+all beginnings of a square, and the squares that go on from a case are counted from those that go
+on from the cases one row later. There are 1,033,025,737,762,847,539,200 squares, and about one in
+71 is a board.
+
+**The boards are uniformly distributed, and this is a theorem.**
+
+1. Every row is drawn with the probability t / s, where s squares begin with the rows so far and t
+   of them have this row next. Over the rows of a square these fractions multiply to one divided
+   by the number of all squares, so every square comes up with the same probability.
+2. A square in which a line holds three equal hands in a row is thrown away as a whole, and the
+   next one starts from nothing. The other squares are the boards, and an attempt gives each of
+   them with the same probability.
+3. So every board comes out with the same probability, however many attempts it takes.
+
+The theorem rests on four things:
+
+- *The counts are exact.* They are whole numbers without rounding. A unit test goes through the
+  whole table and derives every count again from the rows that fit and the counts after them, so
+  the test run is a proof of the numbers.
+- *A row is drawn with the probability that the counts give.* A number below s picks how many
+  columns of each kind take which hand, in proportion to the squares that go on, and a shuffle
+  among the columns of a kind makes the rows of this choice equally likely.
+- *A number below a bound has no bias.* `Draw::below` is unbiased. For a bound above 2<sup>32</sup>
+  a number is put together from two of its results, and one that is not below the bound is
+  replaced as a whole.
+- *A rejected square is rejected as a whole.* Nothing of it is used again.
+
+It speaks of random numbers that are independent and uniform, as the statements about the other
+exact sizes do. A seed has 64 bits, which is not much more than one seed per board of 9x9, so the
+first boards of all seeds are a sample of the boards and not each of them equally often.
+
+The documentation of `FrequencySquares` says in which order the choices are and the random numbers
+are taken. An attempt ends at the first row with which a line holds three equal hands. The table
+of the counts is built on first use and kept for the rest of the process.
 
 ### Three hands: the chain of switch moves and trades
 

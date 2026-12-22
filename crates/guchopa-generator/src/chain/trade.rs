@@ -9,8 +9,8 @@ use crate::rng::Draw;
 /// likely numbers. Zero is a trade of two rows, one a trade of two columns,
 /// and the others are switch moves.
 ///
-/// The trades connect the boards: without them the diagonal board, where the
-/// sampler starts, could not be left. The switch moves are accepted about
+/// The trades connect the boards: without them the diagonal board, where a
+/// sample starts, could not be left. The switch moves are accepted about
 /// three times as often at 9x9, and with more of them the chain forgets a
 /// late board faster, while it takes longer to get away from the start. One
 /// proposal in four is a trade; the README of the crate compares this share

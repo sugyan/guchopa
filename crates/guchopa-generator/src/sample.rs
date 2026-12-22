@@ -8,6 +8,7 @@ use rand_core::Rng;
 
 use crate::chain::{SwitchChain, chain_proposals, diagonal_board};
 use crate::rng::Draw;
+use crate::squares::FrequencySquares;
 
 /// The board sizes of the two-hand game that [`sample_solution`] draws.
 const TWO_HAND_SIZES: [u8; 7] = [4, 6, 8, 10, 12, 14, 16];
@@ -21,7 +22,7 @@ const THREE_HAND_SIZES: [u8; 3] = [6, 9, 12];
 
 /// How many of the sizes of the three-hand game, from the smallest, are
 /// drawn exactly.
-const THREE_HAND_EXACT: usize = 1;
+const THREE_HAND_EXACT: usize = 2;
 
 /// The board sizes for which [`sample_solution`] draws full boards under
 /// `rules`, in ascending order: the even sizes from 4 to 16 with two hands,
@@ -35,12 +36,7 @@ pub const fn sampled_sizes(rules: Rules) -> &'static [u8] {
 
 /// The board sizes at which the boards of [`sample_solution`] are exactly
 /// uniformly distributed, in ascending order: 4, 6 and 8 with two hands,
-/// and 6 with three.
-///
-/// These are the sizes at which drawing rows until a whole board fits is
-/// fast: a board takes about 14 attempts at 4x4 and about 700 at 6x6 with
-/// two hands, 144,000 at 8x8 and 15,000 at 6x6 with three hands. The
-/// number grows too fast for the sizes after these.
+/// and 6 and 9 with three.
 pub const fn exact_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
         Hands::Two => TWO_HAND_SIZES.split_at(TWO_HAND_EXACT).0,
@@ -73,12 +69,12 @@ impl std::error::Error for NotSampled {}
 /// Draws a random full board of size `size` that keeps `rules`.
 ///
 /// At the [`exact_sizes`] every board has the same probability. At the
-/// other [`sampled_sizes`], which are 10x10 to 16x16 with two hands and 9x9
-/// and 12x12 with three, the board comes from a chain of random moves: it
-/// is randomised, and its distribution is close to the uniform one as far
-/// as that can be measured, but not proven to be.
+/// other [`sampled_sizes`], which are 10x10 to 16x16 with two hands and
+/// 12x12 with three, the board comes from a chain of random moves: it is
+/// randomised, and its distribution is close to the uniform one as far as
+/// that can be measured, but not proven to be.
 ///
-/// # The exact sizes
+/// # Rows by rejection: up to 8x8 with two hands, 6x6 with three
 ///
 /// The rows of a board are valid lines, and the [`LineTable`] lists them.
 /// An attempt draws the rows from the top, each uniformly from the table
@@ -93,13 +89,22 @@ impl std::error::Error for NotSampled {}
 /// uniformly distributed. This is exact; it does not depend on how many
 /// attempts are made.
 ///
-/// The number of attempts has no upper limit, but the chance to need many
-/// more than the numbers that [`exact_sizes`] quotes falls exponentially.
-/// A generator that does not behave like a source of random numbers, such
-/// as one that always returns the same number, can keep the function busy
-/// for ever.
+/// A board takes about 14 attempts at 4x4 and about 700 at 6x6 with two
+/// hands, 144,000 at 8x8 and 15,000 at 6x6 with three hands. The number
+/// grows too fast for the sizes after these.
 ///
-/// # The larger sizes
+/// # Squares by rejection: 9x9 with three hands
+///
+/// An attempt draws one of the [`FrequencySquares`], which hold every hand
+/// three times in every line, each with the same probability, and gives up
+/// when some line holds three equal hands in a row. The squares that are
+/// left are the boards, so the boards are uniformly distributed as well,
+/// and this is just as exact. A board takes about 71 attempts.
+///
+/// The first board of the process waits until the squares are counted,
+/// which takes about a thousand times as long as drawing a board.
+///
+/// # A chain: from 10x10 with two hands, 12x12 with three
 ///
 /// A [`SwitchChain`] starts at the [`diagonal_board`], makes
 /// [`chain_proposals`] proposals and returns the board it has reached.
@@ -107,9 +112,15 @@ impl std::error::Error for NotSampled {}
 /// three numbers with [`Draw::below`]. Each of them takes one random
 /// number, and another one when `below` has to replace it, which happens
 /// to fewer than one random number in a million. So a board takes three
-/// random numbers per proposal and hardly ever more, but the work is not
-/// the same whatever the generator returns: one that always returns zero
-/// keeps this part of the function busy for ever as well.
+/// random numbers per proposal and hardly ever more.
+///
+/// # The random numbers
+///
+/// The number of attempts has no upper limit, but the chance to need many
+/// more than the numbers above falls exponentially. A generator that does
+/// not behave like a source of random numbers, such as one that always
+/// returns the same number, can keep the function busy for ever, at any
+/// size.
 ///
 /// # Errors
 ///
@@ -137,12 +148,22 @@ pub fn sample_solution<R: Rng + ?Sized>(
     rules: Rules,
     size: u8,
 ) -> Result<Solution, NotSampled> {
-    if exact_sizes(rules).contains(&size) {
-        Ok(by_rejection(rng, rules, size))
-    } else if sampled_sizes(rules).contains(&size) {
-        Ok(by_chain(rng, rules, size))
-    } else {
-        Err(NotSampled { rules, size })
+    match (rules.hands, size) {
+        (Hands::Two, 4 | 6 | 8) | (Hands::Three, 6) => Ok(by_rows(rng, rules, size)),
+        (Hands::Three, 9) => Ok(by_squares(rng, size)),
+        (Hands::Two, 10 | 12 | 14 | 16) | (Hands::Three, 12) => Ok(by_chain(rng, rules, size)),
+        _ => Err(NotSampled { rules, size }),
+    }
+}
+
+/// A uniformly drawn board of the three-hand game: one square after the
+/// other, until one is a board.
+fn by_squares<R: Rng + ?Sized>(rng: &mut R, size: u8) -> Solution {
+    let squares = FrequencySquares::get(size).expect("the squares of 6x6 and 9x9 are counted");
+    loop {
+        if let Some(board) = squares.draw(rng) {
+            break board;
+        }
     }
 }
 
@@ -156,7 +177,7 @@ fn by_chain<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
 
 /// A uniformly drawn board: rows from the line table, starting over at the
 /// first row that breaks a column.
-fn by_rejection<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
+fn by_rows<R: Rng + ?Sized>(rng: &mut R, rules: Rules, size: u8) -> Solution {
     let table = LineTable::get(rules, size).expect("the rules allow every sampled size");
     let patterns = u32::try_from(table.len()).expect("a table has fewer than 2^32 lines");
     let n = usize::from(size);
@@ -215,7 +236,7 @@ mod tests {
 
     use super::*;
     use crate::rng::GameRng;
-    use crate::testing::{Counting, rows};
+    use crate::testing::{Counting, fit_each_other, pairs, rows};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
@@ -289,7 +310,7 @@ mod tests {
     #[test]
     fn the_exact_sizes_are_the_small_ones_among_the_sampled_sizes() {
         assert_eq!(exact_sizes(TWO), [4, 6, 8]);
-        assert_eq!(exact_sizes(THREE), [6]);
+        assert_eq!(exact_sizes(THREE), [6, 9]);
         for rules in [TWO, THREE] {
             let sampled = sampled_sizes(rules);
             assert_eq!(exact_sizes(rules), &sampled[..exact_sizes(rules).len()]);
@@ -354,6 +375,56 @@ mod tests {
                 0,
                 &["RSRPPS", "PRSPSR", "PPSRRS", "SRPSRP", "SSRRPP", "RPPSSR"],
             ),
+            // The boards from the squares: a change to the order of the
+            // choices or to the order of the draws shows here.
+            (
+                THREE,
+                9,
+                0,
+                &[
+                    "SPSRSPPRR",
+                    "SRRPRPPSS",
+                    "RSRSPSRPP",
+                    "PPSPSRSRR",
+                    "SRPPRSPRS",
+                    "RSSRPRSPP",
+                    "PSPSRPRSR",
+                    "RPPRSRSSP",
+                    "PRRSPSRPS",
+                ],
+            ),
+            (
+                THREE,
+                9,
+                1,
+                &[
+                    "RSRPSRPPS",
+                    "RPPSRPSSR",
+                    "SRPRPPSRS",
+                    "PPRSPSRRS",
+                    "RRSPRSPSP",
+                    "SSPRPRPSR",
+                    "SRSPSPRRP",
+                    "PPSRRSSPR",
+                    "PSRSSRRPP",
+                ],
+            ),
+            (
+                THREE,
+                9,
+                2,
+                &[
+                    "PSPRSRSRP",
+                    "RPRRSPSPS",
+                    "RPSSPSRRP",
+                    "SRPRPSPSR",
+                    "SRRPSPRSP",
+                    "PSPSRSPRR",
+                    "RRSSPRPPS",
+                    "SPSPRPRSR",
+                    "PSRPRRSPS",
+                ],
+            ),
             // The boards of the chain: a change to its moves, to the order
             // of its draws, to its start or to the number of its proposals
             // shows here.
@@ -412,54 +483,6 @@ mod tests {
             ),
             (
                 THREE,
-                9,
-                0,
-                &[
-                    "PSRRPRSSP",
-                    "SSPPRRPRS",
-                    "RPRSSPRPS",
-                    "PRSPRSPSR",
-                    "PRSSPPRSR",
-                    "SPRSPSRRP",
-                    "RPPRSRSPS",
-                    "SRPRSSPPR",
-                    "RSSPRPSRP",
-                ],
-            ),
-            (
-                THREE,
-                9,
-                1,
-                &[
-                    "SRPRSPSRP",
-                    "SRSPPRPSR",
-                    "RPSSRSRPP",
-                    "SSRSPRPPR",
-                    "PRRPSSPRS",
-                    "RSPRSRSPP",
-                    "RPSPRPRSS",
-                    "PSPRRPRSS",
-                    "PPRSPSSRR",
-                ],
-            ),
-            (
-                THREE,
-                9,
-                2,
-                &[
-                    "PRSPRPRSS",
-                    "PSPRRSSPR",
-                    "RPRSSPPSR",
-                    "SPRSPSRRP",
-                    "SRPRSRPPS",
-                    "RPSPRRPSS",
-                    "SRSSPPRPR",
-                    "PSRRPSSRP",
-                    "RSPPSRSRP",
-                ],
-            ),
-            (
-                THREE,
                 12,
                 0,
                 &[
@@ -504,6 +527,27 @@ mod tests {
     }
 
     #[test]
+    fn the_boards_of_2000_seeds_with_three_hands_at_size_9_are_pinned() {
+        // The hands of all boards as one number, by the hash FNV-1a, and
+        // each board once more against the rules in plain words.
+        let mut digest = 0xcbf2_9ce4_8422_2325_u64;
+        for seed in 0..2_000 {
+            let board = sample_solution(&mut GameRng::new(seed), THREE, 9).unwrap();
+            for (_, hand) in board.iter() {
+                digest = (digest ^ hand as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+            for line in Line::all(9) {
+                let line: String = board.line(line).map(Hand::letter).collect();
+                for hand in ["R", "P", "S"] {
+                    assert_eq!(line.matches(hand).count(), 3, "seed {seed}: {line}");
+                    assert!(!line.contains(&hand.repeat(3)), "seed {seed}: {line}");
+                }
+            }
+        }
+        assert_eq!(digest, 0x53b2_772c_1f2c_4bc5);
+    }
+
+    #[test]
     fn a_board_of_the_chain_takes_three_numbers_per_proposal() {
         // `below` replaces at most 256 of the 2^32 random numbers for the
         // bounds of a proposal at these sizes, and none of them comes up
@@ -514,6 +558,7 @@ mod tests {
             (TWO, 0, 10),
             (THREE, 0, 6),
             (THREE, 0, 9),
+            (THREE, 0, 12),
         ] {
             let mut rng = Counting::new(GameRng::new(seed));
             let board = if exact_sizes(rules).contains(&size) {
@@ -528,14 +573,15 @@ mod tests {
 
     #[test]
     fn a_generator_gives_one_board_after_the_other() {
-        let mut rng = GameRng::new(1);
-        let first = sample_solution(&mut rng, TWO, 6).unwrap();
-        let second = sample_solution(&mut rng, TWO, 6).unwrap();
-        assert_ne!(first, second);
-        assert_eq!(
-            first,
-            sample_solution(&mut GameRng::new(1), TWO, 6).unwrap()
-        );
+        for (rules, size) in [(TWO, 6), (THREE, 9)] {
+            let mut rng = GameRng::new(1);
+            let first = sample_solution(&mut rng, rules, size).unwrap();
+            let second = sample_solution(&mut rng, rules, size).unwrap();
+            assert_ne!(first, second);
+            let mut rng = GameRng::new(1);
+            assert_eq!(sample_solution(&mut rng, rules, size).unwrap(), first);
+            assert_eq!(sample_solution(&mut rng, rules, size).unwrap(), second);
+        }
     }
 
     #[test]
@@ -644,15 +690,22 @@ mod tests {
     }
 
     #[test]
+    fn boards_from_the_squares_have_the_same_statistics() {
+        // The method of 9x9, at the size at which every square is a board.
+        have_the_statistics_of_uniform_boards(|rng| by_squares(rng, 6));
+    }
+
+    #[test]
     fn boards_of_the_chain_with_three_hands_have_the_same_statistics() {
         // The chain as it runs for the large boards of three hands, at the
         // size at which these statistics are known.
         have_the_statistics_of_uniform_boards(|rng| by_chain(rng, THREE, 6));
     }
 
-    #[test]
-    #[ignore = "draws 100,000 boards of size 6 with the chain, which takes minutes without optimisation"]
-    fn the_chain_draws_the_lines_of_three_hands_at_size_6_evenly() {
+    /// Holds 100,000 boards of the three-hand game at 6x6 from `draw` to
+    /// the exact numbers of the patterns of every line and of the equal
+    /// hands in every two neighbouring lines.
+    fn have_the_lines_of_uniform_boards(draw: impl Fn(&mut GameRng) -> Solution) {
         // No line of this size can hold three equal hands, so exchanging
         // columns and renaming the hands turns every pattern of a row into
         // every other, and the 90 patterns of a line are equally likely.
@@ -665,7 +718,7 @@ mod tests {
         let mut patterns = BTreeMap::new();
         let mut equal = [[0_i64; 7]; 10];
         for _ in 0..draws {
-            let solution = by_chain(&mut rng, THREE, 6);
+            let solution = draw(&mut rng);
             for line in Line::all(6) {
                 let pattern: String = solution.line(line).map(Hand::letter).collect();
                 *patterns.entry((line, pattern)).or_insert(0_i64) += 1;
@@ -698,6 +751,52 @@ mod tests {
             assert_eq!(counts[5], 0, "five equal hands force the sixth");
             assert!(statistic < 30.0, "pair {pair}: chi-square {statistic}");
         }
+    }
+
+    #[test]
+    #[ignore = "draws 100,000 boards of size 6 with the chain, which takes minutes without optimisation"]
+    fn the_chain_draws_the_lines_of_three_hands_at_size_6_evenly() {
+        have_the_lines_of_uniform_boards(|rng| by_chain(rng, THREE, 6));
+    }
+
+    #[test]
+    #[ignore = "draws 100,000 boards of size 6 from the squares, which takes several seconds without optimisation"]
+    fn the_squares_draw_the_lines_of_size_6_evenly() {
+        have_the_lines_of_uniform_boards(|rng| by_squares(rng, 6));
+    }
+
+    #[test]
+    #[ignore = "draws 4,000,000 boards of size 6, which takes a minute without optimisation"]
+    fn the_squares_draw_the_35599500_boards_of_size_6_equally_often() {
+        // Every single board is a class of this chi-square statistic, and
+        // as fewer than one draw is expected for each, it counts how often
+        // two draws give the same board. With 35,599,499 degrees of freedom
+        // it has the mean 35,599,499 and the standard deviation 8,438, and
+        // four of these are allowed: about 224,700 pairs of equal boards are
+        // expected, and 474 is the standard deviation of their number. If the
+        // chances of the boards had a standard deviation of a tenth of their
+        // mean, there would be a hundredth more pairs, which is 4.7 of
+        // these standard deviations.
+        let (boards, draws) = (35_599_500_i64, 4_000_000_i64);
+        let mut rng = GameRng::new(66);
+        let mut drawn: Vec<u128> = (0..draws)
+            .map(|_| {
+                let board = by_squares(&mut rng, 6);
+                board
+                    .iter()
+                    .fold(0, |key, (_, hand)| key << 2 | hand as u128)
+            })
+            .collect();
+        drawn.sort_unstable();
+        let counts = drawn.chunk_by(|a, b| a == b).map(|same| same.len() as i64);
+        let sum: i64 = counts.map(|count| count * count).sum();
+        let statistic =
+            i128::from(sum) * i128::from(boards) / i128::from(draws) - i128::from(draws);
+        let mean = i128::from(boards - 1);
+        assert!(
+            (statistic - mean).abs() <= 4 * 8_438,
+            "chi-square {statistic}"
+        );
     }
 
     #[test]
@@ -812,7 +911,7 @@ mod tests {
         let mut rng = GameRng::new(8);
         for _ in 0..draws {
             count(0, &by_chain(&mut rng, TWO, 8));
-            count(1, &by_rejection(&mut rng, TWO, 8));
+            count(1, &by_rows(&mut rng, TWO, 8));
         }
         for line in Line::all(8) {
             let chi_square: f64 = counts
@@ -826,35 +925,105 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "draws 10,000 boards of size 9, which takes minutes without optimisation"]
-    fn boards_of_size_9_have_as_many_equal_neighbours_as_uniform_ones() {
-        // The example `sampler_stats` draws boards of this size exactly
-        // uniformly by another method, and a million of them have 28.047
-        // pairs of neighbouring cells with the same hand on average, with a
-        // standard error of 0.004. Boards that are drawn in another way
-        // differ: with rows from the table of the lines alone there would be
-        // 28.4, and the first boards that the exact solver finds in a random
-        // order have more than 32.
-        let equal_neighbours = |solution: &Solution| {
-            let equal = |line: Line| {
-                let hands: Vec<Hand> = solution.line(line).collect();
-                hands.windows(2).filter(|pair| pair[0] == pair[1]).count()
-            };
-            Line::all(9).map(equal).sum::<usize>() as f64
-        };
-        let boards = 10_000;
-        let mut rng = GameRng::new(9);
-        let (mut sum, mut squares) = (0.0, 0.0);
-        for _ in 0..boards {
-            let equal = equal_neighbours(&sample_solution(&mut rng, THREE, 9).unwrap());
-            sum += equal;
-            squares += equal * equal;
+    /// How well `draws` boards from `first` and as many from `second` fit
+    /// each other in what they look like, on the scale of a standard normal
+    /// variable.
+    ///
+    /// The four numbers are the one for the patterns of a line, the largest
+    /// over all lines; the one for the number of places in which a line and
+    /// the next one hold the same hand, the largest over all such pairs; the
+    /// one for the number of neighbouring cells with the same hand; and the
+    /// one for the number of accepted switch moves.
+    fn compared(
+        size: u8,
+        draws: u32,
+        first: impl Fn(&mut GameRng) -> Solution,
+        second: impl Fn(&mut GameRng) -> Solution,
+    ) -> [f64; 4] {
+        // By the number of the four, the line and the value.
+        let mut counts = BTreeMap::new();
+        let mut rng = GameRng::new(size.into());
+        for _ in 0..draws {
+            for (sampler, board) in [first(&mut rng), second(&mut rng)].iter().enumerate() {
+                let mut count = |number: usize, line: usize, value: usize| {
+                    counts.entry([number, line, value]).or_insert([0; 2])[sampler] += 1;
+                };
+                let lines: Vec<Vec<Hand>> = Line::all(size)
+                    .map(|line| board.line(line).collect())
+                    .collect();
+                let mut equal = 0;
+                for (index, line) in lines.iter().enumerate() {
+                    let pattern = line.iter().fold(0, |code, hand| 3 * code + hand.index());
+                    count(0, index, pattern);
+                    // The rows come first, and then the columns.
+                    if index % usize::from(size) != 0 {
+                        let pairs = line.iter().zip(&lines[index - 1]);
+                        count(1, index, pairs.filter(|(a, b)| a == b).count());
+                    }
+                    equal += line.windows(2).filter(|pair| pair[0] == pair[1]).count();
+                }
+                count(2, 0, equal);
+                let chain = SwitchChain::new(board);
+                let switches =
+                    pairs(size).flat_map(|rows| pairs(size).map(move |cols| (rows, cols)));
+                let accepted = switches.filter(|&(rows, cols)| chain.clone().switch(rows, cols));
+                count(3, 0, accepted.count());
+            }
         }
-        let mean = sum / f64::from(boards);
-        let error = ((squares / f64::from(boards) - mean * mean) / f64::from(boards)).sqrt();
-        assert!((mean - 28.047).abs() < 4.0 * error, "{mean} +- {error}");
-        assert!(error < 0.05, "{error}");
+        let counts: Vec<([usize; 3], [u32; 2])> = counts.into_iter().collect();
+        let mut largest = [f64::NEG_INFINITY; 4];
+        for values in counts.chunk_by(|(a, _), (b, _)| a[..2] == b[..2]) {
+            let fit = fit_each_other(values.iter().map(|&(_, counts)| counts));
+            let [number, ..] = values[0].0;
+            largest[number] = largest[number].max(fit);
+        }
+        largest
+    }
+
+    // At 9x9 the four numbers are the largest of 18, of 16, of one and of
+    // one. Two samplers with the same distribution give a number above 4 once
+    // in 30,000 times for each of these 36, so once in 900 times for any.
+
+    #[test]
+    #[ignore = "draws 20,000 boards of size 6 row by row, which takes minutes without optimisation"]
+    fn the_squares_and_the_rows_give_the_same_boards_at_size_6() {
+        // Two exact samplers that have nothing in common but the random
+        // numbers.
+        let fits = compared(
+            6,
+            20_000,
+            |rng| by_squares(rng, 6),
+            |rng| by_rows(rng, THREE, 6),
+        );
+        assert!(fits.iter().all(|&fit| fit < 4.0), "{fits:?}");
+    }
+
+    #[test]
+    #[ignore = "draws 10,000 boards of size 9 with the chain, which takes minutes without optimisation"]
+    fn the_squares_and_the_chain_give_the_same_boards_at_size_9() {
+        // The boards from the squares are uniformly distributed, and those
+        // of the chain are as far as can be measured. The two methods have
+        // nothing in common, so a mistake in one of them would show here.
+        let fits = compared(
+            9,
+            10_000,
+            |rng| sample_solution(rng, THREE, 9).unwrap(),
+            |rng| by_chain(rng, THREE, 9),
+        );
+        assert!(fits.iter().all(|&fit| fit < 4.0), "{fits:?}");
+        // The boards of a chain that stops early are different, and all of
+        // the four numbers can tell.
+        let early = compared(
+            9,
+            10_000,
+            |rng| sample_solution(rng, THREE, 9).unwrap(),
+            |rng| {
+                let mut chain = SwitchChain::new(&diagonal_board(THREE, 9).unwrap());
+                chain.run(rng, 100);
+                chain.solution()
+            },
+        );
+        assert!(early.iter().all(|&fit| fit > 8.0), "{early:?}");
     }
 
     /// The mean number of cells in which the board of a chain agrees with
