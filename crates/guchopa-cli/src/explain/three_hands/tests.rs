@@ -321,6 +321,118 @@ fn a_last_place_without_a_blocked_cell_speaks_of_the_empty_ones() {
 }
 
 #[test]
+fn blocked_cells_that_say_the_same_share_a_sentence() {
+    assert_eq!(
+        told_by(
+            Technique::LastPlace,
+            (6, 0),
+            "hands=3
+            +-------------------+
+            | R<P P . P . . . . |
+            |                 v |
+            | . R S R<P . . .=. |
+            |                   |
+            | . R>S . . . . . . |
+            |   ^               |
+            | . P . . . . . . . |
+            | =         =       |
+            | . P . . R . . .>. |
+            |                 ^ |
+            | R S R S . . . . . |
+            |     ^             |
+            | . S P S>P . R=R . |
+            |   ^     ^         |
+            | . R . . S>P . S . |
+            |           ^ ^   = |
+            | . S . . . S .>. . |
+            +-------------------+",
+            "",
+        ),
+        [
+            "last-place (easy)",
+            "Row 7 holds rock in 2 cells and needs it in 1 more. The cells in columns 6 and 9 \
+             cannot be rock: in row 7, the cells in columns 7 and 8 both hold rock, and a third \
+             rock next to them would make three in a row. That leaves only the cell in column 1 \
+             for rock.",
+            "So row 7, column 1 is rock.",
+        ]
+    );
+    assert_eq!(
+        told_by(
+            Technique::LastPlace,
+            (5, 0),
+            "hands=3
+            +-------------+
+            | . R . P<S R |
+            | ^           |
+            | . . R<P R>S |
+            |     ^       |
+            | S S P>R<P R |
+            |         ^   |
+            | P . R . S>P |
+            |             |
+            | R . S=S . P |
+            |             |
+            | .<. . . . S |
+            +-------------+",
+            "PS . PS . . .
+             PS PS . . R .
+             RS PS PS RP PS .
+             . . . RS . .
+             RS . . RS RP RP
+             RS . . RS RP .",
+        ),
+        [
+            "last-place (easy)",
+            "Column 1 holds rock in 1 cell and needs it in 1 more. The cells in rows 1 and 2 \
+             cannot be rock: their notes leave rock out. That leaves only the cell in row 6 for \
+             rock.",
+            "So row 6, column 1 is rock.",
+        ]
+    );
+}
+
+#[test]
+fn a_blocked_cell_that_another_one_shows_is_told_with_it() {
+    assert_eq!(
+        told_by(
+            Technique::ChainedLastPlace,
+            (1, 5),
+            "hands=3
+            +-------------+
+            | . . P<S P . |
+            | ^       ^   |
+            | . .=. . S . |
+            |       ^     |
+            | . . . .<. R |
+            |           ^ |
+            | .>. . . . P |
+            |     ^       |
+            | . . .<. . . |
+            | = v         |
+            | . . . . P . |
+            +-------------+",
+            "",
+        ),
+        [
+            "chained-last-place (hard)",
+            "Row 2 holds scissors in 1 cell and needs it in 1 more. The cell in column 1 cannot \
+             be scissors: if it were, the ^ sign to row 1, column 1 would ask for paper there, \
+             which loses to scissors; but row 1 already holds paper in 2 cells, as many as a row \
+             may hold. The cell in column 2 cannot be scissors: if it were, the = sign to row 2, \
+             column 3 would ask for scissors there as well; but row 2 has no room for two more: \
+             it holds scissors in 1 cell and may hold it in 2. That also rules out scissors for \
+             the cell in column 3. The cell in column 4 cannot be scissors: if it were, the ^ \
+             sign to row 3, column 4 would ask for rock there, which beats scissors; then the < \
+             sign to row 3, column 5 would ask for paper there, which beats rock; but column 5 \
+             already holds paper in 2 cells, as many as a column may hold. That leaves only the \
+             cell in column 6 for scissors.",
+            "So row 2, column 6 is scissors.",
+        ]
+    );
+}
+
+#[test]
 fn three_in_a_row_names_the_two_cells() {
     // The two stand before the cell in one line and around it in the other.
     let two_lines = told(

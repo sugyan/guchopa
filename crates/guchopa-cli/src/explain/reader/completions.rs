@@ -1,5 +1,4 @@
-//! The sentences about the ways to complete a line, and about hands that are out
-//! in it because another one is.
+//! The sentences about the ways to complete a line.
 //!
 //! The reader finds the ways itself: every line that keeps the rules and has
 //! none of the hands that the text has shown to be out.
@@ -9,7 +8,6 @@ use std::collections::BTreeSet;
 use guchopa_core::{Cell, Hand, Hands, Line};
 use guchopa_solver::logic::Action;
 
-use super::lines::after_comma;
 use super::words::Word;
 use super::{Page, Read};
 
@@ -31,30 +29,9 @@ impl Page<'_> {
         self.completion.is_some_and(told)
     }
 
-    /// Further hands that the way along the signs of the last sentence has shown
-    /// to be out, and the ways to complete the line.
+    /// The ways to complete the line, the rules that leave no other way, and what
+    /// the ways have in common.
     pub(super) fn completions(&mut self, text: &str) -> Read<bool> {
-        if let Some(mut rest) = text.strip_prefix("That also rules out ") {
-            let line = self.along(text)?;
-            let way = std::mem::take(&mut self.way);
-            loop {
-                let (words, after) = self.start("{hand} for {cells}", rest).ok_or(text)?;
-                let [Word::Hand(hand), Word::Places(places)] = &words[..] else {
-                    return Err(text.to_owned());
-                };
-                for cell in places.in_line(line).ok_or(text)? {
-                    let item = (cell, *hand);
-                    self.claim(way.contains(&item) && !self.out.contains(&item), text)?;
-                    self.out.push(item);
-                }
-                if after.is_empty() {
-                    self.cell = None;
-                    return Ok(true);
-                }
-                rest = after_comma(after).ok_or(text)?;
-            }
-        }
-
         let forms = [
             "{line} can be completed in one way only, from left to right: {ways and}",
             "{line} can be completed in one way only, from top to bottom: {ways and}",

@@ -346,6 +346,7 @@ impl Page<'_> {
     fn sentence(&mut self, text: &str) -> Read<()> {
         let known = self.sign(text)?
             || self.exclusion(text)?
+            || self.also(text)?
             || self.what_a_line_needs(text)?
             || self.groups(text)?
             || self.miscount(text)?

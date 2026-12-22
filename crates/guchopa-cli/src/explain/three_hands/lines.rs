@@ -11,15 +11,13 @@
 //! `line-fit` lists the ways to complete the line, after the hands that are
 //! out there.
 
-use std::cmp::Reverse;
-
 use guchopa_core::{Cell, Hand, Line};
 use guchopa_solver::logic::{Action, Excluded, Exclusion, Unit, UnitState, UnitStatus};
 
 use super::exclusions::{self, Teller, by_likeness};
 use super::{Scene, needs};
 use crate::explain::words::{
-    capitalised, cells_or, either, either_apart, group_places, letters, line_name, listed,
+    capitalised, cells_or, either, either_apart, group_places, grouped, letters, line_name, listed,
     listed_apart, noun, places, signs_at, the_cells,
 };
 
@@ -40,7 +38,7 @@ pub(super) fn line_count(
     for miscount in miscounts(units, need) {
         text += &format!(" {}", miscount.told(line, hand, need, units));
     }
-    text + &left_over(line, units)
+    text + &what_is_left(line, units)
 }
 
 /// The reason of a `hand-fit`: like that of a `line-count`, with every way to
@@ -116,7 +114,7 @@ pub(super) fn hand_fit(
             text += &format!(" {quantity} {hand} in {cells}.");
         }
     }
-    text + &left_over(line, units)
+    text + &what_is_left(line, units)
 }
 
 /// The reason of a `line-fit`: the hands that are out in the line, and every
@@ -128,7 +126,7 @@ pub(super) fn line_fit(
     excluded: &[Excluded],
     actions: &[Action],
 ) -> String {
-    let outs = outs(scene, line, excluded);
+    let outs = exclusions::of_line(scene, line, false, excluded);
     let mut rules: Vec<String> = Vec::new();
     let needed: Vec<String> = Hand::ALL
         .into_iter()
@@ -247,60 +245,6 @@ fn inside(unit: &Unit, excluded: &Excluded) -> Excluded {
         };
     }
     at
-}
-
-/// The hands that are out in a line, each with its certificate, as sentences
-/// with a space in front of each, the first of which names the line. A hand
-/// that the certificate of another one shows to be out on its way is told with
-/// that one.
-fn outs(scene: Scene<'_>, line: Line, excluded: &[Excluded]) -> String {
-    let key = |excluded: &Excluded| (excluded.cell, excluded.hand);
-    let groups = by_likeness(excluded.iter().collect(), |excluded| excluded);
-    let (shared, single): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| group.len() > 1);
-    let mut told: Vec<(Cell, Hand)> = shared.iter().flatten().map(|item| key(item)).collect();
-    // The ones that look furthest show the most.
-    let mut single = single.concat();
-    single.sort_by_key(|item| Reverse(item.why.reach()));
-    let mut alone: Vec<(&Excluded, Vec<(Cell, Hand)>)> = Vec::new();
-    for item in single {
-        if told.contains(&key(item)) {
-            continue;
-        }
-        told.push(key(item));
-        let mut also = exclusions::on_the_way(item);
-        also.retain(|shown| {
-            !told.contains(shown) && excluded.iter().any(|other| key(other) == *shown)
-        });
-        told.extend(&also);
-        alone.push((item, also));
-    }
-    // The ones that need no look through a sign are told first.
-    alone.sort_by_key(|(item, _)| (item.why.reach(), line.position(item.cell)));
-
-    let mut out = Teller::new(scene, line, false);
-    for group in &shared {
-        out.tell(group);
-    }
-    for (item, also) in alone {
-        out.tell(&[item]);
-        // The cells that lose the same hand stand together.
-        let mut hands: Vec<(Hand, Vec<Cell>)> = Vec::new();
-        for (cell, hand) in also {
-            match hands.iter_mut().find(|(known, _)| *known == hand) {
-                Some((_, cells)) => cells.push(cell),
-                None => hands.push((hand, vec![cell])),
-            }
-        }
-        let told = |(hand, mut cells): (Hand, Vec<Cell>)| {
-            cells.sort_by_key(|&cell| line.position(cell));
-            format!("{hand} for {}", the_cells(line, &cells))
-        };
-        let parts: Vec<String> = hands.into_iter().map(told).collect();
-        if !parts.is_empty() {
-            out.add(&format!("That also rules out {}.", listed_apart(&parts)));
-        }
-    }
-    out.text()
 }
 
 /// A way to fill cells of a line that a count rules out, or several that it
@@ -524,7 +468,7 @@ fn other_choices(
 /// sentences with a space in front of each. A cell by itself needs none when
 /// it takes the hand that is counted or when two hands are left for it: the
 /// end of the hint says it in the same words.
-fn left_over(line: Line, units: &[Unit]) -> String {
+fn what_is_left(line: Line, units: &[Unit]) -> String {
     let mut text = String::new();
     for unit in units.iter().filter(|unit| unit.cells.len() > 1) {
         if unit.states.iter().any(is_refuted) {
@@ -534,20 +478,25 @@ fn left_over(line: Line, units: &[Unit]) -> String {
             text += &format!(" That leaves {only}{} in {places}.", ways_or(&kept));
         }
     }
-    for hand in Hand::ALL {
-        let cells: Vec<Cell> = units
-            .iter()
-            .filter(|unit| unit.cells.len() == 1 && unit.states.iter().any(is_refuted))
-            .filter(|unit| {
-                let mut kept = unit.states.iter().filter(|state| is_kept(state));
-                let last = kept.next().filter(|_| kept.next().is_none());
-                last.is_some_and(|state| state.count == 0 && state.hands == [hand])
-            })
-            .map(|unit| unit.cells[0])
-            .collect();
-        if !cells.is_empty() {
-            text += &format!(" That leaves only {hand} for {}.", the_cells(line, &cells));
+    // The cells by themselves that are left with another hand than the one that
+    // is counted, those with the same hand together.
+    let left = |unit: &Unit| {
+        let kept: Vec<&UnitState> = unit.states.iter().filter(|s| is_kept(s)).collect();
+        match (&unit.cells[..], &kept[..]) {
+            ([cell], [state]) if state.count == 0 => Some((state.hands[0], *cell)),
+            _ => None,
         }
+    };
+    let refuted = units
+        .iter()
+        .filter(|unit| unit.states.iter().any(is_refuted));
+    let hands = grouped(refuted.filter_map(left));
+    let parts: Vec<String> = hands
+        .iter()
+        .map(|(hand, cells)| format!("only {hand} for {}", the_cells(line, cells)))
+        .collect();
+    if !parts.is_empty() {
+        text += &format!(" That leaves {}.", listed_apart(&parts));
     }
     text
 }

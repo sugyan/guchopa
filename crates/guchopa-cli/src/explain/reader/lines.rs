@@ -814,15 +814,26 @@ impl Page<'_> {
             self.claim(only == (ways.len() == 1), text)?;
             return Ok(true);
         }
-        let form = "That leaves only {hand} for {cells}";
-        let found = self.form(form, text);
-        let Some([Word::Hand(hand), Word::Places(places)]) = found.as_deref() else {
+        let start = self.start("That leaves only {hand} for {cells}", text);
+        let Some((mut words, mut rest)) = start else {
             return Ok(false);
         };
-        for at in self.lone(places, text)? {
-            self.leaves(at, &[vec![*hand]], text)?;
+        let mut hands = Vec::new();
+        loop {
+            let [Word::Hand(hand), Word::Places(places)] = &words[..] else {
+                return Err(text.to_owned());
+            };
+            self.claim(!hands.contains(hand), text)?;
+            hands.push(*hand);
+            for at in self.lone(places, text)? {
+                self.leaves(at, &[vec![*hand]], text)?;
+            }
+            if rest.is_empty() {
+                return Ok(true);
+            }
+            let next = after_comma(rest).ok_or(text)?;
+            (words, rest) = self.start("only {hand} for {cells}", next).ok_or(text)?;
         }
-        Ok(true)
     }
 
     /// Holds `ways` to what is left for a group in which something was ruled

@@ -240,7 +240,7 @@ impl Page<'_> {
         let known = self.what_a_line_needs(told.next().ok_or(text)?)?;
         self.claim(known, text)?;
         for sentence in told {
-            let known = self.exclusion(sentence)?;
+            let known = self.exclusion(sentence)? || self.also(sentence)?;
             self.claim(known, sentence)?;
         }
         self.claim(self.signs <= 1, text)?;

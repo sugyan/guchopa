@@ -22,12 +22,15 @@
 //! A cell is named by its row and its column wherever a sign leads to it,
 //! since the signs leave the line that the text is about.
 
+use std::cmp::Reverse;
+
 use guchopa_core::{Cell, Edge, Hand, Line};
 use guchopa_solver::logic::{Excluded, Exclusion};
 
 use super::Scene;
 use crate::explain::words::{
-    capitalised, cell_name, count_of_cells, line_name, noun, places, span, symbol_on, the_cells,
+    capitalised, cell_name, count_of_cells, grouped, line_name, listed_apart, noun, places, span,
+    symbol_on, the_cells,
 };
 
 /// The sentence for `excluded`. `subject` names its cell and starts the
@@ -109,6 +112,56 @@ impl<'a> Teller<'a> {
     }
 }
 
+/// Exclusions of cells of `line`, each with its certificate, as sentences with a
+/// space in front of each. The first one names the line unless it was `named`
+/// before. Exclusions that say the same of several cells share a sentence, and one
+/// that the certificate of another shows on its way is told with that one.
+pub(super) fn of_line(scene: Scene<'_>, line: Line, named: bool, excluded: &[Excluded]) -> String {
+    let key = |item: &Excluded| (item.cell, item.hand);
+    let groups = by_likeness(excluded.iter().collect(), |item| item);
+    let shared = groups.iter().filter(|group| group.len() > 1).flatten();
+    let mut told: Vec<(Cell, Hand)> = shared.map(|item| key(item)).collect();
+    // Of the others, the ones that look furthest show the most.
+    let mut single: Vec<&Excluded> = Vec::new();
+    single.extend(groups.iter().filter(|group| group.len() == 1).flatten());
+    single.sort_by_key(|item| Reverse(item.why.reach()));
+    let mut also: Vec<(&Excluded, Vec<(Cell, Hand)>)> = Vec::new();
+    for item in single {
+        if !told.contains(&key(item)) {
+            told.push(key(item));
+            let mut shown = on_the_way(item);
+            shown.retain(|shown| {
+                !told.contains(shown) && excluded.iter().any(|other| key(other) == *shown)
+            });
+            told.extend(&shown);
+            also.push((item, shown));
+        }
+    }
+
+    let mut out = Teller::new(scene, line, named);
+    for group in &groups {
+        if group.len() > 1 {
+            out.tell(group);
+            continue;
+        }
+        let Some((_, shown)) = also.iter().find(|(item, _)| key(item) == key(group[0])) else {
+            continue;
+        };
+        out.tell(group);
+        let told = |(hand, mut cells): (Hand, Vec<Cell>)| {
+            cells.sort_by_key(|&cell| line.position(cell));
+            format!("{hand} for {}", the_cells(line, &cells))
+        };
+        // The cells that lose the same hand stand together.
+        let hands = grouped(shown.iter().map(|&(cell, hand)| (hand, cell)));
+        let parts: Vec<String> = hands.into_iter().map(told).collect();
+        if !parts.is_empty() {
+            out.add(&format!("That also rules out {}.", listed_apart(&parts)));
+        }
+    }
+    out.text()
+}
+
 /// Puts items whose exclusions can share a sentence into groups, in the order
 /// of the first item of each. They can where the same hand is out and what the
 /// board says about the one cell it says about the other: a full count of a
@@ -135,7 +188,7 @@ pub(super) fn by_likeness<T>(items: Vec<T>, excluded: impl Fn(&T) -> &Excluded) 
 
 /// The hands of further cells that the certificate of `excluded` shows to be
 /// out as well: every hand that a sign asks for on its way.
-pub(super) fn on_the_way(excluded: &Excluded) -> Vec<(Cell, Hand)> {
+fn on_the_way(excluded: &Excluded) -> Vec<(Cell, Hand)> {
     let mut shown = Vec::new();
     let (mut cell, mut hand, mut why) = (excluded.cell, excluded.hand, &excluded.why);
     while let Exclusion::Linked {

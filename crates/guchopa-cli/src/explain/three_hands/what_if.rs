@@ -14,7 +14,7 @@
 use guchopa_core::{Cell, Grid, Sign, Violation};
 use guchopa_solver::logic::{Action, Contradiction, Implication, Reason};
 
-use super::exclusions::{self, Teller};
+use super::exclusions;
 use super::{Scene, conclusion, free_cells, last_place, needs, premise};
 use crate::explain::line_of;
 use crate::explain::what_if::{Telling, WhatIf, broken_rule};
@@ -129,10 +129,6 @@ impl Telling for Chain<'_> {
                 cells,
                 blocked,
             } => {
-                let mut out = Teller::new(scene, *line, true);
-                for excluded in blocked {
-                    out.tell(&[excluded]);
-                }
                 let free = free_cells(scene, *line, blocked);
                 let need = scene.quota().saturating_sub(cells.len());
                 let left = match free.len() {
@@ -149,7 +145,7 @@ impl Telling for Chain<'_> {
                 format!(
                     "Now {}{} {left}",
                     needs(scene, *line, *hand, cells.len()),
-                    out.text()
+                    exclusions::of_line(scene, *line, true, blocked)
                 )
             }
         }

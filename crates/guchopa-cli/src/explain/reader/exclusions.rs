@@ -4,6 +4,7 @@
 
 use guchopa_core::{Cell, Hand, Line, Sign};
 
+use super::lines::after_comma;
 use super::words::{Places, Word};
 use super::{Page, Read, one, pair};
 
@@ -65,6 +66,32 @@ impl Page<'_> {
     fn cells_of(&self, places: &Places, text: &str) -> Read<Vec<Cell>> {
         let cells = places.in_line(self.along(text)?);
         cells.ok_or(format!("no cells of the line: {text}"))
+    }
+
+    /// Further hands that the way along the signs of the last sentence has shown
+    /// to be out.
+    pub(super) fn also(&mut self, text: &str) -> Read<bool> {
+        let Some(mut rest) = text.strip_prefix("That also rules out ") else {
+            return Ok(false);
+        };
+        let line = self.along(text)?;
+        let way = std::mem::take(&mut self.way);
+        loop {
+            let (words, after) = self.start("{hand} for {cells}", rest).ok_or(text)?;
+            let [Word::Hand(hand), Word::Places(places)] = &words[..] else {
+                return Err(text.to_owned());
+            };
+            for cell in places.in_line(line).ok_or(text)? {
+                let item = (cell, *hand);
+                self.claim(way.contains(&item) && !self.out.contains(&item), text)?;
+                self.out.push(item);
+            }
+            if after.is_empty() {
+                self.cell = None;
+                return Ok(true);
+            }
+            rest = after_comma(after).ok_or(text)?;
+        }
     }
 
     /// Holds what a sentence says of several cells at once to one of them. No

@@ -1117,3 +1117,41 @@ fn a_hand_that_a_way_along_the_signs_shows_is_told_with_it() {
         ]
     );
 }
+
+#[test]
+fn what_is_left_for_cells_by_themselves_is_one_sentence() {
+    assert_eq!(
+        counted(
+            Line::Col(2),
+            P,
+            "hands=3
+            +-------------+
+            | S . . P S R |
+            | ^           |
+            | R . . P=P S |
+            |         v   |
+            | . . . R R . |
+            |             |
+            | . . . S P R |
+            |   v ^       |
+            | R . . R S . |
+            |         ^   |
+            | . R<P S R . |
+            +-------------+",
+        ),
+        [
+            "line-count (hard)",
+            "Column 3 holds paper in 1 cell and needs it in 1 more. A sign ties the empty cells \
+             in rows 4 and 5 together: from top to bottom they are R P, P S or S R. The cell in \
+             row 1 cannot be scissors: row 1 already holds scissors in 2 cells, as many as a row \
+             may hold. The cell in row 2 cannot be paper: row 2 already holds paper in 2 cells, \
+             as many as a row may hold. The cell in row 3 cannot be rock: row 3 already holds \
+             rock in 2 cells, as many as a row may hold. The cell in row 5 cannot be rock: row 5 \
+             already holds rock in 2 cells, as many as a row may hold. That rules out S R in \
+             rows 4 and 5. With paper in row 1 or 3, the column would get paper in at least 2 \
+             more cells, 1 there and 1 in rows 4 and 5, but it needs only 1. That leaves only \
+             rock for the cell in row 1, and only scissors for the cell in row 3.",
+            "So in column 3, the cell in row 1 is rock, and the cell in row 3 is scissors.",
+        ]
+    );
+}

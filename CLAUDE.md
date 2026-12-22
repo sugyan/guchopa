@@ -518,7 +518,9 @@ status 1; the program does not panic on bad input.
   cell without a hand and a line without enough places are told with every certificate.
 - `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
   certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
-  where the hand that a sign asks for is stopped.
+  where the hand that a sign asks for is stopped. In a text about a line, cells of which the same
+  can be said share a sentence, and what the way of one exclusion shows of another cell of the line
+  is told with it.
 - `src/explain/reader.rs` and `src/explain/reader/` (tests): a reader who takes the words of a
   three-hand step apart again and holds every number, cell, hand and sign in them to the board. It
   knows each sentence by its form, so a sentence that it does not know fails the test: a new wording

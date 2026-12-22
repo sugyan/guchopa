@@ -20,8 +20,8 @@ use guchopa_solver::logic::{Action, Excluded, Reason, Step};
 use super::line_of;
 use super::what_if::WhatIf;
 use super::words::{
-    a_sign, capitalised, cell_name, count_of_cells, ends, line_name, listed_apart, noun, places,
-    the_cells,
+    a_sign, capitalised, cell_name, count_of_cells, ends, grouped, line_name, listed_apart, noun,
+    places, the_cells,
 };
 
 mod exclusions;
@@ -188,10 +188,7 @@ fn last_place(
     blocked: &[Excluded],
 ) -> String {
     let mut text = needs(scene, line, hand, cells.len());
-    for excluded in blocked {
-        let subject = capitalised(&the_cells(line, &[excluded.cell]));
-        text += &format!(" {}", exclusions::sentence(scene, &subject, excluded));
-    }
+    text += &exclusions::of_line(scene, line, true, blocked);
     let free = free_cells(scene, line, blocked);
     // One cell needs no count.
     let alone = free.len() == 1;
@@ -247,14 +244,7 @@ fn conclusion(line: Line, actions: &[Action]) -> String {
         let verb = if placed { "is" } else { "cannot be" };
         return format!("{} {verb} {hand}", cell_name(action.cell()));
     }
-    let mut groups: Vec<((bool, Hand), Vec<Cell>)> = Vec::new();
-    for action in actions {
-        let told = told(action);
-        match groups.iter_mut().find(|(group, _)| *group == told) {
-            Some((_, cells)) => cells.push(action.cell()),
-            None => groups.push((told, vec![action.cell()])),
-        }
-    }
+    let groups = grouped(actions.iter().map(|action| (told(action), action.cell())));
     let parts: Vec<String> = groups
         .iter()
         .map(|((placed, hand), cells)| {
@@ -279,13 +269,8 @@ fn notes(board: &Board, line: Line, actions: &[Action]) -> Option<String> {
         format!("{letters} ({})", names.join(" or "))
     };
     // The cells that are left with the same hands stand together.
-    let mut groups: Vec<(HandSet, Vec<Cell>)> = Vec::new();
-    for (cell, note) in left_over(board, actions) {
-        match groups.iter_mut().find(|(group, _)| *group == note) {
-            Some((_, cells)) => cells.push(cell),
-            None => groups.push((note, vec![cell])),
-        }
-    }
+    let left = left_over(board, actions).into_iter();
+    let groups = grouped(left.map(|(cell, note)| (note, cell)));
     if groups.is_empty() {
         return None;
     }
