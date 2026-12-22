@@ -506,9 +506,10 @@ depends on it. Its README describes the commands. `report` prints tables in Mark
 them between two marker lines of a document; `puzzle` prints the same measurements for one
 puzzle. Run it in release mode after a change to the removal, to a technique, to a limit of
 `LogicConfig` or to the comfort condition: `report --quick` for a look, `report` for the
-numbers. A number about the tiers that a document of the repository states comes from here.
+numbers.
 
-It serves the two-hand game only. Everything in it goes over `Technique::LADDER`, never over
+It serves the two-hand game only, and a number about the tiers of that game that a document of the
+repository states comes from here. Everything in it goes over `Technique::LADDER`, never over
 `Technique::ALL`, and finds the numbers of a technique by its place on that ladder (`rung`), because
 the type has the techniques of the other game as well. `puzzle` refuses a puzzle of the three-hand
 game itself, whatever the logic solver knows of it.
