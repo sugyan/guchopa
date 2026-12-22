@@ -106,11 +106,12 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
 - `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
   pushes history entries, follows the back and forward buttons and sets the title of the page.
 - `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.
-- `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server
-  only. It shows the player and the app in states that are tedious to reach by hand: every
-  fixture, both themes, a hint of every kind, and the form on engines that offer more than the
-  fixtures, that are slow or that fail. It uses the fixture engine of `guchopa-player/testing`
-  and needs no WebAssembly. Its query parameters are described at the top of the file.
+- `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server only.
+  It shows the player and the app in states that are tedious to reach by hand: every fixture of both
+  games, with and without automatic candidates, both themes, a hint of every kind, and the form on
+  engines that offer more than the fixtures, that are slow or that fail. It uses the fixture engine
+  of `guchopa-player/testing` and needs no WebAssembly. Its query parameters are described at the
+  top of the file.
 - `contract/` holds the tests that put the Rust engine and the TypeScript player side by side;
   the next section describes them.
 - `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
@@ -163,16 +164,17 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   The hints of the contract file go through the same checks on the boards of their calls. One of
   them is a what-if with a chain of more than 12 deductions, which no rating follows and which the
   engine gives where a right entry has left nothing shorter; its game is played on to the end.
-- **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
-  steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
-  of the real one with their tiers, and every fixture has to be solved by the hints of the
-  engine with the difficulty that the fixture states. Every sample step has to stand on a board
-  that the engine finds no mistake on, and to keep the order and the places of the contract. The
-  hand-built samples of a `last-pair` and of a `group-count` are compared with what the engine
-  gives: some with the shape of an answer in the contract file, some with a step that the engine
-  takes in a game on the same fixture. The two sample steps that are answers of the engine, the
-  chain that is longer than a rating follows and the chain that ends in a line that cannot be
-  completed, have to be its hints for their boards to the letter.
+- **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample steps
+  of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques of the
+  real one with their tiers, and every fixture of the two-hand game has to be solved by the hints of
+  the engine with the difficulty that the fixture states. The engine has no hints for the three-hand
+  game yet and has to refuse its fixtures. Every sample step has to stand on a board that the engine
+  finds no mistake on, and to keep the order and the places of the contract. The hand-built samples
+  of a `last-pair` and of a `group-count` are compared with what the engine gives: some with the
+  shape of an answer in the contract file, some with a step that the engine takes in a game on the
+  same fixture. The two sample steps that are answers of the engine, the chain that is longer than a
+  rating follows and the chain that ends in a line that cannot be completed, have to be its hints
+  for their boards to the letter.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

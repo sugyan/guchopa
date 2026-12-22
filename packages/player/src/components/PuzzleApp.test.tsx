@@ -878,6 +878,37 @@ describe("a request that fails", () => {
   });
 });
 
+describe("automatic candidates", () => {
+  const candidates = () => screen.getByRole("switch", { name: "Auto candidates" });
+
+  it("are as they were left when the next puzzle comes", async () => {
+    const { user } = setup();
+    await form();
+    await user.click(radio("Rock, paper and scissors"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(candidates()).toHaveAttribute("aria-checked", "false");
+    await user.click(candidates());
+
+    await user.click(button("New puzzle"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(candidates()).toHaveAttribute("aria-checked", "true");
+
+    // A puzzle of the other game in between changes nothing about that.
+    await user.click(button("New puzzle"));
+    await user.click(radio("Rock and paper"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(screen.queryByRole("switch")).toBeNull();
+    await user.click(button("New puzzle"));
+    await user.click(radio("Rock, paper and scissors"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    expect(candidates()).toHaveAttribute("aria-checked", "true");
+  });
+});
+
 describe("an initial request", () => {
   const initialRequest: GenerateRequest = {
     rules: { hands: 2 },
