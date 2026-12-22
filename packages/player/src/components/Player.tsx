@@ -32,6 +32,7 @@ import { CompletionBanner } from "./CompletionBanner.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Controls } from "./Controls.js";
 import { HintPanel, type HintPanelHandle } from "./HintPanel.js";
+import { callHost } from "./host.js";
 import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { classNames, Root, type Theme } from "./root.js";
@@ -86,6 +87,26 @@ export interface PlayerProps {
   onNewPuzzle?: (() => void) | undefined;
   /** Called once each time the board becomes solved. */
   onSolved?: ((result: SolveResult) => void) | undefined;
+  /**
+   * Called with every action that is sent to the game, in their order: the
+   * input of the person, and what the player sends on its own, which is the
+   * check in place of a hint when entries are wrong and the count of a hint
+   * that was shown. Actions that change nothing are among them. From
+   * `createGame(puzzle, solution)`, `gameReducer` comes through the same
+   * actions to the same states, so a host can record a game and replay it.
+   *
+   * Nothing is reported once the player is unmounted or hidden by an
+   * `<Activity>`: a hint that the engine still works on is given up. An error
+   * that the function throws is reported like an uncaught one, and the game
+   * goes on.
+   */
+  onAction?: ((action: GameAction) => void) | undefined;
+  /**
+   * Called each time the person asks for a hint, before the engine answers
+   * and whether or not a hint comes of it. An error that it throws is
+   * treated like one of `onAction`.
+   */
+  onHintRequest?: (() => void) | undefined;
   /** How the hands are drawn and named. Default: `handSymbols`. */
   symbols?: SymbolSet | undefined;
   /** The strings of the user interface. Default: `defaultMessages`. */
@@ -177,6 +198,8 @@ function Game({
   howToPlay = true,
   onNewPuzzle,
   onSolved,
+  onAction,
+  onHintRequest,
   symbols = handSymbols,
   messages = defaultMessages,
   ruleFeedback = "live",
@@ -206,8 +229,10 @@ function Game({
   const returnFocus = useRef(false);
 
   const solvedHandler = useRef(onSolved);
+  const actionHandler = useRef(onAction);
   useEffect(() => {
     solvedHandler.current = onSolved;
+    actionHandler.current = onAction;
   });
   const reported = useRef(solved);
   useEffect(() => {
@@ -288,13 +313,25 @@ function Game({
 
   useEffect(() => {
     if (!searching) return;
+    const text = messages.hints.searching;
     const timer = setTimeout(() => {
-      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text: messages.hints.searching }));
+      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text }));
     }, SEARCH_NOTICE_MS);
     return () => {
       clearTimeout(timer);
+      setNotice((shown) => (shown?.text === text ? null : shown));
     };
   }, [searching, messages]);
+
+  // A request is given up when the player is unmounted or an `<Activity>` hides
+  // it: its answer would open and count a hint that nobody sees.
+  useLayoutEffect(
+    () => () => {
+      request.current += 1;
+      setSearching(false);
+    },
+    [],
+  );
 
   const announce = (text: string) => {
     setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text }));
@@ -307,6 +344,15 @@ function Game({
   };
 
   /**
+   * Sends an action to the game and tells the host. Every action goes
+   * through here: a host replays the game from what it was told.
+   */
+  const send = (action: GameAction) => {
+    dispatch(action);
+    callHost(actionHandler.current, action);
+  };
+
+  /**
    * Sends actions to the game and returns the state they lead to from the
    * state of this render.
    */
@@ -314,7 +360,7 @@ function Game({
     let next = state;
     for (const action of actions) {
       next = gameReducer(next, action);
-      dispatch(action);
+      send(action);
     }
     // A notice, a hint and a request for one all belong to the board they were made on.
     if (next.cells !== state.cells) {
@@ -335,7 +381,7 @@ function Game({
           announce(messages.hints.failed);
           return;
         }
-        dispatch({ type: "check" });
+        send({ type: "check" });
         announce(messages.hints.mistakes(mistakes));
         return;
       }
@@ -354,7 +400,7 @@ function Game({
         }
         if (hinted.current !== asked.cells) {
           hinted.current = asked.cells;
-          dispatch({ type: "countHint" });
+          send({ type: "countHint" });
         }
         setNotice(null);
         setHint({ frames, index: 0, ending: { kind: "apply", actions: answer.step.actions } });
@@ -381,6 +427,7 @@ function Game({
 
   const requestHint = () => {
     if (engine === undefined || !canHint) return;
+    callHost(onHintRequest);
     // A game that the hints do not cover gets no answer rather than half of one.
     if (!hasHints(state.puzzle.rules)) {
       announce(messages.hints.unsupported);

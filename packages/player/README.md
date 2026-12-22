@@ -198,6 +198,8 @@ so the board and the buttons stay where they are when the last cell is filled.
 | `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
 | `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
 | `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
+| `onAction`      | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
+| `onHintRequest` | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
 | `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
 | `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
 | `ruleFeedback`  | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
@@ -299,6 +301,39 @@ keeps 21rem free there.
 
 The hints cover the two-hand game. For a three-hand puzzle the player says that hints are not
 available, without asking the engine; it never explains a step that it does not fully understand.
+
+### Recording a game
+
+`onAction` tells the host about every action of a game, in their order: what the person does with
+taps, keys and buttons, and what the player sends on its own, which is the check in place of a hint
+when entries are wrong and the count of a hint that was shown. The reducer makes the same game of
+the same actions, so a host that keeps them can replay the game:
+
+```tsx
+import { createGame, gameReducer, Player, type GameAction } from "guchopa-player";
+
+const actions: GameAction[] = [];
+
+<Player puzzle={puzzle} solution={solution} onAction={(action) => actions.push(action)} />;
+
+// Later: the board after every action.
+let game = createGame(puzzle, solution);
+for (const action of actions) {
+  game = gameReducer(game, action);
+  show(game.cells);
+}
+```
+
+The actions are plain data. Some change nothing, such as a hand that is placed where it stands
+already. Only a `cycle` carries a time, that of `performance.now()`, because quick taps on one cell
+are one step for undo; a host that wants to know when an action came notes the time itself.
+
+`onHintRequest` tells of every request for a hint when it is made. `assists.hints` counts something
+else: the hints that were shown, once per board, and the cells that were revealed.
+
+The host hears nothing from a player that is unmounted or hidden by an `<Activity>`, which gives up
+a hint that the engine still works on. An error that one of the two functions throws is reported
+like an uncaught one, and the game goes on.
 
 ### Theming
 

@@ -481,7 +481,9 @@ An npm workspace with two packages; both have a README.
   into the frames that the hint panel walks through: a nudge and an explanation, several
   explanations for a `last-pair` and a `group-count`, and one frame per deduction for a
   what-if. What a frame says has to be true of the board that it is shown with, and it marks
-  what it speaks of. `src/messages.ts` holds every text of the user interface and of the hints,
+  what it speaks of. `Player` sends every action of a game through its function `send`, which also
+  tells the host (`onAction`), because a host replays the game from what it was told; nothing
+  else calls `dispatch`. `src/messages.ts` holds every text of the user interface and of the hints,
   so that a host can replace them; the command-line tool tells the same hints in texts of its
   own (`explain.rs`), so a change to one side is a reason to look at the other. The package
   also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
