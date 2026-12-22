@@ -101,6 +101,7 @@ const PLACEHOLDERS: Record<string, string> = {
   dir: "a direction",
   line: "a line",
   hand: "a hand",
+  round: "a number",
 };
 
 /** What a step says and how much of it, without its places and its hands. */
@@ -112,6 +113,13 @@ function shapeOf(value: unknown): unknown {
   );
 }
 
+/** The step that a call of the contract file is answered with. */
+function stepOf(name: string): Step {
+  const [found] = answered("hint").filter(([title]) => title === name);
+  if (found?.[1].result.kind !== "step") throw new Error(`there is no step ${name}`);
+  return found[1].result.step;
+}
+
 describe("the sample steps of a last-pair and of a group-count, which are built by hand", () => {
   it.each([
     ["lastPairColumn", "hint-last-pair"],
@@ -119,9 +127,21 @@ describe("the sample steps of a last-pair and of a group-count, which are built 
     ["groupCount", "hint-group-count"],
     ["groupCountTriple", "hint-group-count-with-a-triple"],
   ] as const)("%s has the shape of %s in the contract file", (name, call) => {
-    const [found] = answered("hint").filter(([title]) => title === call);
-    if (found?.[1].result.kind !== "step") throw new Error(`there is no step ${call}`);
-    expect(shapeOf(sampleSteps[name].step)).toEqual(shapeOf(found[1].result.step));
+    expect(shapeOf(sampleSteps[name].step)).toEqual(shapeOf(stepOf(call)));
+  });
+
+  it("whatIfLastPair has the move of a last-pair as the contract file has it", () => {
+    /** The first move by a last-pair in the chain of a step, without what the trial breaks. */
+    const move = ({ reason }: Step) => {
+      const chain = reason.kind === "what-if" ? reason.chain : [];
+      const found = chain.find((item) => item.reason.kind === "last-pair");
+      if (found?.reason.kind !== "last-pair") throw new Error("the chain has no last-pair");
+      const { witness, ...rest } = found.reason;
+      expect(["triple", "sign"]).toContain(witness.kind);
+      return shapeOf({ ...found, reason: rest });
+    };
+    const answer = stepOf("hint-what-if-with-a-last-pair-in-the-chain");
+    expect(move(sampleSteps.whatIfLastPair.step)).toEqual(move(answer));
   });
 
   it.each([
