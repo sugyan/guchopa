@@ -5,9 +5,10 @@
 //! of random numbers, to the order of the line table, to the sampler, to
 //! the removal, to the attempts at a difficulty, to an answer of the exact
 //! solver to the question whether a puzzle has one solution, or to an
-//! answer of the logic solver to the question whether it solves a puzzle
-//! within a tier and how it rates it. A change that is meant to give other
-//! puzzles raises `GENERATOR_VERSION` and replaces the texts below.
+//! answer of the logic solver to the questions whether it solves a puzzle
+//! within a tier, whether the puzzle is comfortable and how it rates it. A
+//! change that is meant to give other puzzles raises `GENERATOR_VERSION`
+//! and replaces the texts below.
 //!
 //! The order in which the exact solver searches is not among these: the
 //! generator only asks it for that answer, which does not depend on the
@@ -60,21 +61,21 @@ const CASES: [Case; 10] = [
     Case {
         size: 4,
         style: Style::SignHeavy,
-        target: Some(Master),
+        target: Some(Expert),
         seed: 7,
         text: "\
 +---------+
-| . . P . |
+| . .x. R |
 |         |
-| . .=. . |
-|         |
+| . .x.x. |
+|   x   x |
 | . . . . |
-| =       |
-| .=. . . |
+|     x   |
+| .x. . . |
 +---------+",
-        rating: Master,
-        clues: (1, 3),
-        attempts: 4,
+        rating: Expert,
+        clues: (1, 7),
+        attempts: 1,
     },
     Case {
         size: 6,
@@ -107,7 +108,7 @@ const CASES: [Case; 10] = [
         text: "\
 +-------------+
 | . . . . . . |
-|         =   |
+|             |
 | Rx. . . . . |
 |   =         |
 | . . . . . P |
@@ -115,11 +116,11 @@ const CASES: [Case; 10] = [
 | . .x.x. . . |
 |       x     |
 | . R . . . . |
-|             |
-| . . R . . . |
+|   x       x |
+| . . R . .x. |
 +-------------+",
         rating: Easy,
-        clues: (4, 8),
+        clues: (4, 10),
         attempts: 1,
     },
     Case {
@@ -137,12 +138,12 @@ const CASES: [Case; 10] = [
 |             |
 | R R . R . . |
 |             |
-| . . R . . . |
+| . . R . P . |
 |             |
 | . P . . . P |
 +-------------+",
         rating: Medium,
-        clues: (9, 0),
+        clues: (10, 0),
         attempts: 1,
     },
     Case {
@@ -221,7 +222,9 @@ const CASES: [Case; 10] = [
     Case {
         size: 8,
         style: Style::Classic,
-        target: Some(Expert),
+        // A rating that cannot be asked for at this size and in this
+        // style.
+        target: None,
         seed: 1,
         text: "\
 +-----------------+
@@ -252,24 +255,24 @@ const CASES: [Case; 10] = [
         seed: u64::MAX,
         text: "\
 +-----------------+
-| . . Rx. . . . . |
+| .x. R . . . . . |
 |     x           |
-| . . . . .=. . . |
+| .=. . . .=. . . |
 |   =         x = |
-| . . . . .=. . . |
-|       x         |
+| . . . . . . . . |
+|                 |
 | . . . . . . . . |
 |         =       |
 | . . . . . . . . |
-|   = x       x   |
-| . .x. . . .=. . |
-|             x x |
-| . .=. .x. . . . |
 |                 |
-| . . . . . .x. . |
+| . .x. . . .=. . |
+|                 |
+| . .=. . . . . . |
+|                 |
+| . . . . . . . . |
 +-----------------+",
         rating: Master,
-        clues: (1, 19),
+        clues: (1, 11),
         attempts: 1,
     },
 ];
@@ -277,7 +280,7 @@ const CASES: [Case; 10] = [
 #[test]
 fn the_puzzles_of_the_pinned_seeds_did_not_change() {
     assert_eq!(
-        GENERATOR_VERSION, 2,
+        GENERATOR_VERSION, 3,
         "new puzzles for the seeds need new texts in this test"
     );
     let rules = Rules { hands: Hands::Two };

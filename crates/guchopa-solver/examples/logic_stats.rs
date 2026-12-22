@@ -12,7 +12,7 @@
 //! - how many of the puzzles it solves when it is held to the techniques
 //!   up to each tier;
 //! - how often each technique makes a step, and in how many puzzles;
-//! - how many forced moves the chains of the what-if steps have;
+//! - how many deductions the chains of the what-if steps have;
 //! - the time of [`LogicSolver::solve_with_difficulty`] by the rating of
 //!   the puzzle, and the average time of [`LogicSolver::solvable`].
 //!
@@ -28,7 +28,7 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Signs, Solution, violations};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique, deductions};
 use guchopa_solver::{ExactSolver, LineTable};
 
 /// The board sizes to measure, each with the number of puzzles.
@@ -82,9 +82,9 @@ struct Stats {
     /// For each technique, in the order of the ladder, the steps that it
     /// makes and the puzzles in which it makes one. A puzzle that the
     /// solver gives up counts with the steps up to there.
-    steps: [usize; 12],
-    used_in: [usize; 12],
-    /// The what-if steps by the number of forced moves in their chains.
+    steps: [usize; 14],
+    used_in: [usize; 14],
+    /// The what-if steps by the number of deductions in their chains.
     chains: Vec<usize>,
     /// The time of one call of `solve_with_difficulty` per puzzle: for
     /// each rating the sum and the longest.
@@ -156,7 +156,7 @@ fn main() {
     }
 
     println!();
-    println!("The what-if steps by the number of forced moves in their chains:");
+    println!("The what-if steps by the number of deductions in their chains:");
     let longest = all.iter().map(|(_, _, stats)| stats.chains.len()).max();
     print!("size |");
     for length in 0..longest.unwrap_or(0) {
@@ -242,8 +242,8 @@ fn measure(n: u8, puzzles: usize) -> Stats {
         rated: [0; 6],
         rated_without_cap: [0; 6],
         solved_up_to: [0; 5],
-        steps: [0; 12],
-        used_in: [0; 12],
+        steps: [0; 14],
+        used_in: [0; 14],
         chains: vec![0; usize::from(config.long_chain) + 1],
         solve: [Duration::ZERO; 6],
         slowest: [Duration::ZERO; 6],
@@ -260,11 +260,11 @@ fn measure(n: u8, puzzles: usize) -> Stats {
             .expect("a puzzle of the two-hand game");
         let rating = rating_index(result.difficulty);
         stats.rated[rating] += 1;
-        let mut steps = [0; 12];
+        let mut steps = [0; 14];
         for step in &result.steps {
             steps[technique_index(step.technique)] += 1;
             if let Reason::WhatIf { chain, .. } = &step.reason {
-                stats.chains[chain.len()] += 1;
+                stats.chains[deductions(chain).count()] += 1;
             }
         }
         for (index, &count) in steps.iter().enumerate() {

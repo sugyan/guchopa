@@ -39,8 +39,8 @@ says what is on show.
 
 A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
 be a rating that cannot be asked for with the size and style of the link: the engine lists the
-difficulties that it can aim at, and now and then a seed gives a puzzle above or below all of
-them. The badge and the title of the page show the rating; the address stays without one.
+difficulties that it can aim at, and now and then a seed gives a puzzle that is harder than all
+of them. The badge and the title of the page show the rating; the address stays without one.
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
@@ -78,10 +78,12 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   that met the failure and the calls that still wait, all with the code `internal`, stops the
   worker and starts a new one with the next call.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
-  and the answer is dropped. The request that follows it waits that long: nearly always a few
-  milliseconds, but the slowest requests that the engine offers, expert puzzles of 8 by 8 cells
-  with hands only, take about 0.14 seconds at the median and up to 1.5 seconds for one seed in
-  a few hundred, when the generator needs many attempts.
+  and the answer is dropped. The request that follows it waits that long: a
+  few milliseconds for the sizes 4 and 6, and less than a tenth of a second for most puzzles of
+  size 8. The slowest requests that the engine offers, hard and master puzzles of 8 by 8 cells
+  with mixed clues, take about 0.05 seconds on average on a desktop machine, and a third of a
+  second for one seed in a few hundred, when the generator needs many attempts. The
+  [README of the module](../../crates/guchopa-wasm/README.md) has the measurements.
 
 ## Structure
 
@@ -109,18 +111,18 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
   fixtures, that are slow or that fail. It uses the fixture engine of `guchopa-player/testing`
   and needs no WebAssembly. Its query parameters are described at the top of the file.
 - `contract/` holds the tests that put the Rust engine and the TypeScript player side by side;
-  the next section describes them. `pending.ts` names what the player knows and the engine does
-  not produce yet.
+  the next section describes them.
 - `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
   reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
   solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
   see the app report it and recover. It also lets the module of the first worker throw like a
-  trap, to see that one hint fail and the next one come from a new worker. Two tests need a
-  puzzle that only some seeds give: a rating that cannot be asked for, and a board whose hint
-  is a chain of more than 12 moves. `contract.ts` names those seeds with the version of the
-  generator that they were found with.
+  trap, to see that one hint fail and the next one come from a new worker. A few tests need a
+  puzzle that only some seeds give: a rating that cannot be asked for, a game with a hint of
+  each of the two techniques that are explained in stages, and a board whose hint is a chain of
+  more than 12 deductions. `contract.ts` names those seeds with the version of the generator
+  that they were found with, and says how to find others.
 - `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
   older than the Rust sources, which `scripts/wasm-state.js` finds out, and
   `scripts/generate-contract.js` writes the contract file as a TypeScript module.
@@ -146,8 +148,8 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   is compared as well, except where the request could not be read at all: that message comes
   from the reader of the data and differs between JSON and JavaScript values.
 - **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
-  every difficulty that the engine says it offers, and plays each to the end by its hints, through the reducer of the
-  player. Every step has to pass `verifyStep` of the player, which checks a step by its own
+  every difficulty that the engine says it offers, and plays each to the end by its hints, through
+  the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a step by its own
   reason without a solver; every list of a step has to be in the order that the contract fixes
   (`order.ts`) and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
   that point at cells of the board, and the reason of every move of a what-if has to hold on
@@ -158,26 +160,18 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   rating is not among the difficulties that the engine lists for its size and style, and plays
   it like the others: the list says what can be asked for, not what a rating can be.
   The hints of the contract file go through the same checks on the boards of their calls. One of
-  them is a what-if with a chain of more than 12 moves, which no rating follows and which the
+  them is a what-if with a chain of more than 12 deductions, which no rating follows and which the
   engine gives where a right entry has left nothing shorter; its game is played on to the end.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
   steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
-  of the real one, and every fixture has to be solved by the hints of the engine with the
-  difficulty that the fixture states, where it states one. Every sample step has to stand on a
-  board that the engine finds no mistake on, and to keep the order and the places of the
-  contract. The two sample steps that are answers of the engine, the
-  chain that is longer than a rating follows and the chain with a line that cannot be
+  of the real one with their tiers, and every fixture has to be solved by the hints of the
+  engine with the difficulty that the fixture states. Every sample step has to stand on a board
+  that the engine finds no mistake on, and to keep the order and the places of the contract. The
+  hand-built samples of a `last-pair` and of a `group-count` are compared with what the engine
+  gives: some with the shape of an answer in the contract file, some with a step that the engine
+  takes in a game on the same fixture. The two sample steps that are answers of the engine, the
+  chain that is longer than a rating follows and the chain that ends in a line that cannot be
   completed, have to be its hints for their boards to the letter.
-
-The player is ahead of the engine by version 2 of the ladder: its types, its reader of hints,
-its hint panel and its fixture engine have the fourteen techniques, with `last-pair` and
-`group-count`, and the module lists twelve. `contract/pending.ts` is the one place that says so.
-It exports the names of the techniques that the module does not produce yet, and
-`player-data.test.ts` leaves exactly these out when it compares the two ladders; the same test
-fails as soon as the module lists one of them. Nothing else is exempt: the sample steps of the
-two techniques pass the checks of the order and of the places like all others, and no hint of
-the module is one of them. The list is emptied, and the file removed with what reads it, when
-the engine of version 2 of the ladder is built into the module.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`
@@ -229,6 +223,21 @@ build. Set `E2E_PORT` when the ports are taken; the second server takes the next
 E2E_PORT=4273 npm run e2e
 ```
 
+The page is drawn in the font of the system, whichever that is, so its layout may not depend on
+the width of the letters. The tests that measure it, where things are, how large they are and
+whether they fit, carry the tag `@layout` (`e2e/layout.ts`) and run a second time in the project
+`chromium-wide-font`, in DejaVu Sans, whose letters are among the widest. The other tests ask what
+the page does, which no font changes, and run once. A new test that measures a box takes the tag.
+The font comes from `e2e/wide-font.conf`, a configuration for fontconfig, which chooses the fonts
+of the browser on Linux. On a machine without fontconfig or without DejaVu Sans (the package
+`fonts-dejavu-core` of Debian and Ubuntu), or with a `FONTCONFIG_FILE` of its own, the second run
+repeats the first one in the same font, and the test in `wide-font.spec.ts` that looks for the
+wide font is skipped. To run every test in the wide font:
+
+```bash
+FONTCONFIG_FILE="$PWD/packages/web/e2e/wide-font.conf" npm run e2e
+```
+
 The production build uses the built player package, as another app would. The bundler gives the
 worker and the `.wasm` file addresses of their own and writes them into the code that loads
 them. Set `BASE_PATH` for a host that does not serve the app from the root of its domain:
@@ -238,4 +247,5 @@ BASE_PATH=/guchopa/ npm run build
 ```
 
 The workflow `web` in `.github/workflows/` runs `build:wasm`, `check`, `build` and `e2e` in this
-order for every push to `main` and every pull request.
+order for every push to `main` and every pull request. It installs DejaVu Sans for the browser
+tests.

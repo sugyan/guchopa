@@ -1,10 +1,11 @@
 /*
- * The reader of certificates on the two reasons that version 2 of the
- * ladder adds, `last-pair` and `group-count`, and on a chain that uses the
- * first of them. Every certificate here is built by hand on a board that is
- * written out in the text format; three of them are the examples of the
- * engine contract, to the letter. Each wrong copy differs from a certificate
- * in one detail, and the reader has to name that detail.
+ * The reader of certificates on a `last-pair`, on a `group-count` and on a
+ * chain that uses the first of them, and what it asks of a
+ * `cross-pair-count` and of a `line-enumeration` beyond their samples. Every
+ * certificate here is built by hand on a board that is written out in the
+ * text format; three of them are the examples of the engine contract, to the
+ * letter. Each wrong copy differs from a certificate in one detail, and the
+ * reader has to name that detail.
  *
  * The boards are no puzzles: a reason is read on the cells and the signs of
  * its own line, so the boards hold nothing else.
@@ -753,5 +754,65 @@ describe("a cross-pair-count", () => {
     expect(() => {
       verifyStep(chainBoard, full, asFullCount);
     }).not.toThrow();
+  });
+});
+
+describe("a line-enumeration", () => {
+  // Rows 1 and 2 of the board hold two rocks in the middle. The cells beside
+  // them take paper, and so each half has two ways left. The rock at the
+  // end of row 2 settles one of the halves.
+  const board = parsePuzzle(`
+    +-----------------+
+    | . . . R R . . . |
+    |                 |
+    | . . . R R . . R |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    +-----------------+
+  `);
+  const enumeration = (row: number, placed: Action[], completions: Hand[][]): Step => ({
+    technique: "line-enumeration",
+    actions: placed,
+    reason: { kind: "line-enumeration", line: { row }, total: completions.length, completions },
+  });
+
+  test("is accepted with every completion of its line", () => {
+    const two = enumeration(
+      1,
+      [place(1, 2, P), place(1, 5, P), place(1, 6, P)],
+      [
+        [R, P, P, R, R, P, P, R],
+        [P, R, P, R, R, P, P, R],
+      ],
+    );
+    expect(() => {
+      verifyStep(board, board.givens, two);
+    }).not.toThrow();
+  });
+
+  test("is refused with four completions, although they are all and agree in two cells", () => {
+    const four = enumeration(
+      0,
+      [place(0, 2, P), place(0, 5, P)],
+      [
+        [R, P, P, R, R, P, R, P],
+        [R, P, P, R, R, P, P, R],
+        [P, R, P, R, R, P, R, P],
+        [P, R, P, R, R, P, P, R],
+      ],
+    );
+    expect(() => {
+      verifyStep(board, board.givens, four);
+    }).toThrow("the line has too many completions for an enumeration");
   });
 });

@@ -25,7 +25,7 @@ use std::{env, fs};
 
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
-use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique};
+use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique, deductions};
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
     serve_info,
@@ -128,7 +128,7 @@ impl StepCase {
 /// by a search through the puzzles of the first seeds; each is the one with
 /// the shortest answer on the smallest board. The comments tell what the
 /// reason of a step shows beyond its kind.
-const STEPS: [StepCase; 17] = [
+const STEPS: [StepCase; 22] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -136,12 +136,7 @@ const STEPS: [StepCase; 17] = [
         12,
         Technique::Sandwich,
     ),
-    StepCase::new(
-        "sign",
-        (4, Style::SignHeavy, Some(Difficulty::Master), 12),
-        12,
-        Technique::Sign,
-    ),
+    StepCase::new("sign", (4, Style::Mixed, None, 1), 4, Technique::Sign),
     StepCase::new(
         "quota-full",
         (4, Style::Mixed, None, 0),
@@ -181,10 +176,40 @@ const STEPS: [StepCase; 17] = [
         19,
         Technique::LastOne,
     ),
+    // The pair cannot take the last two of a hand: three of the other hand
+    // would stand in a row.
+    StepCase::new(
+        "last-pair",
+        (6, Style::Mixed, None, 25),
+        19,
+        Technique::LastPair,
+    ),
+    // The witness is a broken sign.
+    StepCase::new(
+        "last-pair-with-a-broken-sign",
+        (6, Style::Mixed, None, 22),
+        14,
+        Technique::LastPair,
+    ),
+    // The groups are a pair of `x` and a pair beside a cell with the other
+    // hand.
+    StepCase::new(
+        "group-count",
+        (8, Style::Mixed, None, 14),
+        17,
+        Technique::GroupCount,
+    ),
+    // The groups are a pair of `x` and three empty cells in a row.
+    StepCase::new(
+        "group-count-with-a-triple",
+        (8, Style::Mixed, None, 14),
+        16,
+        Technique::GroupCount,
+    ),
     StepCase::new(
         "balanced-block",
-        (6, Style::Mixed, Some(Difficulty::Hard), 68),
-        18,
+        (6, Style::Mixed, None, 0),
+        5,
         Technique::BalancedBlock,
     ),
     StepCase::new(
@@ -196,8 +221,8 @@ const STEPS: [StepCase; 17] = [
     // The chain ends with two hands for one cell.
     StepCase::new(
         "what-if-with-a-conflict",
-        (4, Style::SignHeavy, None, 120),
-        6,
+        (4, Style::Mixed, Some(Difficulty::Expert), 59),
+        2,
         Technique::WhatIfShort,
     ),
     // The chains of the next three end with a broken rule of each kind.
@@ -215,14 +240,15 @@ const STEPS: [StepCase; 17] = [
     ),
     StepCase::new(
         "what-if-with-a-broken-sign",
-        (4, Style::Mixed, Some(Difficulty::Expert), 52),
+        (4, Style::Mixed, Some(Difficulty::Expert), 128),
         0,
         Technique::WhatIfShort,
     ),
-    // A step of the highest tier.
+    // A step of the highest tier, on a board of a size at which that tier
+    // cannot be asked for: the puzzle was made without a difficulty.
     StepCase::new(
         "what-if-long",
-        (4, Style::SignHeavy, Some(Difficulty::Master), 140),
+        (4, Style::SignHeavy, None, 1194),
         0,
         Technique::WhatIfLong,
     ),
@@ -234,6 +260,14 @@ const STEPS: [StepCase; 17] = [
         "what-if-with-a-witness-of-a-broken-sign",
         (4, Style::SignHeavy, None, 23),
         5,
+        Technique::WhatIfShort,
+    ),
+    // A move of the chain is a last-pair, the last technique that a chain
+    // follows: it gives the cell of the conflict one of its two hands.
+    StepCase::new(
+        "what-if-with-a-last-pair-in-the-chain",
+        (6, Style::SignHeavy, Some(Difficulty::Expert), 38),
+        6,
         Technique::WhatIfShort,
     ),
 ];
@@ -340,8 +374,9 @@ fn generate_calls() -> Vec<Call> {
         .collect()
 }
 
-/// The calls for a hint that succeed: every kind of hint, and a step of
-/// every technique and with every kind of reason.
+/// The calls for a hint that succeed: every kind of hint, a step of every
+/// technique and with every kind of reason, and chains with a move of every
+/// technique that a what-if follows.
 fn hint_calls() -> Vec<Call> {
     let mut calls = Vec::new();
     for case in &STEPS {
@@ -394,15 +429,15 @@ fn hint_calls() -> Vec<Call> {
     ));
 
     // An entry of the player can put every what-if of a board beyond the
-    // number of moves that the solver follows. The hint is then the
+    // number of deductions that the solver follows. The hint is then the
     // what-if with the shortest chain all the same. Here the player has
-    // filled one cell of a puzzle whose first step is a chain of twelve
-    // moves.
+    // filled one cell of a puzzle whose first step is a chain of eleven
+    // deductions.
     let GenerateResult {
         puzzle, solution, ..
-    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 99);
+    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 351);
     let mut board = Board::new(puzzle.givens().clone());
-    let entry = Cell::new(5, 3);
+    let entry = Cell::new(2, 4);
     assert_eq!(board.get(entry), None);
     board.set(entry, Some(solution.get(entry)));
     let Hint::Step(step) = hint(&puzzle, &board) else {
@@ -412,7 +447,8 @@ fn hint_calls() -> Vec<Call> {
         panic!("the hint is a what-if: {step:?}");
     };
     let limit = usize::from(LogicConfig::default().long_chain);
-    assert!(chain.len() > limit, "{}", chain.len());
+    let length = deductions(chain).count();
+    assert!(length > limit, "{length}");
     assert_eq!(step.technique, Technique::WhatIfLong);
     calls.push(Call::new(
         "hint-what-if-beyond-the-limit-of-the-solver",
@@ -691,6 +727,8 @@ fn the_calls_show_every_shape_of_an_answer() {
         "equal-pair-quota",
         "cross-pair-count",
         "last-one",
+        "last-pair",
+        "group-count",
         "balanced-block",
         "line-enumeration",
         "what-if",
@@ -699,6 +737,34 @@ fn the_calls_show_every_shape_of_an_answer() {
         .filter_map(|(_, hint)| hint["step"]["reason"]["kind"].as_str())
         .collect();
     assert_eq!(top, reasons);
+    // A count of groups with every kind of group: a pair of `x`, a pair
+    // beside a cell with the other hand, and three empty cells in a row.
+    for groups in ["pairs", "capped", "triples"] {
+        let shown = hints().any(|(_, hint)| {
+            let reason = &hint["step"]["reason"];
+            reason["kind"] == "group-count"
+                && reason[groups]
+                    .as_array()
+                    .is_some_and(|list| !list.is_empty())
+        });
+        assert!(shown, "{groups}");
+    }
+    // Inside the chains, a move of every technique that a what-if follows:
+    // the first nine of the ladder and no other.
+    let followed = set(Technique::LADDER[..9]
+        .iter()
+        .map(|technique| technique.name()));
+    let mut links = BTreeSet::new();
+    for (_, hint) in hints() {
+        for link in hint["step"]["reason"]["chain"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            links.extend(link["reason"]["kind"].as_str());
+        }
+    }
+    assert_eq!(links, followed);
     assert_eq!(found(&entries, "witness", "kind"), set(["sign", "triple"]));
     assert_eq!(
         found(&entries, "contradiction", "kind"),

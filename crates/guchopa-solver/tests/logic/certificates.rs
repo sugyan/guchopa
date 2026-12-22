@@ -11,7 +11,9 @@
 use guchopa_core::{Cell, Grid, Hand, Line, Puzzle, Sign, Solution};
 use guchopa_generator::Style;
 use guchopa_solver::logic::verify::verify_step;
-use guchopa_solver::logic::{Action, LogicSolver, Reason, Step, Technique};
+use guchopa_solver::logic::{
+    Action, Implication, LogicSolver, Reason, Step, Technique, Witness, deductions,
+};
 
 use crate::common::{Lcg, styled_puzzle};
 
@@ -24,18 +26,18 @@ struct Seen {
     /// The boards that the solver was followed from, the givens included.
     boards: usize,
     /// The steps by their technique, in the order of the ladder.
-    steps: [usize; 12],
+    steps: [usize; 14],
     /// The moves inside the chains of the what-if steps by the technique
     /// of their reason, in the order of the ladder.
-    links: [usize; 12],
-    /// The longest chain.
+    links: [usize; 14],
+    /// The deductions of the longest chain.
     longest: usize,
     /// The wrong copies of steps that the reader refused.
     refused: usize,
 }
 
 impl Seen {
-    fn count(tally: &mut [usize; 12], technique: Technique) {
+    fn count(tally: &mut [usize; 14], technique: Technique) {
         let rung = Technique::LADDER.iter().position(|&t| t == technique);
         tally[rung.expect("the ladder holds every technique")] += 1;
     }
@@ -52,6 +54,8 @@ fn technique_of(reason: &Reason) -> Technique {
         Reason::EqualPairQuota { .. } => Technique::EqualPairQuota,
         Reason::CrossPairCount { .. } => Technique::CrossPairCount,
         Reason::LastOne { .. } => Technique::LastOne,
+        Reason::LastPair { .. } => Technique::LastPair,
+        Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
         Reason::WhatIf { .. } => Technique::WhatIfShort,
@@ -79,6 +83,29 @@ fn behind(line: Line, cell: Cell, n: u8) -> Option<Cell> {
     (pos < n).then(|| line.cell(pos))
 }
 
+/// Whether the move `index` of `chain` fills a cell that the witness of a
+/// `last-pair` of a later round shows.
+///
+/// Such a move can be in the chain for that witness alone. The cells of
+/// the witness that are placed are premises of the `last-pair`, so the
+/// chain holds the moves that fill them. But the reader has no use for
+/// such a move: the line that the reason thinks through holds the same
+/// hand in the cell when the cell is still empty, so the chain without
+/// the move is a proof as well.
+fn shown_by_a_later_witness(chain: &[Implication], index: usize) -> bool {
+    let Implication { round, action, .. } = &chain[index];
+    chain.iter().any(|link| {
+        let Reason::LastPair { witness, .. } = &link.reason else {
+            return false;
+        };
+        let shown = match witness {
+            Witness::Triple { cells, .. } => cells.contains(&action.cell()),
+            Witness::Sign { edge } => [edge.first(), edge.second()].contains(&action.cell()),
+        };
+        link.round > *round && shown
+    })
+}
+
 /// Copies of `step` that are wrong in a single detail each, with the name
 /// of the detail. The step was found on a board of size `n`.
 fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
@@ -104,7 +131,7 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
     }
     spoil("another technique".to_owned(), &|copy| {
         let rung = Technique::LADDER.iter().position(|&t| t == copy.technique);
-        copy.technique = Technique::LADDER[(rung.unwrap_or(0) + 1) % 12];
+        copy.technique = Technique::LADDER[(rung.unwrap_or(0) + 1) % Technique::LADDER.len()];
         true
     });
 
@@ -119,6 +146,8 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             | Reason::EqualPairQuota { hand, .. }
             | Reason::CrossPairCount { hand, .. }
             | Reason::LastOne { hand, .. }
+            | Reason::LastPair { hand, .. }
+            | Reason::GroupCount { hand, .. }
             | Reason::BalancedBlock { hand, .. }
             | Reason::WhatIf { assumed: hand, .. } => *hand = other(*hand),
             Reason::LineEnumeration { .. } => return false,
@@ -133,6 +162,8 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             | Reason::EqualPairQuota { cells, .. }
             | Reason::CrossPairCount { cells, .. }
             | Reason::LastOne { cells, .. }
+            | Reason::LastPair { cells, .. }
+            | Reason::GroupCount { cells, .. }
             | Reason::BalancedBlock { cells, .. } => cells.pop().is_some(),
             _ => false,
         },
@@ -147,6 +178,10 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
                 }
             }
             Reason::EqualPairCapped { edge, cap, .. } => *cap = edge.first(),
+            Reason::GroupCount { capped, .. } => match capped.first_mut() {
+                Some(pair) => pair.cap = pair.cells[0],
+                None => return false,
+            },
             Reason::Sign { edge, from, .. } => {
                 *from = if *from == edge.first() {
                     edge.second()
@@ -172,11 +207,34 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
     spoil(
         "a pair or a block left out".to_owned(),
         &|copy| match &mut copy.reason {
-            Reason::CrossPairCount { pairs, .. } => pairs.pop().is_some(),
+            Reason::CrossPairCount { pairs, .. } | Reason::GroupCount { pairs, .. } => {
+                pairs.pop().is_some()
+            }
             Reason::BalancedBlock { blocks, .. } => blocks.pop().is_some(),
             _ => false,
         },
     );
+    spoil("a capped pair left out".to_owned(), &|copy| {
+        let Reason::GroupCount { capped, .. } = &mut copy.reason else {
+            return false;
+        };
+        capped.pop().is_some()
+    });
+    spoil("a triple left out".to_owned(), &|copy| {
+        let Reason::GroupCount { triples, .. } = &mut copy.reason else {
+            return false;
+        };
+        triples.pop().is_some()
+    });
+    spoil("a witness that is not broken".to_owned(), &|copy| {
+        let Reason::LastPair { edge, witness, .. } = &mut copy.reason else {
+            return false;
+        };
+        // Both ends of the pair hold the same hand, so its own sign is
+        // kept.
+        *witness = Witness::Sign { edge: *edge };
+        true
+    });
     spoil("a blocked cell listed as free".to_owned(), &|copy| {
         let Reason::LastOne { blocked, free, .. } = &mut copy.reason else {
             return false;
@@ -213,6 +271,9 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
                 let Reason::WhatIf { chain, .. } = &mut copy.reason else {
                     return false;
                 };
+                if shown_by_a_later_witness(chain, index) {
+                    return false;
+                }
                 chain.remove(index);
                 true
             });
@@ -279,7 +340,7 @@ fn follow(
         }
         Seen::count(&mut seen.steps, step.technique);
         if let Reason::WhatIf { chain, .. } = &step.reason {
-            seen.longest = seen.longest.max(chain.len());
+            seen.longest = seen.longest.max(deductions(chain).count());
             for link in chain {
                 Seen::count(&mut seen.links, technique_of(&link.reason));
             }
@@ -348,7 +409,7 @@ fn every_step_agrees_with_the_solution_and_passes_the_reader() {
     assert!(2 * seen.solved > seen.puzzles, "{seen:?}");
     assert!(seen.steps.iter().sum::<usize>() > 2_000, "{seen:?}");
     assert!(seen.steps[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.steps[10] > 0 && seen.steps[11] > 0, "{seen:?}");
+    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
     assert!(seen.links.iter().sum::<usize>() > 100, "{seen:?}");
 }
 
@@ -374,7 +435,7 @@ fn every_step_of_a_large_sample_agrees_with_the_solution_and_passes_the_reader()
     // Every technique makes a step, and every technique that a chain may
     // use is used in one.
     assert!(seen.steps.iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.links[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.links[8..].iter().all(|&count| count == 0), "{seen:?}");
+    assert!(seen.links[..9].iter().all(|&count| count > 0), "{seen:?}");
+    assert!(seen.links[9..].iter().all(|&count| count == 0), "{seen:?}");
     assert!(seen.longest > 4, "{seen:?}");
 }

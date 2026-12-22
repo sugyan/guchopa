@@ -33,26 +33,36 @@ const fn two(size: u8, style: Style, difficulties: &'static [Difficulty]) -> Cap
     }
 }
 
-/// The table. It is built from a measurement and not from what should be
-/// possible: a difficulty is listed when at least one attempt in twenty of
-/// the generator reaches it, as the example `difficulty_stats` counts them
-/// over a thousand attempts. A change to the removal, to the ladder or to
-/// a limit of the logic solver calls for a new measurement.
+/// The table.
 ///
-/// Some lists have a gap. At size 4, none of a thousand attempts was rated
-/// hard, while some needed a what-if. And without signs the only technique
-/// of the tier hard is the listing of the completions of a line, which
-/// fewer than three attempts in a hundred came to need at 8x8.
+/// It is a decision of the project, and a rule is its reason: a
+/// difficulty is listed for a size and a style when at least five
+/// attempts in a hundred under that cap are rated with it and a puzzle of
+/// it takes at most 50 milliseconds on average, which is the mean time of
+/// an attempt divided by the share of the attempts that reach the
+/// difficulty. The time depends on the machine, so the rule has
+/// a margin: below 40 milliseconds a difficulty is listed, above 60 it is
+/// not, and between the two this table decides. The example
+/// `difficulty_stats` measures both numbers for every size, style and
+/// tier and says where the rule and the table disagree. A measurement
+/// that contradicts the table is a reason to look at both, and not by
+/// itself a reason to change the table.
+///
+/// Some lists have a gap or stop early. At size 4, no attempt is rated
+/// hard, while some need a what-if, and a long what-if is too rare to ask
+/// for. Without signs, the techniques of the tier hard and the what-if
+/// are needed by too few attempts at 6x6, and at 8x8 by so few that a
+/// puzzle of these difficulties takes too long to find.
 const TABLE: [Capability; 9] = [
     two(4, Style::Mixed, &[Easy, Medium, Expert]),
-    two(4, Style::SignHeavy, &[Easy, Medium, Expert, Master]),
+    two(4, Style::SignHeavy, &[Easy, Medium, Expert]),
     two(4, Style::Classic, &[Easy]),
     two(6, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(6, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
     two(6, Style::Classic, &[Easy, Medium]),
     two(8, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(8, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
-    two(8, Style::Classic, &[Easy, Medium, Expert]),
+    two(8, Style::Classic, &[Easy, Medium]),
 ];
 
 /// Everything that [`generate`](crate::generate) offers: one entry for
@@ -74,7 +84,8 @@ const TABLE: [Capability; 9] = [
 ///     .iter()
 ///     .find(|entry| entry.size == 6 && entry.style == Style::Classic)
 ///     .expect("the generator makes classic puzzles of size 6");
-/// // Without signs, a board of this size never needs a what-if.
+/// // Without signs, too few boards of this size need more than the medium
+/// // techniques for a harder puzzle to be offered.
 /// assert_eq!(classic.difficulties, [Difficulty::Easy, Difficulty::Medium]);
 /// ```
 pub const fn capabilities() -> &'static [Capability] {

@@ -18,7 +18,7 @@ import { allSampleSteps, type SampleStep } from "./steps.js";
 
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
 
-/** The techniques of version 2 of the ladder with their tiers, cheapest first. */
+/** The techniques of the ladder with their tiers, cheapest first. */
 const LADDER: readonly [Technique, Difficulty][] = [
   ["pair", "easy"],
   ["sandwich", "easy"],

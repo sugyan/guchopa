@@ -15,6 +15,7 @@ import {
   signMarks,
   typeSolution,
 } from "./contract.js";
+import { LAYOUT, overflow } from "./layout.js";
 
 // The puzzle of the link that every test starts at: one with hands and signs.
 const { puzzle, solution, link } = generated("generate-hard");
@@ -102,7 +103,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("grid")).toBeVisible();
 });
 
-test("shows the board of the puzzle", async ({ page }) => {
+test("shows the board of the puzzle", { tag: LAYOUT }, async ({ page }) => {
   await expect(page.getByRole("heading", { name: "guchopa" })).toBeVisible();
   await expect(page.getByRole("grid")).toHaveAccessibleName(
     `Puzzle board, ${size} by ${size} cells`,
@@ -119,10 +120,7 @@ test("shows the board of the puzzle", async ({ page }) => {
   expect(await shownNames(page)).toEqual(boardNames(puzzle));
 
   // The board fits the window, and every sign sits on the border it belongs to.
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBe(0);
+  expect(await overflow(page)).toBe(0);
   expectCentred(await signOffsets(page));
 });
 
@@ -182,7 +180,7 @@ test("a click takes an empty cell to rock, to paper and back", async ({ page }) 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
-  test("every tap counts once, also in quick succession", async ({ page }) => {
+  test("every tap counts once, also in quick succession", { tag: LAYOUT }, async ({ page }) => {
     // In the solution the first of these cells holds rock and the second paper.
     const right = emptyWith(ROCK);
     const wrong = emptyWith(PAPER);
@@ -207,10 +205,7 @@ test.describe("on a touch screen", () => {
     await expect(cellAt(page, wrong)).toHaveAccessibleName(/, rock, incorrect/);
     await expect(cellAt(page, right)).not.toHaveAccessibleName(/incorrect/);
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBe(0);
+    expect(await overflow(page)).toBe(0);
     expectCentred(await signOffsets(page));
   });
 });

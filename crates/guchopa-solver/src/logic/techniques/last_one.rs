@@ -5,8 +5,8 @@ use std::ops::ControlFlow;
 
 use guchopa_core::Hand;
 
-use super::{Instance, Kind, Visit, bits, cells, placing};
-use crate::logic::state::{LineView, TWO_HANDS, other};
+use super::{Flaw, Instance, Kind, Visit, bits, cells, placing};
+use crate::logic::state::{LineView, TWO_HANDS};
 use crate::logic::step::{Blocked, Reason, Witness};
 
 /// Visits the hands, rock first, that `view` lacks exactly once while it
@@ -67,25 +67,8 @@ pub(super) fn reason(view: &LineView, hand: Hand) -> Reason {
 /// broken signs, by their position. The line holds `a` often enough then,
 /// so the quota is not in question.
 fn witness(view: &LineView, a: Hand, pos: u8) -> Option<Witness> {
-    let line = view.line();
-    let with_a = view.held(a) | 1 << pos;
-    let with_b = view.all() & !with_a;
-    let triples = [with_a, with_b].map(|held| held & (held >> 1) & (held >> 2));
-    if let Some(start) = bits(triples[0] | triples[1]).next() {
-        let hand = if triples[0] >> start & 1 != 0 {
-            a
-        } else {
-            other(a)
-        };
-        let cells = [start, start + 1, start + 2].map(|at| line.cell(at));
-        return Some(Witness::Triple { cells, hand });
-    }
-    // The slots whose two ends hold different hands. The last position has
-    // no slot.
-    let unequal = (with_a ^ with_a >> 1) & (view.all() >> 1);
-    let broken = (view.same() & unequal) | (view.differ() & !unequal);
-    let edge = line.edge(bits(broken).next()?);
-    Some(Witness::Sign { edge })
+    let flaw = Flaw::first(view, a, view.held(a) | 1 << pos)?;
+    Some(flaw.witness(view.line()))
 }
 
 #[cfg(test)]

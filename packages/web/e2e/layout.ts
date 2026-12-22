@@ -1,0 +1,76 @@
+/*
+ * What the tests of the layout measure on the page. They carry the tag
+ * `LAYOUT`, by which the project `chromium-wide-font` finds them: it runs
+ * them once more in a font with wide letters.
+ */
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** The tag of the tests that measure where things are, how large they are and whether they fit. */
+export const LAYOUT = "@layout";
+
+/** How far the page is wider than the window, in pixels. */
+export function overflow(page: Page): Promise<number> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+}
+
+/** The number of lines that the text of an element takes. */
+export function lines(element: Locator): Promise<number> {
+  return element.evaluate((node) => {
+    const content = document.createRange();
+    content.selectNodeContents(node);
+    // One box for every line of the text.
+    return new Set([...content.getClientRects()].map(({ top }) => Math.round(top))).size;
+  });
+}
+
+/** A button of the page as it is drawn, in pixels. */
+export interface ShownButton {
+  name: string;
+  top: number;
+  /** The shorter side of the button. */
+  side: number;
+  /** The space between the label and the nearer edge of the button; negative where the label sticks out. */
+  space: number;
+  /** How far the content is wider than the button, as the browser would scroll it. */
+  hidden: number;
+}
+
+/**
+ * The buttons of the page that match a selector. The space is measured as
+ * well as the overflow: a centred label that is too wide sticks out on both
+ * sides, and the browser counts only the end of the line as overflow.
+ */
+export function shownButtons(page: Page, selector = ".guchopa-button"): Promise<ShownButton[]> {
+  return page.locator(selector).evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const box = button.getBoundingClientRect();
+      const content = document.createRange();
+      content.selectNodeContents(button);
+      const label = content.getBoundingClientRect();
+      return {
+        name: button.getAttribute("aria-label") ?? button.textContent,
+        top: Math.round(box.top),
+        side: Math.min(box.width, box.height),
+        space: Math.min(label.left - box.left, box.right - label.right),
+        hidden: button.scrollWidth - button.clientWidth,
+      };
+    }),
+  );
+}
+
+/**
+ * Expects the buttons under the board in one row, each of them large enough
+ * for a finger and with its whole label inside, a little away from its edge.
+ */
+export async function expectOneRow(page: Page) {
+  const buttons = await shownButtons(page, ".guchopa-controls .guchopa-button");
+  expect(buttons).toHaveLength(5);
+  expect(new Set(buttons.map(({ top }) => top)).size, "rows of buttons").toBe(1);
+  for (const { name, side, space, hidden } of buttons) {
+    expect(side, `the shorter side of ${name}`).toBeGreaterThanOrEqual(44);
+    expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
+    expect(hidden, `what ${name} does not show of its label`).toBe(0);
+  }
+}

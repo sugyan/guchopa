@@ -32,7 +32,7 @@ describe("HowToPlay", () => {
     expect(rules).toHaveLength(3);
     expect(rules[0]).toHaveTextContent("No more than two equal hands lie next to each other");
     expect(rules[1]).toHaveTextContent("holds rock and paper equally often");
-    expect(rules[2]?.textContent).toContain("A =\u00a0sign joins two equal hands");
+    expect(rules[2]?.textContent).toContain("An =\u00a0sign joins two equal hands");
     // Every picture is named by what it shows, which is also its visible caption.
     const captions = [
       "Row 1 is fine. Row 3 holds paper three times in a row.",

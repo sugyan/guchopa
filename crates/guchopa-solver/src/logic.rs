@@ -20,8 +20,9 @@
 //! an empty cell and follows the moves that this forces: if they end in a
 //! contradiction, the cell holds the other hand. Such a what-if is a step
 //! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
-//! number of forced moves that its reason has to show. A puzzle on which
-//! even this fails is unrated.
+//! number of [`deductions`] that its reason has to show: a deduction is
+//! one look at one line and counts once, however many cells it fills. A
+//! puzzle on which even this fails is unrated.
 //!
 //! The same solver gives hints: [`LogicSolver::hint`] takes the board of a
 //! player and answers with a [`Hint`], which is the step that the solver
@@ -35,6 +36,7 @@ use std::ops::ControlFlow;
 use guchopa_core::{Grid, Hands, Puzzle, Rules, Solution};
 
 mod chain;
+mod comfort;
 mod hint;
 #[cfg(feature = "serde")]
 mod serde_impl;
@@ -46,7 +48,8 @@ pub mod verify;
 
 pub use hint::{Hint, HintError, InvalidBoard};
 pub use step::{
-    Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
+    Witness, deductions,
 };
 
 use chain::{Refutation, Search};
@@ -63,17 +66,17 @@ use techniques::Instance;
 /// let config = LogicConfig::default();
 /// assert_eq!(config.max_tier, Difficulty::Master);
 /// assert_eq!((config.short_chain, config.long_chain), (4, 12));
-/// assert_eq!(config.max_completions, 8);
+/// assert_eq!(config.max_completions, 3);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LogicConfig {
     /// The highest tier whose techniques the solver uses. A solver with a
     /// lower limit gives up where a harder technique would be needed.
     pub max_tier: Difficulty,
-    /// The longest chain of forced moves that makes a step of
+    /// The longest chain, counted in [`deductions`], that makes a step of
     /// [`Technique::WhatIfShort`].
     pub short_chain: u8,
-    /// The longest chain of forced moves that makes a step of
+    /// The longest chain, counted in [`deductions`], that makes a step of
     /// [`Technique::WhatIfLong`]. A longer chain makes no step of the
     /// solver, so it never counts for a rating. Only
     /// [`LogicSolver::hint`] shows one, on a board where the solver has
@@ -203,6 +206,39 @@ impl LogicSolver {
     pub fn next_step(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Option<Step>, Unsupported> {
         check_rules(puzzle)?;
         Ok(self.step_on(puzzle, placed, false))
+    }
+
+    /// Every place on the board of `puzzle` where a technique that looks
+    /// at one line applies when the cells of `placed` are known: each
+    /// instance of these techniques as the step that it would make, in
+    /// the order of the solver. That order is by technique from the
+    /// cheapest on, then by line with the rows before the columns, then
+    /// the order in which the technique goes through the line.
+    ///
+    /// The first entry is the step of [`LogicSolver::next_step`]. Where
+    /// the list is empty, that step is a what-if or there is none; a
+    /// what-if is never listed here. Every entry is found on the board as
+    /// it is, so several of them can fill the same cell. The techniques
+    /// are those that the configuration allows, and a line with more
+    /// completions than it allows has no `line-enumeration`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `placed` and the puzzle differ in size, or if `placed`
+    /// holds a hand that is not in play.
+    pub fn instances(&self, puzzle: &Puzzle, placed: &Grid) -> Result<Vec<Step>, Unsupported> {
+        check_rules(puzzle)?;
+        let state = State::new(puzzle, placed);
+        let mut steps = Vec::new();
+        let _ = techniques::scan(&state, &self.config, &mut |instance| {
+            steps.push(instance.step());
+            ControlFlow::Continue(())
+        });
+        Ok(steps)
     }
 
     /// The step of [`LogicSolver::next_step`] on a board of the two-hand
@@ -437,6 +473,7 @@ mod tests {
         assert_eq!(solver.solve_with_difficulty(&puzzle), Err(refused));
         assert_eq!(solver.solvable(&puzzle), Err(refused));
         assert_eq!(solver.next_step(&puzzle, &Grid::new(6)), Err(refused));
+        assert_eq!(solver.instances(&puzzle, &Grid::new(6)), Err(refused));
         assert_eq!(
             refused.to_string(),
             "the logic solver does not support the game with 3 hands"
@@ -647,6 +684,87 @@ mod tests {
     }
 
     #[test]
+    fn the_instances_of_a_board_start_with_its_next_step() {
+        let puzzle = puzzle(SMALL);
+        let solver = LogicSolver::default();
+        let result = solver.solve_with_difficulty(&puzzle).unwrap();
+        let mut placed = puzzle.givens().clone();
+        let mut most = 0;
+        for step in &result.steps {
+            let instances = solver.instances(&puzzle, &placed).unwrap();
+            assert_eq!(instances.first(), Some(step));
+            // Each is found on the board as it is and fills empty cells.
+            for instance in &instances {
+                assert!(!instance.actions.is_empty());
+                for action in &instance.actions {
+                    assert_eq!(placed.get(action.cell()), None);
+                }
+            }
+            most = most.max(instances.len());
+            apply(&mut placed, step);
+        }
+        assert!(most > 1);
+        assert_eq!(solver.instances(&puzzle, &placed), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_instances_are_those_of_the_allowed_techniques_of_a_line() {
+        // The pair of `=` beside the rock holds two papers, and three
+        // techniques say so: the rock is its cap; the row lacks two
+        // rocks, which would stand in a row with the first as the pair;
+        // and the row has two completions, R P P R R P and R P P R P R,
+        // which also agree on the rock behind the pair.
+        let capped = puzzle(
+            "
+            +-------------+
+            | R .=. . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let listed = |max_tier| {
+            let solver = LogicSolver::new(LogicConfig {
+                max_tier,
+                ..LogicConfig::default()
+            });
+            let found = solver.instances(&capped, capped.givens()).unwrap();
+            let rows: Vec<_> = found
+                .iter()
+                .map(|step| (step.technique, step.actions.len()))
+                .collect();
+            rows
+        };
+        let all = [
+            (Technique::EqualPairCapped, 2),
+            (Technique::LastPair, 2),
+            (Technique::LineEnumeration, 3),
+        ];
+        assert_eq!(listed(Difficulty::Master), all);
+        assert_eq!(listed(Difficulty::Hard), all);
+        assert_eq!(listed(Difficulty::Medium), all[..2]);
+        assert_eq!(listed(Difficulty::Easy), []);
+
+        // A what-if is a step of the solver and no instance of a line.
+        let puzzle = puzzle(NEEDS_A_WHAT_IF);
+        let solver = LogicSolver::default();
+        assert_eq!(solver.instances(&puzzle, puzzle.givens()), Ok(vec![]));
+        assert!(
+            solver
+                .next_step(&puzzle, puzzle.givens())
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
     fn steps_that_end_on_a_wrong_board_give_no_solution() {
         // The sign asks for a third paper in the last row.
         let puzzle = puzzle(
@@ -795,31 +913,28 @@ mod tests {
 
     #[test]
     fn a_line_enumeration_is_hard_and_lists_no_more_than_the_cap() {
-        // The second row has eight completions, and the last cell holds a
+        // The second row has three completions, R P P R P P R R,
+        // R P R R P R P P and R R P R P R P P, and the fifth cell holds a
         // paper in all of them.
         let puzzle = puzzle(
             "
-            +---------------------+
-            | . . . . . . . . . . |
-            |                     |
-            | R . . . R . . . R . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            |                     |
-            | . . . . . . . . . . |
-            +---------------------+",
+            +-----------------+
+            | . . . . . . . . |
+            |                 |
+            | R . . R . . .=. |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            |                 |
+            | . . . . . . . . |
+            +-----------------+",
         );
         let hard = |max_completions| {
             LogicSolver::new(LogicConfig {
@@ -829,11 +944,11 @@ mod tests {
             })
         };
 
-        let step = hard(8).next_step(&puzzle, puzzle.givens()).unwrap();
+        let step = hard(3).next_step(&puzzle, puzzle.givens()).unwrap();
         let step = step.expect("the row has few enough completions");
         assert_eq!(step.technique, Technique::LineEnumeration);
         assert_eq!(step.technique.difficulty(), Difficulty::Hard);
-        assert_eq!(step.actions, [place(1, 9, P)]);
+        assert_eq!(step.actions, [place(1, 4, P)]);
         let Reason::LineEnumeration {
             line,
             total,
@@ -842,11 +957,11 @@ mod tests {
         else {
             panic!("{step:?}");
         };
-        assert_eq!((*line, *total, completions.len()), (Line::Row(1), 8, 8));
-        assert_eq!(LogicConfig::default().max_completions, 8);
+        assert_eq!((*line, *total, completions.len()), (Line::Row(1), 3, 3));
+        assert_eq!(LogicConfig::default().max_completions, 3);
 
         // One completion less in the cap, and the row is too much to list.
-        assert_eq!(hard(7).next_step(&puzzle, puzzle.givens()), Ok(None));
+        assert_eq!(hard(2).next_step(&puzzle, puzzle.givens()), Ok(None));
         // No cheaper technique has anything to say about the board.
         let medium = LogicSolver::new(LogicConfig {
             max_tier: Difficulty::Medium,
@@ -882,11 +997,9 @@ mod tests {
             action,
             reason,
         };
-        let pair = Reason::Pair {
-            line: Line::Row(1),
-            cells: [cell(1, 3), cell(1, 4)],
-            hand: P,
-        };
+        // The two papers at the end of the row make the third cell a rock
+        // as well, but the full row gives both rocks of the chain, and the
+        // chain takes one deduction for the two.
         let full = Reason::QuotaFull {
             line: Line::Row(1),
             hand: P,
@@ -905,8 +1018,8 @@ mod tests {
                 cell: cell(1, 4),
                 assumed: P,
                 chain: vec![
-                    implication(1, place(1, 2, R), pair),
-                    implication(1, place(1, 1, R), full),
+                    implication(1, place(1, 1, R), full.clone()),
+                    implication(1, place(1, 2, R), full),
                     implication(2, place(0, 1, R), copy(1)),
                     implication(2, place(0, 2, R), copy(2)),
                 ],
@@ -940,20 +1053,25 @@ mod tests {
         assert_eq!(Technique::WhatIfShort.difficulty(), Difficulty::Expert);
         assert_eq!(Technique::WhatIfLong.difficulty(), Difficulty::Master);
 
-        // The chain has four moves, which is short by default.
+        // The chain fills four cells in three deductions, and the
+        // deductions count: it is short by default.
+        let Reason::WhatIf { chain, .. } = &short.reason else {
+            panic!("the reason of a what-if");
+        };
+        assert_eq!((chain.len(), deductions(chain).count()), (4, 3));
         assert_eq!(next(LogicSolver::default()), Some(short.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 4, 4)), Some(short.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 3, 12)), Some(long.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 0, 4)), Some(long));
+        assert_eq!(next(limited(Difficulty::Master, 3, 3)), Some(short.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 2, 12)), Some(long.clone()));
+        assert_eq!(next(limited(Difficulty::Master, 0, 3)), Some(long));
         // No chain of the board is shorter, so a lower limit leaves
         // nothing.
-        assert_eq!(next(limited(Difficulty::Master, 3, 3)), None);
+        assert_eq!(next(limited(Difficulty::Master, 2, 2)), None);
         assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
 
         // Up to expert only a short chain counts, whatever the limit of
         // the long ones is.
-        assert_eq!(next(limited(Difficulty::Expert, 4, 12)), Some(short));
-        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), None);
+        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), Some(short));
+        assert_eq!(next(limited(Difficulty::Expert, 2, 12)), None);
         assert_eq!(next(limited(Difficulty::Hard, 4, 12)), None);
     }
 

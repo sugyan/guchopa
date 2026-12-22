@@ -7,22 +7,27 @@
 //! the line, and it takes the first one that fills a cell. Where no
 //! technique of a single line has anything to say, it follows every
 //! assumption round by round, on a board that is read anew for every
-//! round, down to the round that ends in a contradiction or brings nothing
-//! new, and it takes the assumption with the shortest chain.
+//! round and with every instance of the round written down, down to the
+//! round that ends in a contradiction or brings nothing new, and it takes
+//! the assumption whose chain has the fewest deductions.
 //!
 //! Nothing here is clever, and nothing is shared with the solver. What an
 //! instance concludes is what the reader of the certificates says that
 //! follows from its reason, and a reason that this module writes down has
 //! to pass that reader.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, violations};
 
 use super::{Groups, Reading, View, conclusions, relied_on};
 use crate::logic::LogicConfig;
-use crate::logic::step::{Action, Blocked, Contradiction, Implication, Reason, Step, Technique};
+use crate::logic::step::{
+    Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Technique,
+};
 
 /// The techniques that look at a single line, in the order of the ladder.
-const IN_LINE: [Technique; 10] = [
+const IN_LINE: [Technique; 12] = [
     Technique::Pair,
     Technique::Sandwich,
     Technique::Sign,
@@ -31,13 +36,15 @@ const IN_LINE: [Technique; 10] = [
     Technique::EqualPairQuota,
     Technique::CrossPairCount,
     Technique::LastOne,
+    Technique::LastPair,
+    Technique::GroupCount,
     Technique::BalancedBlock,
     Technique::LineEnumeration,
 ];
 
 /// How many techniques of [`IN_LINE`] a what-if follows: those up to
-/// `last-one`.
-const IN_CHAIN: usize = 8;
+/// `last-pair`.
+const IN_CHAIN: usize = 9;
 
 /// The two hands, each with the other one, in the order in which a
 /// technique tries them.
@@ -72,7 +79,7 @@ pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Optio
             continue;
         }
         let first = Line::all(puzzle.size()).find_map(|line| {
-            let found = instances(puzzle, placed, line, technique, config.max_completions);
+            let found = instances_in(puzzle, placed, line, technique, config.max_completions);
             found.into_iter().next()
         });
         if let Some((reason, actions)) = first {
@@ -97,6 +104,50 @@ pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Optio
         actions,
         reason,
     })
+}
+
+/// Every instance of the techniques that look at a single line and that
+/// `config` allows on the board of `puzzle` when the cells of `placed` are
+/// known, each as the step that it makes, in the order of the solver: by
+/// technique in the order of the ladder, then by line with the rows before
+/// the columns, then in the order in which the technique scans the line.
+///
+/// This is the list that [`LogicSolver::instances`] has to return, written
+/// down by the definition of each technique and without the code of the
+/// solver.
+///
+/// [`LogicSolver::instances`]: crate::logic::LogicSolver::instances
+///
+/// # Panics
+///
+/// Panics if the puzzle is one of the three-hand game or if `placed` and
+/// the puzzle differ in size.
+pub fn instances(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Vec<Step> {
+    assert_eq!(
+        puzzle.rules().hands,
+        Hands::Two,
+        "the definition is the one of the two-hand game"
+    );
+    assert_eq!(
+        placed.size(),
+        puzzle.size(),
+        "the board and the puzzle differ in size"
+    );
+    let mut steps = Vec::new();
+    for technique in IN_LINE {
+        if technique.difficulty() > config.max_tier {
+            continue;
+        }
+        for line in Line::all(puzzle.size()) {
+            let found = instances_in(puzzle, placed, line, technique, config.max_completions);
+            steps.extend(found.into_iter().map(|(reason, actions)| Step {
+                technique,
+                actions,
+                reason,
+            }));
+        }
+    }
+    steps
 }
 
 /// The what-if of the board, however long its chain: of the assumptions
@@ -125,7 +176,7 @@ fn shortest(puzzle: &Puzzle, placed: &Grid) -> Option<(usize, Vec<Action>, Reaso
 /// The instances of `technique` in `line` that fill a cell, in the order in
 /// which the technique scans the line: the reason of each and the actions
 /// that follow from it.
-fn instances(
+fn instances_in(
     puzzle: &Puzzle,
     placed: &Grid,
     line: Line,
@@ -264,7 +315,7 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
             let matching = Groups::walk(view, false);
             for (hand, _) in HANDS {
                 let cells = held(hand);
-                if cells.len() + matching.pairs.len() == quota {
+                if !matching.pairs.is_empty() && cells.len() + matching.pairs.len() == quota {
                     found.push(Reason::CrossPairCount {
                         line,
                         pairs: edges(&matching.pairs),
@@ -299,6 +350,92 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
+        Technique::LastPair => {
+            for (hand, rest) in HANDS {
+                let cells = held(hand);
+                if cells.len() + 2 != quota {
+                    continue;
+                }
+                for slot in 0..n - 1 {
+                    if !is_open(slot, Sign::Same) {
+                        continue;
+                    }
+                    let flaws = view.flaws(&view.with_pair(slot, hand, rest));
+                    if let Some(&witness) = flaws.first() {
+                        found.push(Reason::LastPair {
+                            line,
+                            edge: view.edge(slot),
+                            hand,
+                            cells: cells.clone(),
+                            witness,
+                        });
+                    }
+                }
+            }
+        }
+        Technique::GroupCount => {
+            for (hand, rest) in HANDS {
+                let is_empty = |pos: usize| pos < n && view.cells[pos].is_none();
+                let holds_rest = |pos: usize| pos < n && view.cells[pos] == Some(rest);
+
+                // The first walk takes the pairs: two empty neighbours that
+                // `x` joins, or else that have a cell with the other hand
+                // before them, or else behind them.
+                let (mut pairs, mut capped) = (Vec::new(), Vec::new());
+                let mut paired = vec![false; n];
+                let mut pos = 0;
+                while pos < n {
+                    let open = is_empty(pos) && is_empty(pos + 1);
+                    let cap = if pos > 0 && holds_rest(pos - 1) {
+                        Some(pos - 1)
+                    } else if holds_rest(pos + 2) {
+                        Some(pos + 2)
+                    } else {
+                        None
+                    };
+                    if open && view.signs[pos] == Some(Sign::Differ) {
+                        pairs.push(view.edge(pos));
+                    } else if let (true, Some(cap)) = (open, cap) {
+                        capped.push(CappedPair {
+                            cells: [view.cell(pos), view.cell(pos + 1)],
+                            cap: view.cell(cap),
+                        });
+                    } else {
+                        pos += 1;
+                        continue;
+                    }
+                    paired[pos] = true;
+                    paired[pos + 1] = true;
+                    pos += 2;
+                }
+
+                // The second walk takes the triples from the empty cells
+                // that are in no pair.
+                let mut triples = Vec::new();
+                let mut pos = 0;
+                while pos < n {
+                    if (pos..pos + 3).all(|at| is_empty(at) && !paired[at]) {
+                        triples.push([view.cell(pos), view.cell(pos + 1), view.cell(pos + 2)]);
+                        pos += 3;
+                    } else {
+                        pos += 1;
+                    }
+                }
+
+                let cells = held(hand);
+                let groups = pairs.len() + capped.len() + triples.len();
+                if cells.len() + groups == quota && capped.len() + triples.len() > 0 {
+                    found.push(Reason::GroupCount {
+                        line,
+                        hand,
+                        cells,
+                        pairs,
+                        capped,
+                        triples,
+                    });
+                }
+            }
+        }
         Technique::BalancedBlock => {
             let matching = Groups::walk(view, true);
             let covered = 2 * matching.blocks.len() + matching.pairs.len();
@@ -331,69 +468,81 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
     found
 }
 
-/// One forced move of a what-if, with the placed cells that its reason
-/// relies on.
-struct Move {
-    link: Implication,
+/// One instance of a round of a what-if.
+struct Instance {
+    /// The round, starting at 1.
+    round: u16,
+    /// What the technique found.
+    reason: Reason,
+    /// The moves that follow from the reason, in the order of the
+    /// certificate.
+    actions: Vec<Action>,
+    /// The placed cells that the reason relies on.
     premises: Vec<Cell>,
 }
 
+/// A cell with a hand that a round of a what-if gives it.
+type Pair = (Cell, Hand);
+
+/// A deduction of a chain: the position of its instance in the log and
+/// the moves of the instance that the chain needs.
+type Deduction = (usize, Vec<Action>);
+
+/// The pair of a move.
+fn pair(action: &Action) -> Pair {
+    (action.cell(), action.hand())
+}
+
 /// Follows the assumption that the empty cell `cell` holds `assumed`. If
-/// the forced moves end in a contradiction, the result is the number of
-/// moves that the contradiction rests on and the reason that shows them.
+/// the forced moves end in a contradiction, the result is the length of
+/// its chain, which is the number of deductions that the contradiction
+/// rests on, and the reason that shows them.
 fn refute(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand) -> Option<(usize, Reason)> {
     let n = puzzle.size();
     let mut state = placed.clone();
     state.set(cell, Some(assumed));
-    let mut log: Vec<Move> = Vec::new();
+    // Every instance of every round, in the order of the solver, and for
+    // every pair that a round gives the number of that round.
+    let mut log: Vec<Instance> = Vec::new();
+    let mut derived: BTreeMap<Pair, u16> = BTreeMap::new();
     for round in 1..=2 * u16::from(n) * u16::from(n) {
-        // Every move that a technique forces on the board of the round, in
-        // the order of the solver. Of several ways to the same move the
-        // first one counts.
         let start = log.len();
         for technique in &IN_LINE[..IN_CHAIN] {
             for line in Line::all(n) {
-                for (reason, actions) in instances(puzzle, &state, line, *technique, 0) {
+                for (reason, actions) in instances_in(puzzle, &state, line, *technique, 0) {
                     let premises = relied_on(puzzle, &state, &reason);
-                    for action in actions {
-                        if log[start..].iter().all(|known| known.link.action != action) {
-                            log.push(Move {
-                                link: Implication {
-                                    round,
-                                    action,
-                                    reason: reason.clone(),
-                                },
-                                premises: premises.clone(),
-                            });
-                        }
-                    }
+                    log.push(Instance {
+                        round,
+                        reason,
+                        actions,
+                        premises,
+                    });
                 }
             }
         }
 
-        // All moves of the round are applied together. A cell that two of
-        // them fill with different hands stays empty.
-        let moves = &log[start..];
-        let sides = |cell: Cell| {
-            (start..log.len())
-                .filter(|&index| log[index].link.action.cell() == cell)
-                .collect::<Vec<usize>>()
-        };
-        let conflicts: Vec<Cell> = Cell::all(n).filter(|&cell| sides(cell).len() > 1).collect();
-        for made in moves {
-            let action = made.link.action;
-            if !conflicts.contains(&action.cell()) {
-                state.set(action.cell(), Some(action.hand()));
+        // All pairs of the round are applied together. A cell that takes
+        // both hands stays empty.
+        let given: BTreeSet<Pair> = log[start..]
+            .iter()
+            .flat_map(|instance| instance.actions.iter().map(pair))
+            .collect();
+        let conflicts: Vec<Cell> = Cell::all(n)
+            .filter(|&cell| HANDS.iter().all(|&(hand, _)| given.contains(&(cell, hand))))
+            .collect();
+        for &(cell, hand) in &given {
+            derived.insert((cell, hand), round);
+            if !conflicts.contains(&cell) {
+                state.set(cell, Some(hand));
             }
         }
 
-        // The contradictions of the round, each with the moves that fill
-        // the cells that it involves: the conflicts in the order of their
-        // cells, then the broken rules in the order of the core.
-        let filled_by = |cell: Cell| log.iter().position(|made| made.link.action.cell() == cell);
-        let mut dead_ends: Vec<(Contradiction, Vec<usize>)> = Vec::new();
+        // The contradictions of the round, each with the cells that it
+        // involves: the conflicts in the order of their cells, then the
+        // broken rules in the order of the core.
+        let mut dead_ends: Vec<(Contradiction, Vec<Cell>)> = Vec::new();
         for &cell in &conflicts {
-            dead_ends.push((Contradiction::Conflict { cell }, sides(cell)));
+            dead_ends.push((Contradiction::Conflict { cell }, vec![cell]));
         }
         for violation in violations(puzzle, &state) {
             let involved: Vec<Cell> = match violation {
@@ -406,37 +555,80 @@ fn refute(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand) -> Option<(
                     .filter(|&cell| state.get(cell) == Some(hand))
                     .collect(),
             };
-            let seeds = involved.into_iter().filter_map(filled_by).collect();
-            dead_ends.push((Contradiction::Rule { violation }, seeds));
+            dead_ends.push((Contradiction::Rule { violation }, involved));
         }
 
-        // The chain of a contradiction: its moves and, again and again,
-        // the moves that filled their premises. The shortest chain of the
-        // round is the one of the assumption, and of several the first.
-        let mut best: Option<(Contradiction, Vec<bool>)> = None;
-        for (contradiction, mut pending) in dead_ends {
-            let mut chain = vec![false; log.len()];
-            while let Some(index) = pending.pop() {
-                if !chain[index] {
-                    chain[index] = true;
-                    let premises = &log[index].premises;
-                    pending.extend(premises.iter().filter_map(|&premise| filled_by(premise)));
+        // The chain of a contradiction is built backwards. Needed are the
+        // pairs that the what-if gave the cells of the contradiction. From
+        // the last round to the first, while a pair of the round is
+        // needed, the instance of the round that gives the most needed
+        // pairs is taken, the first of several: its needed pairs are in
+        // the chain with its reason, and the pairs that the what-if gave
+        // its premises are needed in turn. The chain with the fewest
+        // deductions is the one of the assumption, and of several the
+        // first.
+        let mut best: Option<(Contradiction, Vec<Deduction>)> = None;
+        for (contradiction, involved) in dead_ends {
+            let mut needed: BTreeSet<Pair> = derived
+                .keys()
+                .copied()
+                .filter(|(cell, _)| involved.contains(cell))
+                .collect();
+            let mut taken: Vec<Deduction> = Vec::new();
+            for back in (1..=round).rev() {
+                while needed.iter().any(|pair| derived[pair] == back) {
+                    let gives = |instance: &Instance| -> Vec<Action> {
+                        let wanted = |action: &&Action| needed.contains(&pair(action));
+                        instance.actions.iter().filter(wanted).copied().collect()
+                    };
+                    let of_the_round = || (0..log.len()).filter(|&index| log[index].round == back);
+                    let most = of_the_round()
+                        .map(|index| gives(&log[index]).len())
+                        .max()
+                        .expect("the round has an instance");
+                    let index = of_the_round()
+                        .find(|&index| gives(&log[index]).len() == most)
+                        .expect("an instance gives that many");
+                    let moves = gives(&log[index]);
+                    assert!(
+                        !moves.is_empty(),
+                        "a needed pair of a round has an instance"
+                    );
+                    for action in &moves {
+                        needed.remove(&pair(action));
+                    }
+                    for premise in &log[index].premises {
+                        let before = derived.keys().filter(|(cell, _)| cell == premise);
+                        needed.extend(before.copied());
+                    }
+                    taken.push((index, moves));
                 }
             }
-            let length = |chain: &[bool]| chain.iter().filter(|&&part| part).count();
+            assert!(needed.is_empty(), "every needed pair has a round");
             if best
                 .as_ref()
-                .is_none_or(|(_, shortest)| length(&chain) < length(shortest))
+                .is_none_or(|(_, shortest)| taken.len() < shortest.len())
             {
-                best = Some((contradiction, chain));
+                best = Some((contradiction, taken));
             }
         }
-        if let Some((contradiction, chain)) = best {
-            let chain: Vec<Implication> = (0..log.len())
-                .filter(|&index| chain[index])
-                .map(|index| log[index].link.clone())
+        if let Some((contradiction, mut taken)) = best {
+            // The log is sorted by the rounds and, within a round, in the
+            // order of the solver, and the chain lists its deductions in
+            // that order.
+            let length = taken.len();
+            taken.sort_by_key(|&(index, _)| index);
+            let chain: Vec<Implication> = taken
+                .into_iter()
+                .flat_map(|(index, moves)| {
+                    let (round, reason) = (log[index].round, &log[index].reason);
+                    moves.into_iter().map(move |action| Implication {
+                        round,
+                        action,
+                        reason: reason.clone(),
+                    })
+                })
                 .collect();
-            let length = chain.len();
             let reason = Reason::WhatIf {
                 cell,
                 assumed,
@@ -452,5 +644,7 @@ fn refute(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand) -> Option<(
     None
 }
 
+#[cfg(test)]
+mod lists;
 #[cfg(test)]
 mod tests;

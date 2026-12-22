@@ -13,13 +13,16 @@ use crate::logic::step::Reason;
 /// pairs of [`pairs`] add up to the quota while an empty cell lies outside
 /// the pairs. Every such cell takes the other hand.
 ///
-/// Without any pair this is the premise of `quota-full`, which comes
-/// earlier in the ladder.
+/// A line without a pair has no instance: there the count is the premise of
+/// `quota-full`, and the step belongs to that technique alone.
 pub(super) fn scan(view: &LineView, visit: Visit<'_>) -> ControlFlow<()> {
     let pairs = pairs(view);
     let outside = view.empty() & !(pairs | pairs << 1);
+    if pairs == 0 || outside == 0 {
+        return ControlFlow::Continue(());
+    }
     for (a, b) in TWO_HANDS {
-        if view.count(a) + pairs.count_ones() == view.quota() && outside != 0 {
+        if view.count(a) + pairs.count_ones() == view.quota() {
             let kind = Kind::CrossPairCount;
             visit(&Instance::new(
                 view,
@@ -203,32 +206,32 @@ mod tests {
     }
 
     #[test]
-    fn without_a_pair_the_premise_is_the_one_of_quota_full() {
-        let found = steps(
-            Technique::CrossPairCount,
-            "
+    fn a_line_without_a_pair_is_no_instance() {
+        let board = "
             +---------+
             | R . R . |
             |         |
             | . . . . |
             |         |
-            | . . . . |
+            | Px. P . |
             |         |
             | . . . . |
-            +---------+",
+            +---------+";
+        // The first row holds both of its rock and the third both of its
+        // paper, the premise of `quota-full`; no cross joins two empty
+        // cells there.
+        assert_eq!(steps(Technique::CrossPairCount, board), []);
+        let full: Vec<_> = steps(Technique::QuotaFull, board)
+            .into_iter()
+            .map(|step| step.actions)
+            .collect();
+        assert_eq!(
+            full,
+            [
+                vec![place(0, 1, P), place(0, 3, P)],
+                vec![place(2, 1, R), place(2, 3, R)],
+            ]
         );
-        // The solver never takes this step: `quota-full` comes earlier.
-        let expected = Step {
-            technique: Technique::CrossPairCount,
-            actions: vec![place(0, 1, P), place(0, 3, P)],
-            reason: Reason::CrossPairCount {
-                line: Line::Row(0),
-                pairs: vec![],
-                hand: R,
-                cells: vec![cell(0, 0), cell(0, 2)],
-            },
-        };
-        assert_eq!(found, [expected]);
     }
 
     #[test]
@@ -277,8 +280,9 @@ mod tests {
     /// The technique as it is defined. The pairs: walk
     /// the positions from the start; at a slot that carries `x` between two
     /// empty cells, take it and go on two cells further, otherwise one. If
-    /// the placed A and the pairs together are `h` and an empty cell lies
-    /// outside the pairs, every such cell is B. A is rock first.
+    /// there is a pair, the placed A and the pairs together are `h` and an
+    /// empty cell lies outside the pairs, every such cell is B. A is rock
+    /// first.
     fn definition(sketch: &Sketch) -> Vec<Expected> {
         let mut pairs = Vec::new();
         let mut at = 0;
@@ -299,7 +303,10 @@ mod tests {
         let mut found = Vec::new();
         for (a, b) in TWO_HANDS {
             let holding = sketch.cells_at(&sketch.holding(a));
-            if holding.len() + pairs.len() != sketch.quota() || outside.is_empty() {
+            if pairs.is_empty()
+                || holding.len() + pairs.len() != sketch.quota()
+                || outside.is_empty()
+            {
                 continue;
             }
             found.push(Expected {

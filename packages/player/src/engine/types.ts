@@ -258,10 +258,10 @@ export type Reason =
   /**
    * `completions` are all `total` ways to fill the line (each lists the
    * `size` hands in line order) that respect the placed cells, the quota,
-   * the no-three rule and the signs inside the line. From version 2 of the
-   * ladder on an engine lists at most 3; the ladder of twelve techniques
-   * listed up to 8. Actions: every empty cell that holds the same hand in
-   * all of them.
+   * the no-three rule and the signs inside the line. There are at most 3:
+   * an engine leaves a line with more completions to a what-if, also where
+   * all of them agree on a cell. Actions: every empty cell that holds the
+   * same hand in all of them.
    */
   | { kind: "line-enumeration"; line: Line; total: number; completions: Hand[][] }
   /**
@@ -270,13 +270,13 @@ export type Reason =
    *
    * The length of a chain counts its deductions, the runs of consecutive
    * implications with the same `round` and the same `reason`;
-   * `chain.length` counts implications, which are filled cells. (The ladder
-   * of twelve techniques counted the implications.)
+   * `chain.length` counts implications, which are filled cells.
    *
-   * A chain has no greatest length. A puzzle is rated with chains of a
-   * length of 12 at most, but the chain of a `what-if-long` step in a hint
-   * can be longer: on a board where every what-if is longer, which right
-   * entries can bring about, the hint is the shortest of them all the same.
+   * A chain has no greatest length. A puzzle is rated with chains of 12
+   * deductions at most, 4 of them for a `what-if-short`, but the chain of a
+   * `what-if-long` step in a hint can be longer: on a board where every
+   * what-if is longer, which right entries can bring about, the hint is the
+   * shortest of them all the same.
    */
   | {
       kind: "what-if";
@@ -344,7 +344,7 @@ export interface EngineInfo {
   /** Crate version, e.g. "0.1.0". */
   engineVersion: string;
   generatorVersion: number;
-  /** The ladder, cheapest first: fourteen techniques from version 2 of the ladder on. */
+  /** The ladder of the fourteen techniques, cheapest first. */
   techniques: { technique: Technique; difficulty: Difficulty }[];
   /** What `generate` supports. */
   games: GameInfo[];

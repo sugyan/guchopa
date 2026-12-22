@@ -2,50 +2,90 @@
 //! comparison of the search with it.
 //!
 //! The reference builds the board anew for every round, scans every line
-//! of it, keeps a round as a plain list of moves and asks the core for the
-//! broken rules after every round. The search has to find the same chain
-//! for every assumption on every board, also on boards that no solver
-//! arrives at: boards where cheaper techniques still apply, and boards
-//! with a mistake.
+//! of it, keeps every instance of a round in a plain list with its actions
+//! and its premises, asks the core for the broken rules after every round
+//! and builds the chain of every contradiction from plain lists of pairs
+//! of a cell and a hand. The search has to find the same chain for every
+//! assumption on every board, also on boards that no solver arrives at:
+//! boards where cheaper techniques still apply, and boards with a mistake.
 
-use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
 use guchopa_core::{Cell, Grid, Hand, Puzzle, Violation, violations};
 
 use super::{Search, is_steady};
 use crate::logic::state::{State, other};
-use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique};
+use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique, deductions};
 use crate::logic::techniques::{IN_CHAIN, Instance, bits, scan_line};
 use crate::logic::{LogicConfig, LogicSolver};
 use crate::testing::{Lcg, cut, full_board, minimal_puzzle};
 
-/// One forced move of a propagation.
-#[derive(Clone, Copy)]
-struct Move {
+/// A cell with a hand that a round puts into it.
+type Pair = (Cell, Hand);
+
+/// One instance of a technique in a round of a propagation.
+struct Found {
+    /// The round, starting at 1.
     round: u16,
-    cell: Cell,
-    hand: Hand,
+    /// What the technique found in its line.
     instance: Instance,
+    /// The pairs that the instance gives, in its own order.
+    actions: Vec<Pair>,
+    /// The placed cells that the instance relies on.
+    premises: Vec<Cell>,
 }
 
-/// The moves of `log` that the moves at `seeds` rest on, themselves
-/// included: a move rests on the moves that filled its premises.
-fn slice(log: &[Move], seeds: &[usize]) -> BTreeSet<usize> {
-    let mut chain = BTreeSet::new();
-    let mut pending = seeds.to_vec();
-    while let Some(at) = pending.pop() {
-        if chain.insert(at) {
-            let instance = log[at].instance;
-            for pos in bits(instance.premises()) {
-                let premise = instance.line().cell(pos);
-                // A premise was placed before the round of the move, so at
-                // most one move filled it.
-                pending.extend(log.iter().position(|earlier| earlier.cell == premise));
+/// A deduction of a chain: the instance at the place `at` of the log, and
+/// the pairs that the chain takes from it.
+struct Taken {
+    at: usize,
+    given: Vec<Pair>,
+}
+
+/// The chain of a contradiction of the round `last` whose cells have the
+/// derived pairs `needed`: the deductions in the order in which the chain
+/// takes them, from the last round back to the first.
+///
+/// `log` holds every instance of every round in the order of the solver,
+/// and `derived` every pair that the propagation derived, with its round.
+fn chain(log: &[Found], derived: &[(u16, Pair)], last: u16, mut needed: Vec<Pair>) -> Vec<Taken> {
+    let mut taken = Vec::new();
+    for round in (1..=last).rev() {
+        while needed.iter().any(|&pair| derived.contains(&(round, pair))) {
+            // The instance of the round that gives the most of what is
+            // needed, and the first of several.
+            let gives = |found: &Found| found.actions.iter().filter(|a| needed.contains(a)).count();
+            let mut most: Option<usize> = None;
+            for (at, found) in log.iter().enumerate() {
+                if found.round == round && most.is_none_or(|most| gives(found) > gives(&log[most]))
+                {
+                    most = Some(at);
+                }
             }
+            let at = most.expect("a pair of the round is an action of one of its instances");
+            let given: Vec<Pair> = log[at]
+                .actions
+                .iter()
+                .copied()
+                .filter(|action| needed.contains(action))
+                .collect();
+            assert!(!given.is_empty());
+            needed.retain(|pair| !given.contains(pair));
+            // What the instance relies on is needed in turn, as far as the
+            // what-if filled it.
+            for &premise in &log[at].premises {
+                for &(before, pair) in derived {
+                    if pair.0 == premise && !needed.contains(&pair) {
+                        assert!(before < round);
+                        needed.push(pair);
+                    }
+                }
+            }
+            taken.push(Taken { at, given });
         }
     }
-    chain
+    assert!(needed.is_empty());
+    taken
 }
 
 /// Why the empty cell `cell` cannot hold `assumed` on the board of `puzzle`
@@ -56,52 +96,59 @@ pub(super) fn explain(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand)
     assert_eq!(placed.get(cell), None);
     let mut cells = placed.clone();
     cells.set(cell, Some(assumed));
-    let mut log: Vec<Move> = Vec::new();
+    let mut log: Vec<Found> = Vec::new();
+    let mut derived: Vec<(u16, Pair)> = Vec::new();
     for round in 1..=2 * u16::from(n) * u16::from(n) {
-        // Every move that a technique forces on the board as it is, in the
-        // order of the solver, without the moves that came up before.
+        // Every instance of the board as the round before left it, in the
+        // order of the solver.
         let state = State::new(puzzle, &cells);
-        let mut moves: Vec<Move> = Vec::new();
+        let mut found: Vec<Found> = Vec::new();
         for &technique in IN_CHAIN {
             for view in state.lines() {
                 let flow = scan_line(technique, &view, 0, &mut |instance| {
-                    for (cell, hand) in instance.placements() {
-                        let known = moves.iter().any(|m| m.cell == cell && m.hand == hand);
-                        if !known {
-                            moves.push(Move {
-                                round,
-                                cell,
-                                hand,
-                                instance: *instance,
-                            });
-                        }
-                    }
+                    found.push(Found {
+                        round,
+                        instance: *instance,
+                        actions: instance.placements().collect(),
+                        premises: bits(instance.premises())
+                            .map(|pos| instance.line().cell(pos))
+                            .collect(),
+                    });
                     ControlFlow::Continue(())
                 });
                 assert_eq!(flow, ControlFlow::Continue(()));
             }
         }
-        let conflicts: Vec<Cell> = Cell::all(n)
-            .filter(|&cell| moves.iter().filter(|m| m.cell == cell).count() > 1)
-            .collect();
-        for m in &moves {
-            if !conflicts.contains(&m.cell) {
-                assert_eq!(cells.get(m.cell), None);
-                cells.set(m.cell, Some(m.hand));
+
+        // The pairs of the round are derived in it, and all of them are
+        // applied together. A cell with both hands stays empty.
+        let mut fresh: Vec<Pair> = Vec::new();
+        for action in found.iter().flat_map(|found| &found.actions) {
+            if !fresh.contains(action) {
+                fresh.push(*action);
             }
         }
-        let start = log.len();
-        log.extend(moves);
+        let conflicts: Vec<Cell> = Cell::all(n)
+            .filter(|&cell| {
+                [Hand::Rock, Hand::Paper]
+                    .iter()
+                    .all(|&hand| fresh.contains(&(cell, hand)))
+            })
+            .collect();
+        for &(cell, hand) in &fresh {
+            assert_eq!(cells.get(cell), None);
+            if !conflicts.contains(&cell) {
+                cells.set(cell, Some(hand));
+            }
+            derived.push((round, (cell, hand)));
+        }
+        let nothing_follows = found.is_empty();
+        log.extend(found);
 
-        // The contradictions of the round, each with its chain.
-        let filled_by = |cell: Cell| log.iter().position(|m| m.cell == cell);
-        let mut dead_ends: Vec<(Contradiction, BTreeSet<usize>)> = Vec::new();
+        // The contradictions of the round, each with the cells involved.
+        let mut contradictions: Vec<(Contradiction, Vec<Cell>)> = Vec::new();
         for &cell in &conflicts {
-            let seeds: Vec<usize> = (start..log.len())
-                .filter(|&at| log[at].cell == cell)
-                .collect();
-            assert_eq!(seeds.len(), 2);
-            dead_ends.push((Contradiction::Conflict { cell }, slice(&log, &seeds)));
+            contradictions.push((Contradiction::Conflict { cell }, vec![cell]));
         }
         for violation in violations(puzzle, &cells) {
             let involved: Vec<Cell> = match violation {
@@ -114,32 +161,44 @@ pub(super) fn explain(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand)
                     .collect(),
                 Violation::Sign { edge } => vec![edge.first(), edge.second()],
             };
-            let seeds: Vec<usize> = involved.into_iter().filter_map(filled_by).collect();
-            dead_ends.push((Contradiction::Rule { violation }, slice(&log, &seeds)));
+            contradictions.push((Contradiction::Rule { violation }, involved));
         }
 
-        // The shortest chain, and of several the first one.
-        let mut best: Option<(Contradiction, BTreeSet<usize>)> = None;
-        for dead_end in dead_ends {
-            if best
-                .as_ref()
-                .is_none_or(|best| dead_end.1.len() < best.1.len())
-            {
-                best = Some(dead_end);
+        // Each of them has a chain. The one with the fewest deductions is
+        // the chain of the assumption, and of several the first one.
+        let mut best: Option<(Contradiction, Vec<Taken>)> = None;
+        for (contradiction, involved) in contradictions {
+            // A cell that the what-if filled has one derived pair, the cell
+            // of a conflict has two, and every other cell has none.
+            let needed: Vec<Pair> = derived
+                .iter()
+                .map(|&(_, pair)| pair)
+                .filter(|pair| involved.contains(&pair.0))
+                .collect();
+            let taken = chain(&log, &derived, round, needed);
+            if best.as_ref().is_none_or(|best| taken.len() < best.1.len()) {
+                best = Some((contradiction, taken));
             }
         }
-        if let Some((contradiction, chain)) = best {
-            let chain = chain
-                .into_iter()
-                .map(|at| Implication {
-                    round: log[at].round,
-                    action: Action::Place {
-                        cell: log[at].cell,
-                        hand: log[at].hand,
-                    },
-                    reason: log[at].instance.reason(),
-                })
-                .collect();
+        if let Some((contradiction, mut taken)) = best {
+            // The chain lists the deductions by their rounds and in the
+            // order of the solver, which is the order of the log, and of
+            // each deduction the pairs that it gives, in its own order.
+            taken.sort_by_key(|taken| taken.at);
+            let mut chain: Vec<Implication> = Vec::new();
+            for taken in &taken {
+                let found = &log[taken.at];
+                for &(cell, hand) in &found.actions {
+                    if taken.given.contains(&(cell, hand)) {
+                        chain.push(Implication {
+                            round: found.round,
+                            action: Action::Place { cell, hand },
+                            reason: found.instance.reason(),
+                        });
+                    }
+                }
+            }
+            assert_eq!(deductions(&chain).count(), taken.len());
             return Some(Reason::WhatIf {
                 cell,
                 assumed,
@@ -147,24 +206,24 @@ pub(super) fn explain(puzzle: &Puzzle, placed: &Grid, cell: Cell, assumed: Hand)
                 contradiction,
             });
         }
-        if log.len() == start {
+        if nothing_follows {
             return None;
         }
     }
     None
 }
 
-/// The number of forced moves in the chain of a what-if.
+/// The number of deductions in the chain of a what-if.
 fn length(reason: &Reason) -> usize {
     match reason {
-        Reason::WhatIf { chain, .. } => chain.len(),
+        Reason::WhatIf { chain, .. } => deductions(chain).count(),
         other => panic!("not a what-if: {other:?}"),
     }
 }
 
 /// The what-if of the board: of the assumptions with a chain of at most
-/// `limit` moves the one with the shortest chain, and of several the first
-/// in row-major order, rock before paper.
+/// `limit` deductions the one with the shortest chain, and of several the
+/// first in row-major order, rock before paper.
 fn shortest(puzzle: &Puzzle, placed: &Grid, limit: usize) -> Option<Reason> {
     let mut best: Option<Reason> = None;
     for cell in Cell::all(puzzle.size()) {
@@ -192,6 +251,11 @@ struct Seen {
     steady: usize,
     /// The assumptions that end in a contradiction.
     refuted: usize,
+    /// Those of them whose chain takes some deduction for several cells.
+    reused: usize,
+    /// The chains by the number of their deductions; the last entry counts
+    /// the longer ones as well.
+    lengths: [usize; 14],
 }
 
 /// Compares the search with the reference for every assumption on the
@@ -213,12 +277,15 @@ fn compare(puzzle: &Puzzle, placed: &Grid, seen: &mut Seen) {
                 found, expected,
                 "{cell:?} {assumed:?}\n{puzzle}\n{placed:?}"
             );
-            if let Some(Reason::WhatIf { chain, .. }) = &expected {
+            if let Some(reason @ Reason::WhatIf { chain, .. }) = &expected {
                 seen.refuted += 1;
                 // What lets the search give up early: the chain has a
-                // link for every round up to its last one.
+                // deduction for every round up to its last one.
                 let rounds = chain.last().map_or(0, |link| usize::from(link.round));
-                assert!(!steady || chain.len() >= rounds, "{expected:?}\n{puzzle}");
+                let length = length(reason);
+                assert!(!steady || length >= rounds, "{expected:?}\n{puzzle}");
+                seen.reused += usize::from(length < chain.len());
+                seen.lengths[length.min(seen.lengths.len() - 1)] += 1;
             }
         }
     }
@@ -299,6 +366,13 @@ fn the_search_agrees_with_the_definition_for_every_assumption() {
         }
     }
     assert!(seen.refuted > 500, "{seen:?}");
+    // Chains of every length up to four deductions, those of no deduction
+    // among them, and chains that take a deduction for several cells.
+    assert!(
+        seen.lengths[..5].iter().all(|&count| count > 20),
+        "{seen:?}"
+    );
+    assert!(seen.reused > 100, "{seen:?}");
 }
 
 #[test]
@@ -317,6 +391,7 @@ fn the_search_agrees_with_the_definition_on_boards_full_of_signs() {
     }
     assert!(seen.steady > 5 && seen.boards - seen.steady > 5, "{seen:?}");
     assert!(seen.refuted > 500, "{seen:?}");
+    assert!(seen.reused > 100, "{seen:?}");
 }
 
 #[test]
@@ -349,14 +424,198 @@ fn one_search_serves_boards_that_have_nothing_in_common() {
 
 #[test]
 fn a_chain_can_be_shorter_than_its_rounds_on_a_board_that_is_not_steady() {
-    // The third row holds three papers and three `x` between empty cells,
-    // which makes six papers, and the last column three rocks and three
+    // The third row holds three papers and four `x` between empty cells,
+    // which makes seven papers, and the last column three rocks and four
     // such pairs. No rule is broken yet and no technique says anything,
     // but the board has no solution: it is one with wrong entries. A paper
-    // in the ninth cell of the first row makes the cell below it a paper,
-    // and that one puts a rock into a pair of the row and a paper into a
-    // pair of the column. Now both lines count their pairs anew and want
-    // different hands in the cell where they cross.
+    // in the eleventh cell of the first row makes the cell below it a
+    // paper, and that one puts a rock into a pair of the row and a paper
+    // into a pair of the column. Now both lines count their pairs anew and
+    // want different hands in the cell where they cross.
+    let puzzle: Puzzle = "
+        +-------------------------+
+        | . . . . . . . . . . . . |
+        |                     = x |
+        | . . . . . . . . . . .=. |
+        |                     x   |
+        | P .x. P .x. P .x. .x. . |
+        |                         |
+        | . . . . . . . . . . . R |
+        |                         |
+        | . . . . . . . . . . . . |
+        |                       x |
+        | . . . . . . . . . . . . |
+        |                         |
+        | . . . . . . . . . . . R |
+        |                         |
+        | . . . . . . . . . . . . |
+        |                       x |
+        | . . . . . . . . . . . . |
+        |                         |
+        | . . . . . . . . . . . R |
+        |                         |
+        | . . . . . . . . . . . . |
+        |                       x |
+        | . . . . . . . . . . . . |
+        +-------------------------+"
+        .parse()
+        .expect("the text draws a board");
+    let placed = puzzle.givens();
+    let state = State::new(&puzzle, placed);
+    assert!(!is_steady(&state));
+    assert_eq!(LogicSolver::default().next_step(&puzzle, placed), {
+        // No technique of a line applies, so the step is the what-if.
+        let step = shortest(&puzzle, placed, 12).map(|reason| Step {
+            technique: Technique::WhatIfShort,
+            actions: vec![Action::Place {
+                cell: Cell::new(0, 10),
+                hand: Hand::Rock,
+            }],
+            reason,
+        });
+        Ok(step)
+    });
+
+    // The two instances of the conflict rest on cells of the board alone,
+    // so the chain has two deductions, both of the third round. On a
+    // steady board a contradiction of the third round has a chain of three
+    // deductions at least, and the search may stop following an assumption
+    // after two rounds when it looks for a chain of at most two. Here it
+    // must not: among the chains of at most two deductions this is the
+    // first one, and the board has none with fewer.
+    let mut search = Search::new(&puzzle);
+    for limit in [2, 12] {
+        let refutation = search
+            .shortest(&state, limit)
+            .expect("the board has a what-if");
+        assert_eq!(
+            (refutation.cell, refutation.assumed, refutation.length),
+            (Cell::new(0, 10), Hand::Paper, 2)
+        );
+    }
+    assert_eq!(search.shortest(&state, 1), None);
+    let cell = Cell::new(0, 10);
+    let busy = super::busy_lines(&state);
+    assert!(search.follow(&state, busy, cell, Hand::Paper, 2).is_none());
+    let Some(Reason::WhatIf {
+        chain,
+        contradiction,
+        ..
+    }) = search.explain(&state, cell, Hand::Paper)
+    else {
+        panic!("the reason of a what-if");
+    };
+    let cell = Cell::new(2, 11);
+    assert_eq!(contradiction, Contradiction::Conflict { cell });
+    let links: Vec<(u16, Cell, Hand)> = chain
+        .iter()
+        .map(|link| (link.round, link.action.cell(), link.action.hand()))
+        .collect();
+    assert_eq!(links, [(3, cell, Hand::Rock), (3, cell, Hand::Paper)]);
+    for link in &chain {
+        assert!(
+            matches!(link.reason, Reason::CrossPairCount { .. }),
+            "{link:?}"
+        );
+    }
+
+    // The definition says the same for every assumption and every limit.
+    let mut seen = Seen::default();
+    compare(&puzzle, placed, &mut seen);
+    assert_eq!((seen.boards, seen.steady), (1, 0));
+}
+
+#[test]
+fn a_hand_that_breaks_a_rule_by_itself_is_refuted_without_a_deduction() {
+    // One cell is empty. With a paper in it the board is full, so the
+    // first round has no instance and makes no move. Its end is looked at
+    // all the same: the paper is the third in a row, and nobody has to
+    // follow a deduction to see that.
+    let alone = "
+        +---------+
+        | R P P . |
+        |         |
+        | R P P R |
+        |         |
+        | P R R P |
+        |         |
+        | P R R P |
+        +---------+";
+    // With another cell empty the first round has an instance, a paper
+    // next to two rocks in the last row, which has nothing to do with the
+    // assumed hand. The answer must not depend on it.
+    let beside = "
+        +---------+
+        | R P P . |
+        |         |
+        | R P P R |
+        |         |
+        | P R R P |
+        |         |
+        | . R R P |
+        +---------+";
+    let cell = Cell::new(0, 3);
+    let triple = Violation::Triple {
+        line: guchopa_core::Line::Row(0),
+        start: 1,
+        hand: Hand::Paper,
+    };
+    let expected = Reason::WhatIf {
+        cell,
+        assumed: Hand::Paper,
+        chain: Vec::new(),
+        contradiction: Contradiction::Rule { violation: triple },
+    };
+    for (text, instances) in [(alone, false), (beside, true)] {
+        let puzzle: Puzzle = text.parse().expect("the text draws a board");
+        let placed = puzzle.givens();
+        let state = State::new(&puzzle, placed);
+
+        // What the first round finds on the board with the assumed hand.
+        let mut after = state.clone();
+        after.place(cell, Hand::Paper);
+        let mut found = false;
+        for &technique in IN_CHAIN {
+            for view in after.lines() {
+                let flow = scan_line(technique, &view, 0, &mut |_| {
+                    found = true;
+                    ControlFlow::Continue(())
+                });
+                assert_eq!(flow, ControlFlow::Continue(()));
+            }
+        }
+        assert_eq!(found, instances, "{text}");
+
+        assert_eq!(
+            explain(&puzzle, placed, cell, Hand::Paper).as_ref(),
+            Some(&expected),
+            "{text}"
+        );
+        let mut search = Search::new(&puzzle);
+        assert_eq!(
+            search.explain(&state, cell, Hand::Paper).as_ref(),
+            Some(&expected),
+            "{text}"
+        );
+        // The rock is the hand of the solution: nothing breaks, and where
+        // the moves run out the assumption shows nothing.
+        assert_eq!(explain(&puzzle, placed, cell, Hand::Rock), None, "{text}");
+        assert_eq!(search.explain(&state, cell, Hand::Rock), None, "{text}");
+
+        let mut seen = Seen::default();
+        compare(&puzzle, placed, &mut seen);
+        assert!(seen.lengths[0] >= 1, "{seen:?}");
+    }
+}
+
+#[test]
+fn a_line_with_more_pairs_than_room_can_fail_in_one_deduction() {
+    // The board of the test above with ten cells in a line: the third row
+    // holds three papers and three `x` between empty cells, and the last
+    // column three rocks and three such pairs. A rock at the top of the
+    // column is its fourth, and the last one fits nowhere: in any cell it
+    // leaves a pair with two papers. So every empty cell of the column is
+    // a paper, by one look at the column, and the papers break a sign.
     let puzzle: Puzzle = "
         +---------------------+
         | . . . . . . . . . . |
@@ -384,30 +643,13 @@ fn a_chain_can_be_shorter_than_its_rounds_on_a_board_that_is_not_steady() {
     let placed = puzzle.givens();
     let state = State::new(&puzzle, placed);
     assert!(!is_steady(&state));
-    assert_eq!(LogicSolver::default().next_step(&puzzle, placed), {
-        // No technique of a line applies, so the step is the what-if.
-        let step = shortest(&puzzle, placed, 12).map(|reason| Step {
-            technique: Technique::WhatIfShort,
-            actions: vec![Action::Place {
-                cell: Cell::new(0, 8),
-                hand: Hand::Rock,
-            }],
-            reason,
-        });
-        Ok(step)
-    });
-
-    // The two moves of the conflict rest on cells of the board alone, so
-    // the chain has two links, both of the third round. On a steady board
-    // a contradiction of the third round has a chain of three links at
-    // least, and the search may stop following an assumption after as
-    // many rounds as the best chain so far has links. Here it must not:
-    // among the chains of at most two links this is the first one.
     let mut search = Search::new(&puzzle);
-    let refutation = search.shortest(&state, 2).expect("the board has a what-if");
+    let refutation = search
+        .shortest(&state, 12)
+        .expect("the board has a what-if");
     assert_eq!(
         (refutation.cell, refutation.assumed, refutation.length),
-        (Cell::new(0, 8), Hand::Paper, 2)
+        (Cell::new(0, 9), Hand::Rock, 1)
     );
     let Reason::WhatIf {
         chain,
@@ -417,21 +659,24 @@ fn a_chain_can_be_shorter_than_its_rounds_on_a_board_that_is_not_steady() {
     else {
         panic!("the reason of a what-if");
     };
-    let cell = Cell::new(2, 9);
-    assert_eq!(contradiction, Contradiction::Conflict { cell });
-    let links: Vec<(u16, Cell, Hand)> = chain
-        .iter()
-        .map(|link| (link.round, link.action.cell(), link.action.hand()))
-        .collect();
-    assert_eq!(links, [(3, cell, Hand::Rock), (3, cell, Hand::Paper)]);
+    // Three equal hands and a hand too many come before a broken sign
+    // among the broken rules. The column has no three papers in a row,
+    // but six papers where five are allowed: that is the contradiction,
+    // and its chain is the six papers of the one deduction.
+    let column = guchopa_core::Line::Col(9);
+    let quota = Violation::Quota {
+        line: column,
+        hand: Hand::Paper,
+        count: 6,
+    };
+    assert_eq!(contradiction, Contradiction::Rule { violation: quota });
+    assert_eq!(chain.len(), 6);
+    assert_eq!(deductions(&chain).count(), 1);
     for link in &chain {
-        assert!(
-            matches!(link.reason, Reason::CrossPairCount { .. }),
-            "{link:?}"
-        );
+        assert!(matches!(link.reason, Reason::LastOne { .. }), "{link:?}");
+        assert_eq!(link.action.hand(), Hand::Paper);
     }
 
-    // The definition says the same for every assumption and every limit.
     let mut seen = Seen::default();
     compare(&puzzle, placed, &mut seen);
     assert_eq!((seen.boards, seen.steady), (1, 0));
@@ -457,6 +702,8 @@ fn the_search_agrees_with_the_definition_on_boards_with_mistakes() {
         }
     }
     assert!(seen.refuted > 1_000, "{seen:?}");
+    // Many assumptions break a rule at once next to a mistake.
+    assert!(seen.lengths[0] > 500 && seen.reused > 100, "{seen:?}");
 }
 
 #[test]
@@ -474,4 +721,6 @@ fn the_search_agrees_with_the_definition_on_the_way_through_a_puzzle() {
         }
     }
     assert!(seen.refuted > 500, "{seen:?}");
+    // Some chains are longer than the solver follows them.
+    assert!(seen.lengths[13] > 0 && seen.reused > 100, "{seen:?}");
 }

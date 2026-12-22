@@ -6,7 +6,7 @@
 use guchopa_core::{Cell, Dir, Edge, Grid, Hand, Line, Puzzle, Sign, Violation};
 
 use super::*;
-use crate::logic::step::{Blocked, Difficulty};
+use crate::logic::step::{Blocked, CappedPair, Difficulty};
 
 use Hand::{Paper as P, Rock as R};
 
@@ -737,6 +737,40 @@ fn the_cross_pairs_of_a_step_are_the_ones_of_the_walk() {
 }
 
 #[test]
+fn counted_cross_pairs_need_a_pair() {
+    // The row holds its three rocks. Paper in the other cells follows, but
+    // from the full quota alone: that is the reason `quota-full`.
+    let (puzzle, placed) = board(&["R . R .x. R"]);
+    let held = vec![cell(0, 0), cell(0, 2), cell(0, 5)];
+    let actions = [put(0, 1, P), put(0, 3, P), put(0, 4, P)];
+    let full = Reason::QuotaFull {
+        line: ROW,
+        hand: R,
+        cells: held.clone(),
+    };
+    accept(verify_reason(&puzzle, &placed, &actions, &full));
+    let empty = Reason::CrossPairCount {
+        line: ROW,
+        pairs: vec![],
+        hand: R,
+        cells: held,
+    };
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &empty),
+        "the reason counts no pair",
+    );
+    // A move of a chain needs the pair as well.
+    for reading in [Reading::Step, Reading::Link] {
+        let read = conclusions(&puzzle, &placed, &empty, reading);
+        assert!(
+            read.as_ref()
+                .is_err_and(|cause| cause.contains("the reason counts no pair")),
+            "{read:?}"
+        );
+    }
+}
+
+#[test]
 fn a_last_one_is_checked() {
     let last = |hand, cells: &[Cell], blocked: &[Blocked], free: &[Cell]| Reason::LastOne {
         line: ROW,
@@ -1024,6 +1058,549 @@ fn a_last_one_may_block_every_cell() {
         verify_reason(&puzzle, &placed, &actions[..1], &reason),
         "is missing",
     );
+}
+
+#[test]
+fn a_last_pair_is_checked() {
+    let last = |edge, hand, cells: &[Cell], witness| Reason::LastPair {
+        line: ROW,
+        edge,
+        hand,
+        cells: cells.to_vec(),
+        witness,
+    };
+    // With rock in both ends of the `=` the row is R R P P P R.
+    let (puzzle, placed) = board(&[".=. . . P R"]);
+    let check =
+        |actions: &[Action], reason: &Reason| verify_reason(&puzzle, &placed, actions, reason);
+    let reason = last(right(0, 0), R, &[cell(0, 5)], triple(0, 2, P));
+    let actions = [put(0, 0, P), put(0, 1, P)];
+    accept(check(&actions, &reason));
+
+    // The cells that hold the hand: one less, one more, one too many.
+    refuse(
+        check(&actions, &last(right(0, 0), R, &[], triple(0, 2, P))),
+        "holds rock in 1 cells, and the reason lists 0",
+    );
+    refuse(
+        check(
+            &actions,
+            &last(right(0, 0), R, &[cell(0, 4), cell(0, 5)], triple(0, 2, P)),
+        ),
+        "the cell (0, 4) holds paper, not rock",
+    );
+    refuse(
+        check(
+            &actions,
+            &last(right(0, 0), R, &[cell(0, 3), cell(0, 5)], triple(0, 2, P)),
+        ),
+        "the cell (0, 3) is empty and does not hold rock",
+    );
+    // The other hand: with paper in both ends the row is P P R R P R, and
+    // nothing is wrong with it.
+    refuse(
+        check(
+            &[put(0, 0, R), put(0, 1, R)],
+            &last(right(0, 0), P, &[cell(0, 4)], triple(0, 2, P)),
+        ),
+        "the pair is not ruled out: the three cells from (0, 2) on would not all hold paper",
+    );
+    // The edge: without a sign, in another line, with a placed end.
+    refuse(
+        check(
+            &[put(0, 1, P), put(0, 2, P)],
+            &last(right(0, 1), R, &[cell(0, 5)], triple(0, 2, P)),
+        ),
+        "(0, 1)-(0, 2) does not carry the sign same",
+    );
+    refuse(
+        check(
+            &actions,
+            &last(down(0, 0), R, &[cell(0, 5)], triple(0, 2, P)),
+        ),
+        "does not lie in",
+    );
+    // The witness: three cells that do not hold one hand, another hand,
+    // a sign that is kept.
+    refuse(
+        check(
+            &actions,
+            &last(right(0, 0), R, &[cell(0, 5)], triple(0, 1, P)),
+        ),
+        "the pair is not ruled out: the three cells from (0, 1) on would not all hold paper",
+    );
+    refuse(
+        check(
+            &actions,
+            &last(right(0, 0), R, &[cell(0, 5)], triple(0, 2, R)),
+        ),
+        "the three cells from (0, 2) on would not all hold rock",
+    );
+    let kept = Witness::Sign { edge: right(0, 0) };
+    refuse(
+        check(&actions, &last(right(0, 0), R, &[cell(0, 5)], kept)),
+        "the pair is not ruled out: the sign on the edge (0, 0)-(0, 1) would be kept",
+    );
+    // The actions.
+    refuse(check(&[put(0, 0, P)], &reason), "is missing");
+    refuse(
+        check(&[put(0, 0, R), put(0, 1, R)], &reason),
+        "does not follow",
+    );
+    refuse(
+        check(&[put(0, 0, P), put(0, 1, P), put(0, 2, P)], &reason),
+        "paper in (0, 2) does not follow",
+    );
+    refuse(
+        check(&[put(0, 1, P), put(0, 0, P)], &reason),
+        "not in the order",
+    );
+
+    // The row lacks one rock, or three.
+    let (puzzle, placed) = board(&[".=. . . R R"]);
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &actions,
+            &last(right(0, 0), R, &[cell(0, 4), cell(0, 5)], triple(0, 2, P)),
+        ),
+        "holds rock 2 times and does not lack exactly two of its 3",
+    );
+    let (puzzle, placed) = board(&[".=. . . P P"]);
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &actions,
+            &last(right(0, 0), R, &[], triple(0, 2, P)),
+        ),
+        "holds rock 0 times and does not lack exactly two of its 3",
+    );
+    // An end of the pair is placed, or its sign is an `x`.
+    let (puzzle, placed) = board(&["P=. . . P R"]);
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &reason),
+        "(0, 0) is not empty",
+    );
+    let (puzzle, placed) = board(&[".x. . . P R"]);
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &reason),
+        "(0, 0)-(0, 1) does not carry the sign same",
+    );
+
+    // A pair that can take the hand: the row would be P P R P R R, and no
+    // witness will do.
+    let (puzzle, placed) = board(&[".=. . P . ."]);
+    for witness in [
+        triple(0, 0, P),
+        triple(0, 3, R),
+        Witness::Sign { edge: right(0, 0) },
+    ] {
+        refuse(
+            verify_reason(
+                &puzzle,
+                &placed,
+                &[put(0, 0, R), put(0, 1, R)],
+                &last(right(0, 0), P, &[cell(0, 3)], witness),
+            ),
+            "the pair is not ruled out",
+        );
+    }
+}
+
+#[test]
+fn the_witness_of_a_last_pair_is_the_first_flaw() {
+    let last = |edge, witness| Reason::LastPair {
+        line: ROW,
+        edge,
+        hand: R,
+        cells: vec![cell(0, 3)],
+        witness,
+    };
+    // With rock in both ends the row is R R P R P P, which breaks the `x`
+    // between its last two cells and nothing else.
+    let (puzzle, placed) = board(&[".=. . R .x."]);
+    let actions = [put(0, 0, P), put(0, 1, P)];
+    let broken = Witness::Sign { edge: right(0, 4) };
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &actions,
+        &last(right(0, 0), broken),
+    ));
+
+    // Three equal hands come before a broken sign, and the first three
+    // before the second: the row would be R R P P P P R R, and its first
+    // flaw are the cells from the third on, not those from the fourth on
+    // and not the sign.
+    let (puzzle, placed) = board(&[".=. P . .x. R R"]);
+    let reason = |witness| Reason::LastPair {
+        line: ROW,
+        edge: right(0, 0),
+        hand: R,
+        cells: vec![cell(0, 6), cell(0, 7)],
+        witness,
+    };
+    let check = |witness| verify_reason(&puzzle, &placed, &actions, &reason(witness));
+    accept(check(triple(0, 2, P)));
+    refuse(
+        check(triple(0, 3, P)),
+        "the witness is not the first flaw of the completion",
+    );
+    refuse(
+        check(broken),
+        "the witness is not the first flaw of the completion",
+    );
+
+    // Three of the hand itself: the pair beside a cell that holds it.
+    let (puzzle, placed) = board(&[".=. R . . P"]);
+    let beside = Reason::LastPair {
+        line: ROW,
+        edge: right(0, 0),
+        hand: R,
+        cells: vec![cell(0, 2)],
+        witness: triple(0, 0, R),
+    };
+    accept(verify_reason(&puzzle, &placed, &actions, &beside));
+    // The three papers behind them are a flaw too, the second one.
+    let behind = Reason::LastPair {
+        line: ROW,
+        edge: right(0, 0),
+        hand: R,
+        cells: vec![cell(0, 2)],
+        witness: triple(0, 3, P),
+    };
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &behind),
+        "the witness is not the first flaw of the completion",
+    );
+}
+
+#[test]
+fn a_last_pair_may_fill_the_last_empty_cells() {
+    // The two ends are the only empty cells. With rock in both the row is
+    // R R R P P P. The row cannot be completed at all, since it holds its
+    // three papers already; the certificate holds all the same.
+    let (puzzle, placed) = board(&[".=. R P P P"]);
+    let reason = Reason::LastPair {
+        line: ROW,
+        edge: right(0, 0),
+        hand: R,
+        cells: vec![cell(0, 2)],
+        witness: triple(0, 0, R),
+    };
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &[put(0, 0, P), put(0, 1, P)],
+        &reason,
+    ));
+}
+
+/// A reason of the kind `group-count` in the first row.
+fn groups(
+    hand: Hand,
+    cells: &[Cell],
+    pairs: &[Edge],
+    capped: &[(u8, u8)],
+    triples: &[u8],
+) -> Reason {
+    Reason::GroupCount {
+        line: ROW,
+        hand,
+        cells: cells.to_vec(),
+        pairs: pairs.to_vec(),
+        capped: capped
+            .iter()
+            .map(|&(first, cap)| CappedPair {
+                cells: [cell(0, first), cell(0, first + 1)],
+                cap: cell(0, cap),
+            })
+            .collect(),
+        triples: triples
+            .iter()
+            .map(|&first| [cell(0, first), cell(0, first + 1), cell(0, first + 2)])
+            .collect(),
+    }
+}
+
+#[test]
+fn counted_groups_are_checked() {
+    // The pair of the `x` holds one paper and the three cells behind the
+    // second paper at least one, which makes four with the two papers.
+    let (puzzle, placed) = board(&["P .x. P . . . ."]);
+    let check =
+        |actions: &[Action], reason: &Reason| verify_reason(&puzzle, &placed, actions, reason);
+    let held = [cell(0, 0), cell(0, 3)];
+    let reason = groups(P, &held, &[right(0, 1)], &[], &[4]);
+    let actions = [put(0, 7, R)];
+    accept(check(&actions, &reason));
+
+    // The cells that hold the hand.
+    refuse(
+        check(
+            &actions,
+            &groups(P, &[cell(0, 0)], &[right(0, 1)], &[], &[4]),
+        ),
+        "holds paper in 2 cells, and the reason lists 1",
+    );
+    refuse(
+        check(
+            &actions,
+            &groups(
+                P,
+                &[cell(0, 0), cell(0, 3), cell(0, 7)],
+                &[right(0, 1)],
+                &[],
+                &[4],
+            ),
+        ),
+        "the cell (0, 7) is empty and does not hold paper",
+    );
+    refuse(
+        check(
+            &actions,
+            &groups(P, &[cell(0, 3), cell(0, 0)], &[right(0, 1)], &[], &[4]),
+        ),
+        "not in the order",
+    );
+    // The count: a group less, and the other hand.
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[], &[4])),
+        "2 placed cells and 1 groups do not add up to the quota of 4",
+    );
+    refuse(
+        check(&[put(0, 7, P)], &groups(R, &[], &[right(0, 1)], &[], &[4])),
+        "0 placed cells and 2 groups do not add up to the quota of 4",
+    );
+    // The pair of an `x`: no sign, and another line.
+    refuse(
+        check(&actions, &groups(P, &held, &[right(0, 5)], &[], &[])),
+        "(0, 5)-(0, 6) does not carry the sign differ",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[down(0, 1)], &[], &[4])),
+        "does not lie in",
+    );
+    // The three cells: one of them placed, not in a row, two runs that
+    // share cells, and runs in the wrong order.
+    refuse(
+        check(&actions, &groups(P, &held, &[right(0, 1)], &[], &[3])),
+        "the cell (0, 3) is not empty",
+    );
+    let gap = Reason::GroupCount {
+        line: ROW,
+        hand: P,
+        cells: held.to_vec(),
+        pairs: vec![right(0, 1)],
+        capped: vec![],
+        triples: vec![[cell(0, 4), cell(0, 6), cell(0, 7)]],
+    };
+    refuse(
+        check(&actions, &gap),
+        "the three cells of the triple from (0, 4) on are not consecutive",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[right(0, 1)], &[], &[4, 5])),
+        "the cell (0, 5) belongs to two of the groups",
+    );
+    // The actions.
+    refuse(check(&[], &reason), "is missing");
+    refuse(check(&[put(0, 7, P)], &reason), "does not follow");
+    refuse(
+        check(&[put(0, 4, R), put(0, 7, R)], &reason),
+        "rock in (0, 4) does not follow",
+    );
+
+    // Pairs of `x` alone are counted by another technique.
+    let (puzzle, placed) = board(&["P .x. P .x. . ."]);
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &[put(0, 6, R), put(0, 7, R)],
+            &groups(P, &held, &[right(0, 1), right(0, 4)], &[], &[]),
+        ),
+        "the reason names no capped pair and no triple",
+    );
+    // A run of three and the pair of an `x` share a cell, and two runs
+    // are listed in the wrong order.
+    let (puzzle, placed) = board(&["P .x. . . P . ."]);
+    let held = [cell(0, 0), cell(0, 5)];
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &actions,
+            &groups(P, &held, &[right(0, 1)], &[], &[2]),
+        ),
+        "the cell (0, 2) belongs to two of the groups",
+    );
+    let (puzzle, placed) = board(&[". . . P . . . P P ."]);
+    let held = [cell(0, 3), cell(0, 7), cell(0, 8)];
+    let actions = [put(0, 9, R)];
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &actions,
+        &groups(P, &held, &[], &[], &[0, 4]),
+    ));
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &actions,
+            &groups(P, &held, &[], &[], &[4, 0]),
+        ),
+        "the triples are not in the order of their positions",
+    );
+}
+
+#[test]
+fn the_capped_pairs_of_a_count_are_checked() {
+    // Two rocks in the cells before the rock in the middle would make
+    // three in a row, and so would two behind it.
+    let (puzzle, placed) = board(&["P . . R . . P ."]);
+    let check =
+        |actions: &[Action], reason: &Reason| verify_reason(&puzzle, &placed, actions, reason);
+    let held = [cell(0, 0), cell(0, 6)];
+    let reason = groups(P, &held, &[], &[(1, 3), (4, 3)], &[]);
+    let actions = [put(0, 7, R)];
+    accept(check(&actions, &reason));
+
+    // The cap: a cell with the hand itself, a cell of the pair, a cell
+    // that is not next to the pair, an empty cell.
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3), (4, 6)], &[])),
+        "the cell (0, 6) holds paper, not rock",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 0), (4, 3)], &[])),
+        "the cell (0, 0) holds paper, not rock",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3), (4, 5)], &[])),
+        "the cap (0, 5) is not next to its pair",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3), (4, 0)], &[])),
+        "the cap (0, 0) is not next to its pair",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3), (5, 7)], &[])),
+        "the cell (0, 6) is not empty",
+    );
+    // The two cells: one of them placed, not neighbours, shared by two
+    // pairs, and pairs in the wrong order.
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3), (2, 4)], &[])),
+        "the cell (0, 3) is not empty",
+    );
+    let apart = Reason::GroupCount {
+        line: ROW,
+        hand: P,
+        cells: held.to_vec(),
+        pairs: vec![],
+        capped: vec![
+            CappedPair {
+                cells: [cell(0, 1), cell(0, 2)],
+                cap: cell(0, 3),
+            },
+            CappedPair {
+                cells: [cell(0, 5), cell(0, 4)],
+                cap: cell(0, 3),
+            },
+        ],
+        triples: vec![],
+    };
+    refuse(
+        check(&actions, &apart),
+        "the cell (0, 5) of a capped pair is not followed by its neighbour",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(4, 3), (1, 3)], &[])),
+        "the capped pairs are not in the order of their positions",
+    );
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3), (1, 3)], &[])),
+        "the capped pairs are not in the order of their positions",
+    );
+    // A pair less does not fill the quota.
+    refuse(
+        check(&actions, &groups(P, &held, &[], &[(1, 3)], &[])),
+        "2 placed cells and 1 groups do not add up to the quota of 4",
+    );
+
+    // The cap on the far side of its pair holds the right hand, but it is
+    // no neighbour.
+    let (puzzle, placed) = board(&["R . . P . . P ."]);
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &actions,
+            &groups(P, &[cell(0, 3), cell(0, 6)], &[], &[(1, 0), (4, 0)], &[]),
+        ),
+        "the cap (0, 0) is not next to its pair",
+    );
+    // An empty cell is no cap.
+    let (puzzle, placed) = board(&["P . . . . . P ."]);
+    refuse(
+        verify_reason(
+            &puzzle,
+            &placed,
+            &actions,
+            &groups(P, &held, &[], &[(1, 3), (4, 3)], &[]),
+        ),
+        "the cell (0, 3) is empty and does not hold rock",
+    );
+}
+
+#[test]
+fn the_groups_of_a_count_need_not_be_the_ones_of_the_walks() {
+    // The solver takes the three cells behind the second paper and fills
+    // the last cell. The three cells at the end of the row prove just as
+    // well that the cell before them holds rock.
+    let (puzzle, placed) = board(&["P .x. P . . . ."]);
+    let held = [cell(0, 0), cell(0, 3)];
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &[put(0, 7, R)],
+        &groups(P, &held, &[right(0, 1)], &[], &[4]),
+    ));
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &[put(0, 4, R)],
+        &groups(P, &held, &[right(0, 1)], &[], &[5]),
+    ));
+
+    // The solver caps a pair between two rocks by the rock before it. The
+    // rock behind it is a cap as well.
+    let (puzzle, placed) = board(&["R . . R P . P P"]);
+    let held = [cell(0, 4), cell(0, 6), cell(0, 7)];
+    for capped in [[(1, 0)], [(1, 3)]] {
+        accept(verify_reason(
+            &puzzle,
+            &placed,
+            &[put(0, 5, R)],
+            &groups(P, &held, &[], &capped, &[]),
+        ));
+    }
+
+    // The two ends of an `x` beside a rock are a capped pair as well. The
+    // solver names them as the pair of the `x`, which says more, and with
+    // no other group its step is a `cross-pair-count`.
+    let (puzzle, placed) = board(&["P .x. R P . P ."]);
+    let held = [cell(0, 0), cell(0, 4), cell(0, 6)];
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &[put(0, 5, R), put(0, 7, R)],
+        &groups(P, &held, &[], &[(1, 3)], &[]),
+    ));
 }
 
 #[test]
@@ -1541,7 +2118,7 @@ fn a_what_if_that_breaks_a_rule_is_checked() {
 }
 
 #[test]
-fn a_chain_holds_no_technique_beyond_the_eighth() {
+fn a_chain_holds_no_technique_beyond_the_ninth() {
     let (puzzle, placed, reason) = pair_into_triple();
     let actions = [put(0, 0, P)];
     let inner = [
@@ -1557,11 +2134,20 @@ fn a_chain_holds_no_technique_beyond_the_eighth() {
             total: 2,
             completions: vec![vec![R, R, P, R, P, P], vec![R, R, P, P, R, P]],
         },
+        Reason::GroupCount {
+            line: ROW,
+            hand: R,
+            cells: vec![cell(0, 0), cell(0, 1)],
+            pairs: Vec::new(),
+            capped: Vec::new(),
+            triples: vec![[cell(0, 3), cell(0, 4), cell(0, 5)]],
+        },
         reason.clone(),
     ];
     for (inner, cause) in inner.into_iter().zip([
         "a chain has no move of the technique balanced-block",
         "a chain has no move of the technique line-enumeration",
+        "a chain has no move of the technique group-count",
         "a chain has no what-if inside",
     ]) {
         let nested = what_if(&reason, |_, _, chain, _| chain[0].reason = inner);
@@ -2163,6 +2749,198 @@ fn a_last_one_in_a_chain_rests_on_every_placed_cell_of_its_line() {
     );
 }
 
+/// A board on which rock in (1, 5) is copied into (0, 5) and fills the
+/// second row with rocks, whose empty cells take paper. The first row
+/// then lacks two rocks, and its `=` cannot take them: (0, 2) to (0, 4)
+/// would be papers, the last of which the `=` under it has put there. So
+/// (0, 1) is paper, and rock as well, by the `x` over the paper of (1, 1).
+fn last_pair_into_conflict() -> (Puzzle, Grid, Reason) {
+    let (puzzle, placed) = board(&[".=. . . . .", "  x     = =", "R . . R P ."]);
+    let copy = |col, hand| Reason::Sign {
+        edge: down(0, col),
+        sign: Sign::Same,
+        from: cell(1, col),
+        hand,
+    };
+    let full = Reason::QuotaFull {
+        line: Line::Row(1),
+        hand: R,
+        cells: vec![cell(1, 0), cell(1, 3), cell(1, 5)],
+    };
+    let cross = Reason::Sign {
+        edge: down(0, 1),
+        sign: Sign::Differ,
+        from: cell(1, 1),
+        hand: P,
+    };
+    let last_pair = Reason::LastPair {
+        line: ROW,
+        edge: right(0, 0),
+        hand: R,
+        cells: vec![cell(0, 5)],
+        witness: triple(0, 2, P),
+    };
+    let reason = Reason::WhatIf {
+        cell: cell(1, 5),
+        assumed: R,
+        chain: vec![
+            link(1, put(0, 4, P), copy(4, P)),
+            link(1, put(0, 5, R), copy(5, R)),
+            link(1, put(1, 1, P), full.clone()),
+            link(1, put(1, 2, P), full),
+            link(2, put(0, 1, R), cross),
+            link(2, put(0, 0, P), last_pair.clone()),
+            link(2, put(0, 1, P), last_pair),
+        ],
+        contradiction: Contradiction::Conflict { cell: cell(0, 1) },
+    };
+    (puzzle, placed, reason)
+}
+
+#[test]
+fn a_last_pair_in_a_chain_rests_on_the_placed_cells_of_its_witness() {
+    let (puzzle, placed, reason) = last_pair_into_conflict();
+    let actions = [put(1, 5, P)];
+    let check = |reason: &Reason| verify_reason(&puzzle, &placed, &actions, reason);
+    // The chain of the solver leaves out what the conflict does not rest
+    // on: the paper of (1, 2) and the paper of (0, 0).
+    refuse(
+        check(&reason),
+        "the contradiction does not rest on the move paper in (1, 2) of round 1",
+    );
+    let reason = what_if(&reason, |_, _, chain, _| {
+        chain.remove(5);
+        chain.remove(3);
+    });
+    accept(check(&reason));
+    // The paper of (0, 4) is in the chain for the witness alone: the last
+    // pair relies on the placed cells among the three that it shows.
+    // Without that paper the three cells would be papers all the same,
+    // so the shorter chain is a proof as well, though not the one that
+    // shows a reader every hand that the reason names.
+    let without = what_if(&reason, |_, _, chain, _| {
+        chain.remove(0);
+    });
+    accept(check(&without));
+    // The witness has to be the first flaw of the line with the rocks.
+    let wrong = what_if(&reason, |_, _, chain, _| {
+        let Reason::LastPair { witness, .. } = &mut chain[4].reason else {
+            panic!("the last move is the one of the last pair");
+        };
+        *witness = triple(0, 1, P);
+    });
+    refuse(check(&wrong), "round 2, paper in (0, 1)");
+    // The rock that the row holds has to be there when the pair is read.
+    let early = what_if(&reason, |_, _, chain, _| chain[4].round = 1);
+    refuse(check(&early), "not sorted by its rounds");
+    let early = what_if(&reason, |_, _, chain, _| {
+        let last = chain.remove(4);
+        chain.insert(3, Implication { round: 1, ..last });
+    });
+    refuse(
+        check(&early),
+        "round 1, paper in (0, 1): the cell (0, 5) is empty and does not hold rock",
+    );
+}
+
+#[test]
+fn the_length_of_a_chain_is_the_number_of_its_deductions() {
+    // The chain of the last pair with all that its reasons give: seven
+    // moves in five deductions, since the full row and the last pair fill
+    // two cells each. The reader of a reason refuses the two moves that
+    // the conflict does not rest on, so the step is checked without them:
+    // five moves, five deductions.
+    let (puzzle, placed, reason) = last_pair_into_conflict();
+    let needed = what_if(&reason, |_, _, chain, _| {
+        chain.remove(5);
+        chain.remove(3);
+    });
+    let step = |technique, reason: &Reason| Step {
+        technique,
+        actions: vec![put(1, 5, P)],
+        reason: reason.clone(),
+    };
+    let limits = |short_chain, long_chain| LogicConfig {
+        short_chain,
+        long_chain,
+        ..LogicConfig::default()
+    };
+    let (short, long) = (Technique::WhatIfShort, Technique::WhatIfLong);
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(long, &needed),
+        &limits(4, 12),
+    ));
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(short, &needed),
+        &limits(5, 12),
+    ));
+    refuse(
+        verify_step(&puzzle, &placed, &step(long, &needed), &limits(4, 4)),
+        "the chain has 5 deductions, more than the 4",
+    );
+
+    // Three rocks in a row behind a paper: the `=` next to the paper gives
+    // two of them in one deduction, and the `=` under (0, 3) the third.
+    // Three moves, two deductions.
+    let (puzzle, placed) = board(&[". .=. . R .", "      =    ", ". . . R . ."]);
+    let capped = Reason::EqualPairCapped {
+        line: ROW,
+        edge: right(0, 1),
+        cap: cell(0, 0),
+        hand: P,
+    };
+    let copy = Reason::Sign {
+        edge: down(0, 3),
+        sign: Sign::Same,
+        from: cell(1, 3),
+        hand: R,
+    };
+    let reason = Reason::WhatIf {
+        cell: cell(0, 0),
+        assumed: P,
+        chain: vec![
+            link(1, put(0, 3, R), copy),
+            link(1, put(0, 1, R), capped.clone()),
+            link(1, put(0, 2, R), capped),
+        ],
+        contradiction: Contradiction::Rule {
+            violation: Violation::Triple {
+                line: ROW,
+                start: 1,
+                hand: R,
+            },
+        },
+    };
+    let step = |technique| Step {
+        technique,
+        actions: vec![put(0, 0, R)],
+        reason: reason.clone(),
+    };
+    accept(verify_step(&puzzle, &placed, &step(short), &limits(2, 12)));
+    refuse(
+        verify_step(&puzzle, &placed, &step(long), &limits(2, 12)),
+        "its reason is one of what-if-short",
+    );
+    accept(verify_step(&puzzle, &placed, &step(long), &limits(1, 2)));
+    for technique in [short, long] {
+        refuse(
+            verify_step(&puzzle, &placed, &step(technique), &limits(1, 1)),
+            "the chain has 2 deductions, more than the 1",
+        );
+    }
+    // The moves of a deduction stand together: with the sign between the
+    // two rocks of the pair the chain is out of order.
+    let apart = what_if(&reason, |_, _, chain, _| chain.swap(0, 1));
+    refuse(
+        verify_reason(&puzzle, &placed, &[put(0, 0, R)], &apart),
+        "round 1, rock in (0, 3): the move is not in the order",
+    );
+}
+
 #[test]
 fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
     let config = LogicConfig::default();
@@ -2229,7 +3007,7 @@ fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
     for technique in [short, long] {
         refuse(
             verify_step(&puzzle, &placed, &what_if(technique), &limits(2, 3)),
-            "the chain has 4 moves, more than the 3",
+            "the chain has 4 deductions, more than the 3",
         );
     }
     // A solver that stops below the tier of a technique does not use it.
@@ -2268,6 +3046,62 @@ fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
     refuse(
         verify_step(&puzzle, &placed, &step, &up_to(Difficulty::Medium)),
         "the technique line-enumeration is hard, above the tier medium",
+    );
+
+    // A `last-pair` is medium and a `group-count` is hard.
+    let (puzzle, placed) = board(&[".=. . . P R"]);
+    let step = Step {
+        technique: Technique::LastPair,
+        actions: vec![put(0, 0, P), put(0, 1, P)],
+        reason: Reason::LastPair {
+            line: ROW,
+            edge: right(0, 0),
+            hand: R,
+            cells: vec![cell(0, 5)],
+            witness: triple(0, 2, P),
+        },
+    };
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step,
+        &up_to(Difficulty::Medium),
+    ));
+    refuse(
+        verify_step(&puzzle, &placed, &step, &up_to(Difficulty::Easy)),
+        "the technique last-pair is medium, above the tier easy",
+    );
+    let renamed = Step {
+        technique: Technique::LastOne,
+        ..step
+    };
+    refuse(
+        verify_step(&puzzle, &placed, &renamed, &config),
+        "its reason is one of last-pair",
+    );
+    let (puzzle, placed) = board(&["P .x. P . . . ."]);
+    let step = Step {
+        technique: Technique::GroupCount,
+        actions: vec![put(0, 7, R)],
+        reason: groups(P, &[cell(0, 0), cell(0, 3)], &[right(0, 1)], &[], &[4]),
+    };
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step,
+        &up_to(Difficulty::Hard),
+    ));
+    refuse(
+        verify_step(&puzzle, &placed, &step, &up_to(Difficulty::Medium)),
+        "the technique group-count is hard, above the tier medium",
+    );
+    let renamed = Step {
+        technique: Technique::CrossPairCount,
+        ..step
+    };
+    refuse(
+        verify_step(&puzzle, &placed, &renamed, &config),
+        "its reason is one of group-count",
     );
 }
 

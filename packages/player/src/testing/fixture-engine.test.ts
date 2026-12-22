@@ -33,8 +33,11 @@ describe("info", () => {
         rules: { hands: 2 },
         sizes: [
           { size: 4, styles: [{ style: "mixed", difficulties: ["easy"] }] },
-          { size: 6, styles: [{ style: "mixed", difficulties: ["easy", "medium"] }] },
-          { size: 8, styles: [{ style: "mixed", difficulties: ["easy"] }] },
+          {
+            size: 6,
+            styles: [{ style: "mixed", difficulties: ["easy", "medium", "expert", "master"] }],
+          },
+          { size: 8, styles: [{ style: "mixed", difficulties: ["easy", "hard"] }] },
           { size: 10, styles: [{ style: "mixed", difficulties: ["easy"] }] },
         ],
       },
@@ -84,11 +87,12 @@ describe("generate", () => {
     const puzzles = await Promise.all(
       ["0", "1", "2", "18446744073709551615"].map((seed) => engine.generate(request({ seed }))),
     );
+    // Four fixtures of that size, in their order.
     expect(puzzles.map((result) => result.difficulty)).toEqual([
       "easy",
       "medium",
-      "easy",
-      "medium",
+      "master",
+      "expert",
     ]);
     expect(puzzles[1]?.puzzle).toEqual(fixtures.medium6.puzzle);
     expect(puzzles[3]?.seed).toBe("18446744073709551615");
@@ -112,7 +116,7 @@ describe("generate", () => {
   test("rejects what no fixture covers as unsupported", async () => {
     const engine = createFixtureEngine();
     expect(await rejection(engine.generate(request({ size: 12 })))).toBe("unsupported");
-    expect(await rejection(engine.generate(request({ difficulty: "master" })))).toBe("unsupported");
+    expect(await rejection(engine.generate(request({ difficulty: "hard" })))).toBe("unsupported");
     expect(await rejection(engine.generate(request({ style: "classic" })))).toBe("unsupported");
     expect(await rejection(engine.generate(request({ rules: { hands: 3 } })))).toBe("unsupported");
   });

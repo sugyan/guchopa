@@ -1137,9 +1137,18 @@ mod tests {
             json!({ "technique": "pair", "difficulty": "easy" })
         );
         assert_eq!(
-            info["techniques"][11],
+            info["techniques"][8],
+            json!({ "technique": "last-pair", "difficulty": "medium" })
+        );
+        assert_eq!(
+            info["techniques"][9],
+            json!({ "technique": "group-count", "difficulty": "hard" })
+        );
+        assert_eq!(
+            info["techniques"][13],
             json!({ "technique": "what-if-long", "difficulty": "master" })
         );
+        assert_eq!(info["techniques"].as_array().map(Vec::len), Some(14));
         assert_eq!(info["games"][0]["rules"], json!({ "hands": 2 }));
         assert_eq!(
             info["games"][0]["sizes"][0]["styles"][2],

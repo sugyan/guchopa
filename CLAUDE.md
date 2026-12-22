@@ -126,11 +126,26 @@ caller comes in as a callback, so the crate needs no random number generator.
   that moves the boards of `golden.rs` also raises `GENERATOR_VERSION`.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
-- `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`
-  and `next_step`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which refuses the
-  three-hand game. The driver takes the first instance of the cheapest technique that looks at
-  one line, or else the what-if with the shortest chain, applies it and starts over; the
-  difficulty is the highest tier among the steps.
+- `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`,
+  `next_step` and `instances`, `LogicConfig`, `SolveResult` and the error `Unsupported`, which
+  refuses the three-hand game. The driver takes the first instance of the cheapest technique
+  that looks at one line, or else the what-if with the shortest chain, applies it and starts
+  over; the difficulty is the highest tier among the steps. `instances` lists every instance
+  of the techniques of a line on a board as steps, in the order of the driver; its first entry
+  is the step of `next_step` whenever it has one.
+- `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
+  on easy and medium puzzles, for the techniques of a line up to the tier of the solver. A
+  *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
+  givens open at least three cells (all of them when fewer are empty) and two walks through it
+  reach the full board without a bottleneck, which is a board with two or more empty cells on
+  which every instance fills the same cells: the walk that always takes the first instance of
+  the order of the driver, which is the path of the solver, and the walk that always takes the
+  last one. The module does not list the instances of a board: it scans forwards or backwards
+  until it knows the instance to take and whether a second place exists.
+  `logic/comfort/tests.rs` holds that scan to the full list on many boards;
+  `tests/logic/comfort.rs` compares the answer with the definition written out plainly on
+  puzzles of the generator in every style and on puzzles with a clue less, and has a fixture
+  for a comfortable puzzle and for one that fails on each part alone.
 - `logic/hint.rs`: `LogicSolver::hint(puzzle, board)` with `Hint`, `HintError` and
   `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
   lists the filled cells that differ from the solution, in row-major order, or says that the
@@ -142,10 +157,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   a given of the puzzle is an error, checked before anything that would panic on it. The
   notes of a board are never read.
 - `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
-  `Step` and `Reason` with its parts (`Blocked`, `Witness`, `Implication`, `Contradiction`). The
-  types cover all twelve techniques and follow the engine contract of the player field by field.
-  The tiers and the default limits of `LogicConfig` are constants at the top of this file and
-  nowhere else.
+  `Step` and `Reason` with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`,
+  `Contradiction`). The types cover all fourteen techniques and follow the engine contract of
+  the player field by field. The tiers and the default limits of `LogicConfig` are constants
+  at the top of this file and nowhere else.
 - `logic/serde_impl.rs` (feature `serde`): the JSON shapes of `Difficulty`, `Technique`,
   `Action`, `Step`, `Reason` and its parts, and `Hint`, as the engine contract of the player
   has them and as the README of the crate lists them. A tier and a technique are their names;
@@ -159,8 +174,8 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `logic/state.rs`: `State`, the placed cells and the signs of every row and column as bit sets
   in fixed arrays, and `LineView`, the copy of one line that a technique reads. Copying a state
   and placing a cell allocate nothing.
-- `logic/techniques.rs`: `IN_LINE`, the ten techniques that look at one line, in the order of
-  the ladder, and `IN_CHAIN`, the first eight of them, which a what-if follows. `scan_line`
+- `logic/techniques.rs`: `IN_LINE`, the twelve techniques that look at one line, in the order
+  of the ladder, and `IN_CHAIN`, the first nine of them, which a what-if follows. `scan_line`
   visits the instances of one technique in one line, and `scan` those of a whole board in the
   order of the solver: by technique, then by line with the rows first, then in the order of the
   technique. An `Instance` is a small value without a pointer that holds the line, the cells to
@@ -173,37 +188,47 @@ caller comes in as a callback, so the crate needs no random number generator.
   written out cell by cell on every line of the sizes 4 and 6 and on random larger lines.
   `soundness.rs` checks every instance of every technique of `IN_LINE` against all completions
   of the line from the line table; a new technique joins the check by joining `IN_LINE`.
-  `completeness.rs` checks the other direction, that the ten techniques together find every
+  `completeness.rs` checks the other direction, that the twelve techniques together find every
   cell that a line forces, and pins how many of these cells only `line-enumeration` finds.
 - `logic/chain.rs`: the what-if. The module documentation is the definition of the search:
-  the order of the assumptions, the rounds, the contradictions and their order, and the chain
-  as the moves that a contradiction rests on. `Search::shortest` finds the what-if of a board
+  the order of the assumptions, the rounds with every instance that they keep, the
+  contradictions and their order, and the chain, which is built from the contradiction
+  backwards and whose length is the number of its deductions: an instance counts once,
+  however many cells the chain takes from it. `Search::shortest` finds the what-if of a board
   and `Search::reason` its reason. The search rescans only the lines that changed, skips the
   assumptions that agree with a solution from the exact solver and gives an assumption up when
   it can no longer beat the best chain; the module documentation tells why each of these keeps
-  the result. They rely on the premises of the instances: a change to a technique of `IN_CHAIN`
-  or to its premises has to keep that argument true.
+  the result. They rely on the premises of the instances and on the length being counted in
+  deductions: a change to a technique of `IN_CHAIN`, to its premises or to the measure has to
+  keep that argument true.
 - `logic/chain/reference.rs` and `logic/chain/replay.rs` (tests): the definition written down
   plainly, with which the search has to agree for every assumption on many kinds of boards, and
   a reader who goes through the chain of every what-if round by round and accepts a move only
-  if its own reason forces it on the board that the chain has built so far.
+  if its own reason forces it on the board that the chain has built so far. The reader also
+  holds the length of a chain to the number of its deductions and the order of its moves to
+  the order of the solver.
 - `logic/verify.rs` (the public module `logic::verify`, which exists only with the feature
   `testing`; the tests of this crate always have it, through a dev-dependency of the crate on
   itself): `verify_reason` and `verify_step`, a reader who checks the reason of a step as a
   certificate on the board that the step was found on. The reader takes cells and signs from the
   puzzle and the grid, tries out the completions of a line one by one and replays a chain round
-  by round on the board with the assumed hand and the earlier moves of the chain only. It is
+  by round on the board with the assumed hand and the moves of the earlier rounds only; the
+  length of a chain is the number of its deductions, as `logic::deductions` splits it. It is
   the second opinion on the solver: it shares no code with the techniques, the search or the
   line tables, and has to stay that way. Its unit tests in `logic/verify/tests.rs` show it
   certificates of every kind, built by hand, and copies of them that are wrong in one detail.
 - `logic/verify/definition.rs`: `first_step`, the definition of the solver followed to the
   letter on top of the reader: every instance of every technique in the order of its scan, and
-  every assumption round by round on a board that is read anew. It is slow and exists to be
-  compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
+  every assumption round by round on a board that is read anew; `instances` is the list of
+  all instances of the techniques of a line from the same definition. It is slow and exists to
+  be compared with. Its tests hold `scan_line` to it on every line of four and of six cells, also
   on lines that break a rule, and `Search::explain` for every assumption on boards with and
-  without mistakes.
+  without mistakes and on boards full of signs. `definition/lists.rs` pins the complete list
+  of the instances of a few boards in the order of the solver, each written out by hand, for
+  the scans and for the definition.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
-  solver judge every step; `examples.rs` holds puzzles with a known rating. `certificates.rs`
+  solver judge every step; `examples.rs` holds the example puzzles of the documentation and
+  `ratings.rs` two puzzles of every tier with their rating and their steps. `certificates.rs`
   follows the solver on puzzles of the generator in every style, from the givens and from boards
   with a part of the solution: every action has to agree with the solution, every step has to
   pass the reader, and the reader has to refuse every copy of a step with one wrong detail.
@@ -211,8 +236,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   other limits, and checks what a cap does to the steps, to the rating and to `solvable`.
   `hints.rs` plays generated puzzles from the givens to the end by following the hints, with
   the solution and the reader as judges of every step, and shows every board of a game with
-  wrong entries and with notes as well. The generator is a dev-dependency for these tests; it
-  depends on this crate itself, which a dev-dependency may do. `common.rs` makes the puzzles
+  wrong entries and with notes as well. `comfort.rs` is described with the module above. The
+  generator is a dev-dependency for these tests; it depends on this crate itself, which a
+  dev-dependency may do. `common.rs` makes the puzzles
   of a seed from the parts of the generator, `sample_solution` and `reduce`, and not with
   `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
   techniques, which the tests need and which `generate` never returns.
@@ -220,9 +246,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
 
-The solver applies all twelve techniques. The limits of `LogicConfig` (the lengths of a short
-and of a long chain and the number of completions that `line-enumeration` lists) are
-provisional until the tiers are calibrated.
+The solver applies all fourteen techniques. The limits of `LogicConfig` are a short chain of at
+most 4 deductions, a long chain of at most 12 and at most 3 completions in a
+`line-enumeration`.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
 `testing`, so `cargo test` and `cargo clippy --all-targets` always cover the JSON shapes and the
@@ -249,13 +275,22 @@ never add `rand` or `getrandom` to it.
   puzzles can be beyond the techniques. `reduce_within` also asks the logic solver with the
   techniques up to a tier, the *cap*, whether it still solves the puzzle, after the cheaper
   test of the uniqueness, and repeats its passes over the clues until one removes nothing.
-  The repetition is needed for a result that is minimal under the cap: a what-if counts the
-  moves up to the first contradiction, so one clue more can make a puzzle harder for the
-  solver, and a clue that could not go at first can sometimes go later. Both share `Removal`;
-  a further condition on a removal belongs into the test that `reduce_within` hands to it.
+  Under the caps `easy` and `medium` it asks for a comfortable puzzle as well
+  (`LogicSolver::comfortable`); such a puzzle with one solution is solved by the solver, so
+  the test under these caps is one solution and comfort. Comfort draws no random number and
+  changes nothing about the order or the passes. The repetition is needed for a result that
+  is minimal under the cap: a what-if counts the deductions up to the first contradiction, so
+  one clue more can make a puzzle harder for the solver, and one clue more can take a place to
+  look away; a clue that could not go at first can therefore go later, rarely under the caps
+  above `medium` and often under the two with comfort. Both functions share `Removal`; a
+  further condition on a removal belongs into the test that `reduce_within` hands to it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
-  every game, size and style. It is measured, not derived: a difficulty is listed where at
-  least five in a hundred attempts reach it, counted by the example `difficulty_stats`.
+  every game, size and style. The table is a decision, and a rule is its reason: a difficulty
+  is listed where at least five in a hundred attempts under that cap are rated with it and a
+  puzzle of it takes at most 50 milliseconds on average, with a margin from 40 to 60
+  milliseconds within which the table decides. The example `difficulty_stats` measures both
+  numbers. Nobody changes the table on the strength of a measurement alone: a line on which
+  the rule and the table disagree is reported and decided first.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
   the table does not list is refused before a random number is drawn
@@ -274,14 +309,21 @@ never add `rand` or `getrandom` to it.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
   with its rating and its number of attempts. A change that gives a seed another puzzle raises
   `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
-  change to the ladder of the logic solver, to a technique or to a limit of `LogicConfig`
-  moves the puzzles as well, because the removal asks the solver.
-- `examples/generate_stats.rs`: the average numbers of givens and signs per size and style and
-  the time per puzzle. Run it in release mode.
-- `examples/difficulty_stats.rs`: for every size, style and tier, how many first attempts
-  reach the tier, how the others are rated and how long an attempt takes; then the time and
-  the attempts of `generate` for everything that the table offers. Run it in release mode
-  after a change to the removal or to the logic solver and adjust the table to what it finds.
+  change to the ladder of the logic solver, to a technique, to a limit of `LogicConfig` or to
+  the comfort condition moves the puzzles as well, because the removal asks the solver.
+- `examples/generate_stats.rs`: the average, the smallest and the largest number of givens and
+  of signs and the time per puzzle, per size and style, for a request without a difficulty and
+  for every difficulty that is offered. Run it in release mode.
+- `examples/difficulty_stats.rs`: for every size, style and tier, how many first attempts are
+  rated with the tier, how the others are rated, how long an attempt and a puzzle of the tier
+  take, what the rule of the table says and whether the table says the same; then the time
+  and the attempts of `generate` for everything that the table offers. Run it in release mode
+  after a change to the removal or to the logic solver, and report a line on which the rule
+  and the table disagree instead of changing the table.
+- `examples/comfort_stats.rs`: plays the easy and the medium puzzles of 6x6 and 8x8 in random
+  orders, with the instance of every board drawn from `LogicSolver::instances`, and counts
+  the boards that leave a single place to look. It measures what the comfort condition, which
+  speaks of two orders only, leaves for the others. Run it in release mode.
 
 ### WebAssembly module (`guchopa-wasm`)
 
@@ -310,10 +352,11 @@ for the target `wasm32` only.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   replays it on the built module (`packages/web/contract/`). The calls cover every kind of
-  hint, a step of every technique and kind of reason, and every error code that a caller can
-  provoke; a second test holds the file to that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p
-  guchopa-wasm --test contract` writes the file anew after a change that is meant to move an
-  answer, such as a new `GENERATOR_VERSION`.
+  hint, a step of every technique and kind of reason, a move of every technique that a chain
+  follows, and every error code that a caller can provoke; a second test holds the file to
+  that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the
+  file anew after a change that is meant to move an answer, such as a new
+  `GENERATOR_VERSION`.
 
 After a change to this crate, build it for its target as well, which the tests do not do:
 
@@ -343,11 +386,13 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
 - `src/main.rs`: the command line, the commands and the error messages.
 - `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
   the line, what is there and what follows, with rows and columns counted from 1; a what-if is
-  told round by round, and the moves that one instance of a technique makes in a round stand
-  together; a move of a chain is told with what it rests on itself (`link_premise`), and a
-  round with several moves is headed as made at the same time, because each of them speaks
-  of the board before the round. `step_line` is the short form of a step for
-  `rate --steps`. The unit tests pin the text for every kind of reason.
+  headed with the number of its deductions and told round by round, each deduction once with
+  all the cells that it fills; a deduction is told with what it rests on itself
+  (`link_premise`), and a round with several deductions is headed as made at the same time,
+  because each of them speaks of the board before the round. Two hands for one cell are one
+  statement with the reason of each hand. `step_line` is the short form of a step for
+  `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
+  every kind of reason.
 - `tests/cli.rs` runs the built program.
 
 ### Web packages (`packages/`)
@@ -358,12 +403,18 @@ An npm workspace with two packages; both have a README.
   state as a pure reducer. `Player` combines the board, the controls, the hint panel and the
   dialog that describes the rules (`HowToPlay`); `PuzzleApp` puts the form that asks an engine
   for a new puzzle around it. `hintFrames` (`src/hint/frames.ts`) turns a step of the engine
-  into the frames that the hint panel walks through, and `src/messages.ts` holds every text of
-  the user interface and of the hints, so that a host can replace them. The package also
-  defines the engine contract: the JSON shapes and the asynchronous `Engine` interface that a
-  puzzle generator implements. `guchopa-player/testing` has fixture puzzles, an engine that
-  serves them without WebAssembly, and `verifyStep` and `verifyImplication`, which check a
-  hint as a certificate.
+  into the frames that the hint panel walks through: a nudge and an explanation, several
+  explanations for a `last-pair` and a `group-count`, and one frame per deduction for a
+  what-if. What a frame says has to be true of the board that it is shown with, and it marks
+  what it speaks of. `src/messages.ts` holds every text of the user interface and of the hints,
+  so that a host can replace them; the command-line tool tells the same hints in texts of its
+  own (`explain.rs`), so a change to one side is a reason to look at the other. The package
+  also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
+  that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles with the
+  rating of the engine, a sample step for every kind of reason, an engine that serves both
+  without WebAssembly, `verifyStep` and `verifyImplication`, which check a hint as a
+  certificate, and `deductionsOf`, which splits a chain into the deductions that its length
+  counts.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
   player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
   module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
@@ -371,7 +422,16 @@ An npm workspace with two packages; both have a README.
   it again and marks its answer as `fatal`, and the page stops the worker and starts a new one
   with the next call. `contract/` replays the contract file on the built module and checks the
   hints of the engine against the player; `scripts/require-wasm.js` stops a script when the
-  module is missing or stale. Its browser tests are in `e2e/`.
+  module is missing or stale. Its browser tests are in `e2e/`. The page is drawn in the font of
+  the system, so the layout may not depend on the width of a word: the tests that measure it
+  carry the tag `@layout` and run twice, the second time in a font with wide letters
+  (`e2e/wide-font.conf`), and a new test that measures a box takes the tag as well.
+- A change to the solver or to the generator also moves data of these packages that is no part
+  of the contract file: the two sample steps that are answers of the engine and the ratings of
+  the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
+  the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
+  `GENERATOR_VERSION`. The tests in `contract/` and `e2e/` fail until they are taken from the
+  engine anew; the comments there say how.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it.

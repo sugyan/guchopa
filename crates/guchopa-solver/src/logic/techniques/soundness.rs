@@ -61,9 +61,19 @@ fn every_conclusion_holds_in_every_completion_of_a_small_line() {
         let mut tally = Tally::default();
         every_line(n, &mut |sketch| check(sketch, &mut tally));
         // Every technique had something to say, except that a line of four
-        // cells has no room for a cell beside a block.
+        // cells has no room for a cell beside a block, nor for one beside a
+        // group of `group-count` and a cell that holds the hand, and none
+        // for a `last-pair`: it lacks a hand twice while it holds none of
+        // it. If one of its completions has the other hand in the pair,
+        // the hand is in the two other cells, so the whole line is empty,
+        // and with the two hands swapped the completion is the one that
+        // the technique tries.
         for (technique, checked) in IN_LINE.into_iter().zip(tally) {
-            let cramped = n == 4 && technique == Technique::BalancedBlock;
+            let cramped = n == 4
+                && matches!(
+                    technique,
+                    Technique::LastPair | Technique::GroupCount | Technique::BalancedBlock
+                );
             assert_eq!(checked == 0, cramped, "{n}: {technique}");
         }
     }

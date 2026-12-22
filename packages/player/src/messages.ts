@@ -60,6 +60,12 @@ export interface HintCappedPair {
   cap: Cell;
 }
 
+/** A sign of a line between the two cells that it joins. */
+export interface HintSign {
+  sign: "same" | "differ";
+  pair: CellPair;
+}
+
 /**
  * Everything the hints say. The texts are built from structured parameters:
  * lines and cells with zero-based numbers, and the names of hands as the
@@ -102,6 +108,12 @@ export interface HintMessages {
   equalPairCapped(parts: { line: Line; pair: CellPair; cap: Cell; hand: string }): string;
   /** An empty = pair in a line that has room for only one more `hand`. */
   equalPairQuota(parts: HandCount & { pair: CellPair }): string;
+  /**
+   * Follows a move of a what-if that fills one cell of an = pair: `cell`,
+   * the other one, takes `hand` for the same reason, but the frames leave it
+   * empty, because no move of the chain rests on it.
+   */
+  pairRest(parts: { line: Line; cell: Cell; hand: string }): string;
   /** Each empty x pair holds `hand` exactly once. */
   crossPairs(parts: { line: Line; pairs: readonly CellPair[]; hand: string }): string;
   /**
@@ -181,8 +193,22 @@ export interface HintMessages {
    * three cells of each group, the groups in the order of the line.
    */
   groupCount(parts: HandCount & { groups: readonly (readonly Cell[])[] }): string;
-  /** The line can be completed in `total` ways only. */
-  lineEnumeration(parts: { line: Line; total: number }): string;
+  /**
+   * The line can be completed in `total` ways only, one or more, which the
+   * frame lists after this text. What rules every other way out is said as
+   * well, so that a reader can go through them: how many cells each hand
+   * still `needs`, the `signs` of the line with an empty end, which can be
+   * none and are marked on the board, and the rule against three equal hands
+   * in a row. `agreeing` counts the empty cells that hold the same hand in
+   * every way, which are marked as well; there is at least one.
+   */
+  lineEnumeration(parts: {
+    line: Line;
+    total: number;
+    needs: readonly { hand: string; count: number }[];
+    signs: readonly HintSign[];
+    agreeing: number;
+  }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
   completion(hands: readonly string[]): string;
 
@@ -420,6 +446,15 @@ function listed(items: readonly (string | number)[]): string {
   return `${items.slice(0, -1).join(", ")} and ${String(items.at(-1))}`;
 }
 
+/**
+ * The same with a comma before the last item, for items that have an "and"
+ * in them already: "in rows 1 and 2, and in rows 4 and 5".
+ */
+function listedApart(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")}, and ${String(items.at(-1))}`;
+}
+
 /** "a", "a or b" or "a, b or c". */
 function alternatives(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
@@ -475,6 +510,12 @@ function boardBefore(cells: readonly Cell[], steps: number): string {
 /** A sign and the word after it stay on one line, hence the no-break spaces around here. */
 const SIGNS = { same: "=", differ: "×" } as const;
 
+/** A sign with the article that its name takes: "an equals sign", "a cross". */
+const A_SIGN = {
+  same: `an ${SIGNS.same}\u00a0sign`,
+  differ: `a ${SIGNS.differ}\u00a0sign`,
+} as const;
+
 const SIGN_MEANINGS = {
   same: "they hold the same hand",
   differ: "they hold different hands",
@@ -509,7 +550,7 @@ const hints: HintMessages = {
       description: "An empty =\u00a0pair next to a hand cannot hold that hand twice.",
     },
     "equal-pair-quota": {
-      name: "No room for a =\u00a0pair",
+      name: "No room for an =\u00a0pair",
       description: "An empty =\u00a0pair needs room for the same hand twice.",
     },
     "cross-pair-count": {
@@ -527,8 +568,8 @@ const hints: HintMessages = {
     "group-count": {
       name: "Counting groups",
       description:
-        "Some groups of empty cells must hold a hand at least once. " +
-        "Count them against what the line may still take.",
+        "Some groups of empty cells need a hand at least once each. When they use up all that " +
+        "the line may still take, its other cells get none.",
     },
     "balanced-block": {
       name: "Balanced block",
@@ -562,33 +603,35 @@ const hints: HintMessages = {
     `In ${lineName(line)}, the empty cell in ${placesIn(line, [middle])} lies between two cells ` +
     `that hold ${hand}. A third ${hand} there would make three in a row.`,
   sign: ({ line, sign, cells, from, hand }) =>
-    `In ${lineName(line)}, a ${SIGNS[sign]}\u00a0sign joins ${cellsIn(line, cells)}: ` +
+    `In ${lineName(line)}, ${A_SIGN[sign]} joins ${cellsIn(line, cells)}: ` +
     `${SIGN_MEANINGS[sign]}. ${capitalised(cellsIn(line, [from]))} holds ${hand}.`,
   quotaFull: ({ line, hand, count }) =>
     `${capitalised(lineName(line))} already holds ${hand} in ${count} cells, ` +
     `as many as a ${lineNoun(line)} may hold.`,
   equalPairCapped: ({ line, pair, cap, hand }) =>
-    `In ${lineName(line)}, a =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `In ${lineName(line)}, an =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. Next to them, ${cellsIn(line, [cap])} holds ${hand}, ` +
     `so ${hand} in both would make three in a row.`,
   equalPairQuota: ({ line, pair, hand, count, quota }) =>
-    `In ${lineName(line)}, a =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
+    `In ${lineName(line)}, an =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. The ${lineNoun(line)} may hold ${hand} in ${quota} cells and ` +
     `already does in ${count}, so there is no room for two more.`,
+  pairRest: ({ line, cell, hand }) =>
+    `${capitalised(cellsIn(line, [cell]))} takes ${hand} as well, but the chain does not need it.`,
   crossPairs: ({ line, pairs, hand }) =>
     pairs.length === 1
       ? `In ${lineName(line)}, a ×\u00a0sign joins the empty cells in ` +
         `${placesIn(line, pairs[0] ?? [])}: exactly one of them is ${hand}.`
-      : `In ${lineName(line)}, ×\u00a0signs join the empty cells in ` +
-        `${listed(pairs.map((pair) => placesIn(line, pair)))}: ` +
+      : `In ${lineName(line)}, ×\u00a0signs join the empty cells ` +
+        `${listedApart(pairs.map((pair) => `in ${placesIn(line, pair)}`))}: ` +
         `each pair holds ${hand} exactly once.`,
   blocks: ({ line, blocks: groups, hand }) => {
     const spans = listed(groups.map((cells) => spanIn(line, cells)));
     return groups.length === 1
-      ? `In ${lineName(line)}, ${spans} are empty and a =\u00a0sign joins the middle two. ` +
+      ? `In ${lineName(line)}, ${spans} are empty and an =\u00a0sign joins the middle two. ` +
           `Whatever those two hold, the cells beside them hold the other hand, ` +
           `so the four cells hold ${hand} exactly twice.`
-      : `In ${lineName(line)}, ${spans} are empty and a =\u00a0sign joins the middle two of ` +
+      : `In ${lineName(line)}, ${spans} are empty and an =\u00a0sign joins the middle two of ` +
           `each group. Whatever those two hold, the cells beside them hold the other hand, ` +
           `so each group holds ${hand} exactly twice.`;
   },
@@ -596,8 +639,9 @@ const hints: HintMessages = {
     const placed =
       count === 0
         ? ""
-        : `With the ${counted(count, "cell that already holds", "cells that already hold")} ` +
-          `${hand}, `;
+        : count === 1
+          ? `With the cell that already holds ${hand}, `
+          : `With the ${count} cells that already hold ${hand}, `;
     return capitalised(`${placed}that makes ${quota}, as many as the ${lineNoun(line)} may hold.`);
   },
   lastOne: ({ line, hand, other }) =>
@@ -614,7 +658,7 @@ const hints: HintMessages = {
   lastPair: ({ line, pair, hand, count, quota }) =>
     `${capitalised(lineName(line))} may hold ${hand} in ${quota} cells and ` +
     `${count === 0 ? "holds none yet" : `holds it in ${count}`}, so it needs exactly two more. ` +
-    `A =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ${SIGN_MEANINGS.same}.`,
+    `An =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ${SIGN_MEANINGS.same}.`,
   lastPairTrial: ({ line, hand, other, rest, flaw }) => {
     const broken =
       flaw.kind === "triple"
@@ -677,11 +721,22 @@ const hints: HintMessages = {
       `and no other cell of the ${lineNoun(line)} can be ${hand}.`
     );
   },
-  lineEnumeration: ({ line, total }) =>
-    total === 1
-      ? `${capitalised(lineName(line))} can be completed in one way only.`
-      : `${capitalised(lineName(line))} can be completed in ${total} ways only. ` +
-        `They agree in the marked cells.`,
+  lineEnumeration: ({ line, total, needs, signs, agreeing }) => {
+    const missing = listed(needs.map(({ hand, count }) => `${count} more ${hand}`));
+    const joined = signs.map(
+      ({ sign, pair }) => `the ${SIGNS[sign]}\u00a0sign between ${placesIn(line, pair)}`,
+    );
+    const limits =
+      joined.length === 0
+        ? "Without three equal hands in a row"
+        : `With ${listedApart([...joined, "without three equal hands in a row"])}`;
+    const ways =
+      total === 1
+        ? "it can be completed in one way only."
+        : `it can be completed in ${total} ways only. ` +
+          `They agree in the marked ${agreeing === 1 ? "cell" : "cells"}.`;
+    return `${capitalised(lineName(line))} needs ${missing}. ${limits}, ${ways}`;
+  },
   completion: (hands) => hands.join(", "),
 
   assumptionTitle: "Suppose…",
@@ -739,7 +794,7 @@ const help: HelpMessages = {
   balanceExample: ({ fine, line, hand, count, quota }) =>
     `${capitalised(lineName(fine))} is fine. ${capitalised(lineName(line))} holds ${hand} ` +
     `in ${count} cells, but it may hold it in ${quota} only.`,
-  signs: "A =\u00a0sign joins two equal hands, a ×\u00a0sign joins two different hands.",
+  signs: "An =\u00a0sign joins two equal hands, a ×\u00a0sign joins two different hands.",
   signsExample: "Equal hands around every =\u00a0sign, different hands around every ×\u00a0sign.",
   playTitle: "Playing",
   tap: (hands) => `Tap or click a cell to change it: empty, ${hands.join(", ")}, and empty again.`,

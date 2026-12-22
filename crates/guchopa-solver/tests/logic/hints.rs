@@ -18,6 +18,7 @@ use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
 use guchopa_solver::logic::verify::{first_step, verify_reason, verify_step};
 use guchopa_solver::logic::{
     Action, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Reason, Step, Technique,
+    deductions,
 };
 
 use crate::common::{Lcg, TWO, styled_puzzle};
@@ -29,7 +30,7 @@ struct Seen {
     games: usize,
     unaided: usize,
     /// The hints with a step, by the technique in the order of the ladder.
-    steps: [usize; 12],
+    steps: [usize; 14],
     /// Those of them that the solver does not take: a what-if with a
     /// chain beyond its limit.
     beyond: usize,
@@ -114,7 +115,10 @@ fn check_step(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid, step: &Step)
     let context = || format!("{step:#?}\non {placed:?}\nof\n{puzzle}");
     let own = solver.next_step(puzzle, placed).expect("two hands");
     let limit = usize::from(config.short_chain.max(config.long_chain));
-    let beyond = matches!(&step.reason, Reason::WhatIf { chain, .. } if chain.len() > limit);
+    let beyond = matches!(
+        &step.reason,
+        Reason::WhatIf { chain, .. } if deductions(chain).count() > limit
+    );
     if !beyond {
         assert_eq!(own.as_ref(), Some(step), "{}", context());
         if let Err(error) = verify_step(puzzle, placed, step, &config) {
@@ -259,7 +263,7 @@ fn hints_lead_from_the_givens_to_the_solution() {
     assert!(2 * seen.unaided > seen.games, "{seen:?}");
     assert!(seen.steps.iter().sum::<usize>() > 1_000, "{seen:?}");
     assert!(seen.steps[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.steps[10] > 0 && seen.steps[11] > 0, "{seen:?}");
+    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
     // Every board of every game was also shown with wrong entries.
     assert!(seen.spoiled > seen.steps.iter().sum::<usize>(), "{seen:?}");
     assert!(seen.mistakes > seen.spoiled, "{seen:?}");
@@ -361,7 +365,7 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     assert_eq!(seen.games, 3 * 2 * 3 * (3 + 6 + 1));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.beyond, seen.games, "{seen:?}");
-    assert!(seen.steps[10] > 0 && seen.steps[11] > 0, "{seen:?}");
+    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
 }
 
 #[test]

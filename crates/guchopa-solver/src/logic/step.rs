@@ -8,9 +8,8 @@ use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 /// them: the ladder.
 ///
 /// The tiers and the three limits below are the constants that a calibration
-/// of the difficulty tunes. They are provisional, and they are defined here
-/// and nowhere else.
-const TIERS: [(Technique, Difficulty); 12] = [
+/// of the difficulty sets. They are defined here and nowhere else.
+const TIERS: [(Technique, Difficulty); 14] = [
     (Technique::Pair, Difficulty::Easy),
     (Technique::Sandwich, Difficulty::Easy),
     (Technique::Sign, Difficulty::Easy),
@@ -19,24 +18,26 @@ const TIERS: [(Technique, Difficulty); 12] = [
     (Technique::EqualPairQuota, Difficulty::Medium),
     (Technique::CrossPairCount, Difficulty::Medium),
     (Technique::LastOne, Difficulty::Medium),
+    (Technique::LastPair, Difficulty::Medium),
+    (Technique::GroupCount, Difficulty::Hard),
     (Technique::BalancedBlock, Difficulty::Hard),
     (Technique::LineEnumeration, Difficulty::Hard),
     (Technique::WhatIfShort, Difficulty::Expert),
     (Technique::WhatIfLong, Difficulty::Master),
 ];
 
-/// The longest chain of a step of [`Technique::WhatIfShort`], unless a
-/// configuration says otherwise.
+/// The longest chain of a step of [`Technique::WhatIfShort`], in
+/// [`deductions`], unless a configuration says otherwise.
 pub(crate) const SHORT_CHAIN: u8 = 4;
 
-/// The longest chain of a step of [`Technique::WhatIfLong`], unless a
-/// configuration says otherwise.
+/// The longest chain of a step of [`Technique::WhatIfLong`], in
+/// [`deductions`], unless a configuration says otherwise.
 pub(crate) const LONG_CHAIN: u8 = 12;
 
 /// The largest number of completions of a line that
 /// [`Technique::LineEnumeration`] lists, unless a configuration says
 /// otherwise.
-pub(crate) const MAX_COMPLETIONS: u8 = 8;
+pub(crate) const MAX_COMPLETIONS: u8 = 3;
 
 // The table is indexed by the technique, so it has to list the techniques in
 // the order of their declaration.
@@ -59,9 +60,9 @@ pub enum Difficulty {
     Medium,
     /// A whole line has to be thought through.
     Hard,
-    /// A hand has to be tried and followed for a few moves.
+    /// A hand has to be tried and followed for a few deductions.
     Expert,
-    /// A hand has to be tried and followed for many moves.
+    /// A hand has to be tried and followed for many deductions.
     Master,
 }
 
@@ -125,14 +126,25 @@ pub enum Technique {
     /// ends hold B, because the two of them would need two A.
     EqualPairQuota,
     /// The `x` signs of a line with two empty ends are paired off without
-    /// sharing a cell, and each pair holds exactly one A. When the pairs and
-    /// the placed A add up to `h`, every other empty cell of the line holds
-    /// B.
+    /// sharing a cell, and each pair holds exactly one A. When there is such
+    /// a pair and the pairs and the placed A add up to `h`, every other
+    /// empty cell of the line holds B.
     CrossPairCount,
     /// A line lacks a single A. An empty cell is *blocked* when A in it and
     /// B in every other empty cell of the line breaks a rule. Every blocked
     /// cell holds B, and if exactly one cell is not blocked, it holds A.
     LastOne,
+    /// A line lacks exactly two A, and both ends of an `=` are empty. If
+    /// the two A went into them, every other empty cell of the line would
+    /// hold B, and that breaks a rule. Both ends hold B.
+    LastPair,
+    /// *Groups* of empty cells that share no cell hold A at least once
+    /// each: the two ends of an `x`, two neighbouring cells next to a
+    /// placed B, and three cells in a row. When the groups and the placed
+    /// A add up to `h`, every other empty cell of the line holds B. At
+    /// least one group is not the two ends of an `x`: such pairs alone are
+    /// counted by [`Technique::CrossPairCount`].
+    GroupCount,
     /// An `=` with two empty ends whose two neighbours in the line are empty
     /// as well spans a block of four cells that hold two A and two B. When
     /// the blocks, the `x` pairs of [`Technique::CrossPairCount`] and the
@@ -141,8 +153,8 @@ pub enum Technique {
     /// The ways to complete a line are few enough to list, and some empty
     /// cell holds the same hand in all of them.
     LineEnumeration,
-    /// Assuming a hand in an empty cell forces a short chain of moves that
-    /// ends in a contradiction. The cell holds the other hand.
+    /// Assuming a hand in an empty cell forces a short chain of deductions
+    /// that ends in a contradiction. The cell holds the other hand.
     WhatIfShort,
     /// Like [`Technique::WhatIfShort`], with a longer chain. The solver
     /// follows a chain up to a limit; a hint for a board on which the
@@ -154,8 +166,8 @@ pub enum Technique {
 impl Technique {
     /// Every technique in the order in which the solver tries them, the
     /// cheapest first.
-    pub const LADDER: [Technique; 12] = {
-        let mut ladder = [Technique::Pair; 12];
+    pub const LADDER: [Technique; 14] = {
+        let mut ladder = [Technique::Pair; 14];
         let mut rung = 0;
         while rung < TIERS.len() {
             ladder[rung] = TIERS[rung].0;
@@ -176,6 +188,8 @@ impl Technique {
             Technique::EqualPairQuota => "equal-pair-quota",
             Technique::CrossPairCount => "cross-pair-count",
             Technique::LastOne => "last-one",
+            Technique::LastPair => "last-pair",
+            Technique::GroupCount => "group-count",
             Technique::BalancedBlock => "balanced-block",
             Technique::LineEnumeration => "line-enumeration",
             Technique::WhatIfShort => "what-if-short",
@@ -256,7 +270,8 @@ pub struct Step {
 /// earlier links of the chain filled count as placed.
 ///
 /// Lists of cells are in the order of their positions in the line, and lists
-/// of edges in the order of their first cells.
+/// of edges, of capped pairs and of triples in the order of their first
+/// cells.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Reason {
     /// Two neighbouring placed cells hold A. The actions put B into every
@@ -333,7 +348,9 @@ pub enum Reason {
     CrossPairCount {
         /// The line of the cells.
         line: Line,
-        /// The edges with an `x` that hold one A each.
+        /// The edges with an `x` that hold one A each. There is at least
+        /// one: without a pair the reason would be a
+        /// [`Reason::QuotaFull`].
         pairs: Vec<Edge>,
         /// The hand A.
         hand: Hand,
@@ -355,6 +372,46 @@ pub enum Reason {
         blocked: Vec<Blocked>,
         /// The empty cells that are not blocked.
         free: Vec<Cell>,
+    },
+    /// The line lacks exactly two A, and `edge` carries an `=` between two
+    /// empty cells. With A in both of them, every other empty cell of the
+    /// line would hold B, and the line would break a rule, which `witness`
+    /// names. The actions put B into both ends.
+    LastPair {
+        /// The line that lacks two A.
+        line: Line,
+        /// The edge with the `=`.
+        edge: Edge,
+        /// The hand A.
+        hand: Hand,
+        /// The cells of the line that hold A.
+        cells: Vec<Cell>,
+        /// What breaks when both ends hold A and every other empty cell of
+        /// the line holds B: the first flaw of that line, where three equal
+        /// hands in a row come before a broken sign and each kind is in the
+        /// order of the positions.
+        witness: Witness,
+    },
+    /// The groups in `pairs`, `capped` and `triples` are made of empty
+    /// cells of the line, share no cell and hold A at least once each.
+    /// Together with the placed A in `cells` they use up the A of the line,
+    /// so every group holds A exactly once. The actions put B into every
+    /// empty cell outside the groups.
+    GroupCount {
+        /// The line of the cells.
+        line: Line,
+        /// The hand A.
+        hand: Hand,
+        /// The cells of the line that hold A.
+        cells: Vec<Cell>,
+        /// The edges with an `x` and two empty ends, which hold one A each.
+        pairs: Vec<Edge>,
+        /// The pairs of empty neighbours next to a placed B. Both of them
+        /// B would make three in a row.
+        capped: Vec<CappedPair>,
+        /// The runs of three empty cells, which cannot all hold B. With
+        /// `capped`, the list has at least one entry.
+        triples: Vec<[Cell; 3]>,
     },
     /// Every edge in `blocks` carries an `=`, has two empty ends and lies
     /// between two more empty cells of the line: the four cells hold two A
@@ -394,9 +451,13 @@ pub enum Reason {
         cell: Cell,
         /// The hand that the cell cannot hold.
         assumed: Hand,
-        /// The forced moves that lead to the contradiction, by their rounds
-        /// and, within a round, in the order in which the solver finds
-        /// them.
+        /// The forced moves that lead to the contradiction: one for every
+        /// cell that the chain fills, or two for the cell of a
+        /// [`Contradiction::Conflict`]. They are sorted by their rounds,
+        /// within a round by the order in which the solver finds the
+        /// deductions that give them, and the moves of one deduction by
+        /// their positions in its line. The length of the chain is the
+        /// number of its [`deductions`], not of its moves.
         chain: Vec<Implication>,
         /// What goes wrong at the end of the chain.
         contradiction: Contradiction,
@@ -412,6 +473,16 @@ pub struct Blocked {
     /// What breaks when the cell holds A and every other empty cell of the
     /// line holds B.
     pub witness: Witness,
+}
+
+/// Two empty neighbours in a line and the placed cell next to them that
+/// keeps them from both holding its hand, in a [`Reason::GroupCount`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CappedPair {
+    /// The two empty cells, in the order of their positions.
+    pub cells: [Cell; 2],
+    /// The placed cell before or behind the two in the line. It holds B.
+    pub cap: Cell,
 }
 
 /// What breaks in a line that is completed in a certain way.
@@ -440,8 +511,58 @@ pub struct Implication {
     pub round: u16,
     /// The move.
     pub action: Action,
-    /// Why the move is forced. It is never a [`Reason::WhatIf`].
+    /// Why the move is forced: what the deduction that gives the move
+    /// found, which is the same for every move of that deduction. The
+    /// chain takes one deduction for as many of its cells as it can, so
+    /// this need not be the cheapest technique that fills the cell. It is
+    /// never a [`Reason::WhatIf`].
     pub reason: Reason,
+}
+
+/// The deductions of the chain of a [`Reason::WhatIf`]: each is one look at
+/// one line by one technique, with every move that the chain takes from it.
+///
+/// A deduction is a run of consecutive moves of the chain with the same
+/// round and the same reason. The length of a chain, which the limits of a
+/// [`LogicConfig`](crate::logic::LogicConfig) are about and which decides
+/// between [`Technique::WhatIfShort`] and [`Technique::WhatIfLong`], is the
+/// number of its deductions.
+///
+/// # Examples
+///
+/// ```
+/// use guchopa_solver::logic::{LogicSolver, Reason, deductions};
+///
+/// let puzzle: guchopa_core::Puzzle = "
+///     +-------------+
+///     | . . . R . . |
+///     |   = =       |
+///     | P . . P . . |
+///     |             |
+///     | . . . . . . |
+///     |             |
+///     | . . . . . . |
+///     |             |
+///     | . . . . . . |
+///     |             |
+///     | . . . . . . |
+///     +-------------+"
+///     .parse()?;
+/// let step = LogicSolver::default()
+///     .next_step(&puzzle, puzzle.givens())?
+///     .expect("a paper in the fifth cell of the second row fails");
+/// let Reason::WhatIf { chain, .. } = &step.reason else {
+///     panic!("the puzzle starts with a what-if");
+/// };
+/// // The second row is full of paper then, which makes its second and
+/// // third cell rock in one deduction. Each of the two signs passes a
+/// // rock on to the first row, where three rocks meet.
+/// assert_eq!(chain.len(), 4);
+/// assert_eq!(deductions(chain).count(), 3);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn deductions(chain: &[Implication]) -> impl Iterator<Item = &[Implication]> {
+    chain.chunk_by(|a, b| a.round == b.round && a.reason == b.reason)
 }
 
 /// The dead end of the chain of a [`Reason::WhatIf`].
@@ -489,6 +610,8 @@ mod tests {
                 "equal-pair-quota",
                 "cross-pair-count",
                 "last-one",
+                "last-pair",
+                "group-count",
                 "balanced-block",
                 "line-enumeration",
                 "what-if-short",
@@ -511,7 +634,8 @@ mod tests {
         assert_eq!(
             tiers,
             [
-                Easy, Easy, Easy, Easy, Medium, Medium, Medium, Medium, Hard, Hard, Expert, Master
+                Easy, Easy, Easy, Easy, Medium, Medium, Medium, Medium, Medium, Hard, Hard, Hard,
+                Expert, Master
             ]
         );
         // A technique further up the ladder is never easier.

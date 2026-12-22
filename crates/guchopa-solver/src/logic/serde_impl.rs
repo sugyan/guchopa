@@ -12,8 +12,9 @@
 //! | `Technique`     | its name, such as `"quota-full"` or `"what-if-short"`   |
 //! | `Action`        | `{ "kind": "place", "cell": ..., "hand": 1 }`, or the kind `eliminate` |
 //! | `Step`          | `{ "technique": ..., "actions": [...], "reason": ... }` |
-//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and ten more kinds |
+//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and twelve more kinds |
 //! | `Blocked`       | `{ "cell": ..., "witness": ... }`                       |
+//! | `CappedPair`    | `{ "cells": [..., ...], "cap": ... }`                   |
 //! | `Witness`       | `{ "kind": "triple", "cells": [...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
 //! | `Implication`   | `{ "round": 1, "action": ..., "reason": ... }`          |
 //! | `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
@@ -39,7 +40,8 @@ use serde::ser::{Serialize, Serializer};
 
 use super::hint::Hint;
 use super::step::{
-    Action, Blocked, Contradiction, Difficulty, Implication, Reason, Step, Technique, Witness,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
+    Witness,
 };
 
 /// The JSON shape of a type with named fields: a copy of its declaration
@@ -280,6 +282,21 @@ enum ReasonShape {
         blocked: Vec<Blocked>,
         free: Vec<Cell>,
     },
+    LastPair {
+        line: Line,
+        edge: Edge,
+        hand: Hand,
+        cells: Vec<Cell>,
+        witness: Witness,
+    },
+    GroupCount {
+        line: Line,
+        hand: Hand,
+        cells: Vec<Cell>,
+        pairs: Vec<Edge>,
+        capped: Vec<CappedPair>,
+        triples: Vec<[Cell; 3]>,
+    },
     BalancedBlock {
         line: Line,
         blocks: Vec<Edge>,
@@ -311,6 +328,16 @@ struct BlockedShape {
 }
 
 shaped!(Blocked, BlockedShape, "a blocked cell");
+
+/// The JSON shape of a [`CappedPair`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "CappedPair", rename = "CappedPair", deny_unknown_fields)]
+struct CappedPairShape {
+    cells: [Cell; 2],
+    cap: Cell,
+}
+
+shaped!(CappedPair, CappedPairShape, "a capped pair");
 
 /// The JSON shape of a [`Witness`].
 #[derive(serde::Serialize, serde::Deserialize)]

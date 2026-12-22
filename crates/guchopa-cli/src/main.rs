@@ -68,7 +68,7 @@ struct GenerateArgs {
 enum StyleArg {
     /// Given hands and signs
     Mixed,
-    /// A single given hand and many signs
+    /// Hardly more than one given hand, and many signs
     SignHeavy,
     /// Given hands and no signs
     Classic,
@@ -93,9 +93,9 @@ enum DifficultyArg {
     Medium,
     /// A whole line has to be thought through
     Hard,
-    /// A hand has to be tried and followed for a few moves
+    /// A hand has to be tried and followed for a few deductions
     Expert,
-    /// A hand has to be tried and followed for many moves
+    /// A hand has to be tried and followed for many deductions
     Master,
 }
 
@@ -489,11 +489,11 @@ mod tests {
     /// What the program offers, as its messages list it.
     const OFFERED: &str = "\
 offered:
-  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)";
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
 
     #[test]
     fn the_values_of_the_difficulty_option_are_the_names_of_the_tiers() {

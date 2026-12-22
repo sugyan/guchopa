@@ -142,14 +142,19 @@ fn the_ladder_finds_every_forced_cell_of_a_small_line() {
 
     let mut tally = Tally::default();
     every_line(6, &mut |sketch| check(sketch, &mut tally));
-    // The cheaper techniques leave a forced cell in 100 of the 22,748
-    // lines that have one: 372 cells of 58,536.
+    // The cheaper techniques leave a forced cell in 16 of the 22,748
+    // lines that have one, a single cell in each. All of them are one
+    // line seen from both ends and with the hands swapped: `=` joins the
+    // first two cells, the fourth or the fifth cell holds a hand, and the
+    // slot behind the pair carries `x` or nothing. The line has two
+    // completions, one for each hand in the pair, and they agree on the
+    // other one of the fourth and the fifth cell.
     let expected = Tally {
         lines: 24_054,
         forcing: 22_748,
         forced: 58_536,
-        missing: 100,
-        missed: 372,
+        missing: 16,
+        missed: 16,
     };
     assert_eq!(tally, expected);
 }

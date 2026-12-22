@@ -16,7 +16,7 @@ use guchopa_core::{Cell, Dir, Edge, Grid, Hand, Line, Puzzle, Sign, Solution};
 use guchopa_generator::Style;
 use guchopa_solver::logic::verify::{first_step, verify_step};
 use guchopa_solver::logic::{
-    Action, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique,
+    Action, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
 };
 
 use crate::common::{Lcg, styled_puzzle};
@@ -261,7 +261,7 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
             };
             for step in compare(config, &puzzle, puzzle.givens(), &mut seen) {
                 let length = match &step.reason {
-                    Reason::WhatIf { chain, .. } => chain.len(),
+                    Reason::WhatIf { chain, .. } => deductions(chain).count(),
                     Reason::LineEnumeration { total, .. } => {
                         assert!(*total <= u16::from(max_completions), "{step:?}");
                         continue;

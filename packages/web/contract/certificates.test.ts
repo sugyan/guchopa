@@ -29,6 +29,7 @@ import {
   toBoard,
   type Cell,
   type Difficulty,
+  type Edge,
   type GameState,
   type GenerateRequest,
   type GenerateResult,
@@ -41,7 +42,8 @@ import {
 } from "guchopa-player";
 import { verifyImplication, verifyStep } from "guchopa-player/testing";
 import { beforeAll, describe, expect, it } from "vitest";
-import { answered, readContract } from "./fixture.js";
+import { chainLength, RATED } from "./chains.js";
+import { answered } from "./fixture.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
 import { strays } from "./places.js";
@@ -180,12 +182,72 @@ function checkChainFrames(
       expect(said, at).toBe(beyondHelp);
       if (beyondHelp) expect(listed, at).toHaveLength(reason.blocked.length);
     }
+    // The argument of an = pair names both of its cells. Where the move
+    // fills one of them, the frame outlines the pair, and it says what
+    // becomes of the other cell unless a move of the chain fills that one.
+    const [reason] = moves.map((move) => move.reason);
+    const ends =
+      reason?.kind === "equal-pair-capped" ||
+      reason?.kind === "equal-pair-quota" ||
+      reason?.kind === "last-pair"
+        ? endsOf(reason.edge)
+        : [];
+    const open = ends.filter((cell) => !targets.has(key(cell)));
+    if (ends.length > 0) {
+      expect(frame.highlight.groups ?? [], at).toEqual(open.length > 0 ? [ends] : []);
+    }
+    const unfilled = open.filter(
+      (cell) => !chain.some(({ action }) => key(action.cell) === key(cell)),
+    );
+    const remarked = frame.pieces.some(
+      (piece) => piece.kind === "text" && piece.text.includes("the chain does not need it"),
+    );
+    expect(remarked, at).toBe(unfilled.length > 0);
     const before = chain.filter(({ round }) => round < (moves[0]?.round ?? 0));
     for (const { action } of before) {
       expect(shown.get(key(action.cell))?.hand, at).toBe(action.hand);
     }
   }
   expect(told, where).toBe(chain.length);
+}
+
+/** The two cells that a sign joins. */
+function endsOf({ row, col, dir }: Edge): [Cell, Cell] {
+  return [{ row, col }, dir === "right" ? { row, col: col + 1 } : { row: row + 1, col }];
+}
+
+/**
+ * The groups that a frame outlines: each is a few empty cells side by side
+ * in the line of the frame, and no cell belongs to two of them: two cells of
+ * a pair, three in a row or the four of a block. The hands that the frame is
+ * about to place lie outside, except in a move of a what-if that fills one
+ * cell of an = pair: its argument is about both cells.
+ */
+function checkGroups(game: GameState, { kind, highlight }: HintFrame, at: string): void {
+  const cells = (highlight.groups ?? []).flat();
+  if (cells.length === 0) return;
+  const [line] = highlight.lines ?? [];
+  if (line === undefined) throw new Error(`${at}: there are groups and no line`);
+  const place = (cell: Cell) => ("row" in line ? cell.col : cell.row);
+  for (const group of highlight.groups ?? []) {
+    expect([2, 3, 4], at).toContain(group.length);
+    const [first] = group.map(place);
+    expect(group.map(place), at).toEqual(group.map((_, index) => (first ?? 0) + index));
+    for (const cell of group) {
+      expect("row" in line ? cell.row === line.row : cell.col === line.col, at).toBe(true);
+      expect(handAt(game.cells, cell), at).toBeNull();
+    }
+  }
+  expect(new Set(cells.map(place)).size, at).toBe(cells.length);
+  const targets = new Set((highlight.targets ?? []).map(place));
+  for (const group of highlight.groups ?? []) {
+    const filled = group.filter((cell) => targets.has(place(cell))).length;
+    if (filled === 0) continue;
+    const [first] = group;
+    const dir = "row" in line ? "right" : "down";
+    expect([kind, group.length, filled], at).toEqual(["implication", 2, 1]);
+    expect(first && game.puzzle.signs[dir][first.row]?.[first.col], at).toBe("same");
+  }
 }
 
 /** What a step shows in the hint panel, checked as far as it concerns the board. */
@@ -209,6 +271,7 @@ function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string)
     for (const { row, col, dir } of edges) {
       expect(puzzle.signs[dir][row]?.[col], at).not.toBeNull();
     }
+    checkGroups(game, frame, at);
     const texts = [
       frame.title,
       ...frame.pieces.flatMap((piece) =>
@@ -374,12 +437,9 @@ describe("a puzzle that is made without a difficulty", () => {
 });
 
 describe("the hints of the contract file", () => {
-  /** The longest chain that the solver follows when it rates a puzzle. */
-  const RATED = 12;
   const steps = answered("hint").flatMap(([name, { params, result }]) =>
     result.kind === "step" ? [{ name, ...params, step: result.step }] : [],
   );
-  const lengthOf = (step: Step) => (step.reason.kind === "what-if" ? step.reason.chain.length : 0);
 
   /** The solution of a puzzle, as the hints of the engine reach it from the givens. */
   function solutionOf(puzzle: Puzzle): Hand[][] {
@@ -409,13 +469,12 @@ describe("the hints of the contract file", () => {
     );
   }
 
-  it("is the file that the Rust side pins, with a chain that no rating follows", () => {
-    expect(Object.keys(readContract())).toHaveLength(47);
-    const beyond = steps.filter(
-      ({ name }) => name === "hint-what-if-beyond-the-limit-of-the-solver",
-    );
-    expect(beyond.map(({ step }) => step.technique)).toEqual(["what-if-long"]);
-    expect(beyond.map(({ step }) => lengthOf(step) > RATED)).toEqual([true]);
+  it("have a step of every technique, and one chain that no rating follows", () => {
+    expect(new Set(steps.map(({ step }) => step.technique))).toEqual(new Set(ladder));
+    const beyond = steps.filter(({ step }) => chainLength(step) > RATED);
+    expect(beyond.map(({ name, step }) => [name, step.technique])).toEqual([
+      ["hint-what-if-beyond-the-limit-of-the-solver", "what-if-long"],
+    ]);
   });
 
   it.each(steps)("$name is a certificate that the player can read and show", (call) => {
@@ -424,13 +483,15 @@ describe("the hints of the contract file", () => {
     checkStep(game, call.step, call.name);
   });
 
-  it.each(steps.filter(({ step }) => lengthOf(step) > RATED))(
-    "$name: the game goes on to its end after a chain of more than twelve moves",
+  it.each(steps.filter(({ step }) => chainLength(step) > RATED))(
+    "$name: the game goes on to its end after a chain that is longer than rated",
     (call) => {
       const game = gameOf(call.puzzle, call.board.cells);
       const used = play(game, call.name);
       expect(used[0]).toBe("what-if-long");
-      // Every move of the chain has a frame of its own or shares one with its instance.
+      // Every deduction of the chain has a frame, which shows every cell that it fills.
+      const { reason } = call.step;
+      if (reason.kind !== "what-if") throw new Error("not a what-if");
       const frames = hintFrames(call.step, {
         puzzle: call.puzzle,
         cells: game.cells,
@@ -438,8 +499,9 @@ describe("the hints of the contract file", () => {
         messages: defaultMessages,
       });
       const told = frames.filter((frame) => frame.kind === "implication");
-      expect(told.flatMap((frame) => frame.highlight.targets ?? [])).toHaveLength(
-        lengthOf(call.step),
+      expect(told).toHaveLength(chainLength(call.step));
+      expect(told.flatMap((frame) => frame.highlight.targets ?? [])).toEqual(
+        reason.chain.map(({ action }) => action.cell),
       );
       expect(told.at(-1)?.title).toBe(
         defaultMessages.hints.implicationTitle(told.length, told.length),

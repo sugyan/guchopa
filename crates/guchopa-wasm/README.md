@@ -60,7 +60,7 @@ The answer:
   "seed": "0",
   "style": "mixed",
   "stats": { "givens": 3, "signs": 2, "attempts": 1 },
-  "generatorVersion": 2
+  "generatorVersion": 3
 }
 ```
 
@@ -85,10 +85,12 @@ any number of entries. The answer is one of
   is known to have it, but nothing rules one out, so a caller needs an answer for it, such
   as revealing a cell.
 
-A step of `what-if-long` usually has a chain of 5 to 12 moves, which is as far as the solver
-goes when it rates a puzzle. Where every what-if of a board is longer, which right entries of
-a player can bring about on a puzzle rated master, the hint is the shortest of them all the
-same, with a chain of 13 moves or more.
+The length of a chain is the number of its deductions: the runs of moves with the same round
+and the same reason, which stand together in the chain. A step of `what-if-long` usually has a
+chain of 5 to 12 deductions, which is as far as the solver goes when it rates a puzzle. Where
+every what-if of a board is longer, which right entries of a player can bring about on a
+puzzle rated master, the hint is the shortest of them all the same, with a chain of 13
+deductions or more.
 
 The notes of a board are checked like its cells and have no part in the hint.
 
@@ -97,7 +99,7 @@ The notes of a board are checked like its cells and have no part in the hint.
 ```json
 {
   "engineVersion": "0.1.0",
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "techniques": [{ "technique": "pair", "difficulty": "easy" }],
   "games": [
     {
@@ -114,9 +116,12 @@ its size and its style are listed and its difficulty, if it has one, is among `d
 
 `difficulties` lists what a request can ask for, which is what the generator reaches often
 enough. It does not list every rating that an answer can have: a puzzle that is made without a
-difficulty keeps the rating that it happens to get, and for a few in a hundred that is one that
-the list of its size and style lacks, such as a master puzzle among the mixed ones of size 4. Do
-not look the `difficulty` of an answer up in the list of `info`.
+difficulty keeps the rating that it happens to get, and now and then that is one that the list
+of its size and style lacks. About 11 in a hundred classic puzzles of size 8 are rated above
+medium, and so is about 1 in seventy of size 6; about 1 in a hundred sign-heavy puzzles of
+size 4 and about 1 in 600 mixed puzzles of that size are master puzzles. The other lists have
+every rating that their puzzles get. Do not look the `difficulty` of an answer up in the list
+of `info`.
 
 ## Errors
 
@@ -159,17 +164,31 @@ and must not be called again: load a new one, which in a browser means a new wor
 
 ## Time
 
-The module runs the same code as the native engine, about two times slower. Measured with
-Node.js on a desktop machine over 20 seeds per request, `generate` takes less than 10
-milliseconds on average on boards of size 4 and 6, and about 15 to 40 milliseconds at size 8.
-One request stands out: a classic expert puzzle at size 8. Only one attempt in fourteen
-gives one, so the time varies widely: over 400 seeds it was 0.2 seconds on average and 0.13
-for half of the seeds, but more than 0.6 seconds for one seed in twenty and 1.6 seconds for
-the slowest, which took 105 attempts. A device that is a few times slower than a desktop
-machine takes seconds for such a seed, and a call cannot be cancelled, so a caller should show
-that it is working. Of the other requests the slowest was a mixed master puzzle at size 8, with
-at most 0.25 seconds over 200 seeds. The README of `guchopa-generator` tells where the time
-goes.
+The module runs the same code as the native engine, about two times slower. The numbers of
+this section were measured with Node.js on a desktop machine over 400 seeds per request. They
+are what these seeds took and no bounds: a call makes attempts until one has the difficulty
+that was asked for, the seed decides how many, and the time grows with their number.
+`generate` gives up after 300 attempts and no sooner.
+
+On boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for every
+request, and no call of these seeds took 20, except for a hard and a master puzzle in the
+mixed style at size 6. These need 7 and 8.5 attempts on average, one master puzzle in twenty
+took more than 20 milliseconds, and the slowest calls took 53 and 48 milliseconds, with 74
+and 53 attempts. Over 10,000 seeds the number of their attempts falls off as it does for
+independent attempts: one call in 450 and one in 135 makes more than 40 attempts, and the
+most were 74 and 106, which took 53 and about 85 milliseconds.
+
+At size 8 an attempt takes 12 to 27 milliseconds on average and `generate` 12 to 50. An easy
+or a medium puzzle of that size takes 21 or less on average. With signs it is nearly always
+the first attempt, and the slowest call of these seeds took 71 milliseconds. Without signs a
+medium puzzle needs an attempt and a half on average, and one of these seeds needed seven
+attempts and 0.13 seconds; no other easy or medium call took 0.1 seconds. The slowest
+requests are a master and a hard puzzle in the mixed style at size 8, which take three
+attempts on average: 49 and 41 milliseconds on average, more than 0.1 seconds for one seed in
+ten and for one in fourteen, and 0.28 and 0.35 seconds for the slowest of these seeds, with
+14 and 20 attempts. A device that is a few times slower than a desktop machine takes a second
+or more for such a seed, and a call cannot be cancelled, so a caller should show that it is
+working. The README of `guchopa-generator` tells where the time goes.
 
 ## Layout
 
@@ -207,11 +226,11 @@ assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 
 `tests/fixtures/contract.json` holds named calls with their answers: `info`, puzzles of every
 size, style and difficulty, a hint of every kind with a step of every technique and of every
-kind of reason, and an error of every code that a caller can provoke. `tests/contract.rs` makes
-the calls natively and compares the answers with the file. The file is made for both sides of
-the boundary: a test of the web packages can check it against the types of the contract and
-replay it on the built module, which has to give the same results and errors with the same
-codes.
+kind of reason, chains with a move of each of the nine techniques that a what-if follows, and
+an error of every code that a caller can provoke. `tests/contract.rs` makes the calls natively
+and compares the answers with the file. The file is made for both sides of the boundary: a
+test of the web packages can check it against the types of the contract and replay it on the
+built module, which has to give the same results and errors with the same codes.
 
 After a change that is meant to move an answer, write the file anew and review the difference:
 

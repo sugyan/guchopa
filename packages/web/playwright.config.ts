@@ -14,6 +14,9 @@ const SUB_PATH = "/guchopa/";
 /** Where the second build goes, next to `dist`, which it must not replace. */
 const SUB_PATH_DIST = "dist-subpath";
 
+/** The font configuration that gives the browser a font with wide letters. */
+const WIDE_FONT = fileURLToPath(new URL("e2e/wide-font.conf", import.meta.url));
+
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const preview = "npm run preview -w guchopa-web --";
 
@@ -26,7 +29,23 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: "wide-font.spec.ts",
       use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${PORT}` },
+    },
+    {
+      // The tests of the layout once more, in a font with wide letters: the
+      // page asks for the font of the system, and a row or a line that just
+      // fits in one font breaks in another. The other tests ask what the
+      // page does, which no font changes. The variable reaches the browser
+      // on every system, but only fontconfig on Linux reads it; one that is
+      // set already stays.
+      name: "chromium-wide-font",
+      grep: /@layout/,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: `http://localhost:${PORT}`,
+        launchOptions: { env: { FONTCONFIG_FILE: WIDE_FONT, ...process.env } },
+      },
     },
     {
       // The smoke test once more, on the build for a sub-path: the page, its
