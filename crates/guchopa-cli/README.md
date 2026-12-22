@@ -15,9 +15,9 @@ cargo build --release -p guchopa-cli    # builds target/release/guchopa
 cargo run -p guchopa-cli -- --help      # or run it through cargo
 ```
 
-`solve`, `rate` and `hint` serve both games of guchopa, the one with two hands and the one with three.
-A puzzle in the text format says which game it belongs to: with three hands it starts with the line
-`hands=3`. Puzzles of the three-hand game are not generated yet.
+`solve`, `rate` and `hint` serve both games of guchopa, the one with two hands and the one with
+three. A puzzle in the text format says which game it belongs to: with three hands it starts with
+the line `hands=3`. Puzzles of the three-hand game are not generated yet.
 
 ## `guchopa generate`
 
@@ -229,7 +229,7 @@ steps: 42
 ## `guchopa hint`
 
 ```text
-guchopa hint [--board <FILE>] [--format <FORMAT>] [FILE]
+guchopa hint [--board <FILE>] [--notes <FILE>] [--format <FORMAT>] [FILE]
 ```
 
 Reads a puzzle like `solve` does and prints the hint for a board of that puzzle: the step that
@@ -237,8 +237,11 @@ the logic solver takes first there.
 
 | Option | Values | Meaning |
 |---|---|---|
-| `--board` | a file, or `-` for standard input | The board of the player in the text format: the given hands of the puzzle together with the entries. Only its hands are read, so the signs may be left out, and the output of `guchopa solve` is a board. Without the option, the board holds the givens alone. The puzzle and the board cannot both come from standard input. |
+| `--board` | a file, or `-` for standard input | The board of the player in the text format: the given hands of the puzzle together with the entries. Only its hands are read, so the signs may be left out, and the output of `guchopa solve` is a board. Without the option, the board holds the givens alone. |
+| `--notes` | a file, or `-` for standard input | With three hands: the hands that the player still holds possible in the empty cells, as described [below](#notes-with-three-hands). |
 | `--format` | `text` (default), `json` | How the hint is printed. |
+
+Only one of the puzzle, the board and the notes can come from standard input.
 
 ```text
 $ guchopa hint puzzle.txt
@@ -248,14 +251,15 @@ So in row 4, columns 3 and 6 are paper.
 ```
 
 The first line names the technique and its tier, the lines after it tell what the step rests on and
-what follows; [The techniques](../../docs/techniques.md) explains each with an example. Rows and
-columns are counted from 1. A what-if is told round by round and deduction by deduction. A deduction
-is one use of a technique, told once with all the cells that it fills, and the chain is as long as
-it has deductions. The deductions of a round follow from the assumed hand and from the rounds before
-it, so within a round none relies on another. Each of them speaks of the board before the round,
-where a cell that the one above it fills is still empty; the heading of a round with several of them
-says that they are made at the same time. Where the chain ends with two hands for one cell, neither
-hand is told as a fact: the last statement gives both with what each rests on.
+what follows; [The techniques](../../docs/techniques.md) explains those of the two-hand game, each
+with an example. Rows and columns are counted from 1. A what-if is told round by round and deduction
+by deduction. A deduction is one use of a technique, told once with all the cells that it fills, and
+the chain is as long as it has deductions. The deductions of a round follow from the assumed hand
+and from the rounds before it, so within a round none relies on another. Each of them speaks of the
+board before the round, where a cell that the one above it fills is still empty; the heading of a
+round with several of them says that they are made at the same time. Where the chain ends with two
+hands for one cell, neither hand is told as a fact: the last statement gives both with what each
+rests on.
 
 ```text
 $ guchopa hint beyond.txt
@@ -313,6 +317,78 @@ deductions at most, and a puzzle is rated by what the solver does. On a board wh
 longer, which right entries can bring about on a puzzle rated master, `hint` prints the
 shortest of them as a `what-if-long` all the same.
 
+### Hints with three hands
+
+A cell of the three-hand game that does not hold one hand still has two left, so its hints tell what
+cells cannot hold and why. Where the reason looks through signs, the hand is tried in the cell and
+followed from sign to sign, to the cell where the hand that a sign asks for is stopped:
+
+```text
+$ cat signs.txt
+hands=3
++-------------+
+| . R . . . . |
+|   v     ^ ^ |
+| . S .>. . . |
+|             |
+| . S>P .<. . |
+|             |
+| . P . .=. . |
+|     v v     |
+| S>P . . . . |
+|   v   v     |
+| R=R . . . . |
++-------------+
+$ guchopa hint signs.txt
+chained-last-hand (hard)
+Row 4, column 4 cannot be paper: if it were, the = sign to row 4, column 5 would ask for paper there as well; but row 4 has no room for two more: it holds paper in 1 cell and may hold it in 2. It cannot be scissors: if it were, the v sign to row 5, column 4 would ask for paper there, which loses to scissors; then the v sign to row 6, column 4 would ask for rock there, which loses to paper; but row 6 already holds rock in 2 cells, as many as a row may hold. That leaves rock.
+So row 4, column 4 is rock.
+```
+
+A sign is called by the mark that the text format draws for it. `=` ties two cells, and the others
+are open towards the winner: `>` and `<` between two cells of a row, `v` for an upper cell that wins
+and `^` for a lower one. `x` only says that two hands differ.
+
+The steps `sign`, `last-hand` and `last-place` with their `linked-` and `chained-` forms are told in
+this way. A `line-count`, a `hand-fit`, a `line-fit` and a what-if are told in short: the hint names
+the line or the assumed hand and what follows, but not every reason for it.
+
+### Notes with three hands
+
+A step of the three-hand game can rule a hand out in a cell without filling it. The board does not
+show whether the player knows that already, so the hint ends with what to write down, and the notes
+of the player tell the next hint about it. Without them the same hint comes again.
+
+```text
+$ guchopa hint three.txt | tail -n 2
+So row 2, column 5 cannot be rock.
+In the notes, write PS (paper or scissors) for row 2, column 5.
+$ cat notes.txt
+. . . . . .
+. . . . PS .
+. . . . . .
+. . . . . .
+. . . . . .
+. . . . . .
+$ guchopa hint --notes notes.txt three.txt | tail -n 1
+So row 2, column 5 is paper.
+```
+
+The file has a line for every row of the board and in it a token for every cell, with blanks between
+them: `.` for a cell without a note, or else the letters of the hands that are still possible there,
+in any order. What stands for a filled cell is not looked at, so the old note may stay. A wrong
+number of rows or tokens, another letter or a hand twice in a token is an error that names the line
+and the token.
+
+Nothing is concluded from a note, and a note is never counted as a mistake. It only tells which of
+the solver's own steps the player has made: a hand that a note leaves out is not ruled out once
+more, and later hints can rest on it. Somebody who starts at the givens, makes every step and writes
+down what the hints say goes the way that `guchopa rate --steps` lists. In the two-hand game a hand
+that is ruled out fills the cell with the other one. The option is accepted there as well, but the
+file is not read.
+
+### Other hints
+
 There are three other hints, each one line:
 
 | Hint | Text | When |
@@ -322,8 +398,8 @@ There are three other hints, each one line:
 | stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does, as on most boards of an unrated puzzle. |
 
 All of them are answers, and the command succeeds. It fails for a puzzle without exactly one
-solution and for a board that does not belong to the puzzle: one of another size, or one that
-does not hold every given hand.
+solution, for a board that does not belong to the puzzle, which is one of another size or one that
+does not hold every given hand, and for notes that do not fit the board.
 
 With `--format json`, the output is one line with the hint in the shape that the web player
 reads, as `guchopa-solver` describes it. Rows and columns are counted from 0 there:
@@ -338,5 +414,5 @@ $ guchopa hint --format json puzzle.txt
 | Status | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | The command failed: a size, a style or a difficulty that is not offered, a difficulty that no attempt reached, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle without exactly one solution, or a board that does not belong to the puzzle. The message on standard error starts with `guchopa:`. |
+| 1 | The command failed: a size, a style or a difficulty that is not offered, a difficulty that no attempt reached, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle without exactly one solution, a board that does not belong to the puzzle, or notes that do not fit the board. The message on standard error starts with `guchopa:`. |
 | 2 | The command line is malformed. |

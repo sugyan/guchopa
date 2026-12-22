@@ -5,7 +5,7 @@ use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
 use guchopa_solver::logic::{Exclusion, Technique};
 
 use super::*;
-use crate::explain::testing::{empty, place, told, told_by, told_of};
+use crate::explain::testing::{self, empty, place, told, told_by, told_of};
 
 fn ruled_out(row: u8, col: u8, hand: Hand) -> Action {
     Action::Eliminate {
@@ -382,6 +382,7 @@ fn three_in_a_row_names_the_two_cells() {
             | v                 |
             | . .<. . . . . . P |
             +-------------------+",
+            "",
         ),
         [
             "linked-last-hand (medium)",
@@ -417,6 +418,7 @@ fn three_in_a_row_names_the_two_cells() {
             |                   |
             | . R . . . S<R . . |
             +-------------------+",
+            "",
         ),
         [
             "linked-last-hand (medium)",
@@ -450,6 +452,7 @@ fn a_neighbour_that_has_to_differ_is_named() {
             |   = v       |
             | R<P=P R S S |
             +-------------+",
+            "",
         ),
         [
             "last-place (easy)",
@@ -477,6 +480,7 @@ fn a_neighbour_that_has_to_differ_is_named() {
             |     =       |
             | P . . . . . |
             +-------------+",
+            "",
         ),
         [
             "linked-last-hand (medium)",
@@ -517,6 +521,7 @@ fn an_equal_pair_is_told_as_a_sign_and_what_stops_the_two() {
             |       v   ^       |
             | . . . . P . . . . |
             +-------------------+",
+            "",
         ),
         [
             "linked-last-hand (medium)",
@@ -552,6 +557,7 @@ fn an_equal_pair_is_told_as_a_sign_and_what_stops_the_two() {
             |   ^           =   |
             | . R . . . . . . . |
             +-------------------+",
+            "",
         ),
         [
             "chained-last-hand (hard)",
@@ -585,6 +591,7 @@ fn an_equal_pair_is_told_as_a_sign_and_what_stops_the_two() {
             |             |
             | . . P<S . . |
             +-------------+",
+            "",
         ),
         [
             "chained-last-hand (hard)",
@@ -618,6 +625,7 @@ fn a_longer_way_is_followed_sign_by_sign() {
             |       =     |
             | . P . . . . |
             +-------------+",
+            "",
         ),
         [
             "chained-last-hand (hard)",
@@ -706,6 +714,7 @@ fn the_reasons_of_a_whole_line_are_told_in_short() {
              empty cells, with those that signs tie together filled as one, would put it into \
              more cells than that or into fewer.",
             "So row 2, column 5 cannot be rock.",
+            "In the notes, write PS (paper or scissors) for row 2, column 5.",
         ]
     );
     let fit = told(
@@ -732,6 +741,8 @@ fn the_reasons_of_a_whole_line_are_told_in_short() {
              left for it: columns 1 and 2, or columns 3 and 4.",
             "So in row 5, the cells in columns 3 and 4 cannot be paper, and the cell in column \
              5 cannot be scissors.",
+            "In the notes of row 5, write RS (rock or scissors) in columns 3 and 4, and RP (rock \
+             or paper) in column 5.",
         ]
     );
     let line = told(
@@ -757,6 +768,8 @@ fn the_reasons_of_a_whole_line_are_told_in_short() {
             "Column 2 can only be completed like this: P R R S S P, or P S S R P R.",
             "So in column 2, the cell in row 4 cannot be paper, the cell in row 5 cannot be \
              rock, and the cell in row 6 cannot be scissors.",
+            "In the notes of column 2, write RS (rock or scissors) in row 4, PS (paper or \
+             scissors) in row 5, and RP (rock or paper) in row 6.",
         ]
     );
 }
@@ -784,9 +797,13 @@ fn a_step_that_fills_cells_and_rules_hands_out_says_both() {
         },
     };
     assert_eq!(
-        told_of(&blank, step)[2],
-        "So in row 5, the cells in columns 3 and 4 cannot be paper, the cell in column 5 cannot \
-         be scissors, and the cell in column 6 is rock."
+        told_of(&blank, step)[2..],
+        [
+            "So in row 5, the cells in columns 3 and 4 cannot be paper, the cell in column 5 \
+             cannot be scissors, and the cell in column 6 is rock.",
+            "In the notes of row 5, write RS (rock or scissors) in columns 3 and 4, and RP (rock \
+             or paper) in column 5.",
+        ]
     );
 }
 
@@ -814,6 +831,81 @@ fn a_what_if_is_told_in_short() {
             "what-if-short (expert), a chain of 1 deduction",
             "Suppose row 6, column 1 holds paper. What that forces ends in a contradiction.",
             "So row 6, column 1 cannot be paper.",
+            "In the notes, write RS (rock or scissors) for row 6, column 1.",
         ]
     );
+}
+
+/// A board on which the last two rows are nearly full.
+const NOTED: &str = "hands=3
+    +-------------+
+    | . . . . . . |
+    |   ^   ^     |
+    | . .<. . .=. |
+    |     v       |
+    | . . . . .>. |
+    |             |
+    | . R>S . . . |
+    |   v         |
+    | R>S . .<. P |
+    | =   v     ^ |
+    | R P . . P<S |
+    +-------------+";
+
+#[test]
+fn a_note_is_called_a_note() {
+    assert_eq!(
+        told_by(
+            Technique::LinkedLastHand,
+            (1, 5),
+            NOTED,
+            ". . . . . .
+             . . . . PS RS
+             . . . . . .
+             . . . . . .
+             . . . . . .
+             . . . . . .",
+        ),
+        [
+            "linked-last-hand (medium)",
+            "Row 2, column 6 cannot be rock: if it were, the = sign to row 2, column 5 would ask \
+             for rock there as well; but the note of that cell leaves rock out. It cannot be \
+             paper: its note leaves paper out. That leaves scissors.",
+            "So row 2, column 6 is scissors.",
+        ]
+    );
+}
+
+#[test]
+fn the_notes_after_a_step_keep_what_they_leave_out() {
+    let mut board = Board::new(testing::puzzle(NOTED).givens().clone());
+    let cells = [Cell::new(0, 0), Cell::new(0, 1), Cell::new(0, 2)];
+    let set = |hands: &[Hand]| hands.iter().copied().collect::<HandSet>();
+    board.set_note(cells[1], set(&[P, S]));
+    board.set_note(cells[2], set(&[P]));
+    // Without a note every hand is possible. The note of the second cell
+    // knows already that it is no rock. The one of the third held the hand
+    // alone that goes, so it was wrong.
+    let actions = [0, 1, 2].map(|col| ruled_out(0, col, P));
+    assert_eq!(
+        left_over(&board, &actions),
+        [
+            (cells[0], set(&[R, S])),
+            (cells[1], set(&[S])),
+            (cells[2], set(&[R, S])),
+        ]
+    );
+    let line = Line::Row(0);
+    assert_eq!(
+        notes(&board, line, &actions).unwrap(),
+        "In the notes of row 1, write RS (rock or scissors) in columns 1 and 3, and S (scissors) \
+         in column 2."
+    );
+    // Two hands of one cell, and a step that rules nothing out.
+    let both = [ruled_out(0, 2, P), ruled_out(0, 2, R)];
+    assert_eq!(
+        notes(&board, line, &both).unwrap(),
+        "In the notes, write S (scissors) for row 1, column 3."
+    );
+    assert_eq!(notes(&board, line, &[place(0, 0, P)]), None);
 }

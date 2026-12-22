@@ -105,6 +105,54 @@ hands=3
 +-------------+
 ";
 
+/// A puzzle of the three-hand game with one solution, rated hard. The logic
+/// solver rules hands out on its way.
+const THREE_HANDS_NOTES: &str = "\
+hands=3
++-------------+
+| . . . .<.=. |
+|             |
+| . S . . . P |
+|     ^       |
+| R .>. . . . |
+|       ^     |
+| . R . . . . |
+|             |
+| R . . . . . |
+|             |
+| P S . .>R . |
++-------------+
+";
+
+/// A puzzle of the three-hand game with one solution whose first step rules a
+/// hand out, and whose second step rests on that.
+const THREE_HANDS_NOTED: &str = "\
+hands=3
++-------------+
+| . . . S=S . |
+|             |
+| . . P . . . |
+|             |
+| . . . . . . |
+|   v     ^   |
+| . . . . .<. |
+|     ^ ^ ^ v |
+| .=. . . . . |
+| v           |
+| . . . . R=R |
++-------------+
+";
+
+/// The notes of a board of six without a note.
+const NO_NOTES: &str = "\
+. . . . . .
+. . . . . .
+. . . . . .
+. . . . . .
+. . . . . .
+. . . . . .
+";
+
 /// A puzzle of the three-hand game with one solution on which the logic
 /// solver rules hands out and then finds nothing more.
 const THREE_HANDS_UNRATED: &str = "\
@@ -464,7 +512,7 @@ fn generate_refuses_sizes_that_are_not_offered() {
 
 #[test]
 fn a_malformed_command_line_is_a_usage_error() {
-    let cases: [&[&str]; 16] = [
+    let cases: [&[&str]; 17] = [
         &[],
         &["generate"],
         &["generate", "--size", "six"],
@@ -480,6 +528,7 @@ fn a_malformed_command_line_is_a_usage_error() {
         &["rate", "--format", "json"],
         &["hint", "--format", "xml"],
         &["hint", "--board"],
+        &["hint", "--notes"],
         &["hint", "one.txt", "two.txt"],
     ];
     for args in cases {
@@ -1011,6 +1060,206 @@ So row 6, column 2 is scissors.
 }
 
 #[test]
+fn hint_reads_the_notes_of_the_player() {
+    let puzzle = file("noted-puzzle.txt", THREE_HANDS_NOTED);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    let first = output(&["hint", puzzle], "");
+    assert_eq!(
+        first.lines().skip(2).collect::<Vec<_>>(),
+        [
+            "So row 2, column 5 cannot be rock.",
+            "In the notes, write PS (paper or scissors) for row 2, column 5.",
+        ]
+    );
+    // Notes that leave nothing out change nothing.
+    let args = ["hint", puzzle, "--notes", "-"];
+    assert_eq!(output(&args, NO_NOTES), first);
+    let all = NO_NOTES.replacen(". . . . . .", "PRS . . . . .", 2);
+    assert_eq!(output(&args, &all), first);
+
+    // Once the note says what the hint has said, the next step is another.
+    let noted = NO_NOTES.replacen("\n. . . . .", "\n. . . . SP", 1);
+    let second = output(&args, &noted);
+    assert_eq!(
+        second.lines().last(),
+        Some("So row 2, column 5 is paper."),
+        "{second}"
+    );
+    // A certificate can rest on a note, which JSON names as such.
+    let args = ["hint", puzzle, "--notes", "-", "--format", "json"];
+    assert!(output(&args, &noted).contains("\"noted\""));
+}
+
+#[test]
+fn hint_reads_a_board_with_its_notes() {
+    let puzzle = file("noted-board-puzzle.txt", THREE_HANDS_NOTED);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    let entered = enter(THREE_HANDS_NOTED, ["r2c5=P"].into_iter());
+    let board = file("noted-board.txt", &entered);
+    let board = board.to_str().expect("the path is text");
+    let args = ["hint", puzzle, "--board", board, "--notes", "-"];
+    let hint = output(&args, NO_NOTES);
+    assert_eq!(hint, output(&args[..4], ""));
+    // The token of a filled cell is not looked at, whatever it is.
+    let noted = NO_NOTES.replacen("\n. . . . .", "\n. . #1 . RR", 1);
+    assert_eq!(output(&args, &noted), hint);
+}
+
+#[test]
+fn hint_reports_where_the_notes_do_not_fit_the_board() {
+    let puzzle = file("notes-errors.txt", THREE_HANDS_NOTED);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    let args = ["hint", puzzle, "--notes", "-"];
+    let cases = [
+        (
+            NO_NOTES.replacen("\n. . .", "\n. . X", 2),
+            // The given hand in the third cell of the second row hides one.
+            "line 3, token 3: 'X' is not a hand: a note is `.` or made of the letters `R`, `P` \
+             and `S`",
+        ),
+        (
+            NO_NOTES.replacen(". .", ". RPR", 1),
+            "line 1, token 2: the hand 'R' stands there twice",
+        ),
+        (
+            NO_NOTES.replacen(". .", ".", 1),
+            "line 1: the row has too few tokens: 5 instead of 6",
+        ),
+        (
+            NO_NOTES.replacen(". .", ". . .", 1),
+            "line 1, token 7: the row goes on after the 6 columns of the board",
+        ),
+        (
+            NO_NOTES.replacen(". . . . . .\n", "", 1),
+            "line 5: the notes have too few rows: 5 instead of 6",
+        ),
+        (
+            format!("{NO_NOTES}{NO_NOTES}"),
+            "line 7: the notes go on after the 6 rows of the board",
+        ),
+        (
+            String::new(),
+            "line 1: the notes have too few rows: 0 instead of 6",
+        ),
+    ];
+    for (notes, message) in cases {
+        assert_eq!(
+            failure(&args, &notes),
+            format!("guchopa: standard input: {message}\n")
+        );
+    }
+    // The file is named, and so is one that cannot be read.
+    let broken = file("notes-broken.txt", ".\n");
+    let broken = broken.to_str().expect("the path is text");
+    assert_eq!(
+        failure(&["hint", puzzle, "--notes", broken], ""),
+        format!("guchopa: {broken}: line 1: the row has too few tokens: 1 instead of 6\n")
+    );
+    let missing = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-such-file.txt");
+    let missing = missing.to_str().expect("the path is text");
+    let message = failure(&["hint", puzzle, "--notes", missing], "");
+    assert!(
+        message.starts_with(&format!("guchopa: {missing}: ")),
+        "{message}"
+    );
+}
+
+#[test]
+fn hint_reads_no_notes_with_two_hands() {
+    let puzzle = file("notes-two-hands.txt", SEED_1);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    let hint = output(&["hint", puzzle], "");
+    for notes in [NO_NOTES, "RPS\n", "no notes at all\n"] {
+        assert_eq!(output(&["hint", puzzle, "--notes", "-"], notes), hint);
+    }
+}
+
+/// What a line of the text of a hint says to write into the notes, as the
+/// row and the column of every cell, counted from 0, with its new note.
+fn written(line: &str) -> Vec<(usize, usize, String)> {
+    let numbers = |text: &str| -> Vec<usize> {
+        let digits = text.split(|c: char| !c.is_ascii_digit());
+        digits.filter_map(|number| number.parse().ok()).collect()
+    };
+    let (start, parts) = line.split_once("write ").expect("what to write");
+    let mut cells = Vec::new();
+    for part in parts.split(", and ").flat_map(|part| part.split("), ")) {
+        let (note, rest) = part.split_once(" (").expect("the hands by name");
+        let place = rest.split_once(") ").expect("the cells").1;
+        match numbers(start)[..] {
+            // One cell by its row and its column.
+            [] => match numbers(place)[..] {
+                [row, col] => cells.push((row - 1, col - 1, note.to_owned())),
+                _ => panic!("{line}"),
+            },
+            // Cells of the line that the start of the sentence names.
+            [index] => cells.extend(numbers(place).into_iter().map(|at| {
+                let (row, col) = if start.contains(" of row ") {
+                    (index, at)
+                } else {
+                    (at, index)
+                };
+                (row - 1, col - 1, note.to_owned())
+            })),
+            _ => panic!("{line}"),
+        }
+    }
+    cells
+}
+
+#[test]
+fn the_hints_and_the_notes_lead_to_the_solution() {
+    let puzzle = file("follow-puzzle.txt", THREE_HANDS_NOTES);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    let mut board = THREE_HANDS_NOTES.to_owned();
+    let mut notes = vec![vec![String::from("."); 6]; 6];
+    let mut steps = 0;
+    let mut kept = 0;
+    loop {
+        let path = file("follow-board.txt", &board);
+        let path = path.to_str().expect("the path is text");
+        let rows: Vec<String> = notes.iter().map(|row| row.join(" ")).collect();
+        let args = ["hint", puzzle, "--board", path, "--notes", "-"];
+        let text = output(&args, &rows.join("\n"));
+        if text == "The board is solved.\n" {
+            break;
+        }
+        steps += 1;
+        assert!(steps <= 60, "the game does not end");
+
+        let json = output(
+            &[&args[..], &["--format", "json"]].concat(),
+            &rows.join("\n"),
+        );
+        let hint: Value = serde_json::from_str(&json).expect("the output is JSON");
+        let actions = hint["step"]["actions"].as_array().expect("the actions");
+        let placed = actions.iter().filter(|action| action["kind"] == "place");
+        let entries: Vec<String> = placed
+            .map(|action| {
+                let row = action["cell"]["row"].as_u64().expect("a row") + 1;
+                let col = action["cell"]["col"].as_u64().expect("a column") + 1;
+                let hand = action["hand"].as_u64().expect("a hand") as usize;
+                format!("r{row}c{col}={}", ["R", "P", "S"][hand])
+            })
+            .collect();
+        board = enter(&board, entries.iter().map(String::as_str));
+        for line in text.lines().filter(|line| line.starts_with("In the notes")) {
+            for (row, col, note) in written(line) {
+                notes[row][col] = note;
+                kept += 1;
+            }
+        }
+    }
+    // The game goes the way of the rating, which rules three hands out.
+    let report = output(&["rate", "--steps"], THREE_HANDS_NOTES);
+    assert!(report.starts_with(&format!("difficulty: hard\nsteps: {steps}\n")));
+    assert_eq!(report.matches("!=").count(), kept);
+    let plain = |text: &str| text.replace(['=', '>', '<', 'v', '^'], " ");
+    let solution = output(&["solve"], THREE_HANDS_NOTES);
+    assert_eq!(plain(&board), plain(&solution));
+}
+
+#[test]
 fn hint_says_when_no_technique_finds_a_step() {
     assert_eq!(
         output(&["hint"], STUCK),
@@ -1110,8 +1359,22 @@ fn hint_refuses_a_board_that_is_not_one_of_the_puzzle() {
 }
 
 #[test]
-fn hint_cannot_read_the_puzzle_and_the_board_from_standard_input() {
-    let message = "guchopa: the puzzle and the board cannot both come from standard input\n";
-    assert_eq!(failure(&["hint", "--board", "-"], SEED_1), message);
-    assert_eq!(failure(&["hint", "-", "--board", "-"], SEED_1), message);
+fn hint_reads_one_file_from_standard_input_at_most() {
+    let message = |one: &str, other: &str| {
+        format!("guchopa: {one} and {other} cannot both come from standard input\n")
+    };
+    let board = message("the puzzle", "the board");
+    assert_eq!(failure(&["hint", "--board", "-"], SEED_1), board);
+    assert_eq!(failure(&["hint", "-", "--board", "-"], SEED_1), board);
+    let notes = message("the puzzle", "the notes");
+    assert_eq!(failure(&["hint", "--notes", "-"], THREE_HANDS), notes);
+    let puzzle = file("one-input.txt", THREE_HANDS);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    assert_eq!(
+        failure(
+            &["hint", puzzle, "--notes", "-", "--board", "-"],
+            THREE_HANDS
+        ),
+        message("the board", "the notes")
+    );
 }

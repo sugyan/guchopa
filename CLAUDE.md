@@ -478,7 +478,8 @@ solver gives a puzzle, the number of its steps and the count of each technique, 
 `--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
 no failure, while a puzzle without exactly one solution is one. `hint` prints the hint for a
 board, which is a second file in the text format and defaults to the givens, in words or, with
-`--format json`, as the JSON of `Hint`.
+`--format json`, as the JSON of `Hint`. With `--notes` it reads the notes of the player for the
+three-hand game, whose hints say what to write into them.
 
 `solve`, `rate` and `hint` serve both games, by the rules that the puzzle states; `generate` makes
 puzzles of the two-hand game only, until the generator makes others. In the three-hand game a step
@@ -487,6 +488,7 @@ goes into a cell. A failure is a message on standard error that starts with `guc
 status 1; the program does not panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
+- `src/notes.rs`: reads the file of `--notes` into the notes of a board.
 - `src/explain.rs`: every word that a hint shows, in this module and the ones below it. `hint_text`
   tells a step as a person would: the line, what is there and what follows, with rows and columns
   counted from 1. `step_line` is the short form of a step for `rate --steps`, with the length of a
@@ -504,9 +506,10 @@ status 1; the program does not panic on bad input.
   says what becomes of the other (`pair_rest`).
 - `src/explain/three_hands.rs`: the reasons of the three-hand game. Its sentences speak of a
   `Scene`, the puzzle with the filled cells on which they are true. A sentence about a cell names
-  the cell and never its line alone, because the line that crosses there may hold the very hand
-  that the cell cannot. `sign` and the forms of `last-hand` and `last-place` are told in full. The
-  reasons of a whole line and the what-if are told in short, without what they rest on.
+  the cell and never its line alone, because the line that crosses there may hold the very hand that
+  the cell cannot. A step that rules a hand out ends with what to write into the notes. `sign` and
+  the forms of `last-hand` and `last-place` are told in full. The reasons of a whole line and the
+  what-if are told in short, without what they rest on.
 - `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
   certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
   where the hand that a sign asks for is stopped.

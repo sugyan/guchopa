@@ -2,7 +2,7 @@
 //! for a step line by line.
 
 use guchopa_core::{Board, Cell, Hand, Puzzle};
-use guchopa_solver::logic::{Action, Hint, LogicSolver, Step, Technique};
+use guchopa_solver::logic::{Action, Hint, LogicSolver, Marks, Step, Technique};
 
 use super::hint_text;
 
@@ -26,16 +26,42 @@ pub(super) fn told(text: &str) -> Vec<String> {
 
 /// The words for the step of `technique` on the board that `text` draws that
 /// does something to the cell in `row` and `col`, line by line. It need not
-/// be the first step of the board.
-pub(super) fn told_by(technique: Technique, (row, col): (u8, u8), text: &str) -> Vec<String> {
+/// be the first step of the board. The `notes` are those of a player, as the
+/// tool reads them, or nothing.
+pub(super) fn told_by(
+    technique: Technique,
+    (row, col): (u8, u8),
+    text: &str,
+    notes: &str,
+) -> Vec<String> {
     let puzzle = puzzle(text);
-    let steps = LogicSolver::default().instances(&puzzle, puzzle.givens());
+    let mut board = Board::new(puzzle.givens().clone());
+    if !notes.is_empty() {
+        crate::notes::read(notes, &mut board).expect("the notes fit the board");
+    }
+    let solver = LogicSolver::default();
+    let steps = solver.instances_with_marks(&puzzle, board.cells(), &shown(&board));
     let wanted = |step: &Step| {
         let mut cells = step.actions.iter().map(|action| action.cell());
         step.technique == technique && cells.any(|cell| cell == Cell::new(row, col))
     };
     let step = steps.unwrap().into_iter().find(wanted);
-    told_of(text, step.expect("the board has such a step"))
+    told_on(&puzzle, &board, step.expect("the board has such a step"))
+}
+
+/// The hands that the notes of `board` show as ruled out: those that a note
+/// does not hold.
+pub(super) fn shown(board: &Board) -> Marks {
+    let mut marks = Marks::new(board.size());
+    for cell in Cell::all(board.size()) {
+        let note = board.note(cell);
+        for hand in Hand::ALL {
+            if !note.is_empty() && !note.contains(hand) {
+                marks.insert(cell, hand);
+            }
+        }
+    }
+    marks
 }
 
 /// The words for `step` as a hint on the board that `text` draws, line
@@ -43,7 +69,12 @@ pub(super) fn told_by(technique: Technique, (row, col): (u8, u8), text: &str) ->
 pub(super) fn told_of(text: &str, step: Step) -> Vec<String> {
     let puzzle = puzzle(text);
     let board = Board::new(puzzle.givens().clone());
-    let told = hint_text(&puzzle, &board, &Hint::Step(step));
+    told_on(&puzzle, &board, step)
+}
+
+/// The words for `step` as a hint for `board`, line by line.
+fn told_on(puzzle: &Puzzle, board: &Board, step: Step) -> Vec<String> {
+    let told = hint_text(puzzle, board, &Hint::Step(step));
     told.lines().map(String::from).collect()
 }
 

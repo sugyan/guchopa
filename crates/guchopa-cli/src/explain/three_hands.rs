@@ -13,7 +13,7 @@
 //! Every sentence speaks of a [`Scene`], the board on which it is true. For a
 //! step that is the board of the hint.
 
-use guchopa_core::{Cell, Edge, Grid, Hand, Line, Puzzle, Sign};
+use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign};
 use guchopa_solver::logic::{Action, Excluded, Reason, Step};
 
 use super::line_of;
@@ -47,16 +47,24 @@ impl Scene<'_> {
     }
 }
 
-/// What `step` rests on and what follows, for a step on the board with the
-/// filled cells `placed`.
-pub(super) fn step_text(puzzle: &Puzzle, placed: &Grid, step: &Step) -> String {
-    let scene = Scene { puzzle, placed };
+/// What `step` rests on, what follows and what to write into the notes, for
+/// a step on `board`.
+pub(super) fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
+    let scene = Scene {
+        puzzle,
+        placed: board.cells(),
+    };
     let reason = &step.reason;
-    format!(
+    let line = line_of(reason);
+    let mut text = format!(
         "{}\nSo {}.",
         capitalised(&premise(scene, reason)),
-        conclusion(line_of(reason), &step.actions)
-    )
+        conclusion(line, &step.actions)
+    );
+    if let Some(notes) = notes(board, line, &step.actions) {
+        text += &format!("\n{notes}");
+    }
+    text
 }
 
 /// What a reason rests on, as one or more sentences that start with a small
@@ -262,6 +270,69 @@ fn conclusion(line: Line, actions: &[Action]) -> String {
         })
         .collect();
     format!("in {}, {}", line_name(line), listed_apart(&parts))
+}
+
+/// What a player writes into the notes of `board` once `actions`, which lie
+/// in `line`, are done, or `None` when they rule nothing out. Without it the
+/// player would get the same hint again.
+fn notes(board: &Board, line: Line, actions: &[Action]) -> Option<String> {
+    let told = |note: HandSet| {
+        let letters: String = note.iter().map(Hand::letter).collect();
+        let names: Vec<String> = note.iter().map(|hand| hand.to_string()).collect();
+        format!("{letters} ({})", names.join(" or "))
+    };
+    // The cells that are left with the same hands stand together.
+    let mut groups: Vec<(HandSet, Vec<Cell>)> = Vec::new();
+    for (cell, note) in left_over(board, actions) {
+        match groups.iter_mut().find(|(group, _)| *group == note) {
+            Some((_, cells)) => cells.push(cell),
+            None => groups.push((note, vec![cell])),
+        }
+    }
+    if groups.is_empty() {
+        return None;
+    }
+    if let [(note, cells)] = &groups[..] {
+        if let [cell] = cells[..] {
+            let note = told(*note);
+            return Some(format!(
+                "In the notes, write {note} for {}.",
+                cell_name(cell)
+            ));
+        }
+    }
+    let parts: Vec<String> = groups
+        .iter()
+        .map(|(note, cells)| format!("{} in {}", told(*note), places(line, cells)))
+        .collect();
+    Some(format!(
+        "In the notes of {}, write {}.",
+        line_name(line),
+        listed_apart(&parts)
+    ))
+}
+
+/// The cells in which `actions` rule a hand out, with the hands that stay
+/// possible there: those of the note on `board`, or all when the cell has
+/// none, without the ones that are ruled out. A note that would hold no hand
+/// then was wrong, and the cell starts from all of them again.
+fn left_over(board: &Board, actions: &[Action]) -> Vec<(Cell, HandSet)> {
+    let mut out: Vec<(Cell, HandSet)> = Vec::new();
+    for action in actions {
+        let Action::Eliminate { cell, hand } = *action else {
+            continue;
+        };
+        match out.iter_mut().find(|(known, _)| *known == cell) {
+            Some((_, hands)) => drop(hands.insert(hand)),
+            None => out.push((cell, HandSet::only(hand))),
+        }
+    }
+    for (cell, hands) in &mut out {
+        let noted = board.note(*cell).difference(*hands);
+        let all = HandSet::full(Hands::Three).difference(*hands);
+        *hands = if noted.is_empty() { all } else { noted };
+    }
+    out
 }
 
 /// `1 more cell` or `2 more cells`.

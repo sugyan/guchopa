@@ -19,6 +19,9 @@ use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::Serialize;
 
 mod explain;
+mod notes;
+
+use notes::NotesError;
 
 /// Generates, solves and rates guchopa logic puzzles and gives hints.
 #[derive(Debug, Parser)]
@@ -159,6 +162,13 @@ struct HintArgs {
     #[arg(long, value_name = "FILE")]
     board: Option<PathBuf>,
 
+    /// File with the notes of the player for a puzzle of the three-hand
+    /// game: a line for every row of the board with a token for every cell,
+    /// which is `.` or the hands that are still possible there, such as `RP`.
+    /// With two hands the file is not read
+    #[arg(long, value_name = "FILE")]
+    notes: Option<PathBuf>,
+
     /// How the hint is printed
     #[arg(long, value_enum, default_value_t = HintFormat::Text)]
     format: HintFormat,
@@ -204,8 +214,10 @@ enum CliError {
     ManySolutions,
     /// The board is not a board of the puzzle.
     Board(InvalidBoard),
-    /// Both the puzzle and the board are to be read from standard input.
-    TwoFromStandardInput,
+    /// The notes do not fit the board. The text names the input.
+    Notes(String, NotesError),
+    /// Two inputs, named here, are to be read from standard input.
+    TwoFromStandardInput(&'static str, &'static str),
 }
 
 impl fmt::Display for CliError {
@@ -218,8 +230,9 @@ impl fmt::Display for CliError {
             CliError::NoSolution => f.write_str("the puzzle has no solution"),
             CliError::ManySolutions => f.write_str("the puzzle has more than one solution"),
             CliError::Board(invalid) => invalid.fmt(f),
-            CliError::TwoFromStandardInput => {
-                f.write_str("the puzzle and the board cannot both come from standard input")
+            CliError::Notes(name, error) => write!(f, "{name}: {error}"),
+            CliError::TwoFromStandardInput(one, other) => {
+                write!(f, "{one} and {other} cannot both come from standard input")
             }
         }
     }
@@ -381,15 +394,21 @@ fn rate(args: &RateArgs) -> Result<(), CliError> {
 
 /// Runs `guchopa hint`.
 fn hint(args: &HintArgs) -> Result<(), CliError> {
-    let from_standard_input = |file: Option<&Path>| file.is_none_or(|path| path == Path::new("-"));
-    if args.board.is_some()
-        && from_standard_input(args.file.as_deref())
-        && from_standard_input(args.board.as_deref())
-    {
-        return Err(CliError::TwoFromStandardInput);
+    // Standard input is also the puzzle that is not named.
+    let puzzle = Some(args.file.as_deref().unwrap_or(Path::new("-")));
+    let inputs = [
+        ("the puzzle", puzzle),
+        ("the board", args.board.as_deref()),
+        ("the notes", args.notes.as_deref()),
+    ];
+    let mut piped = inputs
+        .into_iter()
+        .filter(|(_, file)| *file == Some(Path::new("-")));
+    if let (Some((one, _)), Some((other, _))) = (piped.next(), piped.next()) {
+        return Err(CliError::TwoFromStandardInput(one, other));
     }
     let puzzle = read_puzzle(args.file.as_deref())?;
-    let board = match &args.board {
+    let mut board = match &args.board {
         // A board is drawn like a puzzle. Its hands are the cells of the
         // board; the signs belong to the puzzle and are not read here.
         Some(path) => {
@@ -399,6 +418,18 @@ fn hint(args: &HintArgs) -> Result<(), CliError> {
         }
         None => Board::new(puzzle.givens().clone()),
     };
+    // The notes of the two-hand game say nothing to the solver, so they are
+    // not read here either.
+    if let (Some(path), Hands::Three) = (&args.notes, puzzle.rules().hands) {
+        if board.size() != puzzle.size() {
+            return Err(CliError::Board(InvalidBoard::Size {
+                board: board.size(),
+                puzzle: puzzle.size(),
+            }));
+        }
+        let (name, text) = read_input(Some(path))?;
+        notes::read(&text, &mut board).map_err(|error| CliError::Notes(name, error))?;
+    }
     let hint = LogicSolver::default()
         .hint(&puzzle, &board)
         .map_err(|error| match error {
@@ -558,7 +589,7 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
             "the board has 4 rows and columns, but the puzzle has 6"
         );
         assert_eq!(
-            CliError::TwoFromStandardInput.to_string(),
+            CliError::TwoFromStandardInput("the puzzle", "the board").to_string(),
             "the puzzle and the board cannot both come from standard input"
         );
     }

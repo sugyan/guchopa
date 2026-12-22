@@ -69,7 +69,7 @@ fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
     text.push('\n');
     text + &match puzzle.rules().hands {
         Hands::Two => two_hands::step_text(puzzle, step),
-        Hands::Three => three_hands::step_text(puzzle, board.cells(), step),
+        Hands::Three => three_hands::step_text(puzzle, board, step),
     }
 }
 
