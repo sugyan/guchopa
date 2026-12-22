@@ -73,7 +73,8 @@ styles unrated, where 10 would leave 4.5 %, 14 would leave 1.8 % and no limit at
 these numbers are 19.0 %, 22.1 %, 16.6 % and 8.9 %. No player meets an unrated puzzle: the removal
 of the generator asks the solver as well and keeps the clue. But a higher limit would show in the
 master puzzles, because the removal goes as far as the limit allows. With many signs at 8x8 the long
-chains do not die out before 12: there are 61, 69 and 82 steps with 10, 11 and 12 deductions.
+chains do not die out at 12: of the 2643 steps in the minimal puzzles, 435 have a longer one, and
+the longest has 36 deductions.
 
 A hint is allowed to show a longer chain when a board has no shorter one. That is about helping a
 player on a board that the solver would never have come to, and it touches no rating.
