@@ -462,6 +462,16 @@ eliminations along as *marks*, `logic::Marks`, and `next_step_with_marks` and
 `instances_with_marks` take them next to the placed cells. The seven techniques above only fill
 cells, so the marks that they read come from the caller.
 
+The example `step_lines` prints the steps of every puzzle of a file, of either game, as lines of
+JSON. With a second file of such lines, or with `-` for lines on standard input, it compares them
+with the steps of the solver instead, as text and as JSON values, and reports the puzzles that
+differ. This is how the solver is held against another implementation of the same definition:
+
+```bash
+cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt
+other-solver puzzles.txt | cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt -
+```
+
 ### JSON
 
 With the feature `serde`, the steps and the hints implement `Serialize` and `Deserialize` in

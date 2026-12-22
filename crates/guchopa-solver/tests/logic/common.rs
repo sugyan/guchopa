@@ -43,9 +43,38 @@ pub fn full_board(rng: &mut Lcg, n: u8) -> Solution {
 
 /// A clue of a puzzle: the given of a cell or the sign on an edge.
 #[derive(Clone, Copy)]
-enum Clue {
+pub enum Clue {
     Given(Cell),
     Sign(Edge),
+}
+
+/// Puts `clues` into a random order.
+pub fn shuffle(rng: &mut Lcg, clues: &mut [Clue]) {
+    for last in (1..clues.len()).rev() {
+        clues.swap(last, rng.below(last + 1));
+    }
+}
+
+/// Takes the clues of `puzzle` that `clues` names back one by one, in this
+/// order, for as long as the exact solver still counts one solution.
+pub fn take_back(puzzle: &mut Puzzle, clues: &[Clue]) {
+    let solver = ExactSolver::new();
+    for &clue in clues {
+        match clue {
+            Clue::Given(cell) => {
+                let hand = puzzle.remove_given(cell);
+                if solver.count(puzzle, 2) != 1 {
+                    puzzle.set_given(cell, hand).unwrap();
+                }
+            }
+            Clue::Sign(edge) => {
+                let sign = puzzle.remove_sign(edge);
+                if solver.count(puzzle, 2) != 1 {
+                    puzzle.set_sign(edge, sign).unwrap();
+                }
+            }
+        }
+    }
 }
 
 /// A puzzle with the one solution `solution` from which no clue can be
@@ -54,31 +83,13 @@ enum Clue {
 /// solution.
 pub fn minimal_puzzle(rng: &mut Lcg, solution: &Solution) -> Puzzle {
     let n = solution.size();
-    let solver = ExactSolver::new();
     let mut puzzle = Puzzle::from_solution(solution);
     let mut clues: Vec<Clue> = Cell::all(n)
         .map(Clue::Given)
         .chain(Edge::all(n).map(Clue::Sign))
         .collect();
-    for last in (1..clues.len()).rev() {
-        clues.swap(last, rng.below(last + 1));
-    }
-    for clue in clues {
-        match clue {
-            Clue::Given(cell) => {
-                let hand = puzzle.remove_given(cell);
-                if solver.count(&puzzle, 2) != 1 {
-                    puzzle.set_given(cell, hand).unwrap();
-                }
-            }
-            Clue::Sign(edge) => {
-                let sign = puzzle.remove_sign(edge);
-                if solver.count(&puzzle, 2) != 1 {
-                    puzzle.set_sign(edge, sign).unwrap();
-                }
-            }
-        }
-    }
+    shuffle(rng, &mut clues);
+    take_back(&mut puzzle, &clues);
     puzzle
 }
 
