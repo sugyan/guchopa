@@ -3127,6 +3127,16 @@ fn the_reader_refuses_what_it_does_not_know() {
         .unwrap();
     refuse(
         verify_reason(&three, three.givens(), &actions, &reason),
-        "two-hand game only",
+        "no reason of the three-hand game",
+    );
+    let reason = Reason::LastPlace {
+        line: ROW,
+        hand: P,
+        cells: vec![],
+        blocked: vec![],
+    };
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &reason),
+        "one of the three-hand game",
     );
 }

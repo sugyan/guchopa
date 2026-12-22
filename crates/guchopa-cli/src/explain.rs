@@ -9,7 +9,7 @@
 use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign, Violation};
 use guchopa_solver::logic::{
     Action, Blocked, CappedPair, Contradiction, Hint, Implication, Reason, Step, Technique,
-    Witness, deductions,
+    Witness, chain_length, deductions,
 };
 
 /// What `guchopa hint` prints for `hint`, a hint for a board of `puzzle`.
@@ -44,9 +44,9 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
         } => {
             // A deduction is one instance of a technique in one round, and
             // it is told once, with all the cells that the chain takes
-            // from it. The chain is as long as it has deductions.
+            // from it.
             let mut told: Vec<&[Implication]> = deductions(chain).collect();
-            let length = match told.len() {
+            let length = match chain_length(chain, contradiction) {
                 1 => String::from("1 deduction"),
                 count => format!("{count} deductions"),
             };
@@ -57,7 +57,9 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
             // contradiction and are told with it.
             let clash = match contradiction {
                 Contradiction::Conflict { cell } => clash(&told, *cell),
-                Contradiction::Rule { .. } => None,
+                Contradiction::Rule { .. }
+                | Contradiction::NoHand { .. }
+                | Contradiction::NoPlace { .. } => None,
             };
             if let Some((first, second)) = clash {
                 told.remove(second);
@@ -93,15 +95,13 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
                 text += "\n";
             }
             text += &contradiction_text(puzzle, chain, contradiction);
-            let hand = step
-                .actions
-                .first()
-                .map_or(*assumed, |action| action.hand());
-            text += &format!(
-                "\nSo {} cannot hold {assumed}: it is {hand}.",
-                cell_name(*cell)
-            );
-            text
+            text += &format!("\nSo {} cannot hold {assumed}", cell_name(*cell));
+            // With two hands the cell holds the other one. With three it is
+            // left with two.
+            if let Some(Action::Place { hand, .. }) = step.actions.first() {
+                text += &format!(": it is {hand}");
+            }
+            text + "."
         }
         reason => format!(
             "{technique} ({tier})\n{}\nSo {}.",
@@ -126,8 +126,13 @@ pub fn step_line(number: usize, step: &Step) -> String {
         let letter = action.hand().letter();
         text += &format!(" r{row}c{col}{relation}{letter}");
     }
-    if let Reason::WhatIf { chain, .. } = &step.reason {
-        text += &format!("  (chain of {})", deductions(chain).count());
+    if let Reason::WhatIf {
+        chain,
+        contradiction,
+        ..
+    } = &step.reason
+    {
+        text += &format!("  (chain of {})", chain_length(chain, contradiction));
     }
     text
 }
@@ -160,9 +165,13 @@ fn line_of(reason: &Reason) -> Line {
         | Reason::LastPair { line, .. }
         | Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
-        | Reason::LineEnumeration { line, .. } => *line,
+        | Reason::LineEnumeration { line, .. }
+        | Reason::LastPlace { line, .. }
+        | Reason::LineCount { line, .. }
+        | Reason::HandFit { line, .. }
+        | Reason::LineFit { line, .. } => *line,
         Reason::Sign { edge, .. } => edge.line(),
-        Reason::WhatIf { cell, .. } => Line::Row(cell.row),
+        Reason::LastHand { cell, .. } | Reason::WhatIf { cell, .. } => Line::Row(cell.row),
     }
 }
 
@@ -380,6 +389,59 @@ fn premise(puzzle: &Puzzle, reason: &Reason, actions: &[Action]) -> String {
                     noun(*line)
                 ),
             }
+        }
+        // The reasons of the three-hand game are told in short, without
+        // what rules a hand out. The tool refuses puzzles of that game for
+        // now, so nobody gets to read them.
+        Reason::LastHand { cell, excluded, .. } => format!(
+            "{} can hold neither {} nor {}.",
+            cell_name(*cell),
+            excluded[0].hand,
+            excluded[1].hand
+        ),
+        Reason::LastPlace { line, hand, .. } => {
+            let count = actions.len();
+            format!(
+                "in {}, {hand} has to go into {}, and only {count} of the empty cells can \
+                 hold it.",
+                line_name(*line),
+                more_cells(count)
+            )
+        }
+        Reason::LineCount {
+            line, hand, need, ..
+        } => format!(
+            "in {}, {hand} has to go into exactly {}. Some of the ways to fill the empty \
+             cells, with those that signs tie together filled as one, would put it into more \
+             cells than that or into fewer.",
+            line_name(*line),
+            more_cells(usize::from(*need))
+        ),
+        Reason::HandFit {
+            line,
+            hand,
+            need,
+            fits,
+            ..
+        } => {
+            let fits: Vec<String> = fits.iter().map(|cells| places(*line, cells)).collect();
+            format!(
+                "in {}, {hand} has to go into exactly {}, and only this choice is left for \
+                 it: {}.",
+                line_name(*line),
+                more_cells(usize::from(*need)),
+                fits.join(", or ")
+            )
+        }
+        Reason::LineFit {
+            line, completions, ..
+        } => {
+            let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
+            format!(
+                "{} can only be completed like this: {}.",
+                line_name(*line),
+                completions.join(", or ")
+            )
         }
         Reason::WhatIf { cell, assumed, .. } => format!(
             "{} cannot hold {assumed}, as trying it out shows.",
@@ -767,29 +829,51 @@ fn contradiction_text(
                 )
             }
         },
+        // Told in short, like the reasons of the three-hand game.
+        Contradiction::NoHand { cell, .. } => {
+            format!("Now {} cannot hold any hand.", cell_name(cell))
+        }
+        Contradiction::NoPlace {
+            line,
+            hand,
+            ref cells,
+            ref blocked,
+        } => format!(
+            "Now {} holds {hand} {} times and needs it {quota} times, but {} of its empty \
+             cells cannot hold it, and the others are too few.",
+            line_name(line),
+            cells.len(),
+            blocked.len()
+        ),
     }
 }
 
 /// The cells and hands of `actions`, which all lie in `line`, as the main
 /// part of a sentence: `row 2, column 3 is paper` for a single cell, and
-/// `in row 2, columns 1 and 4 are paper and column 3 is rock` for several,
-/// where cells that take the same hand stand together.
+/// `in row 2, columns 1 and 4 are paper and column 3 is not rock` for
+/// several, where cells that take or that lose the same hand stand
+/// together.
 fn placements(line: Line, actions: &[Action]) -> String {
+    let told = |action: &Action| match action {
+        Action::Place { hand, .. } => hand.to_string(),
+        Action::Eliminate { hand, .. } => format!("not {hand}"),
+    };
     if let [action] = actions {
-        return format!("{} is {}", cell_name(action.cell()), action.hand());
+        return format!("{} is {}", cell_name(action.cell()), told(action));
     }
-    let mut groups: Vec<(Hand, Vec<Cell>)> = Vec::new();
+    let mut groups: Vec<(String, Vec<Cell>)> = Vec::new();
     for action in actions {
-        match groups.iter_mut().find(|(hand, _)| *hand == action.hand()) {
+        let told = told(action);
+        match groups.iter_mut().find(|(group, _)| *group == told) {
             Some((_, cells)) => cells.push(action.cell()),
-            None => groups.push((action.hand(), vec![action.cell()])),
+            None => groups.push((told, vec![action.cell()])),
         }
     }
     let parts: Vec<String> = groups
         .iter()
-        .map(|(hand, cells)| {
+        .map(|(told, cells)| {
             let verb = if cells.len() == 1 { "is" } else { "are" };
-            format!("{} {verb} {hand}", places(line, cells))
+            format!("{} {verb} {told}", places(line, cells))
         })
         .collect();
     format!("in {}, {}", line_name(line), parts.join(" and "))
@@ -800,6 +884,12 @@ fn other(hand: Hand) -> Hand {
         Hand::Rock => Hand::Paper,
         Hand::Paper | Hand::Scissors => Hand::Rock,
     }
+}
+
+/// `1 more cell` or `2 more cells`.
+fn more_cells(count: usize) -> String {
+    let cells = if count == 1 { "cell" } else { "cells" };
+    format!("{count} more {cells}")
 }
 
 /// `row` or `column`.
@@ -934,8 +1024,8 @@ pub fn technique_counts(steps: &[Step]) -> Vec<(Technique, usize)> {
 #[cfg(test)]
 mod tests {
     use guchopa_core::Board;
-    use guchopa_core::Hand::{Paper as P, Rock as R};
-    use guchopa_solver::logic::LogicSolver;
+    use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
+    use guchopa_solver::logic::{Excluded, Exclusion, LogicSolver};
 
     use super::*;
 
@@ -1707,6 +1797,201 @@ mod tests {
              R R P P R P. These are all the ways to fill the row without breaking a rule: \
              the row needs 2 more rock and 2 more paper, and no three equal hands may stand \
              in a row. A cell that holds the same hand in all of them is certain."
+        );
+    }
+
+    #[test]
+    fn the_reasons_of_the_three_hand_game_are_told_in_short() {
+        let board = format!("hands=3\n{}", empty(6));
+        let noted = |row, col, hand| Excluded {
+            cell: Cell::new(row, col),
+            hand,
+            why: Exclusion::Noted,
+        };
+        let step = Step {
+            technique: Technique::LastHand,
+            actions: vec![place(0, 3, S)],
+            reason: Reason::LastHand {
+                cell: Cell::new(0, 3),
+                hand: S,
+                excluded: [noted(0, 3, R), noted(0, 3, P)],
+            },
+        };
+        assert_eq!(
+            told_of(&board, step),
+            [
+                "last-hand (easy)",
+                "Row 1, column 4 can hold neither rock nor paper.",
+                "So row 1, column 4 is scissors.",
+            ]
+        );
+        let last_place = |actions: Vec<Action>, blocked| Step {
+            technique: Technique::LinkedLastPlace,
+            actions,
+            reason: Reason::LastPlace {
+                line: Line::Col(1),
+                hand: S,
+                cells: vec![],
+                blocked,
+            },
+        };
+        assert_eq!(
+            told_of(
+                &board,
+                last_place(vec![place(4, 1, S), place(5, 1, S)], vec![noted(0, 1, S)])
+            ),
+            [
+                "linked-last-place (medium)",
+                "In column 2, scissors has to go into 2 more cells, and only 2 of the empty \
+                 cells can hold it.",
+                "So in column 2, rows 5 and 6 are scissors.",
+            ]
+        );
+        assert_eq!(
+            told_of(&board, last_place(vec![place(4, 1, S)], vec![]))[1],
+            "In column 2, scissors has to go into 1 more cell, and only 1 of the empty cells \
+             can hold it."
+        );
+
+        let ruled_out = |row, col, hand| Action::Eliminate {
+            cell: Cell::new(row, col),
+            hand,
+        };
+        let row = Line::Row(4);
+        let count = Step {
+            technique: Technique::LineCount,
+            actions: vec![ruled_out(4, 2, P)],
+            reason: Reason::LineCount {
+                line: row,
+                hand: P,
+                need: 1,
+                cells: vec![],
+                units: vec![],
+            },
+        };
+        assert_eq!(
+            told_of(&board, count),
+            [
+                "line-count (hard)",
+                "In row 5, paper has to go into exactly 1 more cell. Some of the ways to fill \
+                 the empty cells, with those that signs tie together filled as one, would put \
+                 it into more cells than that or into fewer.",
+                "So row 5, column 3 is not paper.",
+            ]
+        );
+        let cells = |cols: [u8; 2]| cols.map(|col| Cell::new(4, col)).to_vec();
+        let fit = Step {
+            technique: Technique::HandFit,
+            actions: vec![
+                ruled_out(4, 2, P),
+                ruled_out(4, 3, P),
+                ruled_out(4, 4, S),
+                place(4, 5, S),
+            ],
+            reason: Reason::HandFit {
+                line: row,
+                hand: S,
+                need: 2,
+                cells: vec![],
+                units: vec![],
+                fits: vec![cells([0, 1]), cells([2, 3])],
+            },
+        };
+        assert_eq!(
+            told_of(&board, fit),
+            [
+                "hand-fit (hard)",
+                "In row 5, scissors has to go into exactly 2 more cells, and only this choice \
+                 is left for it: columns 1 and 2, or columns 3 and 4.",
+                "So in row 5, columns 3 and 4 are not paper and column 5 is not scissors and \
+                 column 6 is scissors.",
+            ]
+        );
+        let line = Step {
+            technique: Technique::LineFit,
+            actions: vec![place(4, 0, R)],
+            reason: Reason::LineFit {
+                line: row,
+                total: 2,
+                completions: vec![vec![R, R, P, P, S, S], vec![R, P, P, S, S, R]],
+                excluded: vec![],
+            },
+        };
+        assert_eq!(
+            told_of(&board, line)[1],
+            "Row 5 can only be completed like this: R R P P S S, or R P P S S R."
+        );
+    }
+
+    #[test]
+    fn a_what_if_of_the_three_hand_game_is_told_in_short() {
+        let board = format!("hands=3\n{}", empty(6));
+        let noted = |row, col, hand| Excluded {
+            cell: Cell::new(row, col),
+            hand,
+            why: Exclusion::Noted,
+        };
+        let assumed = Action::Eliminate {
+            cell: Cell::new(5, 0),
+            hand: P,
+        };
+        let step = |chain, contradiction| Step {
+            technique: Technique::WhatIfShort,
+            actions: vec![assumed],
+            reason: Reason::WhatIf {
+                cell: assumed.cell(),
+                assumed: assumed.hand(),
+                chain,
+                contradiction,
+            },
+        };
+        let no_hand = step(
+            vec![],
+            Contradiction::NoHand {
+                cell: Cell::new(4, 1),
+                excluded: [R, P, S].map(|hand| noted(4, 1, hand)),
+            },
+        );
+        assert_eq!(step_line(3, &no_hand), {
+            "  3  what-if-short     r6c1!P  (chain of 1)"
+        });
+        assert_eq!(
+            told_of(&board, no_hand),
+            [
+                "what-if-short (expert), a chain of 1 deduction",
+                "Suppose row 6, column 1 holds paper.",
+                "Now row 5, column 2 cannot hold any hand.",
+                "So row 6, column 1 cannot hold paper.",
+            ]
+        );
+        let implication = Implication {
+            round: 1,
+            action: place(5, 1, S),
+            reason: Reason::Sign {
+                edge: Line::Row(5).edge(0),
+                sign: Sign::SecondWins,
+                from: assumed.cell(),
+                hand: P,
+            },
+        };
+        let no_place = step(
+            vec![implication],
+            Contradiction::NoPlace {
+                line: Line::Col(1),
+                hand: R,
+                cells: vec![],
+                blocked: [0, 1, 2, 3].map(|row| noted(row, 1, R)).to_vec(),
+            },
+        );
+        let told = told_of(&board, no_place);
+        assert_eq!(told[0], "what-if-short (expert), a chain of 2 deductions");
+        assert_eq!(
+            told[3..],
+            [
+                "Now column 2 holds rock 0 times and needs it 2 times, but 4 of its empty cells \
+                 cannot hold it, and the others are too few.",
+                "So row 6, column 1 cannot hold paper.",
+            ]
         );
     }
 

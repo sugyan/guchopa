@@ -265,7 +265,7 @@ struct Taken {
 }
 
 /// How the propagation of an assumption ends when it ends badly.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 struct DeadEnd {
     /// The contradiction with the shortest chain.
     contradiction: Contradiction,
@@ -627,7 +627,7 @@ impl<'a> Search<'a> {
         derived: &Cells,
     ) {
         let length = self.build(needed, state, derived);
-        if best.is_none_or(|best| length < best.length) {
+        if best.as_ref().is_none_or(|best| length < best.length) {
             *best = Some(DeadEnd {
                 contradiction,
                 length,

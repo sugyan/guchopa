@@ -12,6 +12,10 @@ use crate::report::texture;
 /// Describes a puzzle of the two-hand game in Markdown: the numbers that
 /// the report averages over many puzzles, the steps of each technique, and
 /// every what-if step with its chain.
+///
+/// # Panics
+///
+/// Panics if the puzzle is one of the three-hand game.
 pub fn describe(puzzle: &Puzzle) -> String {
     let profile = Profile::of(puzzle);
     let rating = profile.rating.map_or("unrated", |rating| rating.name());
@@ -106,6 +110,9 @@ fn what_if(number: usize, step: &Step) -> Option<String> {
             action(*cell, Hand::Paper)
         ),
         Contradiction::Rule { violation } => violation.to_string(),
+        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
+            panic!("a contradiction of the three-hand game")
+        }
     };
     text += &format!("- contradiction: {contradiction}\n");
     Some(text)
@@ -126,4 +133,38 @@ fn shown(action: &Action) -> String {
 /// Some actions, one after the other.
 fn shown_all(actions: &[Action]) -> String {
     actions.iter().map(shown).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "a puzzle of the two-hand game")]
+    fn a_puzzle_of_the_three_hand_game_is_not_described() {
+        // The technique `sign` alone solves this one, and both games have
+        // it: no step would give the other game away.
+        let puzzle: Puzzle = "hands=3
+            +-------------+
+            | R=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            +-------------+"
+            .parse()
+            .expect("the text draws a puzzle");
+        let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+        let result = result.expect("the solver knows the game");
+        assert!(result.difficulty.is_some(), "the solver rates the puzzle");
+        let signs = |step: &Step| step.technique == Technique::Sign;
+        assert!(result.steps.iter().all(signs), "only `sign` is used");
+        describe(&puzzle);
+    }
 }

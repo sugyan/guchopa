@@ -135,8 +135,9 @@ cells.
 - `serde`: `Serialize` and `Deserialize` for the public types, in the JSON shapes below.
   Reading is strict. It goes through the same checks as the constructors. A type with named
   fields is read from an object only, never from a list of the field values, and an unknown
-  field is rejected in every data format. A `Dir` or a `Sign` is read from its name only. An
-  optional field is left out when it is absent; `null` is not read in its place.
+  field is rejected in every data format. A `Dir`, a `Sign` or the `kind` of a `Violation` is read
+  from its name only. An optional field is left out when it is absent; `null` is not read in its
+  place.
   A `Solution` is written only: read a `Grid` and pass it to `Solution::new`.
 
 | Type | JSON |
