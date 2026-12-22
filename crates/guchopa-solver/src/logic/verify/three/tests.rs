@@ -319,7 +319,7 @@ fn a_capped_pair_is_checked() {
          |                   |
          | . . . . . . . . . |
          |                   |
-         | . . . . . . . . . |
+         | S . . . . . . . . |
          |                   |
          | . . . . . . . . . |
          +-------------------+",
@@ -361,6 +361,13 @@ fn a_capped_pair_is_checked() {
         S,
         &capped(down(4, 0), cell(6, 0)),
         "is empty and does not hold",
+    );
+    // Further behind the pair, as (1, 1) is further before the other one.
+    board.refuse(
+        (4, 0),
+        S,
+        &capped(down(4, 0), cell(7, 0)),
+        "(7, 0) is not next to the pair",
     );
     board.refuse(
         (1, 3),
