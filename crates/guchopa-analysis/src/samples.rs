@@ -1,0 +1,413 @@
+//! The samples of puzzles behind the tables.
+//!
+//! Several tables look at the same puzzles, so a sample is made once, when
+//! the first table asks for it. The puzzles of a sample are made and
+//! measured on several threads and then gathered in the order of their
+//! seeds, so a sample is the same whatever the number of threads.
+
+use std::cell::OnceCell;
+use std::time::Instant;
+
+use guchopa_generator::{GeneratorParams, Style};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
+
+use crate::making::{TWO, attempt, generated, generated_without_comfort, minimal, rating};
+use crate::orders::Orders;
+use crate::parallel::per_seed;
+use crate::profile::Profile;
+use crate::scope::Scope;
+
+/// Minimal puzzles of one size and style: the removal asked for one
+/// solution and for nothing else.
+#[derive(Debug, Clone)]
+pub struct Minimal {
+    /// The board size.
+    pub size: u8,
+    /// The style.
+    pub style: Style,
+    /// The number of puzzles.
+    pub puzzles: u64,
+    /// For each of the [`limits`] of the solver the number of puzzles with
+    /// each rating and, last, the number without one.
+    pub rated: Vec<[u64; 6]>,
+}
+
+/// Limits of the logic solver under which the minimal puzzles are rated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The limit that differs from its default, or `None` when none does.
+    pub changed: Option<Limit>,
+    /// All limits.
+    pub config: LogicConfig,
+}
+
+/// One of the limits of [`LogicConfig`] with its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    /// `short_chain`.
+    ShortChain(u8),
+    /// `long_chain`.
+    LongChain(u8),
+    /// `max_completions`.
+    MaxCompletions(u8),
+}
+
+/// The default limits of the solver, followed by those that differ from
+/// them in one limit, which is lower or higher or, with the largest value
+/// that it can have, no limit any more.
+pub fn limits() -> Vec<Limits> {
+    let default = LogicConfig::default();
+    let changes = [3, 4, 5, 6]
+        .map(Limit::ShortChain)
+        .into_iter()
+        .chain([8, 10, 12, 14, u8::MAX].map(Limit::LongChain))
+        .chain([1, 2, 3, 4, u8::MAX].map(Limit::MaxCompletions));
+    let changed = changes.map(|change| {
+        let mut config = default;
+        match change {
+            Limit::ShortChain(limit) => config.short_chain = limit,
+            Limit::LongChain(limit) => config.long_chain = limit,
+            Limit::MaxCompletions(limit) => config.max_completions = limit,
+        }
+        Limits {
+            changed: Some(change),
+            config,
+        }
+    });
+    let unchanged = Limits {
+        changed: None,
+        config: default,
+    };
+    std::iter::once(unchanged)
+        .chain(changed.filter(|limits| limits.config != default))
+        .collect()
+}
+
+/// First attempts of the generator under one cap.
+#[derive(Debug, Clone)]
+pub struct Attempts {
+    /// The request that the attempts are made for. The generator need not
+    /// offer it.
+    pub request: GeneratorParams,
+    /// The difficulty of the request, which is the cap of the removal.
+    pub cap: Difficulty,
+    /// The number of attempts with each rating.
+    pub rated: [u64; 5],
+}
+
+impl Attempts {
+    /// The number of attempts.
+    pub fn all(&self) -> u64 {
+        self.rated.iter().sum()
+    }
+
+    /// The number of attempts that are rated with the difficulty.
+    pub fn reached(&self) -> u64 {
+        self.rated[self.cap as usize]
+    }
+}
+
+/// The puzzles that the generator makes for one request.
+#[derive(Debug, Clone)]
+pub struct Generated {
+    /// The request.
+    pub request: GeneratorParams,
+    /// The number of seeds, which is the number of puzzles unless a
+    /// request ran out of attempts.
+    pub seeds: u64,
+    /// The puzzles with the numbers of their attempts.
+    pub puzzles: Vec<(u64, Profile)>,
+}
+
+impl Generated {
+    /// The number of puzzles.
+    pub fn count(&self) -> u64 {
+        self.puzzles.len() as u64
+    }
+
+    /// The sum of a number over the puzzles.
+    pub fn sum(&self, number: impl Fn(&Profile) -> u64) -> u64 {
+        self.puzzles
+            .iter()
+            .map(|(_, profile)| number(profile))
+            .sum()
+    }
+
+    /// The number of puzzles that have a property.
+    pub fn having(&self, property: impl Fn(&Profile) -> bool) -> u64 {
+        self.sum(|profile| u64::from(property(profile)))
+    }
+}
+
+/// The easy or the medium puzzles of one size and style, without comfort
+/// and with it.
+#[derive(Debug, Clone)]
+pub struct Comfort {
+    /// The request.
+    pub request: GeneratorParams,
+    /// The puzzles of the removal that does not ask for comfort.
+    pub without: Vec<Played>,
+    /// The puzzles of the generator.
+    pub with: Vec<Played>,
+}
+
+/// A puzzle that was played in random orders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Played {
+    /// Whether the puzzle was the first attempt of its seed.
+    pub first_attempt: bool,
+    /// Its given hands.
+    pub givens: u64,
+    /// Its signs.
+    pub signs: u64,
+    /// What the orders met.
+    pub orders: Orders,
+}
+
+/// The samples of a report.
+#[derive(Debug)]
+pub struct Samples<'a> {
+    /// What the report covers.
+    pub scope: &'a Scope,
+    minimal: OnceCell<Vec<Minimal>>,
+    attempts: OnceCell<Vec<Attempts>>,
+    generated: OnceCell<Vec<Generated>>,
+    comfort: OnceCell<Vec<Comfort>>,
+}
+
+impl Samples<'_> {
+    /// The samples of a report on `scope`. None is made yet.
+    pub fn new(scope: &Scope) -> Samples<'_> {
+        Samples {
+            scope,
+            minimal: OnceCell::new(),
+            attempts: OnceCell::new(),
+            generated: OnceCell::new(),
+            comfort: OnceCell::new(),
+        }
+    }
+
+    /// Minimal puzzles of every size and style.
+    pub fn minimal(&self) -> &[Minimal] {
+        self.minimal
+            .get_or_init(|| timed("minimal puzzles", || self.make_minimal()))
+    }
+
+    /// First attempts of every size, style and difficulty.
+    pub fn attempts(&self) -> &[Attempts] {
+        self.attempts
+            .get_or_init(|| timed("attempts under every cap", || self.make_attempts()))
+    }
+
+    /// Puzzles of every request that the generator offers, with and
+    /// without a difficulty.
+    pub fn generated(&self) -> &[Generated] {
+        self.generated
+            .get_or_init(|| timed("puzzles of every request", || self.make_generated()))
+    }
+
+    /// Easy and medium puzzles with and without comfort, wherever the
+    /// generator offers them.
+    pub fn comfort(&self) -> &[Comfort] {
+        self.comfort
+            .get_or_init(|| timed("random orders of play", || self.make_comfort()))
+    }
+
+    /// The sizes and the styles of the report, one after the other.
+    pub fn boards(&self) -> Vec<(u8, Style)> {
+        let Scope { sizes, styles, .. } = self.scope;
+        let boards = sizes
+            .iter()
+            .flat_map(|&size| styles.iter().map(move |&style| (size, style)));
+        boards.collect()
+    }
+
+    /// The requests that the generator offers for the sizes and the styles
+    /// of the report: for each of them first the one without a difficulty
+    /// and then those for the difficulties of the capability table.
+    fn requests(&self) -> Vec<GeneratorParams> {
+        let mut requests = Vec::new();
+        for (size, style) in self.boards() {
+            let any = GeneratorParams {
+                style,
+                ..GeneratorParams::new(TWO, size)
+            };
+            if any.is_offered() {
+                requests.push(any);
+            }
+            let targets = Difficulty::ALL.map(|difficulty| GeneratorParams {
+                difficulty: Some(difficulty),
+                ..any
+            });
+            requests.extend(targets.into_iter().filter(GeneratorParams::is_offered));
+        }
+        requests
+    }
+
+    fn make_minimal(&self) -> Vec<Minimal> {
+        let solvers: Vec<LogicSolver> = limits()
+            .into_iter()
+            .map(|limits| LogicSolver::new(limits.config))
+            .collect();
+        let amount = self.scope.amounts.minimal;
+        let groups: Vec<_> = self
+            .boards()
+            .into_iter()
+            .map(|(size, style)| ((size, style), amount.at(size)))
+            .collect();
+        let results = per_seed(
+            self.scope.threads,
+            self.scope.first_seed,
+            &groups,
+            |&(size, style), seed| {
+                let puzzle = minimal(seed, size, style);
+                let rate = |solver: &LogicSolver| rating_index(rating(solver, &puzzle));
+                solvers.iter().map(rate).collect::<Vec<usize>>()
+            },
+        );
+        let tally = |ratings: Vec<Vec<usize>>| {
+            let mut rated = vec![[0; 6]; solvers.len()];
+            for ratings in ratings {
+                for (rated, rating) in rated.iter_mut().zip(ratings) {
+                    rated[rating] += 1;
+                }
+            }
+            rated
+        };
+        groups
+            .iter()
+            .zip(results)
+            .map(|(&((size, style), puzzles), ratings)| Minimal {
+                size,
+                style,
+                puzzles,
+                rated: tally(ratings),
+            })
+            .collect()
+    }
+
+    fn make_attempts(&self) -> Vec<Attempts> {
+        let amount = self.scope.amounts.attempts;
+        let mut groups = Vec::new();
+        for (size, style) in self.boards() {
+            for cap in Difficulty::ALL {
+                groups.push(((size, style, cap), amount.at(size)));
+            }
+        }
+        let rater = LogicSolver::default();
+        let results = per_seed(
+            self.scope.threads,
+            self.scope.first_seed,
+            &groups,
+            |&(size, style, cap), seed| {
+                let rating = rating(&rater, &attempt(seed, size, style, cap));
+                rating.expect("the removal keeps a puzzle within reach of the techniques")
+            },
+        );
+        groups
+            .iter()
+            .zip(results)
+            .map(|(&((size, style, cap), _), ratings)| {
+                let mut rated = [0; 5];
+                for rating in ratings {
+                    rated[rating as usize] += 1;
+                }
+                Attempts {
+                    request: GeneratorParams {
+                        rules: TWO,
+                        size,
+                        style,
+                        difficulty: Some(cap),
+                    },
+                    cap,
+                    rated,
+                }
+            })
+            .collect()
+    }
+
+    fn make_generated(&self) -> Vec<Generated> {
+        let amount = self.scope.amounts.puzzles;
+        let groups: Vec<_> = self
+            .requests()
+            .into_iter()
+            .map(|request| (request, amount.at(request.size)))
+            .collect();
+        let results = per_seed(
+            self.scope.threads,
+            self.scope.first_seed,
+            &groups,
+            |request, seed| {
+                let made = generated(seed, request)?;
+                Some((u64::from(made.attempts), Profile::of(&made.puzzle)))
+            },
+        );
+        groups
+            .iter()
+            .zip(results)
+            .map(|(&(request, seeds), puzzles)| Generated {
+                request,
+                seeds,
+                puzzles: puzzles.into_iter().flatten().collect(),
+            })
+            .collect()
+    }
+
+    fn make_comfort(&self) -> Vec<Comfort> {
+        let amounts = self.scope.amounts;
+        let mut groups = Vec::new();
+        for request in self.requests() {
+            if let Some(cap @ (Difficulty::Easy | Difficulty::Medium)) = request.difficulty {
+                for with_comfort in [false, true] {
+                    let seeds = amounts.played.at(request.size);
+                    groups.push(((request, cap, with_comfort), seeds));
+                }
+            }
+        }
+        let results = per_seed(
+            self.scope.threads,
+            self.scope.first_seed,
+            &groups,
+            |&(request, cap, with_comfort), seed| {
+                let made = if with_comfort {
+                    generated(seed, &request)
+                } else {
+                    generated_without_comfort(seed, request.size, request.style, cap)
+                }?;
+                Some(Played {
+                    first_attempt: made.attempts == 1,
+                    givens: made.puzzle.givens().count() as u64,
+                    signs: made.puzzle.signs().count() as u64,
+                    orders: Orders::play(&made.puzzle, cap, amounts.orders, seed),
+                })
+            },
+        );
+        let mut results = results.into_iter().map(|played| {
+            let played = played.into_iter().flatten();
+            played.collect::<Vec<Played>>()
+        });
+        groups
+            .chunks(2)
+            .map(|pair| Comfort {
+                request: pair[0].0.0,
+                without: results.next().expect("a result for every group"),
+                with: results.next().expect("a result for every group"),
+            })
+            .collect()
+    }
+}
+
+/// The place of a rating in a list of the five tiers and the puzzles
+/// without a rating.
+fn rating_index(rating: Option<Difficulty>) -> usize {
+    rating.map_or(Difficulty::ALL.len(), |difficulty| difficulty as usize)
+}
+
+/// Makes a sample and tells on standard error what was made and how long
+/// it took.
+fn timed<T>(sample: &str, make: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let made = make();
+    eprintln!("{sample}: {:.1} s", start.elapsed().as_secs_f64());
+    made
+}

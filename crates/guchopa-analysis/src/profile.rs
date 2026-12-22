@@ -1,0 +1,263 @@
+//! What the solver meets on its way through one puzzle.
+
+use std::collections::BTreeSet;
+
+use guchopa_core::{Cell, Grid, Puzzle};
+use guchopa_solver::logic::{Difficulty, LogicSolver, Reason, Step, Technique, deductions};
+
+use crate::making::capped;
+
+/// The number of techniques.
+pub const TECHNIQUES: usize = Technique::LADDER.len();
+
+/// The measurements of one puzzle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    /// The rating, or `None` when the techniques do not solve the puzzle.
+    pub rating: Option<Difficulty>,
+    /// The given hands.
+    pub givens: u64,
+    /// The signs.
+    pub signs: u64,
+    /// The steps of each technique, in the order of the ladder. For a
+    /// puzzle that the solver gives up, these are the steps up to there.
+    pub steps: [u64; TECHNIQUES],
+    /// The number of deductions of every what-if step, in the order of the
+    /// steps.
+    pub chains: Vec<u64>,
+    /// How many places to look the boards on the way have.
+    pub path: Path,
+}
+
+/// The boards on the path of the solver, from the givens on, as far as two
+/// or more cells are empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Path {
+    /// The number of these boards.
+    pub boards: u64,
+    /// The sum of their widths. The *width* of a board is the number of
+    /// cells that at least one instance of a technique of a line fills,
+    /// for the techniques up to the rating of the puzzle. It is zero where
+    /// only a what-if goes on.
+    pub widths: u64,
+    /// The width of the givens.
+    pub first: u64,
+    /// The smallest width.
+    pub least: u64,
+    /// The boards with a single place to look: every instance fills the
+    /// same cells, and there is one.
+    pub single: u64,
+}
+
+impl Profile {
+    /// Measures a puzzle of the two-hand game.
+    pub fn of(puzzle: &Puzzle) -> Profile {
+        let result = LogicSolver::default()
+            .solve_with_difficulty(puzzle)
+            .expect("a puzzle of the two-hand game");
+        let mut profile = Profile {
+            rating: result.difficulty,
+            givens: puzzle.givens().count() as u64,
+            signs: puzzle.signs().count() as u64,
+            steps: [0; TECHNIQUES],
+            chains: Vec::new(),
+            path: Path::along(puzzle, result.difficulty, &result.steps),
+        };
+        for step in &result.steps {
+            // The ladder is in the order of the declaration.
+            profile.steps[step.technique as usize] += 1;
+            if let Reason::WhatIf { chain, .. } = &step.reason {
+                profile.chains.push(deductions(chain).count() as u64);
+            }
+        }
+        profile
+    }
+
+    /// The number of steps.
+    pub fn all_steps(&self) -> u64 {
+        self.steps.iter().sum()
+    }
+
+    /// The number of steps by the techniques of the tier that the puzzle
+    /// is rated with.
+    pub fn steps_of_the_tier(&self) -> u64 {
+        let tiers = Technique::LADDER.map(|technique| Some(technique.difficulty()));
+        let steps = tiers.iter().zip(&self.steps);
+        steps
+            .filter(|&(&tier, _)| tier == self.rating)
+            .map(|(_, &steps)| steps)
+            .sum()
+    }
+}
+
+impl Path {
+    /// Follows `steps` from the givens of `puzzle`.
+    fn along(puzzle: &Puzzle, rating: Option<Difficulty>, steps: &[Step]) -> Path {
+        let solver = capped(rating.unwrap_or(Difficulty::Master));
+        let mut placed = puzzle.givens().clone();
+        let mut path = Path::default();
+        for step in steps {
+            if empty_cells(&placed) >= 2 {
+                let places = places(&instances(&solver, puzzle, &placed));
+                let width = width(&places);
+                if path.boards == 0 {
+                    (path.first, path.least) = (width, width);
+                }
+                path.boards += 1;
+                path.widths += width;
+                path.least = path.least.min(width);
+                path.single += u64::from(places.len() == 1);
+            }
+            apply(&mut placed, step);
+        }
+        path
+    }
+}
+
+/// The number of cells of a board that nobody has filled.
+pub fn empty_cells(placed: &Grid) -> usize {
+    usize::from(placed.size()) * usize::from(placed.size()) - placed.count()
+}
+
+/// Fills the cells of a step.
+pub fn apply(placed: &mut Grid, step: &Step) {
+    for action in &step.actions {
+        placed.set(action.cell(), Some(action.hand()));
+    }
+}
+
+/// The instances of the techniques of a line on a board, in the order of
+/// the solver.
+pub fn instances(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid) -> Vec<Step> {
+    solver
+        .instances(puzzle, placed)
+        .expect("a puzzle of the two-hand game")
+}
+
+/// The places to look on a board: the sets of cells that its instances
+/// fill, each set once.
+pub fn places(instances: &[Step]) -> BTreeSet<BTreeSet<Cell>> {
+    let cells = |step: &Step| step.actions.iter().map(|action| action.cell()).collect();
+    instances.iter().map(cells).collect()
+}
+
+/// The number of cells in the union of the places.
+pub fn width(places: &BTreeSet<BTreeSet<Cell>>) -> u64 {
+    places.iter().flatten().collect::<BTreeSet<_>>().len() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use guchopa_generator::Style;
+
+    use super::*;
+    use crate::making::attempt;
+
+    fn puzzle(text: &str) -> Puzzle {
+        text.parse().expect("the text draws a puzzle")
+    }
+
+    /// The first board of the README of the solver.
+    const SMALL: &str = "
+        +---------+
+        | .=. . . |
+        |         |
+        | .xR . . |
+        |         |
+        | . . . . |
+        |       x |
+        | P . . . |
+        +---------+";
+
+    #[test]
+    fn the_profile_of_a_small_puzzle_is_the_one_counted_by_hand() {
+        let profile = Profile::of(&puzzle(SMALL));
+        assert_eq!(profile.rating, Some(Difficulty::Easy));
+        assert_eq!((profile.givens, profile.signs), (2, 3));
+        assert_eq!(profile.all_steps(), profile.steps_of_the_tier());
+        assert!(profile.chains.is_empty());
+        // The givens open one cell: the `x` beside the rock makes the first
+        // cell of the second row a paper. Every technique of a line needs
+        // two placed cells or a sign with one, and there is no other.
+        assert_eq!(profile.path.first, 1);
+        assert_eq!(profile.path.least, 1);
+        assert!(profile.path.single >= 1);
+    }
+
+    #[test]
+    fn the_numbers_of_a_puzzle_fit_together() {
+        let mut chains = 0;
+        for size in [4, 6] {
+            for style in Style::ALL {
+                for seed in 0..15 {
+                    let puzzle = attempt(seed, size, style, Difficulty::Master);
+                    let profile = Profile::of(&puzzle);
+                    let context = format!("size {size}, {style}, seed {seed}:\n{puzzle}");
+                    let whatifs = profile.steps[12] + profile.steps[13];
+                    assert_eq!(whatifs, profile.chains.len() as u64, "{context}");
+                    let short = profile.chains.iter().filter(|&&chain| chain <= 4).count();
+                    assert_eq!(profile.steps[12], short as u64, "{context}");
+                    assert!(profile.steps_of_the_tier() >= 1, "{context}");
+
+                    let path = &profile.path;
+                    assert!(path.boards <= profile.all_steps(), "{context}");
+                    assert!(path.least <= path.first, "{context}");
+                    assert!(path.least * path.boards <= path.widths, "{context}");
+                    // Only a board where a what-if goes on has no place.
+                    assert_eq!(path.least == 0, whatifs > 0, "{context}");
+                    chains += profile.chains.len();
+                }
+            }
+        }
+        assert!(chains > 10, "{chains} what-if steps");
+    }
+
+    #[test]
+    fn two_instances_that_fill_the_same_cells_are_one_place() {
+        // Two rocks around the empty cell in its row and two in its
+        // column: two instances of `sandwich`, one cell. The rocks of each
+        // line give nothing else away.
+        let puzzle = puzzle(
+            "
+            +-------------+
+            | . . . . . . |
+            |             |
+            | . . R . . . |
+            |             |
+            | . R . R . . |
+            |             |
+            | . . R . . . |
+            |             |
+            | . . . . . . |
+            |             |
+            | . . . . . . |
+            +-------------+",
+        );
+        let found = instances(&capped(Difficulty::Easy), &puzzle, puzzle.givens());
+        assert_eq!(found.len(), 2, "{found:?}");
+        let places = places(&found);
+        assert_eq!(places.len(), 1);
+        assert_eq!(width(&places), 1);
+    }
+
+    #[test]
+    fn an_unrated_puzzle_has_the_steps_up_to_where_the_solver_gives_up() {
+        let empty = puzzle(
+            "
+            +---------+
+            | R . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            |         |
+            | . . . . |
+            +---------+",
+        );
+        let profile = Profile::of(&empty);
+        assert_eq!(profile.rating, None);
+        assert_eq!(profile.all_steps(), 0);
+        assert_eq!(profile.steps_of_the_tier(), 0);
+        assert_eq!(profile.path, Path::default());
+    }
+}
