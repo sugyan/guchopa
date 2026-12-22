@@ -59,9 +59,7 @@ fn technique_of(reason: &Reason) -> Technique {
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
         Reason::WhatIf { .. } => Technique::WhatIfShort,
-        Reason::LastHand { .. } | Reason::LastPlace { .. } => {
-            panic!("the two-hand game has no such reason: {reason:?}")
-        }
+        _ => panic!("the two-hand game has no such reason: {reason:?}"),
     }
 }
 
@@ -153,9 +151,8 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             | Reason::GroupCount { hand, .. }
             | Reason::BalancedBlock { hand, .. }
             | Reason::WhatIf { assumed: hand, .. } => *hand = other(*hand),
-            Reason::LineEnumeration { .. } | Reason::LastHand { .. } | Reason::LastPlace { .. } => {
-                return false;
-            }
+            Reason::LineEnumeration { .. } => return false,
+            reason => panic!("the two-hand game has no such reason: {reason:?}"),
         }
         true
     });

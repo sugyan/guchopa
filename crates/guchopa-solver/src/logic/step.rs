@@ -394,11 +394,12 @@ pub struct Step {
 /// cell and the cells that earlier links of the chain filled count as
 /// placed.
 ///
-/// [`Reason::LastHand`] and [`Reason::LastPlace`] belong to the three-hand
-/// game. Each serves three techniques, which differ only in how far the
-/// [`Exclusion`]s of the reason reach: 0 for the technique with the name of
-/// the reason, 1 at most and at least once for its `linked-` form, and 2 or
-/// more at least once for its `chained-` form.
+/// The reasons from [`Reason::LastHand`] to [`Reason::LineFit`] belong to the
+/// three-hand game. [`Reason::LastHand`] and [`Reason::LastPlace`] serve
+/// three techniques each, which differ only in how far the [`Exclusion`]s of
+/// the reason reach: 0 for the technique with the name of the reason, 1 at
+/// most and at least once for its `linked-` form, and 2 or more at least
+/// once for its `chained-` form.
 ///
 /// Lists of cells are in the order of their positions in the line, and lists
 /// of edges, of capped pairs and of triples in the order of their first
@@ -600,6 +601,72 @@ pub enum Reason {
         /// with what rules it out there.
         blocked: Vec<Excluded>,
     },
+    /// The line needs `hand` exactly `need` times more. A state of a unit is
+    /// [refuted](UnitStatus::Refuted) when it holds the hand too often
+    /// beside the least that the other units hold, or not often enough
+    /// beside the most that they hold: its `count` and the smallest counts
+    /// of the other units come to more than `need`, or its `count` and
+    /// their largest counts to less. The smallest and the largest count of
+    /// a unit are taken over its states that are not dead.
+    ///
+    /// The actions go through the units with a refuted state. A unit that
+    /// is left with one state that is neither dead nor refuted takes the
+    /// hands of that state. A unit that is left with two loses, in each of
+    /// its cells, the hand of its refuted state.
+    LineCount {
+        /// The line that still needs the hand.
+        line: Line,
+        /// The hand that it needs.
+        hand: Hand,
+        /// How many times more the line needs the hand.
+        need: u8,
+        /// The cells of the line that hold the hand.
+        cells: Vec<Cell>,
+        /// All units of the line, in the order of their positions.
+        units: Vec<Unit>,
+    },
+    /// The line needs `hand` exactly `need` times more, and `fits` lists
+    /// every way to choose the cells for it: `need` empty cells of the line
+    /// that are, inside every unit, the cells with the hand under one of
+    /// its states that are not dead, and that make no three in a row with
+    /// each other and the placed `cells`. A state of a unit is
+    /// [refuted](UnitStatus::Refuted) when no fit agrees with it inside the
+    /// unit. The actions follow as for [`Reason::LineCount`].
+    HandFit {
+        /// The line that still needs the hand.
+        line: Line,
+        /// The hand that it needs.
+        hand: Hand,
+        /// How many times more the line needs the hand.
+        need: u8,
+        /// The cells of the line that hold the hand.
+        cells: Vec<Cell>,
+        /// All units of the line, in the order of their positions.
+        units: Vec<Unit>,
+        /// The ways to choose the cells, in the lexicographic order of the
+        /// lists of their positions.
+        fits: Vec<Vec<Cell>>,
+    },
+    /// `completions` lists every way to fill the line that keeps its placed
+    /// cells, gives no empty cell a hand that `excluded` lists for it, and
+    /// keeps the quota, the ban on three equal hands in a row and the signs
+    /// inside the line. The actions go through the empty cells: one that
+    /// holds the same hand in all completions takes it, and any other loses
+    /// every hand that it holds in none of them and that `excluded` does
+    /// not list.
+    LineFit {
+        /// The line that is completed.
+        line: Line,
+        /// The number of completions.
+        total: u16,
+        /// The completions in lexicographic order, rock before paper before
+        /// scissors. Each lists the hands of the line in the order of their
+        /// positions.
+        completions: Vec<Vec<Hand>>,
+        /// Every hand that is excluded in an empty cell of the line, by the
+        /// position of the cell and then by the hand.
+        excluded: Vec<Excluded>,
+    },
     /// The hand `assumed` in `cell` forces the moves of `chain`, which end
     /// in `contradiction`. The action puts the other hand of the two-hand
     /// game into `cell`.
@@ -713,6 +780,48 @@ impl Exclusion {
             Exclusion::Linked { why, .. } => 1 + why.reach(),
         }
     }
+}
+
+/// Empty cells of a line that signs tie together, in a [`Reason::LineCount`]
+/// or a [`Reason::HandFit`].
+///
+/// A unit is a run of consecutive empty cells, as long as possible, in which
+/// every two neighbours are joined by an `=` or by a sign that names the
+/// winner. The hand of one of them fixes all others, so a unit has three
+/// *states*, one for each hand in its first cell. Every empty cell of a line
+/// belongs to one unit, and an empty cell without such a sign to an empty
+/// neighbour is a unit of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Unit {
+    /// The cells of the unit.
+    pub cells: Vec<Cell>,
+    /// The states of the unit: the first has rock in the first cell, the
+    /// second paper and the third scissors.
+    pub states: [UnitState; 3],
+}
+
+/// One of the three ways to fill a [`Unit`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnitState {
+    /// The hands of the cells of the unit, in the order of the cells.
+    pub hands: Vec<Hand>,
+    /// How many of the cells hold the hand of the reason.
+    pub count: u8,
+    /// Whether the unit can be in this state.
+    pub status: UnitStatus,
+}
+
+/// Whether a [`Unit`] can be in one of its states.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum UnitStatus {
+    /// The state is possible as far as the step shows.
+    Kept,
+    /// The step shows that the state is impossible.
+    Refuted,
+    /// The state was impossible before the step: it puts a hand into a cell
+    /// that cannot hold it. The entry is the first such cell of the unit,
+    /// with that hand and what rules it out.
+    Dead(Excluded),
 }
 
 /// An empty cell that cannot take the missing hand of a line, in a

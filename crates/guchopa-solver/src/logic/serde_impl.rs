@@ -12,9 +12,11 @@
 //! | `Technique`     | its name, such as `"quota-full"` or `"what-if-short"`   |
 //! | `Action`        | `{ "kind": "place", "cell": ..., "hand": 1 }`, or the kind `eliminate` |
 //! | `Step`          | `{ "technique": ..., "actions": [...], "reason": ... }` |
-//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and fourteen more kinds |
+//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and seventeen more kinds |
 //! | `Excluded`      | `{ "cell": ..., "hand": 0, "why": ... }`                |
 //! | `Exclusion`     | `{ "kind": "quota", "line": ..., "cells": [...] }` and six more kinds |
+//! | `Unit`          | `{ "cells": [...], "states": [..., ..., ...] }`         |
+//! | `UnitState`     | `{ "hands": [...], "count": 1, "status": "kept" }`, or the status `refuted`, or `dead` with the field `"dead": ...` |
 //! | `Blocked`       | `{ "cell": ..., "witness": ... }`                       |
 //! | `CappedPair`    | `{ "cells": [..., ...], "cap": ... }`                   |
 //! | `Witness`       | `{ "kind": "triple", "cells": [...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
@@ -45,7 +47,7 @@ use serde::ser::{Serialize, Serializer};
 use super::hint::Hint;
 use super::step::{
     Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
-    Reason, Step, Technique, Witness,
+    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness,
 };
 
 /// The JSON shape of a type with named fields: a copy of its declaration
@@ -324,6 +326,27 @@ enum ReasonShape {
         cells: Vec<Cell>,
         blocked: Vec<Excluded>,
     },
+    LineCount {
+        line: Line,
+        hand: Hand,
+        need: u8,
+        cells: Vec<Cell>,
+        units: Vec<Unit>,
+    },
+    HandFit {
+        line: Line,
+        hand: Hand,
+        need: u8,
+        cells: Vec<Cell>,
+        units: Vec<Unit>,
+        fits: Vec<Vec<Cell>>,
+    },
+    LineFit {
+        line: Line,
+        total: u16,
+        completions: Vec<Vec<Hand>>,
+        excluded: Vec<Excluded>,
+    },
     WhatIf {
         cell: Cell,
         assumed: Hand,
@@ -386,6 +409,123 @@ enum ExclusionShape {
 }
 
 shaped!(Exclusion, ExclusionShape, "an exclusion");
+
+/// The JSON shape of a [`Unit`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Unit", rename = "Unit", deny_unknown_fields)]
+struct UnitShape {
+    cells: Vec<Cell>,
+    states: [UnitState; 3],
+}
+
+shaped!(Unit, UnitShape, "a unit");
+
+/// The status of a [`UnitState`] without what belongs to it.
+#[derive(Clone, Copy)]
+enum StatusName {
+    Kept,
+    Refuted,
+    Dead,
+}
+
+impl StatusName {
+    const ALL: [StatusName; 3] = [StatusName::Kept, StatusName::Refuted, StatusName::Dead];
+
+    fn name(self) -> &'static str {
+        match self {
+            StatusName::Kept => "kept",
+            StatusName::Refuted => "refuted",
+            StatusName::Dead => "dead",
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for StatusName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<StatusName, D::Error> {
+        let names = &StatusName::ALL;
+        from_name(deserializer, "a status", names, StatusName::name)
+    }
+}
+
+/// The JSON shape of a [`UnitState`], for writing. What rules a dead state
+/// out is a field of its own, behind the name of the status.
+#[derive(serde::Serialize)]
+#[serde(rename = "UnitState")]
+struct UnitStateOut<'a> {
+    hands: &'a [Hand],
+    count: u8,
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dead: Option<&'a Excluded>,
+}
+
+impl Serialize for UnitState {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (status, dead) = match &self.status {
+            UnitStatus::Kept => (StatusName::Kept, None),
+            UnitStatus::Refuted => (StatusName::Refuted, None),
+            UnitStatus::Dead(entry) => (StatusName::Dead, Some(entry)),
+        };
+        let out = UnitStateOut {
+            hands: &self.hands,
+            count: self.count,
+            status: status.name(),
+            dead,
+        };
+        out.serialize(serializer)
+    }
+}
+
+/// The JSON shape of a [`UnitState`], for reading. The field `dead` has to
+/// be there for a dead state and nowhere else.
+#[derive(serde::Deserialize)]
+#[serde(rename = "UnitState", deny_unknown_fields)]
+struct UnitStateIn {
+    hands: Vec<Hand>,
+    count: u8,
+    status: StatusName,
+    #[serde(default, deserialize_with = "present")]
+    dead: Option<Excluded>,
+}
+
+/// Reads the value of an optional field that is there. On its own, an
+/// `Option` would also read `null` as `None`.
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+impl<'de> Shape<'de> for UnitStateIn {
+    type Value = UnitState;
+
+    fn read<D: Deserializer<'de>>(deserializer: D) -> Result<UnitState, D::Error> {
+        let read = UnitStateIn::deserialize(deserializer)?;
+        let status = match (read.status, read.dead) {
+            (StatusName::Kept, None) => UnitStatus::Kept,
+            (StatusName::Refuted, None) => UnitStatus::Refuted,
+            (StatusName::Dead, Some(entry)) => UnitStatus::Dead(entry),
+            (StatusName::Dead, None) => return Err(de::Error::missing_field("dead")),
+            (StatusName::Kept | StatusName::Refuted, Some(_)) => {
+                let fields = &["hands", "count", "status"];
+                return Err(de::Error::unknown_field("dead", fields));
+            }
+        };
+        Ok(UnitState {
+            hands: read.hands,
+            count: read.count,
+            status,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for UnitState {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<UnitState, D::Error> {
+        from_map::<D, UnitStateIn>(deserializer, "a state of a unit")
+    }
+}
 
 /// The JSON shape of a [`Blocked`].
 #[derive(serde::Serialize, serde::Deserialize)]

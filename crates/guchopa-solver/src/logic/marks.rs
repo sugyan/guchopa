@@ -138,10 +138,11 @@ mod tests {
                     hand: P,
                 },
             ],
-            reason: Reason::LineEnumeration {
+            reason: Reason::LineFit {
                 line: guchopa_core::Line::Row(1),
                 total: 0,
                 completions: vec![],
+                excluded: vec![],
             },
         };
         let mut marks = Marks::new(6);

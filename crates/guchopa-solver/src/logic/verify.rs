@@ -187,7 +187,11 @@ pub fn verify_step_with_marks(
             }
             Technique::LineEnumeration
         }
-        Reason::LastHand { .. } | Reason::LastPlace { .. } => return Err(of_three_hands()),
+        Reason::LastHand { .. }
+        | Reason::LastPlace { .. }
+        | Reason::LineCount { .. }
+        | Reason::HandFit { .. }
+        | Reason::LineFit { .. } => return Err(of_three_hands()),
         Reason::WhatIf { chain, .. } => {
             let length = length(chain);
             if length <= usize::from(config.short_chain) {
@@ -1034,7 +1038,11 @@ fn conclusions(
                 .collect();
             Ok(follow)
         }
-        Reason::LastHand { .. } | Reason::LastPlace { .. } => Err(of_three_hands()),
+        Reason::LastHand { .. }
+        | Reason::LastPlace { .. }
+        | Reason::LineCount { .. }
+        | Reason::HandFit { .. }
+        | Reason::LineFit { .. } => Err(of_three_hands()),
         Reason::WhatIf {
             cell,
             assumed,
@@ -1370,6 +1378,9 @@ fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
         | Reason::LineEnumeration { .. }
         | Reason::LastHand { .. }
         | Reason::LastPlace { .. }
+        | Reason::LineCount { .. }
+        | Reason::HandFit { .. }
+        | Reason::LineFit { .. }
         | Reason::WhatIf { .. } => Vec::new(),
     }
 }
@@ -1411,7 +1422,10 @@ fn order(n: u8, link: &Implication) -> [usize; 5] {
         Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
         | Reason::LineEnumeration { line, .. }
-        | Reason::LastPlace { line, .. } => (9, *line, 0, 0),
+        | Reason::LastPlace { line, .. }
+        | Reason::LineCount { line, .. }
+        | Reason::HandFit { line, .. }
+        | Reason::LineFit { line, .. } => (9, *line, 0, 0),
         Reason::LastHand { cell, .. } | Reason::WhatIf { cell, .. } => {
             (9, Line::Row(cell.row), 0, 0)
         }

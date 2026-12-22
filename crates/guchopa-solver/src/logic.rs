@@ -72,7 +72,7 @@ pub use hint::{Hint, HintError, InvalidBoard};
 pub use marks::Marks;
 pub use step::{
     Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
-    Reason, Step, Technique, Witness, deductions,
+    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness, deductions,
 };
 
 use chain::{Refutation, Search};

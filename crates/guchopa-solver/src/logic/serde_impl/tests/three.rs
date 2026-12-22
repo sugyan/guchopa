@@ -130,6 +130,80 @@ const LAST_PLACE: &str = concat!(
     r#""cells":[{"row":3,"col":1},{"row":3,"col":4}]}}}}]}}"#,
 );
 
+/// A step of `line-count` as the solver takes it.
+const LINE_COUNT: &str = concat!(
+    r#"{"technique":"line-count","actions":["#,
+    r#"{"kind":"eliminate","cell":{"row":1,"col":4},"hand":0}],"#,
+    r#""reason":{"kind":"line-count","line":{"col":4},"hand":0,"need":1,"#,
+    r#""cells":[{"row":5,"col":4}],"units":["#,
+    r#"{"cells":[{"row":1,"col":4}],"states":["#,
+    r#"{"hands":[0],"count":1,"status":"refuted"},"#,
+    r#"{"hands":[1],"count":0,"status":"kept"},"#,
+    r#"{"hands":[2],"count":0,"status":"kept"}]},"#,
+    r#"{"cells":[{"row":2,"col":4},{"row":3,"col":4},{"row":4,"col":4}],"states":["#,
+    r#"{"hands":[0,1,2],"count":1,"status":"kept"},"#,
+    r#"{"hands":[1,2,0],"count":1,"status":"kept"},"#,
+    r#"{"hands":[2,0,1],"count":1,"status":"kept"}]}]}}"#,
+);
+
+/// A step of `hand-fit` as the solver takes it.
+const HAND_FIT: &str = concat!(
+    r#"{"technique":"hand-fit","actions":["#,
+    r#"{"kind":"eliminate","cell":{"row":4,"col":2},"hand":1},"#,
+    r#"{"kind":"eliminate","cell":{"row":4,"col":3},"hand":1},"#,
+    r#"{"kind":"eliminate","cell":{"row":4,"col":4},"hand":2}],"#,
+    r#""reason":{"kind":"hand-fit","line":{"row":4},"hand":2,"need":2,"cells":[],"units":["#,
+    r#"{"cells":[{"row":4,"col":0},{"row":4,"col":1}],"states":["#,
+    r#"{"hands":[0,0],"count":0,"status":"kept"},"#,
+    r#"{"hands":[1,1],"count":0,"status":"kept"},"#,
+    r#"{"hands":[2,2],"count":2,"status":"kept"}]},"#,
+    r#"{"cells":[{"row":4,"col":2},{"row":4,"col":3},{"row":4,"col":4}],"states":["#,
+    r#"{"hands":[0,0,1],"count":0,"status":"kept"},"#,
+    r#"{"hands":[1,1,2],"count":1,"status":"refuted"},"#,
+    r#"{"hands":[2,2,0],"count":2,"status":"kept"}]},"#,
+    r#"{"cells":[{"row":4,"col":5}],"states":["#,
+    r#"{"hands":[0],"count":0,"status":"kept"},"#,
+    r#"{"hands":[1],"count":0,"status":"kept"},"#,
+    r#"{"hands":[2],"count":1,"status":"dead","dead":{"cell":{"row":4,"col":5},"hand":2,"#,
+    r#""why":{"kind":"quota","line":{"col":5},"#,
+    r#""cells":[{"row":0,"col":5},{"row":2,"col":5}]}}}]}],"#,
+    r#""fits":[[{"row":4,"col":0},{"row":4,"col":1}],[{"row":4,"col":2},{"row":4,"col":3}]]}}"#,
+);
+
+/// A step of `line-fit` as the solver takes it.
+const LINE_FIT: &str = concat!(
+    r#"{"technique":"line-fit","actions":["#,
+    r#"{"kind":"eliminate","cell":{"row":3,"col":1},"hand":1},"#,
+    r#"{"kind":"eliminate","cell":{"row":4,"col":1},"hand":0},"#,
+    r#"{"kind":"eliminate","cell":{"row":5,"col":1},"hand":2}],"#,
+    r#""reason":{"kind":"line-fit","line":{"col":1},"total":2,"#,
+    r#""completions":[[1,0,0,2,2,1],[1,2,2,0,1,0]],"excluded":["#,
+    r#"{"cell":{"row":1,"col":1},"hand":1,"why":{"kind":"quota","line":{"row":1},"#,
+    r#""cells":[{"row":1,"col":2},{"row":1,"col":5}]}},"#,
+    r#"{"cell":{"row":2,"col":1},"hand":1,"why":{"kind":"pair-quota","#,
+    r#""edge":{"row":1,"col":1,"dir":"down"},"line":{"col":1},"#,
+    r#""cells":[{"row":0,"col":1}]}}]}}"#,
+);
+
+/// The action that rules `hand` out in the cell.
+fn eliminate(row: u8, col: u8, hand: Hand) -> Action {
+    let cell = cell(row, col);
+    Action::Eliminate { cell, hand }
+}
+
+/// The unit of `cells` with the hands, the count and the status of each of
+/// its states.
+fn unit<const N: usize>(cells: [Cell; N], states: [([Hand; N], u8, UnitStatus); 3]) -> Unit {
+    Unit {
+        cells: cells.to_vec(),
+        states: states.map(|(hands, count, status)| UnitState {
+            hands: hands.to_vec(),
+            count,
+            status,
+        }),
+    }
+}
+
 #[test]
 fn an_exclusion_is_tagged_by_its_kind() {
     for (why, json) in exclusions() {
@@ -227,6 +301,166 @@ fn a_last_place() {
 }
 
 #[test]
+fn a_line_count() {
+    use UnitStatus::{Kept, Refuted};
+    let step = Step {
+        technique: Technique::LineCount,
+        actions: vec![eliminate(1, 4, R)],
+        reason: Reason::LineCount {
+            line: Line::Col(4),
+            hand: R,
+            need: 1,
+            cells: vec![cell(5, 4)],
+            units: vec![
+                unit(
+                    [cell(1, 4)],
+                    [([R], 1, Refuted), ([P], 0, Kept), ([S], 0, Kept)],
+                ),
+                unit(
+                    [cell(2, 4), cell(3, 4), cell(4, 4)],
+                    [
+                        ([R, P, S], 1, Kept),
+                        ([P, S, R], 1, Kept),
+                        ([S, R, P], 1, Kept),
+                    ],
+                ),
+            ],
+        },
+    };
+    check_text(&step, LINE_COUNT);
+}
+
+#[test]
+fn a_hand_fit() {
+    use UnitStatus::{Dead, Kept, Refuted};
+    let quota = Excluded {
+        cell: cell(4, 5),
+        hand: S,
+        why: Exclusion::Quota {
+            line: Line::Col(5),
+            cells: vec![cell(0, 5), cell(2, 5)],
+        },
+    };
+    let step = Step {
+        technique: Technique::HandFit,
+        actions: vec![eliminate(4, 2, P), eliminate(4, 3, P), eliminate(4, 4, S)],
+        reason: Reason::HandFit {
+            line: Line::Row(4),
+            hand: S,
+            need: 2,
+            cells: vec![],
+            units: vec![
+                unit(
+                    [cell(4, 0), cell(4, 1)],
+                    [([R, R], 0, Kept), ([P, P], 0, Kept), ([S, S], 2, Kept)],
+                ),
+                unit(
+                    [cell(4, 2), cell(4, 3), cell(4, 4)],
+                    [
+                        ([R, R, P], 0, Kept),
+                        ([P, P, S], 1, Refuted),
+                        ([S, S, R], 2, Kept),
+                    ],
+                ),
+                unit(
+                    [cell(4, 5)],
+                    [([R], 0, Kept), ([P], 0, Kept), ([S], 1, Dead(quota))],
+                ),
+            ],
+            fits: vec![vec![cell(4, 0), cell(4, 1)], vec![cell(4, 2), cell(4, 3)]],
+        },
+    };
+    check_text(&step, HAND_FIT);
+}
+
+#[test]
+fn a_line_fit() {
+    let step = Step {
+        technique: Technique::LineFit,
+        actions: vec![eliminate(3, 1, P), eliminate(4, 1, R), eliminate(5, 1, S)],
+        reason: Reason::LineFit {
+            line: Line::Col(1),
+            total: 2,
+            completions: vec![vec![P, R, R, S, S, P], vec![P, S, S, R, P, R]],
+            excluded: vec![
+                Excluded {
+                    cell: cell(1, 1),
+                    hand: P,
+                    why: Exclusion::Quota {
+                        line: Line::Row(1),
+                        cells: vec![cell(1, 2), cell(1, 5)],
+                    },
+                },
+                Excluded {
+                    cell: cell(2, 1),
+                    hand: P,
+                    why: Exclusion::PairQuota {
+                        edge: Edge::new(cell(1, 1), Dir::Down),
+                        line: Line::Col(1),
+                        cells: vec![cell(0, 1)],
+                    },
+                },
+            ],
+        },
+    };
+    check_text(&step, LINE_FIT);
+}
+
+#[test]
+fn a_state_of_a_unit_says_what_rules_it_out_when_it_is_dead_and_only_then() {
+    let hand_fit: Value = serde_json::from_str(HAND_FIT).unwrap();
+    let states = hand_fit["reason"]["units"][2]["states"].clone();
+    let (kept, dead) = (states[1].clone(), states[2].clone());
+    for state in [&kept, &dead] {
+        assert!(serde_json::from_value::<UnitState>(state.clone()).is_ok());
+    }
+
+    let mut bare = dead.clone();
+    bare.as_object_mut().unwrap().remove("dead");
+    assert!(refused::<UnitState>(bare.clone()).contains("missing field `dead`"));
+    bare["dead"] = Value::Null;
+    assert!(refused::<UnitState>(bare).contains("a map with the fields of an excluded hand"));
+    for status in ["kept", "refuted"] {
+        let mut told = dead.clone();
+        told["status"] = json!(status);
+        assert!(refused::<UnitState>(told).contains("unknown field `dead`"));
+    }
+
+    // The status is one of three names and nothing else.
+    let mut state = kept.clone();
+    state["status"] = json!("possible");
+    assert_eq!(
+        refused::<UnitState>(state.clone()),
+        "`possible` is not the name of a status; expected one of: kept, refuted, dead"
+    );
+    state["status"] = json!({ "kept": null });
+    assert!(refused::<UnitState>(state).contains("expected the name of a status"));
+
+    // The other fields are all there, and no further one is.
+    for field in ["hands", "count", "status"] {
+        let mut state = kept.clone();
+        state.as_object_mut().unwrap().remove(field);
+        let message = refused::<UnitState>(state);
+        assert!(message.contains(&format!("missing field `{field}`")));
+    }
+    let mut state = kept.clone();
+    state["cell"] = json!({ "row": 4, "col": 5 });
+    assert!(refused::<UnitState>(state).contains("unknown field `cell`"));
+    let listed = json!([[0], 0, "kept"]);
+    assert!(refused::<UnitState>(listed).contains("a map with the fields of a state of a unit"));
+
+    // A unit has three states.
+    let mut unit = hand_fit["reason"]["units"][2].clone();
+    unit["states"].as_array_mut().unwrap().pop();
+    assert!(refused::<Unit>(unit.clone()).contains("invalid length 2"));
+    let states = unit["states"].as_array_mut().unwrap();
+    states.extend([dead, kept]);
+    assert!(refused::<Unit>(unit.clone()).contains("invalid length 4"));
+    unit["hand"] = json!(0);
+    assert!(refused::<Unit>(unit).contains("unknown field `hand`"));
+}
+
+#[test]
 fn a_wrong_shape_is_refused() {
     let step = |text: &str| serde_json::from_str::<Value>(text).unwrap();
 
@@ -264,6 +498,26 @@ fn a_wrong_shape_is_refused() {
     let mut placed = step(LAST_PLACE);
     placed["reason"].as_object_mut().unwrap().remove("cells");
     assert!(refused::<Step>(placed).contains("missing field `cells`"));
+
+    // Each of the three reasons about a whole line has all of its fields
+    // and no other.
+    for text in [LINE_COUNT, HAND_FIT, LINE_FIT] {
+        let mut read = step(text);
+        read["reason"]["blocked"] = json!([]);
+        assert!(refused::<Step>(read.clone()).contains("unknown field `blocked`"));
+        let reason = read["reason"].as_object_mut().unwrap();
+        reason.remove("blocked");
+        let fields: Vec<String> = reason.keys().cloned().collect();
+        for field in fields {
+            let mut read = step(text);
+            read["reason"].as_object_mut().unwrap().remove(&field);
+            let message = refused::<Step>(read);
+            assert!(
+                message.contains(&format!("missing field `{field}`")),
+                "{message}"
+            );
+        }
+    }
 
     // A cell has two other hands, no more and no fewer, and a triple two
     // placed cells.

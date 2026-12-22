@@ -160,7 +160,10 @@ fn line_of(reason: &Reason) -> Line {
         | Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
         | Reason::LineEnumeration { line, .. }
-        | Reason::LastPlace { line, .. } => *line,
+        | Reason::LastPlace { line, .. }
+        | Reason::LineCount { line, .. }
+        | Reason::HandFit { line, .. }
+        | Reason::LineFit { line, .. } => *line,
         Reason::Sign { edge, .. } => edge.line(),
         Reason::LastHand { cell, .. } | Reason::WhatIf { cell, .. } => Line::Row(cell.row),
     }
@@ -381,9 +384,9 @@ fn premise(puzzle: &Puzzle, reason: &Reason, actions: &[Action]) -> String {
                 ),
             }
         }
-        // The two reasons of the three-hand game are told without what
-        // rules a hand out. The tool refuses puzzles of that game for now,
-        // so nobody gets to read them.
+        // The reasons of the three-hand game are told in short, without
+        // what rules a hand out. The tool refuses puzzles of that game for
+        // now, so nobody gets to read them.
         Reason::LastHand { cell, excluded, .. } => format!(
             "{} can hold neither {} nor {}.",
             cell_name(*cell),
@@ -391,13 +394,47 @@ fn premise(puzzle: &Puzzle, reason: &Reason, actions: &[Action]) -> String {
             excluded[1].hand
         ),
         Reason::LastPlace { line, hand, .. } => {
-            let more = match actions.len() {
-                1 => String::from("1 more cell, and only 1"),
-                count => format!("{count} more cells, and only {count}"),
-            };
+            let count = actions.len();
             format!(
-                "in {}, {hand} has to go into {more} of the empty cells can hold it.",
-                line_name(*line)
+                "in {}, {hand} has to go into {}, and only {count} of the empty cells can \
+                 hold it.",
+                line_name(*line),
+                more_cells(count)
+            )
+        }
+        Reason::LineCount {
+            line, hand, need, ..
+        } => format!(
+            "in {}, {hand} has to go into exactly {}. Some of the ways to fill the empty \
+             cells, with those that signs tie together filled as one, would put it into more \
+             cells than that or into fewer.",
+            line_name(*line),
+            more_cells(usize::from(*need))
+        ),
+        Reason::HandFit {
+            line,
+            hand,
+            need,
+            fits,
+            ..
+        } => {
+            let fits: Vec<String> = fits.iter().map(|cells| places(*line, cells)).collect();
+            format!(
+                "in {}, {hand} has to go into exactly {}, and only this choice is left for \
+                 it: {}.",
+                line_name(*line),
+                more_cells(usize::from(*need)),
+                fits.join(", or ")
+            )
+        }
+        Reason::LineFit {
+            line, completions, ..
+        } => {
+            let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
+            format!(
+                "{} can only be completed like this: {}.",
+                line_name(*line),
+                completions.join(", or ")
             )
         }
         Reason::WhatIf { cell, assumed, .. } => format!(
@@ -759,24 +796,30 @@ fn contradiction_text(
 
 /// The cells and hands of `actions`, which all lie in `line`, as the main
 /// part of a sentence: `row 2, column 3 is paper` for a single cell, and
-/// `in row 2, columns 1 and 4 are paper and column 3 is rock` for several,
-/// where cells that take the same hand stand together.
+/// `in row 2, columns 1 and 4 are paper and column 3 is not rock` for
+/// several, where cells that take or that lose the same hand stand
+/// together.
 fn placements(line: Line, actions: &[Action]) -> String {
+    let told = |action: &Action| match action {
+        Action::Place { hand, .. } => hand.to_string(),
+        Action::Eliminate { hand, .. } => format!("not {hand}"),
+    };
     if let [action] = actions {
-        return format!("{} is {}", cell_name(action.cell()), action.hand());
+        return format!("{} is {}", cell_name(action.cell()), told(action));
     }
-    let mut groups: Vec<(Hand, Vec<Cell>)> = Vec::new();
+    let mut groups: Vec<(String, Vec<Cell>)> = Vec::new();
     for action in actions {
-        match groups.iter_mut().find(|(hand, _)| *hand == action.hand()) {
+        let told = told(action);
+        match groups.iter_mut().find(|(group, _)| *group == told) {
             Some((_, cells)) => cells.push(action.cell()),
-            None => groups.push((action.hand(), vec![action.cell()])),
+            None => groups.push((told, vec![action.cell()])),
         }
     }
     let parts: Vec<String> = groups
         .iter()
-        .map(|(hand, cells)| {
+        .map(|(told, cells)| {
             let verb = if cells.len() == 1 { "is" } else { "are" };
-            format!("{} {verb} {hand}", places(line, cells))
+            format!("{} {verb} {told}", places(line, cells))
         })
         .collect();
     format!("in {}, {}", line_name(line), parts.join(" and "))
@@ -787,6 +830,12 @@ fn other(hand: Hand) -> Hand {
         Hand::Rock => Hand::Paper,
         Hand::Paper | Hand::Scissors => Hand::Rock,
     }
+}
+
+/// `1 more cell` or `2 more cells`.
+fn more_cells(count: usize) -> String {
+    let cells = if count == 1 { "cell" } else { "cells" };
+    format!("{count} more {cells}")
 }
 
 /// `row` or `column`.
@@ -1748,6 +1797,75 @@ mod tests {
             told_of(&board, last_place(vec![place(4, 1, S)], vec![]))[1],
             "In column 2, scissors has to go into 1 more cell, and only 1 of the empty cells \
              can hold it."
+        );
+
+        let ruled_out = |row, col, hand| Action::Eliminate {
+            cell: Cell::new(row, col),
+            hand,
+        };
+        let row = Line::Row(4);
+        let count = Step {
+            technique: Technique::LineCount,
+            actions: vec![ruled_out(4, 2, P)],
+            reason: Reason::LineCount {
+                line: row,
+                hand: P,
+                need: 1,
+                cells: vec![],
+                units: vec![],
+            },
+        };
+        assert_eq!(
+            told_of(&board, count),
+            [
+                "line-count (hard)",
+                "In row 5, paper has to go into exactly 1 more cell. Some of the ways to fill \
+                 the empty cells, with those that signs tie together filled as one, would put \
+                 it into more cells than that or into fewer.",
+                "So row 5, column 3 is not paper.",
+            ]
+        );
+        let cells = |cols: [u8; 2]| cols.map(|col| Cell::new(4, col)).to_vec();
+        let fit = Step {
+            technique: Technique::HandFit,
+            actions: vec![
+                ruled_out(4, 2, P),
+                ruled_out(4, 3, P),
+                ruled_out(4, 4, S),
+                place(4, 5, S),
+            ],
+            reason: Reason::HandFit {
+                line: row,
+                hand: S,
+                need: 2,
+                cells: vec![],
+                units: vec![],
+                fits: vec![cells([0, 1]), cells([2, 3])],
+            },
+        };
+        assert_eq!(
+            told_of(&board, fit),
+            [
+                "hand-fit (hard)",
+                "In row 5, scissors has to go into exactly 2 more cells, and only this choice \
+                 is left for it: columns 1 and 2, or columns 3 and 4.",
+                "So in row 5, columns 3 and 4 are not paper and column 5 is not scissors and \
+                 column 6 is scissors.",
+            ]
+        );
+        let line = Step {
+            technique: Technique::LineFit,
+            actions: vec![place(4, 0, R)],
+            reason: Reason::LineFit {
+                line: row,
+                total: 2,
+                completions: vec![vec![R, R, P, P, S, S], vec![R, P, P, S, S, R]],
+                excluded: vec![],
+            },
+        };
+        assert_eq!(
+            told_of(&board, line)[1],
+            "Row 5 can only be completed like this: R R P P S S, or R P P S S R."
         );
     }
 
