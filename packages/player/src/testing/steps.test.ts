@@ -108,7 +108,7 @@ describe("sample steps", () => {
     expect(open.free.length).toBeGreaterThan(1);
   });
 
-  test("hold the three examples of the engine contract for version 2 of the ladder", () => {
+  test("hold the three examples of the engine contract for a last-pair and a group-count", () => {
     expect(JSON.stringify(sampleSteps.lastPair.step)).toBe(
       '{"technique":"last-pair","actions":[{"kind":"place","cell":{"row":4,"col":0},"hand":1},' +
         '{"kind":"place","cell":{"row":4,"col":1},"hand":1}],"reason":{"kind":"last-pair",' +

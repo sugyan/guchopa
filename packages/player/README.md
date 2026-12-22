@@ -238,42 +238,48 @@ text for that game yet.
 With an `engine`, the player has a Hint button. It asks `engine.hint` about the current board and
 acts on the answer:
 
-- A step opens the hint panel under the board. The hint is disclosed in stages: the first frame
-  names the technique and points at the row, column or cell to look at; the next one explains the
-  step, with its starting point highlighted and the hands it places drawn small on the board;
-  the last frame offers to apply it. Two techniques have an argument with stages and are
-  explained in several frames. A step that rests on the last two hands of a line (`last-pair`)
-  first shows what the line still needs and the two empty cells under an `=`; then it tries
-  that hand in both, with the tried hands and the other hand in every other empty cell of the
-  line drawn small, and marks the three in a row or the sign that this filling breaks; then it
-  concludes. A step that counts groups (`group-count`) has a frame for every kind of group in
-  its line, two cells under an `x`, two cells next to a cell with the other hand, and three
-  empty cells in a row, each with the cells of those groups marked, and a last frame that
-  counts the groups against what the line may hold. The board draws one outline around the
-  cells of every group, so that two groups side by side, which a line of ten cells has room
-  for, are seen as two. A what-if goes through its assumption, every
-  move the assumption forces, the contradiction and the conclusion, and the board collects the
-  hands of these moves. Moves that follow from the same board are told one after the other; where
-  one of them fills a cell that the next one reasons about as empty, the board of the next one
-  shows that cell empty again and the text says so, so that every frame is true of the board it
-  is shown with. Where the next one fills that very cell, which is a contradiction in the making,
-  its frame shows its own hand there and says that the cell is empty on the board that the move
-  follows from. A move that rests on the last missing hand of a row or column is told with what
-  stops that hand in the cells that the move fills; where no cell at all can take the hand, the
-  frame shows what stops it in every empty cell of the line and adds that the line cannot be
-  completed. A move by one of the two techniques with stages is told in one frame like every
-  other move, with what its argument rests on marked. A chain has no greatest length: a puzzle is
-  rated with chains of 12 moves at most, but the hint for a board that right entries have brought
-  about can be a longer one, and the panel has a frame for every move of it.
-  Applying a hint is one move for undo.
-  The texts name cells by row and column, so the empty cells of the row or column that a frame
-  marks carry their number in a corner.
+- A step opens the hint panel under the board and is disclosed in stages: the first frame names
+  the technique and points at the row, column or cell to look at, the frames after it explain the
+  step, and the last one offers to apply it, which is one move for undo.
 - Wrong entries are flagged as by a check, and no hint is given until they are corrected.
 - When the engine is stuck, the player offers to reveal one cell from the solution: the
   selected cell if it is empty, otherwise the first empty one. An engine is stuck when no
   technique applies and no what-if of any length refutes a hand, which has not been seen on a
   generated puzzle but is not ruled out.
 - When the engine fails, the player says so and the game goes on.
+
+A frame marks on the board what its text speaks of, and draws the hands that follow small. The
+texts name cells by row and column, so the empty cells of the row or column that a frame marks
+carry their number in a corner. Most steps have one frame of explanation. These have more to
+show:
+
+- **A pair that is tried out** (`last-pair`), where a line needs two more of a hand and has two
+  empty cells under an `=`. One frame shows what the line needs and the pair. The next one tries
+  the hand in both cells, with the other hand in every other empty cell of the line, and marks the
+  three in a row or the sign that this filling breaks. The last one concludes.
+- **A count of groups** (`group-count`), with a frame for every kind of group in the line, two
+  cells under an `x`, two cells next to a cell with the other hand, or three empty cells in a row,
+  and a last frame that counts them against what the line may hold. The board draws an outline
+  around every group, so that two groups side by side are seen as two. Pairs under an `x`
+  (`cross-pair-count`) and blocks of four around an `=` (`balanced-block`) are counted in one
+  frame, with the same outlines.
+- **A list of all ways to complete a line** (`line-enumeration`), which shows the ways as rows of
+  hands and names what they have to respect: how many cells each hand still needs, the signs with
+  an empty end, which are marked, and the rule against three equal hands in a row.
+- **A what-if**, which goes through its assumption, every move that the assumption forces, the
+  contradiction and the conclusion, while the board collects the hands. A move is one deduction,
+  a use of one technique, and has one frame for all the cells that it fills. A puzzle is rated
+  with chains of 12 deductions at most, but the hint for a board that right entries have brought
+  about can have a longer one, and the panel has a frame for each of them.
+
+The frames of a what-if are true of the board that they are shown with. Moves that follow from
+the same board are told one after the other; where one of them fills a cell that the next one
+reasons about as empty, the board of the next one shows that cell empty again and the text says
+so. Where the next one fills that very cell, which is a contradiction in the making, its frame
+shows its own hand there and says that the cell is still empty for it. A move that rests on the
+last missing hand of a line is told with what stops that hand in the cells that the move fills;
+where no cell at all can take the hand, the frame shows what stops it in every empty cell of the
+line and adds that the line cannot be completed.
 
 Any change of the board closes an open hint, and an answer that arrives for a board that has
 changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
@@ -349,7 +355,7 @@ The player is assembled from parts that a host can also use on its own.
   of text and the `highlight` that the board shows with it, and some have `marks`, a broken rule
   that the board shows with them: the contradiction of a what-if and the trial of a `last-pair`.
   A highlight marks what the text of its frame speaks of, and names nothing twice; the frames
-  of a `group-count` list its groups there. A step has a
+  that count pairs, blocks or groups of cells list these as `groups` there. A step has a
   nudge and then one explanation, except a `last-pair`, which has three, and a `group-count`,
   which has one for every kind of group and one for the count; all of them have the kind
   `explanation`. It is a pure function that takes its
@@ -367,25 +373,26 @@ The player is assembled from parts that a host can also use on its own.
   the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
   `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also
   fixes the order of every list inside a step, which the documentation of the types states, so
-  an engine gives the same step as the same JSON every time. The types have the fourteen
-  techniques of version 2 of the ladder: `last-pair` and `group-count` with their reasons, and
-  `CappedPair` for a group of the second. The chain of a what-if is read as deductions, the
-  runs of moves of one round that share a reason: the hint panel tells one in one frame, and
-  `deductionsOf` of `guchopa-player/testing` splits a chain into them.
+  an engine gives the same step as the same JSON every time. `Technique` names the fourteen
+  techniques of the ladder, and `Reason` has the premise of each. The length of a what-if is the
+  number of its deductions, the runs of implications of one round that share a reason, and not
+  `chain.length`, which counts filled cells; `deductionsOf` of `guchopa-player/testing` splits a
+  chain into them.
 
 Every string of the user interface is part of `Messages`: those of the hints under `hints`, those
 of the description of the game under `help`, and those of the form of `PuzzleApp` under `app`.
 The texts with variable parts are functions of structured parameters such as lines, cells and the
 names of hands, so a translation can reword them freely.
 
-A host with a complete `Messages` of its own has to add what the two techniques of version 2 of
-the ladder brought: the entries `"last-pair"` and `"group-count"` of `hints.technique`, each with
-a name and a description, and six members of `hints`. `lastPair`, `lastPairTrial` and
-`lastPairRefuted` are the three stages of a `last-pair`; the trial is given what breaks as a
-`HintFlaw`, three equal hands in a row or a sign. `cappedPairs` and `emptyTriples` introduce the
-groups of a `group-count` that have no sign, the first with a `HintCappedPair` for every pair and
-the filled cell next to it, and `groupCount` counts all groups of the line against its quota. The
-pairs under an `x` are told with `crossPairs`, as before. Both types are exported.
+`hints.technique` holds the name and the description of every technique, and most reasons are told
+by one further member of `hints`. Three of them have more to say. `lastPair`, `lastPairTrial` and
+`lastPairRefuted` are the stages of a `last-pair`; the trial is given what breaks as a `HintFlaw`,
+three equal hands in a row or a sign. `cappedPairs` and `emptyTriples` introduce the groups of a
+`group-count` that have no sign, the first with a `HintCappedPair` for every pair and the filled
+cell next to it, `crossPairs` tells the pairs under an `x`, there as in the other counts, and
+`groupCount` counts all of them against the quota of the line. `lineEnumeration` is given what
+limits the completions: how many cells each hand still needs, and a `HintSign` for every sign with
+an empty end. The three types are exported.
 
 `guchopa-player/testing` has support for tests and demos:
 
@@ -404,16 +411,17 @@ pairs under an `x` are told with `crossPairs`, as before. Both types are exporte
   a triple, one with two pairs next to the same filled cell and one, on a board of ten by ten
   cells, with two pairs side by side; and one what-if has a
   `last-pair` that fills two cells as its first deduction. Two what-ifs on the fixture `master6`
-  are answers of the engine, kept because no hand-built board shows the same: a chain of fourteen
-  moves, more than a rating follows, and a chain with a move that rests on a row whose last
-  missing hand fits no cell;
+  are answers of the engine, kept because no hand-built board shows the same: a chain of thirteen
+  deductions, more than a rating follows, and a chain that ends in a column whose last missing
+  hand fits no cell;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
   solver. It judges what a step says: it accepts the lists of a step in any order, except that
   the moves of a what-if have to come round by round. `verifyImplication` checks one move of a
   what-if on the board that it starts from. A `last-pair` is checked by filling its line as
   its trial does and finding the break that it names; a `group-count` by its groups, which have
   to be disjoint and of the kinds it says, and by its count. A `group-count` as a move of a
-  what-if is refused: a chain never uses one;
+  what-if is refused, because a chain never uses one, and so is a `line-enumeration` with more
+  than three completions;
 - `deductionsOf`, which splits the chain of a what-if into its deductions, and the type
   `Deduction`;
 - `parsePuzzle` and `parseSolution`, which read the text format of the project.

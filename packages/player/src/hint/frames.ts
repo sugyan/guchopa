@@ -990,7 +990,9 @@ export function hasHints(rules: Rules): boolean {
  * - every hint starts with a nudge, the name of the technique and where to
  *   look, without the answer;
  * - a simple step then has one explanation: the reason, with the premise
- *   highlighted and the placements shown as ghost hands;
+ *   highlighted and the placements shown as ghost hands. A
+ *   `line-enumeration` names and marks the signs that limit the completions
+ *   it lists;
  * - a `last-pair` is explained in three frames: what the line needs and
  *   its = pair; the trial, which shows the hand in both cells of the pair
  *   and the other hand in every other empty cell of the line as ghost
@@ -1001,7 +1003,9 @@ export function hasHints(rules: Rules): boolean {
  *   conclusion, which marks all groups and the cells that hold the hand.
  *   The highlight of each of these frames lists its groups, so that the
  *   board outlines every one of them: two groups without a sign can lie
- *   side by side, and the marks of their cells are the same;
+ *   side by side, and the marks of their cells are the same. The pairs of a
+ *   `cross-pair-count` and the blocks of a `balanced-block` are groups of
+ *   the highlight as well;
  * - a what-if shows its assumption, the forced moves in the order of the
  *   chain, the contradiction and the conclusion. Moves of one round that
  *   have the same reason share a frame. The ghost hands accumulate along
