@@ -27,6 +27,11 @@ serde = { workspace = true, optional = true }
 guchopa-generator = { path = ".", features = ["serde"] }
 serde_json = { workspace = true }
 
+# The example has unit tests of its own, which cargo leaves out otherwise.
+[[example]]
+name = "sampler_stats"
+test = true
+
 [package.metadata.docs.rs]
 all-features = true
 

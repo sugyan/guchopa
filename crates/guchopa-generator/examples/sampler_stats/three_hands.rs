@@ -2,6 +2,8 @@
 //! trades behind `sample_solution` at 9x9 and 12x12.
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Puzzle, Rules, Signs, Solution};
 use guchopa_generator::{
@@ -1386,20 +1388,8 @@ pub(crate) fn reach3_section() {
 // stuck3
 // ----------------------------------------------------------------------
 
-/// A search through all boards of 9x9 for one without an accepted switch
-/// move or trade of two rows, row by row from the top. It turns back as
-/// soon as two of the placed rows have a move that is accepted whatever the
-/// rows below hold.
-struct Search {
-    lines: Vec<[u16; 3]>,
-    rows: Vec<[u16; 3]>,
-    /// For every column and every hand: the rows that hold it.
-    cols: [[u16; 3]; 9],
-    /// How many partial boards were placed with every number of rows, and
-    /// how many of them have no certain move.
-    placed: [u64; 9],
-    kept: [u64; 9],
-}
+/// A line of 9x9: for every hand, the places that hold it.
+type Line = [u16; 3];
 
 /// Whether three neighbouring places are all among `places`.
 fn holds_three(places: u16) -> bool {
@@ -1414,123 +1404,202 @@ fn places(mask: u16) -> impl Iterator<Item = u16> {
         .filter(move |place| mask & place != 0)
 }
 
-impl Search {
-    /// Searches the boards whose first row is `line`.
-    fn new(lines: &[[u16; 3]], line: [u16; 3]) -> Search {
+/// The switch moves and the trades of two rows, each as the set of the
+/// columns in which the rows exchange their hands. Those after which one of
+/// the two rows holds three equal hands in a row are left out; what the
+/// columns say is not looked at.
+fn exchanges(a: Line, b: Line) -> Vec<u16> {
+    // The columns with the hand `x` in the one row and `y` in the other.
+    let between = |x: usize, y: usize| places(a[x] & b[y]);
+    let mut found = Vec::new();
+    for (x, y) in [(0, 1), (0, 2), (1, 2)] {
+        for first in between(x, y) {
+            found.extend(between(y, x).map(|second| first | second));
+        }
+    }
+    for (x, y, z) in [(0, 1, 2), (0, 2, 1)] {
+        for first in between(x, y) {
+            for second in between(y, z) {
+                found.extend(between(z, x).map(|third| first | second | third));
+            }
+        }
+    }
+    found.retain(|&cols| {
+        (0..3).all(|hand| {
+            let changes = (a[hand] ^ b[hand]) & cols;
+            !holds_three(a[hand] ^ changes) && !holds_three(b[hand] ^ changes)
+        })
+    });
+    found
+}
+
+/// The columns in which the rows `upper` and `lower` can exchange their
+/// hands whatever the rows below the placed `rows` will hold: no three
+/// equal hands stand in a row afterwards, and the rows below cannot
+/// complete them. `lower` is the one of the two that is further down.
+///
+/// There are two ways to complete them. The next row can do it when the
+/// last two placed rows hold the same hand. The next two rows can do it when
+/// the last placed row holds a hand that no other placed row holds in the
+/// column; otherwise the column, which holds every hand three times, has too
+/// few of it left. The first way is taken for possible even where the
+/// column already holds the hand three times: that only calls fewer
+/// exchanges certain than there are. Three equal hands that do not reach into `upper` or `lower` are
+/// none of the exchange's doing, and the board does not have them.
+///
+/// Once two more rows are placed below `lower`, or when the board is full,
+/// these are exactly the columns that allow the exchange.
+fn certain_columns(rows: &[Line], upper: usize, lower: usize) -> u16 {
+    let filled = rows.len();
+    let mut after = [[0; 3]; 9];
+    after[..filled].copy_from_slice(rows);
+    after.swap(upper, lower);
+    let after = &after[..filled];
+    let mut refused = 0;
+    for hand in 0..3 {
+        for three in after.windows(3) {
+            refused |= three[0][hand] & three[1][hand] & three[2][hand];
+        }
+        let last = after[filled - 1][hand];
+        if filled <= 8 && lower + 2 >= filled {
+            refused |= after[filled - 2][hand] & last;
+        }
+        if filled <= 7 && lower + 1 == filled {
+            let above = after[..filled - 1]
+                .iter()
+                .fold(0, |cols, row| cols | row[hand]);
+            refused |= last & !above;
+        }
+    }
+    !refused & 0x1ff
+}
+
+/// All lines of 9x9, and the exchanges of every two of them.
+struct Rows {
+    lines: Vec<Line>,
+    /// The exchanges of the lines `a` and `b` are those from
+    /// `starts[a * lines.len() + b]` up to the next start.
+    starts: Vec<usize>,
+    exchanges: Vec<u16>,
+}
+
+impl Rows {
+    fn new() -> Rows {
+        let table = LineTable::get(THREE, 9).expect("the size is allowed");
+        let lines: Vec<Line> = (0..table.len()).map(|index| table.masks(index)).collect();
+        let mut starts = vec![0];
+        let mut found = Vec::new();
+        for &a in &lines {
+            for &b in &lines {
+                found.extend(exchanges(a, b));
+                starts.push(found.len());
+            }
+        }
+        Rows {
+            lines,
+            starts,
+            exchanges: found,
+        }
+    }
+
+    /// The exchanges of the lines with the numbers `a` and `b`.
+    fn between(&self, a: usize, b: usize) -> &[u16] {
+        let pair = a * self.lines.len() + b;
+        &self.exchanges[self.starts[pair]..self.starts[pair + 1]]
+    }
+}
+
+/// A search through all boards of 9x9 for one without an accepted switch
+/// move or trade of two rows, row by row from the top. It turns back as
+/// soon as two of the placed rows have a move that is accepted whatever the
+/// rows below hold.
+struct Search<'a> {
+    all: &'a Rows,
+    /// The placed rows, and their numbers among all lines.
+    rows: Vec<Line>,
+    numbers: Vec<usize>,
+    /// How many partial boards were placed with every number of rows, and
+    /// how many of them have no certain move.
+    placed: [u64; 9],
+    kept: [u64; 9],
+}
+
+impl Search<'_> {
+    /// Searches the boards whose first row is the line with the number
+    /// `first`.
+    fn new(all: &Rows, first: usize) -> Search<'_> {
         let mut search = Search {
-            lines: lines.to_vec(),
+            all,
             rows: Vec::new(),
-            cols: [[0; 3]; 9],
+            numbers: Vec::new(),
             placed: [0; 9],
             kept: [0; 9],
         };
-        search.place(line);
+        search.place(first);
         search
     }
 
-    /// Whether the column `col` allows the rows in `pair` to exchange their
-    /// hands `x` and `y` there, whatever the rows below will hold: no three
-    /// equal hands now, and none that the next row can complete.
-    fn allows(&self, col: usize, x: usize, y: usize, pair: u16) -> bool {
-        let filled = self.rows.len();
-        [x, y].into_iter().all(|hand| {
-            let rows = self.cols[col][hand] ^ pair;
-            let open = (2..9).contains(&filled) && rows >> (filled - 2) == 3;
-            let changed = pair >> filled.saturating_sub(2) != 0;
-            !holds_three(rows) && !(open && changed)
+    /// Whether two of the placed rows have a certain move that the rows
+    /// above the last one did not have.
+    fn has_new_move(&self) -> bool {
+        // The columns of two rows are decided once two more rows are placed
+        // below them, so only the moves of the last three rows can be new.
+        let last = self.rows.len() - 1;
+        (last.saturating_sub(2)..=last).rev().any(|lower| {
+            (0..lower).any(|upper| {
+                let certain = certain_columns(&self.rows, upper, lower);
+                self.all
+                    .between(self.numbers[upper], self.numbers[lower])
+                    .iter()
+                    .any(|cols| cols & !certain == 0)
+            })
         })
     }
 
-    /// Whether the rows `upper` and `lower` have a switch move or a trade
-    /// that is accepted whatever the rows below will hold.
-    fn has_move(&self, upper: usize, lower: usize) -> bool {
-        let (a, b) = (self.rows[upper], self.rows[lower]);
-        let pair = 1 << upper | 1 << lower;
-        // The columns with the hand `x` above and `y` below that allow the
-        // exchange.
-        let open = |x: usize, y: usize| -> u16 {
-            let cols = (0..9).filter(|&col| (a[x] & b[y]) >> col & 1 == 1);
-            cols.filter(|&col| self.allows(col, x, y, pair))
-                .map(|col| 1 << col)
-                .sum()
-        };
-        let stays_valid = |changes: [u16; 3]| {
-            (0..3).all(|hand| {
-                !holds_three(a[hand] ^ changes[hand]) && !holds_three(b[hand] ^ changes[hand])
-            })
-        };
-        for (x, y) in [(0, 1), (0, 2), (1, 2)] {
-            for first in places(open(x, y)) {
-                for second in places(open(y, x)) {
-                    let mut changes = [0; 3];
-                    changes[x] = first | second;
-                    changes[y] = first | second;
-                    if stays_valid(changes) {
-                        return true;
-                    }
-                }
+    /// For every hand, the columns in which the next row cannot hold it:
+    /// they hold it three times, or in the last two rows.
+    fn closed(&self) -> Line {
+        std::array::from_fn(|hand| {
+            let (mut once, mut twice, mut thrice) = (0, 0, 0);
+            for row in &self.rows {
+                thrice |= twice & row[hand];
+                twice |= once & row[hand];
+                once |= row[hand];
             }
-        }
-        for (x, y, z) in [(0, 1, 2), (0, 2, 1)] {
-            for first in places(open(x, y)) {
-                for second in places(open(y, z)) {
-                    for third in places(open(z, x)) {
-                        let mut changes = [0; 3];
-                        changes[x] = third | first;
-                        changes[y] = first | second;
-                        changes[z] = second | third;
-                        if stays_valid(changes) {
-                            return true;
-                        }
-                    }
-                }
+            match self.rows[..] {
+                [.., above, last] => thrice | above[hand] & last[hand],
+                _ => thrice,
             }
-        }
-        false
+        })
     }
 
-    /// Places `line` as the next row and goes on from there.
-    fn place(&mut self, line: [u16; 3]) {
+    /// Places the line with the given number, which fits, as the next row
+    /// and goes on from there.
+    fn place(&mut self, number: usize) {
         let row = self.rows.len();
-        let hand_in = |col: usize| (0..3).find(|&hand| line[hand] >> col & 1 == 1);
-        let hands: [usize; 9] = std::array::from_fn(|col| hand_in(col).expect("a full line"));
-        let fits = (0..9).all(|col| {
-            let rows = self.cols[col][hands[col]];
-            rows.count_ones() < 3 && !(row >= 2 && rows >> (row - 2) == 3)
-        });
-        if !fits {
-            return;
-        }
-        for (col, hand) in hands.into_iter().enumerate() {
-            self.cols[col][hand] |= 1 << row;
-        }
-        self.rows.push(line);
+        self.rows.push(self.all.lines[number]);
+        self.numbers.push(number);
         self.placed[row] += 1;
-        // The moves of two rows are decided once two more rows are placed
-        // below them, so only those of the last three rows can be new.
-        let lowest = row.saturating_sub(2);
-        let moves = (lowest..=row).any(|lower| (0..lower).any(|upper| self.has_move(upper, lower)));
-        if !moves {
+        if !self.has_new_move() {
             self.kept[row] += 1;
             if row < 8 {
-                for index in 0..self.lines.len() {
-                    self.place(self.lines[index]);
+                let closed = self.closed();
+                for (next, line) in self.all.lines.iter().enumerate() {
+                    if (0..3).all(|hand| line[hand] & closed[hand] == 0) {
+                        self.place(next);
+                    }
                 }
             }
         }
         self.rows.pop();
-        for (col, hand) in hands.into_iter().enumerate() {
-            self.cols[col][hand] &= !(1 << row);
-        }
+        self.numbers.pop();
     }
 }
 
 pub(crate) fn stuck3_section() {
-    const CHUNKS: usize = 100;
-    println!("== stuck3: boards of three hands with few moves ==");
+    println!("== stuck3: the boards of 9x9 without a move ==");
     println!();
-    let table = LineTable::get(THREE, 9).expect("the size is allowed");
-    let lines: Vec<[u16; 3]> = (0..table.len()).map(|index| table.masks(index)).collect();
+    let all = Rows::new();
     // Renaming the hands and mirroring keep the number of moves, so the
     // first row can be the least of its class.
     let orders = [
@@ -1541,35 +1610,43 @@ pub(crate) fn stuck3_section() {
         [2, 0, 1],
         [2, 1, 0],
     ];
-    let firsts: Vec<[u16; 3]> = lines
-        .iter()
-        .copied()
-        .filter(|line| {
+    let firsts: Vec<usize> = (0..all.lines.len())
+        .filter(|&number| {
+            let line = all.lines[number];
             orders.iter().all(|order| {
                 let renamed = order.map(|hand| line[hand]);
                 let mirrored = renamed.map(|places| places.reverse_bits() >> 7);
-                *line <= renamed && *line <= mirrored
+                line <= renamed && line <= mirrored
             })
         })
         .collect();
+    let clock = Instant::now();
+    let done = AtomicUsize::new(0);
     let parts = in_parallel(firsts.len(), |part| {
-        let search = Search::new(&lines, firsts[part]);
+        let search = Search::new(&all, firsts[part]);
+        eprintln!(
+            "{} of {} first rows after {:.0} s",
+            done.fetch_add(1, Ordering::Relaxed) + 1,
+            firsts.len(),
+            clock.elapsed().as_secs_f64()
+        );
         [search.placed, search.kept]
     });
     let total = |kind: usize, rows: usize| parts.iter().map(|part| part[kind][rows]).sum::<u64>();
     println!("A search through all boards of 9x9, row by row, for a board in which no switch");
     println!("move and no trade of two rows is accepted. It turns back when the rows that are");
+    println!("placed have a move that is accepted whatever the rows below hold; the first rows");
     println!(
-        "placed have a move that is certain; the first rows are {} of {}, the others",
+        "are {} of {}, the others being their images under renaming the hands and",
         firsts.len(),
-        lines.len()
+        all.lines.len()
     );
-    println!("being their images under renaming the hands and mirroring.");
+    println!("mirroring.");
     println!();
-    println!("rows  placed  without a certain move");
+    println!("rows      placed  without a certain move");
     for rows in 0..9 {
         println!(
-            "{:>4} {:>7} {:>23}",
+            "{:>4} {:>11} {:>23}",
             rows + 1,
             total(0, rows),
             total(1, rows)
@@ -1577,6 +1654,16 @@ pub(crate) fn stuck3_section() {
     }
     println!();
     println!("Boards of 9x9 without such a move: {}.", total(1, 8));
+    println!();
+}
+
+// ----------------------------------------------------------------------
+// moves3
+// ----------------------------------------------------------------------
+
+pub(crate) fn moves3_section() {
+    const CHUNKS: usize = 100;
+    println!("== moves3: how many moves the boards of three hands have ==");
     println!();
     println!("Moves of boards from the exactly uniform sampler at 9x9 and from the chain at");
     println!("12x12, and the share of proposals that a board accepts:");
@@ -1751,4 +1838,125 @@ pub(crate) fn diagnostics12_section() {
         );
     }
     println!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The columns in a set, in increasing order.
+    fn columns(cols: u16) -> Vec<u8> {
+        (0..9).filter(|&col| cols >> col & 1 == 1).collect()
+    }
+
+    /// Whether the chain accepts the exchange of two rows in `cols`, which
+    /// are two columns for a switch move and three for a trade.
+    fn accepted(chain: &SwitchChain, pair: [usize; 2], cols: u16) -> bool {
+        let pair = pair.map(|row| u8::try_from(row).expect("a row"));
+        let mut chain = chain.clone();
+        match columns(cols)[..] {
+            [first, second] => chain.switch(pair, [first, second]),
+            [first, second, third] => chain.trade_rows(pair, [first, second, third]),
+            _ => panic!("a move has two or three columns"),
+        }
+    }
+
+    /// The rows of a board as the search holds them.
+    fn rows_of(chain: &SwitchChain) -> Vec<Line> {
+        let mut rows = vec![[0; 3]; 9];
+        for cell in Cell::all(9) {
+            rows[usize::from(cell.row)][chain.get(cell) as usize] |= 1 << cell.col;
+        }
+        rows
+    }
+
+    /// Whether the exchange is certain on the first `filled` rows.
+    fn certain(rows: &[Line], filled: usize, [upper, lower]: [usize; 2], cols: u16) -> bool {
+        cols & !certain_columns(&rows[..filled], upper, lower) == 0
+    }
+
+    /// The number of switch moves and trades of two rows that the chain
+    /// accepts, by trying every set of two and of three columns.
+    fn row_moves(chain: &SwitchChain) -> usize {
+        let sets = |&cols: &u16| matches!(cols.count_ones(), 2 | 3);
+        (0..9)
+            .flat_map(|lower| (0..lower).map(move |upper| [upper, lower]))
+            .map(|pair| {
+                let sets = (0..1 << 9).filter(sets);
+                sets.filter(|&cols| accepted(chain, pair, cols)).count()
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_move_that_two_later_rows_refuse_is_not_certain() {
+        let text = [
+            "PRSRPSSRP",
+            "SSPPRPRSR",
+            "SRPRRPSPS",
+            "PRRPSSRSP",
+            "RSSPSRRPP",
+            "RPSSRRPPS",
+            "PSPRSPSRR",
+            "SPRSPSPRR",
+            "RPRSPRPSS",
+        ];
+        let mut cells = Cells::empty(9);
+        for (row, line) in text.iter().enumerate() {
+            for (col, hand) in line.chars().enumerate() {
+                let hand = "RPS".find(hand).expect("a hand");
+                cells.set(row, col, u8::try_from(hand).expect("a small number"));
+            }
+        }
+        // The switch move puts the rock of the first row into the second
+        // one, and the third and the fourth row hold a rock there as well.
+        let chain = cells.chain();
+        let (rows, pair, cols) = (rows_of(&chain), [0, 1], 1 << 1 | 1 << 6);
+        assert!(exchanges(rows[0], rows[1]).contains(&cols));
+        assert!(!accepted(&chain, pair, cols));
+        for filled in 2..=9 {
+            assert!(
+                !certain(&rows, filled, pair, cols),
+                "with {filled} rows placed"
+            );
+        }
+    }
+
+    #[test]
+    fn the_chain_accepts_every_certain_move_and_no_other_in_the_end() {
+        let mut rng = GameRng::new(9);
+        let mut early = 0;
+        for _ in 0..20 {
+            let board = sample_solution(&mut rng, THREE, 9).expect("the size is sampled");
+            let chain = SwitchChain::new(&board);
+            let rows = rows_of(&chain);
+            let mut known = 0;
+            for lower in 1..9 {
+                for upper in 0..lower {
+                    let pair = [upper, lower];
+                    for cols in exchanges(rows[upper], rows[lower]) {
+                        let accepted = accepted(&chain, pair, cols);
+                        known += usize::from(accepted);
+                        for filled in lower + 1..=9 {
+                            let certain = certain(&rows, filled, pair, cols);
+                            let decided = filled == 9 || filled >= lower + 3;
+                            assert!(
+                                if decided {
+                                    certain == accepted
+                                } else {
+                                    certain <= accepted
+                                },
+                                "rows {pair:?}, columns {:?}, {filled} rows placed: certain is \
+                                 {certain}, accepted is {accepted}",
+                                columns(cols)
+                            );
+                            early += usize::from(certain && !decided);
+                        }
+                    }
+                }
+            }
+            assert_eq!(known, row_moves(&chain), "the moves of two rows");
+        }
+        assert!(early > 0, "no move is certain early");
+    }
 }

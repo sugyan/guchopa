@@ -411,9 +411,15 @@ By an argument, or by a computation that goes through every case. The sections `
   36 proposals fit them (chi-square 7,784 with 7,893 degrees of freedom).
 - **No board of 9x9 is cut off by itself.** A search through all boards, row by row, looks for
   one in which no switch move and no trade of two rows is accepted, and turns back as soon as the
-  placed rows have a move that is accepted whatever the rows below hold. It finds none, and never
-  places an eighth row. This rules out single boards, not groups of boards that lead to each other
-  only.
+  placed rows have a move that is accepted whatever the rows below hold. A move of the last two
+  placed rows counts only if the rows below cannot complete three equal hands with what it puts
+  there. From 115 first rows, which stand for all 1,314 because renaming the hands and mirroring
+  a board keep its moves, the search places 6,965,986,979 beginnings of boards. It finds no board
+  without a move and never places an eighth row. This rules out single boards, not groups of
+  boards that lead to each other only. A unit test of the example holds the rule by which the
+  search turns back to the chain itself: on random boards, the chain accepts every move that the
+  rule calls certain while only the first rows are known, and it accepts no move that the rule
+  does not find once all rows are known.
 - **How many proposals are enough.** Let N be the number of boards, and let nothing about the
   chain decay more slowly than exp(-t / tau). Then after ln(500 &radic;N) times tau proposals, from
   any first board, the distance to the uniform distribution is below 0.001. This is the usual
@@ -485,7 +491,7 @@ With fixed seeds, by the sections of the example that are named.
   cells that agree with the diagonal board, and no longer after a 32nd, in 20,000 boards of each
   (`diagnostics12`). From a 32nd on, the boards also agree with the diagonal board in a third of
   their cells on average, as uniform boards do.
-- **Boards that are hard to leave** (`stuck3`). None were seen. In the long run the chain accepts
+- **Boards that are hard to leave** (`moves3`). None were seen. In the long run the chain accepts
   5.0 % of its proposals at 9x9 and 3.0 % at 12x12. Of 100,000 uniform boards of 9x9, the one with
   the fewest switch moves has 37 and the one with the fewest trades 53, and each accepts at least
   one proposal in 35. Of 10,000 boards of the chain at 12x12, each accepts at least one in 46.
@@ -600,7 +606,8 @@ cargo run --release -p guchopa-generator --example sampler_stats -- mixing8
 | `count3` | Three hands: how many boards there are at 9x9 and at 12x12. |
 | `compare9` | Three hands: boards of the chain at 9x9 against exactly uniform boards, for several numbers of proposals. |
 | `decay3` | Three hands: how fast a chain forgets an earlier board at every size, and how many proposals are enough for the slowest decay. |
-| `stuck3` | Three hands: a search through all boards of 9x9 for one without a move, and the moves of random boards. |
+| `stuck3` | Three hands: a search through all boards of 9x9 for one without a move. Only when asked for: it takes a quarter of an hour. |
+| `moves3` | Three hands: how many moves random boards of 9x9 and 12x12 have. |
 | `reach3` | Three hands: random boards of 9x9 and 12x12 that are led to the start by accepted moves. |
 | `diagnostics12` | Three hands: boards of 12x12 from two kinds of first boards against each other. |
 | `speed` | Both games: the time of `sample_solution` per board. |

@@ -58,8 +58,9 @@
 //!   method draws exactly uniformly (`squares.rs`).
 //! - `decay3`: how fast a chain forgets an earlier board at every size, and
 //!   how many proposals are enough if nothing is forgotten more slowly.
-//! - `stuck3`: a search through all boards of 9x9 for one without a move,
-//!   and the numbers of moves of random boards of 9x9 and 12x12.
+//! - `stuck3` (only when asked for, it takes a quarter of an hour): a
+//!   search through all boards of 9x9 for one without a move.
+//! - `moves3`: how many moves random boards of 9x9 and 12x12 have.
 //! - `reach3`: a million random boards of 9x9 and ten thousand of 12x12 that
 //!   are led to the start by accepted moves.
 //! - `diagnostics12`: properties of the boards of 12x12, and chains from two
@@ -92,7 +93,7 @@ const TWO: Rules = Rules { hands: Hands::Two };
 
 /// The sections in the order in which they run, each with whether it runs
 /// when no section is asked for.
-const SECTIONS: [(&str, bool, fn()); 21] = [
+const SECTIONS: [(&str, bool, fn()); 22] = [
     ("graph", true, graph_section),
     ("mixing", true, || {
         mixing_section(4, 120, 10);
@@ -113,7 +114,8 @@ const SECTIONS: [(&str, bool, fn()); 21] = [
     ("count3", true, three_hands::count3_section),
     ("compare9", true, three_hands::compare9_section),
     ("decay3", true, three_hands::decay3_section),
-    ("stuck3", true, three_hands::stuck3_section),
+    ("stuck3", false, three_hands::stuck3_section),
+    ("moves3", true, three_hands::moves3_section),
     ("reach3", true, three_hands::reach3_section),
     ("diagnostics12", true, three_hands::diagnostics12_section),
     ("speed", true, speed_section),

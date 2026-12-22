@@ -351,10 +351,11 @@ never add `rand` or `getrandom` to it.
   boards without a switch move and how long the chain stays on them. `three_hands.rs` has those
   for three hands: the same on all boards of 6x6, comparisons with exactly uniform boards of 9x9,
   the decays with a bound on the proposals that are enough, a search for boards without a move,
-  and boards that are led to the start. `squares.rs` draws the exactly uniform boards of 9x9; it
-  exists to be compared with and is no part of the sampler. Run the example in release mode
-  after a change to the chain, together with the ignored tests of `chain.rs`, `chain/trade.rs`
-  and `sample.rs`, and bring the numbers in the README up to date.
+  and boards that are led to the start; its unit tests, which `cargo test` runs, hold the rule
+  by which that search turns back to the moves that the chain accepts. `squares.rs` draws the
+  exactly uniform boards of 9x9; it exists to be compared with and is no part of the sampler.
+  Run the example in release mode after a change to the chain, together with the ignored tests of
+  `chain.rs`, `chain/trade.rs` and `sample.rs`, and bring the numbers in the README up to date.
 
 ### WebAssembly module (`guchopa-wasm`)
 
