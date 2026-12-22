@@ -337,14 +337,14 @@ describe("simple steps", () => {
     const [intro, completions, conclusion] = frame.pieces;
     expect(intro).toEqual({
       kind: "text",
-      text: "Row 7 can be completed in 5 ways only. They agree in the marked cells.",
+      text: "Row 7 can be completed in 3 ways only. They agree in the marked cells.",
     });
     if (completions?.kind !== "completions") throw new Error("no completions");
     const { reason } = sampleSteps.lineEnumeration.step;
     if (reason.kind !== "line-enumeration") throw new Error("not an enumeration");
     expect(completions.rows.map((row) => row.hands)).toEqual(reason.completions);
     expect(completions.rows[0]?.label).toBe("paper, rock, rock, paper, rock, rock, paper, paper");
-    expect(completions.placed).toEqual([1]);
+    expect(completions.placed).toEqual([1, 4]);
     expect(completions.agreeing).toEqual([0, 2, 3]);
     expect(conclusion).toEqual({
       kind: "conclusion",

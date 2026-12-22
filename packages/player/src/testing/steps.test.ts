@@ -444,7 +444,7 @@ describe("verifyStep", () => {
     if (step.reason.kind !== "line-enumeration") throw new Error("not an enumeration");
     step.reason.completions.pop();
     expect(check(lineEnumeration, step)).toThrow("the completions are not all");
-    step.reason.total = 4;
+    step.reason.total = 2;
     expect(check(lineEnumeration, step)).toThrow("the total is not the number of completions");
   });
 

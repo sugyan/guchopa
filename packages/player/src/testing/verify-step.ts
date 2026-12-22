@@ -33,8 +33,8 @@ const REASON_KINDS: Record<Technique, Reason["kind"]> = {
   "what-if-long": "what-if",
 };
 
-/** The largest number of completions a line enumeration may list. */
-const MAX_COMPLETIONS = 8;
+/** The largest number of completions a line enumeration may list; a line with more is left to a what-if. */
+const MAX_COMPLETIONS = 3;
 
 function demand(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`hint step: ${message}`);
@@ -405,7 +405,8 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
       demand(!nested, "a what-if chain uses a line enumeration");
       const view = viewOf(puzzle, grid, reason.line);
       const all = completions(view);
-      demand(all.length > 0 && all.length <= MAX_COMPLETIONS, "wrong number of completions");
+      demand(all.length > 0, "the line has no completion");
+      demand(all.length <= MAX_COMPLETIONS, "the line has too many completions for an enumeration");
       demand(reason.total === all.length, "the total is not the number of completions");
       const sorted = (list: Hand[][]) => list.map((hands) => hands.join("")).sort();
       demand(sameValue(sorted(reason.completions), sorted(all)), "the completions are not all");

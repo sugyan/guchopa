@@ -433,12 +433,12 @@ const balancedBlock: SampleStep = {
   },
 };
 
-/** A row of an 8x8 board with five completions that agree in three empty cells. */
+/** A row of an 8x8 board with three completions, as many as a step lists, that agree in three empty cells. */
 const lineEnumeration: SampleStep = {
   name: "line-enumeration",
   fixture: fixtures.easy8,
   cells: parseGrid(
-    ".....RR. / ........ / ......P. / ..PR.RP. / PP...... / ....P... / .R...... / ..P.P...",
+    ".....RR. / ........ / ......P. / ..PR.RP. / PP...... / ....P... / .R..R... / ..P.P...",
   ),
   step: {
     technique: "line-enumeration",
@@ -446,13 +446,11 @@ const lineEnumeration: SampleStep = {
     reason: {
       kind: "line-enumeration",
       line: { row: 6 },
-      total: 5,
+      total: 3,
       completions: [
         [P, R, R, P, R, R, P, P],
         [P, R, R, P, R, P, R, P],
         [P, R, R, P, R, P, P, R],
-        [P, R, R, P, P, R, R, P],
-        [P, R, R, P, P, R, P, R],
       ],
     },
   },
