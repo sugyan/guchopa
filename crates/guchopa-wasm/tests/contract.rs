@@ -28,7 +28,7 @@ use guchopa_generator::{GameRng, Style, reduce, sample_solution};
 use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique, deductions};
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
-    serve_info,
+    serve_info, serve_solve,
 };
 use serde_json::{Map, Value, json};
 
@@ -80,6 +80,7 @@ impl Call {
             "info" => serve_info(serializer),
             "generate" => serve_generate(params, serializer),
             "hint" => serve_hint(params, serializer),
+            "solve" => serve_solve(params, serializer),
             other => panic!("{other} is not a method of the engine"),
         };
         let (key, value) = match answer {
@@ -316,6 +317,20 @@ fn hint_params(puzzle: &Puzzle, board: &Board) -> Value {
     json!({ "puzzle": puzzle, "board": board })
 }
 
+/// The parameters of a call to solve a puzzle.
+fn solve_params(puzzle: &Puzzle) -> Value {
+    json!({ "puzzle": puzzle })
+}
+
+/// A puzzle with one solution that the techniques do not find. The generator
+/// makes none, so this one is made from its parts: a full board from which
+/// every clue is removed that the uniqueness of the solution does not need.
+fn beyond_the_techniques() -> Puzzle {
+    let mut rng = GameRng::new(540);
+    let full = sample_solution(&mut rng, TWO, 6).expect("the size is drawn");
+    reduce(&mut rng, &full, Style::Mixed)
+}
+
 /// The first `count` cells of `puzzle` without a given.
 fn empty_cells(puzzle: &Puzzle, count: usize) -> Vec<Cell> {
     let empty = Cell::all(puzzle.size()).filter(|&cell| puzzle.givens().get(cell).is_none());
@@ -456,12 +471,7 @@ fn hint_calls() -> Vec<Call> {
         hint_params(&puzzle, &board),
     ));
 
-    // The generator makes no puzzle that the techniques do not solve, so
-    // this one is made from its parts: a full board from which every clue
-    // is removed that the uniqueness of the solution does not need.
-    let mut rng = GameRng::new(540);
-    let full = sample_solution(&mut rng, TWO, 6).expect("the size is drawn");
-    let puzzle = reduce(&mut rng, &full, Style::Mixed);
+    let puzzle = beyond_the_techniques();
     let (board, _) = follow(&puzzle, usize::MAX);
     assert_eq!(hint(&puzzle, &board), Hint::Stuck);
     calls.push(Call::new(
@@ -470,6 +480,22 @@ fn hint_calls() -> Vec<Call> {
         hint_params(&puzzle, &board),
     ));
     calls
+}
+
+/// The calls that solve a puzzle: one of every size, and one for which no
+/// hint leads to the end.
+fn solve_calls() -> Vec<Call> {
+    let puzzle = |size| generated(size, Style::Mixed, None, 0).puzzle;
+    let calls = [
+        ("solve-size-4", puzzle(4)),
+        ("solve-size-6", puzzle(6)),
+        ("solve-size-8", puzzle(8)),
+        ("solve-beyond-the-techniques", beyond_the_techniques()),
+    ];
+    calls
+        .into_iter()
+        .map(|(name, puzzle)| Call::new(name, "solve", solve_params(&puzzle)))
+        .collect()
 }
 
 /// The calls that fail, with an error of every code that a caller can
@@ -570,13 +596,26 @@ fn error_calls() -> Vec<Call> {
             hint_params(&blank_4, &Board::new(Grid::new(4))),
         ),
     ];
+    let solve = [
+        // The request for a hint is none to solve.
+        (
+            "error-invalid-request-solve",
+            hint_params(&puzzle, &Board::new(puzzle.givens().clone())),
+        ),
+        ("error-unsupported-solve", solve_params(&three_hands)),
+        ("error-no-solution-solve", solve_params(&impossible)),
+        ("error-not-unique-solve", solve_params(&blank_4)),
+    ];
     let generate = generate
         .into_iter()
         .map(|(name, params)| Call::new(name, "generate", params));
     let hint = hint
         .into_iter()
         .map(|(name, params)| Call::new(name, "hint", params));
-    generate.chain(hint).collect()
+    let solve = solve
+        .into_iter()
+        .map(|(name, params)| Call::new(name, "solve", params));
+    generate.chain(hint).chain(solve).collect()
 }
 
 /// Every call of the file, in its order.
@@ -584,6 +623,7 @@ fn calls() -> Vec<Call> {
     let mut calls = vec![Call::new("info", "info", Value::Null)];
     calls.extend(generate_calls());
     calls.extend(hint_calls());
+    calls.extend(solve_calls());
     calls.extend(error_calls());
     calls
 }
@@ -792,6 +832,13 @@ fn the_calls_show_every_shape_of_an_answer() {
     assert!(puzzles().any(|(entry, _)| entry["params"].get("difficulty").is_none()));
     assert!(puzzles().any(|(_, result)| result["stats"]["attempts"] != 1));
 
+    // The solution of a puzzle of every size, as the rows of the board.
+    let solved: BTreeSet<usize> = results()
+        .filter(|(entry, _)| entry["method"] == "solve")
+        .filter_map(|(_, rows)| rows.as_array().map(Vec::len))
+        .collect();
+    assert_eq!(solved, BTreeSet::from([4, 6, 8]));
+
     // An error of every code that a caller can provoke, for each method
     // that can fail with it.
     let codes = |method: &str| -> BTreeSet<&str> {
@@ -806,14 +853,17 @@ fn the_calls_show_every_shape_of_an_answer() {
         codes("generate"),
         names(&[ErrorCode::InvalidRequest, ErrorCode::Unsupported])
     );
-    assert_eq!(
-        codes("hint"),
-        names(&[
-            ErrorCode::InvalidRequest,
-            ErrorCode::Unsupported,
-            ErrorCode::NoSolution,
-            ErrorCode::NotUnique,
-        ])
-    );
+    for method in ["hint", "solve"] {
+        assert_eq!(
+            codes(method),
+            names(&[
+                ErrorCode::InvalidRequest,
+                ErrorCode::Unsupported,
+                ErrorCode::NoSolution,
+                ErrorCode::NotUnique,
+            ]),
+            "{method}"
+        );
+    }
     assert_eq!(codes("info"), set([]));
 }

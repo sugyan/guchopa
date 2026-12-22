@@ -52,6 +52,7 @@ describe.each(allFixtures.filter(({ puzzle }) => hasHints(puzzle.rules)))(
   ({ puzzle, solution, difficulty }) => {
     it("has its one solution, which the hints of the engine reach", () => {
       // The engine refuses a puzzle without exactly one solution.
+      expect(engine.solve(puzzle)).toEqual(solution);
       let game = createGame(puzzle, solution);
       const used: Technique[] = [];
       for (let turns = puzzle.size ** 2; game.status !== "solved"; turns -= 1) {

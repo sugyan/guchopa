@@ -144,7 +144,8 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   one flaw each, such as a misspelt technique or a missing field, and expects each to be refused.
 - **The answers.** `replay.test.ts` makes every call of the file on the module and compares the
   answer with the file, directly and through the function that answers the messages of the
-  worker. An error has to be a plain object with the code of the file. The message of an error
+  worker. The calls of `solve` are made directly only: the app does not use that function of the
+  module. An error has to be a plain object with the code of the file. The message of an error
   is compared as well, except where the request could not be read at all: that message comes
   from the reader of the data and differs between JSON and JavaScript values.
 - **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
@@ -164,14 +165,15 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   engine gives where a right entry has left nothing shorter; its game is played on to the end.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
   steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
-  of the real one with their tiers, and every fixture has to be solved by the hints of the
-  engine with the difficulty that the fixture states. Every sample step has to stand on a board
-  that the engine finds no mistake on, and to keep the order and the places of the contract. The
-  hand-built samples of a `last-pair` and of a `group-count` are compared with what the engine
-  gives: some with the shape of an answer in the contract file, some with a step that the engine
-  takes in a game on the same fixture. The two sample steps that are answers of the engine, the
-  chain that is longer than a rating follows and the chain that ends in a line that cannot be
-  completed, have to be its hints for their boards to the letter.
+  of the real one with their tiers, and every fixture has to have the solution that the engine
+  finds and to be solved by the hints of the engine with the difficulty that the fixture states.
+  Every sample step has to stand on a board that the engine finds no mistake on, and to keep the
+  order and the places of the contract. The hand-built samples of a `last-pair` and of a
+  `group-count` are compared with what the engine gives: some with the shape of an answer in the
+  contract file, some with a step that the engine takes in a game on the same fixture. The two
+  sample steps that are answers of the engine, the chain that is longer than a rating follows and
+  the chain that ends in a line that cannot be completed, have to be its hints for their boards
+  to the letter.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

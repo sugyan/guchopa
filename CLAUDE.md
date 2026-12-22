@@ -40,7 +40,7 @@ guchopa/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
 │   ├── guchopa-solver/     line tables, exact solver, logic solver, hints
 │   ├── guchopa-generator/  seeded generator: full boards, removal of clues, difficulty
-│   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info
+│   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info, solve
 │   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve, rate, hint
 │   └── guchopa-analysis/   the program that measures the difficulty tiers, for development only
 ├── docs/                   for players: the rules, the techniques; for contributors: the calibration
@@ -338,34 +338,36 @@ never add `rand` or `getrandom` to it.
 
 The engine for the web player: a `cdylib` that `npm run build:wasm` (wasm-pack, `--target web
 --release`, output in `packages/web/src/engine/pkg`) turns into a module with the exports
-`generate`, `hint` and `info`. The values are those of the engine contract of the player. The
-crate depends on `wasm-bindgen`, `js-sys`, `serde-wasm-bindgen` and `console_error_panic_hook`
-for the target `wasm32` only.
+`generate`, `hint`, `info` and `solve`. The values are those of the engine contract of the
+player. The contract has no `solve`, and the web app never calls it: it is for another host, whose
+puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-sys`,
+`serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
 
 - `src/api.rs`: everything that can be tested natively. `GenerateRequest`, `GenerateResult`,
-  `HintRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the functions
-  `generate`, `hint` and `info` on these types; and `serve_generate`, `serve_hint` and
-  `serve_info`, which read the request from any `serde` deserializer and write the answer to
-  any serializer. Requests are read strictly with `from_map`, and an optional field is left
-  out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
-  puzzle itself before it calls the solver. Every failure maps to one code of the contract.
-- `src/bindings.rs` (`wasm32` only): the three exports and no other, which pass JavaScript
+  `HintRequest`, `SolveRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the
+  functions `generate`, `hint`, `solve` and `info` on these types; and `serve_generate`,
+  `serve_hint`, `serve_solve` and `serve_info`, which read the request from any `serde`
+  deserializer and write the answer to any serializer. Requests are read strictly with
+  `from_map`, and an optional field is left out, never `null`. A seed is text in decimal digits.
+  `hint` checks the board against the puzzle itself before it calls the solver. `solve` asks the
+  exact solver. Every failure maps to one code of the contract.
+- `src/bindings.rs` (`wasm32` only): the four exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
   can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs,
   and writes the request out with `JSON.stringify` once, so that an exception from a getter or
   a proxy comes back as a value: one that passes through the module leaves its stack where it
-  was. Every export sets the panic hook first; a function marked `start` would be a fourth
+  was. Every export sets the panic hook first; a function marked `start` would be a fifth
   export. Keep the file this thin: it has no tests of its own, so after a change build the
   module with `npm run build:wasm` and replay `contract.json` on it with `npm run check`.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   replays it on the built module (`packages/web/contract/`). The calls cover every kind of
   hint, a step of every technique and kind of reason, a move of every technique that a chain
-  follows, and every error code that a caller can provoke; a second test holds the file to
-  that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the
-  file anew after a change that is meant to move an answer, such as a new
-  `GENERATOR_VERSION`.
+  follows, the solution of a puzzle of every size, and every error code that a caller can
+  provoke; a second test holds the file to that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p
+  guchopa-wasm --test contract` writes the file anew after a change that is meant to move an
+  answer, such as a new `GENERATOR_VERSION`.
 
 After a change to this crate, build it for its target as well, which the tests do not do:
 
