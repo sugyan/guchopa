@@ -189,6 +189,30 @@ function checkChainFrames(
   expect(told, where).toBe(chain.length);
 }
 
+/**
+ * The groups that a frame outlines: each is two or three empty cells side
+ * by side in the line of the frame, and no cell belongs to two of them. The
+ * hands that the frame is about to place lie outside.
+ */
+function checkGroups(game: GameState, { highlight }: HintFrame, at: string): void {
+  const cells = (highlight.groups ?? []).flat();
+  if (cells.length === 0) return;
+  const [line] = highlight.lines ?? [];
+  if (line === undefined) throw new Error(`${at}: there are groups and no line`);
+  const place = (cell: Cell) => ("row" in line ? cell.col : cell.row);
+  for (const group of highlight.groups ?? []) {
+    expect([2, 3], at).toContain(group.length);
+    const [first] = group.map(place);
+    expect(group.map(place), at).toEqual(group.map((_, index) => (first ?? 0) + index));
+    for (const cell of group) {
+      expect("row" in line ? cell.row === line.row : cell.col === line.col, at).toBe(true);
+      expect(handAt(game.cells, cell), at).toBeNull();
+    }
+  }
+  const taken = [...cells, ...(highlight.targets ?? [])].map(place);
+  expect(new Set(taken).size, at).toBe(taken.length);
+}
+
 /** What a step shows in the hint panel, checked as far as it concerns the board. */
 function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string): void {
   const frames = hintFrames(step, {
@@ -210,6 +234,7 @@ function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string)
     for (const { row, col, dir } of edges) {
       expect(puzzle.signs[dir][row]?.[col], at).not.toBeNull();
     }
+    checkGroups(game, frame, at);
     const texts = [
       frame.title,
       ...frame.pieces.flatMap((piece) =>
