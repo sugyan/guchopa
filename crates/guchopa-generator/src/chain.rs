@@ -1,5 +1,7 @@
 //! A Markov chain on full boards, for the boards that are too large to be
-//! drawn exactly.
+//! drawn row by row. This file holds the board of the chain and the moves
+//! and the proposals of the two-hand game; `trade.rs` adds those of the
+//! three-hand game.
 
 use guchopa_core::{Cell, Grid, Hand, Hands, MAX_SIZE, Rules, RulesError, Solution};
 use rand_core::Rng;
@@ -395,10 +397,14 @@ impl SwitchChain {
 
 /// The number of proposals after which [`sample_solution`] takes the board
 /// of a chain that started at the [`diagonal_board`] as its sample:
-/// `size^5`, which is 100,000 at 10x10 and 1,048,576 at 16x16.
+/// `size^5`, which is 59,049 at 9x9, 100,000 at 10x10 and 1,048,576 at
+/// 16x16.
 ///
 /// The number rests on measurements and not on a proof; the example
-/// `sampler_stats` of this crate repeats them.
+/// `sampler_stats` of this crate repeats them, and the README of the crate
+/// has their numbers.
+///
+/// # Two hands
 ///
 /// On the boards that are few enough to list, the distribution of the
 /// chain after any number of proposals is known exactly. From the diagonal
@@ -419,8 +425,7 @@ impl SwitchChain {
 /// from 6x6 and 8x8 by the same step, by the same factor, in proportion to
 /// the cells of the board, or as a power of the size for the proposals
 /// themselves, `size^5` is eight to ten times what 10x10 needs and between
-/// three and six times what 16x16 needs. The README of the crate has these
-/// numbers.
+/// three and six times what 16x16 needs.
 ///
 /// One thing is known to fade more slowly than what these measurements
 /// follow. The chain seldom leaves the 32 boards of 12x12 that have no
@@ -428,6 +433,22 @@ impl SwitchChain {
 /// them as seldom: the sampler is expected to draw 16 boards about 7 % less
 /// often than the others. The number of proposals assumes that nothing else
 /// fades more slowly than the measurements show, or only on as few boards.
+///
+/// # Three hands
+///
+/// At 6x6 the distribution is known exactly here as well: the distance
+/// falls below 0.001 after 370 proposals, of the 7,776 that `size^5` gives.
+/// At 9x9 there are boards to compare with that another method draws exactly
+/// uniformly, and 200,000 boards of the chain cannot be told from them from
+/// 3,000 proposals on, a twentieth of `size^5`.
+///
+/// The slowest decay that was found has `tau` at 363 proposals at 9x9 and
+/// 1,100 at 12x12. If nothing decays more slowly, `ln(500 * sqrt(N))` times
+/// `tau` proposals bring the distance below 0.001, where `N` is the number
+/// of boards: 28 times `tau` at 9x9 and 49 times at 12x12. The proposals of
+/// the sampler are 5.8 and 4.6 times these. So they would be enough even if
+/// something decayed that much more slowly than anything that was found;
+/// that nothing does is not proven.
 ///
 /// # Panics
 ///

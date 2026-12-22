@@ -268,20 +268,26 @@ never add `rand` or `getrandom` to it.
 - `sample.rs`: `sample_solution` draws a random full board. At the `exact_sizes`, two hands up
   to 8x8 and three hands at 6x6, it draws by rejection, rows from the line table and starting
   over at the first row that breaks a column, and the boards are exactly uniformly distributed.
-  The other `sampled_sizes`, two hands from 10x10 to 16x16, come from the chain of `chain.rs`:
-  randomised, not proven uniform. Every other size is refused with `NotSampled`, also 9x9 and
-  12x12 with three hands. `generate` offers fewer sizes than are drawn, so a loop over what can
-  be generated goes over `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
-- `chain.rs`: `SwitchChain`, a Markov chain on full boards. A switch move exchanges the two
-  hands of a checkerboard at the crossings of two rows and two columns, and a cycle move those
-  of six cells that alternate along three rows and three columns, unless a line would then hold
-  three equal hands. One proposal in eight is a cycle move. A sample is the board after
-  `chain_proposals(n)` = n^5 proposals from the `diagonal_board`. The start, the order of the
-  three draws of a proposal and the number of proposals are part of what a seed means; tests pin
-  the draws and the boards of a few seeds, and compare short chains with their exact
-  distribution. The README of the crate has the evidence behind the chain and what is not known
-  about it. The chain is written for both games, but nothing is known about it with three hands
-  and nothing uses it there.
+  The other `sampled_sizes`, two hands from 10x10 to 16x16 and three hands at 9x9 and 12x12,
+  come from the chain of `chain.rs`: randomised, not proven uniform. Every other size is refused
+  with `NotSampled`. `generate` offers fewer sizes than are drawn, and no size of the three-hand
+  game, so a loop over what can be generated goes over `supported_sizes` or `capabilities()`,
+  not over `sampled_sizes`.
+- `chain.rs`: `SwitchChain`, a Markov chain on full boards, for both games. A move is refused
+  when a line would then hold three equal hands. A switch move exchanges the two hands of a
+  checkerboard at the crossings of two rows and two columns. With two hands one proposal in
+  eight is a cycle move, which exchanges the hands of six cells that alternate along three rows
+  and three columns. A sample is the board after `chain_proposals(n)` = n^5 proposals from the
+  `diagonal_board`. The start, the moves, the order of the three draws of a proposal and the
+  number of proposals are part of what a seed means; tests pin the draws and the boards of a few
+  seeds, and compare short chains with their exact distribution. The README of the crate has the
+  evidence behind the chain and what is not known about it.
+- `chain/trade.rs`: the moves and the proposals of the three-hand game. One proposal in four is a
+  *trade*, which exchanges two rows in three columns, or two columns in three rows, where one
+  line holds `x y z` and the other `y z x`; the others are switch moves, which cannot leave the
+  `diagonal_board` of this game. An ignored test shows by computation that the trades alone reach
+  every board of 6x6. No puzzle depends on this chain yet; once `generate` offers 9x9 with three
+  hands, a change to it needs a new `GENERATOR_VERSION`.
 - `reduce.rs`: the removal of clues. Both functions give every clue of a full board and try to
   remove each one in the order of the `Style` (`Mixed`, `SignHeavy`, `Classic`). `reduce` keeps
   a removal when the exact solver still counts one solution; it works for both games, and its
@@ -339,12 +345,16 @@ never add `rand` or `getrandom` to it.
   orders, with the instance of every board drawn from `LogicSolver::instances`, and counts
   the boards that leave a single place to look. It measures what the comfort condition, which
   speaks of two orders only, leaves for the others. Run it in release mode.
-- `examples/sampler_stats.rs`: the measurements behind the chain: connectivity and exact mixing
-  on the small boards, comparisons with all boards of 8x8, the decay of the agreement with an
-  earlier board, diagnostics at 10x10 to 16x16, the boards without a switch move, how long the
-  chain stays on them, and the time per board. Run it in release mode after a change to the
-  chain, together with the ignored tests of `chain.rs` and `sample.rs`, and bring the numbers
-  in the README up to date.
+- `examples/sampler_stats/`: the measurements behind the chain. `main.rs` has the sections for
+  two hands: connectivity and exact mixing on the small boards, comparisons with all boards of
+  8x8, the decay of the agreement with an earlier board, diagnostics at 10x10 to 16x16, the
+  boards without a switch move and how long the chain stays on them. `three_hands.rs` has those
+  for three hands: the same on all boards of 6x6, comparisons with exactly uniform boards of 9x9,
+  the decays with a bound on the proposals that are enough, a search for boards without a move,
+  and boards that are led to the start. `squares.rs` draws the exactly uniform boards of 9x9; it
+  exists to be compared with and is no part of the sampler. Run the example in release mode
+  after a change to the chain, together with the ignored tests of `chain.rs`, `chain/trade.rs`
+  and `sample.rs`, and bring the numbers in the README up to date.
 
 ### WebAssembly module (`guchopa-wasm`)
 

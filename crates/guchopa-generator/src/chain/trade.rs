@@ -11,8 +11,10 @@ use crate::rng::Draw;
 ///
 /// The trades connect the boards: without them the diagonal board, where the
 /// sampler starts, could not be left. The switch moves are accepted about
-/// three times as often at 9x9 and mix most boards faster. So one proposal
-/// in four is a trade.
+/// three times as often at 9x9, and with more of them the chain forgets a
+/// late board faster, while it takes longer to get away from the start. One
+/// proposal in four is a trade; the README of the crate compares this share
+/// with others.
 const KINDS: u32 = 8;
 
 impl SwitchChain {
