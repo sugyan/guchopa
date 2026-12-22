@@ -187,6 +187,22 @@ limit.
 | 8x8  | `max_completions` 4   |  7.0 % | 34.5 % | 5.8 % | 14.7 % | 19.0 % |  19.0 % |
 | 8x8  | `max_completions` 255 |  7.0 % | 34.5 % | 6.1 % | 14.3 % | 19.0 % |  19.0 % |
 
+The what-if steps of the same puzzles by the number of deductions in their chains, for a solver that
+follows a chain of any length. No limit has shaped these lengths, neither one of the removal nor one
+of the solver. *Above 4* is the share of the steps with a chain of more than 4 deductions.
+
+| Size | Style      | Steps | Above 4 |   1 |   2 |   3 |    4 |   5 |   6 |   7 |   8 |   9 |  10 |  11 |  12 | More | Longest |
+| ---- | ---------- | ----: | ------: | --: | --: | --: | ---: | --: | --: | --: | --: | --: | --: | --: | --: | ---: | ------: |
+| 4x4  | mixed      |   497 |   0.6 % |   0 |   0 | 374 |  120 |   3 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |    0 |       5 |
+| 4x4  | sign-heavy |  1300 |   2.6 % |   0 |   0 | 961 |  305 |  32 |   2 |   0 |   0 |   0 |   0 |   0 |   0 |    0 |       6 |
+| 4x4  | classic    |     0 |       – |   0 |   0 |   0 |    0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |    0 |       – |
+| 6x6  | mixed      |  2060 |  33.7 % |   0 |   0 | 684 |  682 | 269 | 161 | 102 |  71 |  24 |  22 |  20 |   8 |   17 |      17 |
+| 6x6  | sign-heavy |  4147 |  54.2 % |   0 |   0 | 762 | 1139 | 555 | 414 | 360 | 256 | 201 | 142 |  99 |  86 |  133 |      21 |
+| 6x6  | classic    |    80 |   5.0 % |   0 |   0 |  66 |   10 |   4 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |    0 |       5 |
+| 8x8  | mixed      |  2418 |  43.7 % |   2 | 183 | 531 |  646 | 285 | 222 | 164 |  90 |  80 |  58 |  39 |  31 |   87 |      30 |
+| 8x8  | sign-heavy |  2643 |  57.7 % |   2 | 231 | 381 |  504 | 223 | 249 | 147 | 120 | 104 |  96 |  85 |  66 |  435 |      36 |
+| 8x8  | classic    |   190 |  11.1 % |   0 |   0 | 134 |   35 |  16 |   4 |   1 |   0 |   0 |   0 |   0 |   0 |    0 |       7 |
+
 ### Yield of every difficulty
 
 An attempt of the generator draws a full board and takes clues away under the difficulty that was
@@ -336,32 +352,34 @@ At 8x8:
 ### What-ifs
 
 The what-if steps of the solver on the puzzles of `generate`, by the number of deductions in their
-chains. The lines for *any* difficulty are about puzzles that were made without one, and show which
-lengths turn up when nobody asks for them. The other lines are shaped by the ratings: no chain of an
-expert puzzle has more than 4 deductions, and a master puzzle has at least one longer chain. The
-sample has 1,000 puzzles at 4x4 and 6x6 and 300 at 8x8 for every line. The seeds start at 0.
+chains, and the share of the steps with a chain of more than 4 deductions. The lines for *any*
+difficulty are about puzzles that were made without one: nobody asked for a rating, but the removal
+still allows every chain of up to 12 deductions and none beyond. The other lines are shaped by the
+ratings as well: no chain of an expert puzzle has more than 4 deductions, and a master puzzle has at
+least one longer chain. The sample has 1,000 puzzles at 4x4 and 6x6 and 300 at 8x8 for every line.
+The seeds start at 0.
 
-| Size | Style      | Difficulty | Steps |   1 |   2 |   3 |   4 |   5 |   6 |   7 |   8 |   9 |  10 |  11 |  12 |
-| ---- | ---------- | ---------- | ----: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| 4x4  | mixed      | any        |   155 |   0 |   0 | 121 |  34 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 4x4  | mixed      | expert     |  1128 |   0 |   0 | 878 | 250 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 4x4  | sign-heavy | any        |   433 |   0 |   0 | 320 | 106 |   7 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 4x4  | sign-heavy | expert     |  1104 |   0 |   0 | 827 | 277 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 4x4  | classic    | any        |     0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 6x6  | mixed      | any        |   695 |   0 |   0 | 231 | 233 |  89 |  56 |  27 |  26 |   9 |  13 |   6 |   5 |
-| 6x6  | mixed      | expert     |  1699 |   0 |   0 | 966 | 733 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 6x6  | mixed      | master     |  3173 |   0 |   0 | 500 | 893 | 703 | 434 | 254 | 156 |  95 |  69 |  42 |  27 |
-| 6x6  | sign-heavy | any        |  1457 |   0 |   0 | 280 | 386 | 192 | 152 | 114 |  80 |  90 |  70 |  52 |  41 |
-| 6x6  | sign-heavy | expert     |  1549 |   0 |   0 | 617 | 932 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 6x6  | sign-heavy | master     |  2580 |   0 |   0 | 290 | 541 | 440 | 330 | 246 | 195 | 184 | 153 | 113 |  88 |
-| 6x6  | classic    | any        |    24 |   0 |   0 |  18 |   4 |   2 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 8x8  | mixed      | any        |   752 |   0 |  64 | 161 | 218 |  95 |  75 |  39 |  34 |  22 |  17 |  13 |  14 |
-| 8x8  | mixed      | expert     |   753 |   2 |  84 | 337 | 330 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 8x8  | mixed      | master     |  1661 |   2 |  97 | 233 | 433 | 263 | 193 | 132 |  94 |  82 |  59 |  39 |  34 |
-| 8x8  | sign-heavy | any        |   983 |   1 |  79 | 148 | 219 |  86 | 106 |  75 |  73 |  51 |  44 |  43 |  58 |
-| 8x8  | sign-heavy | expert     |   696 |   0 | 102 | 262 | 332 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
-| 8x8  | sign-heavy | master     |  1218 |   2 |  84 | 143 | 240 | 130 | 137 | 101 | 100 |  69 |  61 |  69 |  82 |
-| 8x8  | classic    | any        |    62 |   0 |   0 |  36 |  17 |   6 |   2 |   1 |   0 |   0 |   0 |   0 |   0 |
+| Size | Style      | Difficulty | Steps | Above 4 |   1 |   2 |   3 |   4 |   5 |   6 |   7 |   8 |   9 |  10 |  11 |  12 |
+| ---- | ---------- | ---------- | ----: | ------: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| 4x4  | mixed      | any        |   155 |   0.0 % |   0 |   0 | 121 |  34 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 4x4  | mixed      | expert     |  1128 |   0.0 % |   0 |   0 | 878 | 250 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 4x4  | sign-heavy | any        |   433 |   1.6 % |   0 |   0 | 320 | 106 |   7 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 4x4  | sign-heavy | expert     |  1104 |   0.0 % |   0 |   0 | 827 | 277 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 4x4  | classic    | any        |     0 |       – |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 6x6  | mixed      | any        |   695 |  33.2 % |   0 |   0 | 231 | 233 |  89 |  56 |  27 |  26 |   9 |  13 |   6 |   5 |
+| 6x6  | mixed      | expert     |  1699 |   0.0 % |   0 |   0 | 966 | 733 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 6x6  | mixed      | master     |  3173 |  56.1 % |   0 |   0 | 500 | 893 | 703 | 434 | 254 | 156 |  95 |  69 |  42 |  27 |
+| 6x6  | sign-heavy | any        |  1457 |  54.3 % |   0 |   0 | 280 | 386 | 192 | 152 | 114 |  80 |  90 |  70 |  52 |  41 |
+| 6x6  | sign-heavy | expert     |  1549 |   0.0 % |   0 |   0 | 617 | 932 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 6x6  | sign-heavy | master     |  2580 |  67.8 % |   0 |   0 | 290 | 541 | 440 | 330 | 246 | 195 | 184 | 153 | 113 |  88 |
+| 6x6  | classic    | any        |    24 |   8.3 % |   0 |   0 |  18 |   4 |   2 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 8x8  | mixed      | any        |   752 |  41.1 % |   0 |  64 | 161 | 218 |  95 |  75 |  39 |  34 |  22 |  17 |  13 |  14 |
+| 8x8  | mixed      | expert     |   753 |   0.0 % |   2 |  84 | 337 | 330 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 8x8  | mixed      | master     |  1661 |  53.9 % |   2 |  97 | 233 | 433 | 263 | 193 | 132 |  94 |  82 |  59 |  39 |  34 |
+| 8x8  | sign-heavy | any        |   983 |  54.5 % |   1 |  79 | 148 | 219 |  86 | 106 |  75 |  73 |  51 |  44 |  43 |  58 |
+| 8x8  | sign-heavy | expert     |   696 |   0.0 % |   0 | 102 | 262 | 332 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |   0 |
+| 8x8  | sign-heavy | master     |  1218 |  61.5 % |   2 |  84 | 143 | 240 | 130 | 137 | 101 | 100 |  69 |  61 |  69 |  82 |
+| 8x8  | classic    | any        |    62 |  14.5 % |   0 |   0 |  36 |  17 |   6 |   2 |   1 |   0 |   0 |   0 |   0 |   0 |
 
 The same puzzles by the number of their what-if steps: the average and the largest number in a
 puzzle, the longest chain in deductions, and the shares of the puzzles without such a step, with one
@@ -388,6 +406,33 @@ to 5 and with more.
 | 8x8  | sign-heavy | expert     | 2.32 |    8 |       4 |   0.0 % | 35.7 % | 27.7 % | 18.0 % | 11.3 % |  4.3 % |  3.0 % |
 | 8x8  | sign-heavy | master     | 4.06 |   14 |      12 |   0.0 % | 14.3 % | 18.3 % | 19.0 % | 14.3 % |  7.3 % | 26.7 % |
 | 8x8  | classic    | any        | 0.21 |    6 |       7 |  91.3 % |  3.7 % |  1.3 % |  1.7 % |  1.3 % |  0.0 % |  0.7 % |
+
+A line with more than 3 completions is left to the what-if, also where all of them agree on a cell.
+This table counts the what-if steps on such boards: a single line decides a cell there, but its
+completions are too many to list. The last two columns are the number of the puzzles with a what-if,
+and the share of them in which every what-if stands on such a board.
+
+| Size | Style      | Difficulty | Steps | A line decides |  Share | Puzzles | In every step |
+| ---- | ---------- | ---------- | ----: | -------------: | -----: | ------: | ------------: |
+| 4x4  | mixed      | any        |   155 |              0 |  0.0 % |     139 |         0.0 % |
+| 4x4  | mixed      | expert     |  1128 |              0 |  0.0 % |    1000 |         0.0 % |
+| 4x4  | sign-heavy | any        |   433 |              0 |  0.0 % |     400 |         0.0 % |
+| 4x4  | sign-heavy | expert     |  1104 |              0 |  0.0 % |    1000 |         0.0 % |
+| 4x4  | classic    | any        |     0 |              0 |      – |       0 |             – |
+| 6x6  | mixed      | any        |   695 |              0 |  0.0 % |     299 |         0.0 % |
+| 6x6  | mixed      | expert     |  1699 |              0 |  0.0 % |    1000 |         0.0 % |
+| 6x6  | mixed      | master     |  3173 |              0 |  0.0 % |    1000 |         0.0 % |
+| 6x6  | sign-heavy | any        |  1457 |              0 |  0.0 % |     673 |         0.0 % |
+| 6x6  | sign-heavy | expert     |  1549 |              0 |  0.0 % |    1000 |         0.0 % |
+| 6x6  | sign-heavy | master     |  2580 |              0 |  0.0 % |    1000 |         0.0 % |
+| 6x6  | classic    | any        |    24 |              0 |  0.0 % |      15 |         0.0 % |
+| 8x8  | mixed      | any        |   752 |             64 |  8.5 % |     185 |         3.8 % |
+| 8x8  | mixed      | expert     |   753 |             86 | 11.4 % |     300 |         5.7 % |
+| 8x8  | mixed      | master     |  1661 |             99 |  6.0 % |     300 |         0.0 % |
+| 8x8  | sign-heavy | any        |   983 |             80 |  8.1 % |     267 |         1.1 % |
+| 8x8  | sign-heavy | expert     |   696 |            102 | 14.7 % |     300 |         5.0 % |
+| 8x8  | sign-heavy | master     |  1218 |             86 |  7.1 % |     300 |         0.0 % |
+| 8x8  | classic    | any        |    62 |              0 |  0.0 % |      26 |         0.0 % |
 
 The chains of all these lines together, by their length: how many cells the deductions of a chain
 fill, on average and with the smallest and the largest number. A deduction counts once, however many
@@ -424,14 +469,14 @@ The deductions of the same chains by their technique, as shares of all deduction
 
 ### Comfort
 
-The generator asks its easy and its medium puzzles to be comfortable: the givens open at least three
-cells, and on two ways through the puzzle, the one that always takes the first deduction of the
-solver's order and the one that always takes the last, no board leaves a single place to look. The
-lines *without* are about the same requests with a removal that does not ask for it. The first table
-shows what the condition costs and what it does to the start: the share of the first attempts that
-reach the difficulty, the average numbers of given hands and of signs, and the number of cells that
-the givens open, on average and at least. The sample has 500 puzzles at 4x4 and 6x6 and 300 at 8x8
-for every line. The seeds start at 0.
+The generator sees to it that a puzzle is comfortable when it is asked for an easy or a medium one:
+the givens open at least three cells, and on two ways through the puzzle, the one that always takes
+the first deduction of the solver's order and the one that always takes the last, no board leaves a
+single place to look. The lines *without* are about the same requests with a removal that does not
+ask for it. The first table shows what the condition costs and what it does to the start: the share
+of the first attempts that reach the difficulty, the average numbers of given hands and of signs,
+and the number of cells that the givens open, on average and at least. The sample has 500 puzzles at
+4x4 and 6x6 and 300 at 8x8 for every line. The seeds start at 0.
 
 | Size | Style      | Difficulty | Comfort | Reached | Givens | Signs | Opened | Least |
 | ---- | ---------- | ---------- | ------- | ------: | -----: | ----: | -----: | ----: |
@@ -515,6 +560,33 @@ boards on an average order. No order came to a board on which no deduction was l
 | 8x8  | classic    | medium     | without |  72.3 % | 37.6 % |             1.21 |
 | 8x8  | classic    | medium     | with    |  39.3 % | 11.0 % |             0.19 |
 
+A puzzle that is made without a difficulty is made under the cap master, which does not ask for
+comfort, and its rating can be easy or medium all the same. The third table shows how many of 1,000
+puzzles at 4x4 and 6x6 and 300 at 8x8 for every size and style have these ratings, and how many of
+them are not comfortable for the techniques up to their rating: the share of those that fail the
+condition in any of its parts, and of those whose givens open fewer than three cells.
+
+| Size | Style      | Rating | Puzzles | Not comfortable | Fewer than three cells |
+| ---- | ---------- | ------ | ------: | --------------: | ---------------------: |
+| 4x4  | mixed      | easy   |     349 |          94.8 % |                 57.6 % |
+| 4x4  | mixed      | medium |     512 |          45.1 % |                 23.8 % |
+| 4x4  | sign-heavy | easy   |      93 |         100.0 % |                 96.8 % |
+| 4x4  | sign-heavy | medium |     507 |          51.5 % |                 19.3 % |
+| 4x4  | classic    | easy   |    1000 |           0.0 % |                  0.0 % |
+| 4x4  | classic    | medium |       0 |               – |                      – |
+| 6x6  | mixed      | easy   |      72 |          91.7 % |                 38.9 % |
+| 6x6  | mixed      | medium |     565 |          83.0 % |                 20.2 % |
+| 6x6  | sign-heavy | easy   |       8 |         100.0 % |                100.0 % |
+| 6x6  | sign-heavy | medium |     250 |          99.6 % |                 73.6 % |
+| 6x6  | classic    | easy   |     614 |          69.1 % |                  1.8 % |
+| 6x6  | classic    | medium |     371 |          36.9 % |                  0.8 % |
+| 8x8  | mixed      | easy   |       0 |               – |                      – |
+| 8x8  | mixed      | medium |      93 |          81.7 % |                 14.0 % |
+| 8x8  | sign-heavy | easy   |       0 |               – |                      – |
+| 8x8  | sign-heavy | medium |      19 |          94.7 % |                 73.7 % |
+| 8x8  | classic    | easy   |      57 |          75.4 % |                  0.0 % |
+| 8x8  | classic    | medium |     211 |          57.3 % |                  0.0 % |
+
 ### Texture
 
 The puzzles of `generate`: how many hands and signs they give, on average and with the smallest and
@@ -586,56 +658,56 @@ difficulty is one attempt under the cap master.
 
 | Size | Style      | Difficulty | Attempt | Longest | Reached | Per puzzle | The rule | Listed | `generate` | Longest |
 | ---- | ---------- | ---------- | ------: | ------: | ------: | ---------: | -------- | ------ | ---------: | ------: |
-| 4x4  | mixed      | easy       |    0.12 |    0.18 | 100.0 % |       0.12 | yes      | yes    |       0.12 |    0.16 |
-| 4x4  | mixed      | medium     |    0.18 |    0.32 |  56.1 % |       0.33 | yes      | yes    |       0.46 |    2.07 |
-| 4x4  | mixed      | hard       |    0.14 |    0.19 |   0.0 % |          – | no       | no     |          – |       – |
-| 4x4  | mixed      | expert     |    0.16 |    0.49 |  14.7 % |       1.12 | yes      | yes    |       1.12 |    4.78 |
-| 4x4  | mixed      | master     |    0.10 |    0.30 |   0.1 % |     101.02 | no       | no     |          – |       – |
-| 4x4  | sign-heavy | easy       |    0.18 |    0.30 | 100.0 % |       0.18 | yes      | yes    |       0.18 |    0.31 |
-| 4x4  | sign-heavy | medium     |    0.21 |    0.36 |  78.7 % |       0.27 | yes      | yes    |       0.30 |    1.12 |
+| 4x4  | mixed      | easy       |    0.12 |    0.24 | 100.0 % |       0.12 | yes      | yes    |       0.11 |    0.15 |
+| 4x4  | mixed      | medium     |    0.18 |    0.31 |  56.1 % |       0.31 | yes      | yes    |       0.31 |    1.59 |
+| 4x4  | mixed      | hard       |    0.08 |    0.12 |   0.0 % |          – | no       | no     |          – |       – |
+| 4x4  | mixed      | expert     |    0.10 |    0.31 |  14.7 % |       0.67 | yes      | yes    |       0.74 |    3.23 |
+| 4x4  | mixed      | master     |    0.10 |    0.29 |   0.1 % |      97.04 | no       | no     |          – |       – |
+| 4x4  | sign-heavy | easy       |    0.18 |    0.31 | 100.0 % |       0.18 | yes      | yes    |       0.17 |    0.24 |
+| 4x4  | sign-heavy | medium     |    0.21 |    0.27 |  78.7 % |       0.26 | yes      | yes    |       0.30 |    1.12 |
 | 4x4  | sign-heavy | hard       |    0.11 |    0.16 |   0.0 % |          – | no       | no     |          – |       – |
-| 4x4  | sign-heavy | expert     |    0.16 |    0.57 |  38.0 % |       0.43 | yes      | yes    |       0.42 |    1.80 |
-| 4x4  | sign-heavy | master     |    0.16 |    0.57 |   1.0 % |      16.46 | no       | no     |          – |       – |
-| 4x4  | classic    | easy       |    0.05 |    0.07 | 100.0 % |       0.05 | yes      | yes    |       0.05 |    0.08 |
-| 4x4  | classic    | medium     |    0.07 |    0.13 |   0.0 % |          – | no       | no     |          – |       – |
-| 4x4  | classic    | hard       |    0.04 |    0.06 |   0.0 % |          – | no       | no     |          – |       – |
-| 4x4  | classic    | expert     |    0.04 |    0.07 |   0.0 % |          – | no       | no     |          – |       – |
-| 4x4  | classic    | master     |    0.04 |    0.07 |   0.0 % |          – | no       | no     |          – |       – |
-| 6x6  | mixed      | easy       |    0.89 |    1.24 | 100.0 % |       0.89 | yes      | yes    |       0.88 |    1.58 |
-| 6x6  | mixed      | medium     |    1.21 |    1.88 |  81.8 % |       1.48 | yes      | yes    |       1.48 |    3.31 |
-| 6x6  | mixed      | hard       |    0.60 |    1.00 |  13.1 % |       4.59 | yes      | yes    |       3.95 |   16.75 |
-| 6x6  | mixed      | expert     |    0.80 |    2.49 |  25.9 % |       3.09 | yes      | yes    |       3.98 |   13.76 |
-| 6x6  | mixed      | master     |    1.22 |    5.72 |  11.4 % |      10.67 | yes      | yes    |      10.04 |   45.17 |
-| 6x6  | sign-heavy | easy       |    2.16 |    2.81 | 100.0 % |       2.16 | yes      | yes    |       1.64 |    2.53 |
-| 6x6  | sign-heavy | medium     |    1.62 |    2.54 |  92.9 % |       1.75 | yes      | yes    |       1.73 |    3.68 |
-| 6x6  | sign-heavy | hard       |    0.82 |    1.36 |  30.7 % |       2.67 | yes      | yes    |       3.60 |   25.22 |
-| 6x6  | sign-heavy | expert     |    2.58 |   12.79 |  54.3 % |       4.74 | yes      | yes    |       3.27 |   13.40 |
-| 6x6  | sign-heavy | master     |    2.17 |   11.02 |  45.0 % |       4.82 | yes      | yes    |       4.46 |   13.74 |
-| 6x6  | classic    | easy       |    0.30 |    0.53 | 100.0 % |       0.30 | yes      | yes    |       0.30 |    0.59 |
-| 6x6  | classic    | medium     |    0.45 |    0.73 |  32.2 % |       1.38 | yes      | yes    |       1.81 |    9.60 |
-| 6x6  | classic    | hard       |    0.35 |    0.74 |   0.0 % |          – | no       | no     |          – |       – |
-| 6x6  | classic    | expert     |    0.37 |    0.87 |   1.6 % |      23.79 | no       | no     |          – |       – |
-| 6x6  | classic    | master     |    0.40 |    0.91 |   0.1 % |     399.12 | no       | no     |          – |       – |
-| 8x8  | mixed      | easy       |   12.90 |   33.83 | 100.0 % |      12.90 | yes      | yes    |      10.18 |   32.15 |
-| 8x8  | mixed      | medium     |   11.83 |   33.70 |  97.7 % |      12.11 | yes      | yes    |      10.68 |   32.24 |
-| 8x8  | mixed      | hard       |    8.67 |   28.89 |  34.8 % |      24.91 | yes      | yes    |      26.92 |  220.99 |
-| 8x8  | mixed      | expert     |   12.39 |   47.39 |  52.0 % |      23.82 | yes      | yes    |      19.12 |  112.80 |
-| 8x8  | mixed      | master     |   11.84 |   37.45 |  33.5 % |      35.33 | yes      | yes    |      47.85 |  193.26 |
-| 8x8  | sign-heavy | easy       |   16.82 |   45.47 | 100.0 % |      16.82 | yes      | yes    |      13.98 |   45.34 |
-| 8x8  | sign-heavy | medium     |   18.44 |   50.72 |  99.3 % |      18.57 | yes      | yes    |      13.51 |   33.34 |
-| 8x8  | sign-heavy | hard       |   11.41 |   42.61 |  58.3 % |      19.56 | yes      | yes    |      21.26 |   89.38 |
-| 8x8  | sign-heavy | expert     |   21.11 |  104.83 |  74.7 % |      28.25 | yes      | yes    |      24.29 |   86.38 |
-| 8x8  | sign-heavy | master     |   25.56 |   90.47 |  73.4 % |      34.82 | yes      | yes    |      40.31 |  113.10 |
-| 8x8  | classic    | easy       |   11.87 |   43.30 | 100.0 % |      11.87 | yes      | yes    |      11.33 |   41.18 |
-| 8x8  | classic    | medium     |   10.67 |   31.96 |  68.9 % |      15.48 | yes      | yes    |      14.49 |   58.00 |
-| 8x8  | classic    | hard       |   11.27 |   50.82 |   2.7 % |     417.56 | no       | no     |          – |       – |
-| 8x8  | classic    | expert     |    7.89 |   29.27 |   7.6 % |     103.82 | no       | no     |          – |       – |
-| 8x8  | classic    | master     |    7.71 |   27.63 |   1.3 % |     593.14 | no       | no     |          – |       – |
+| 4x4  | sign-heavy | expert     |    0.17 |    0.74 |  38.0 % |       0.45 | yes      | yes    |       0.43 |    1.80 |
+| 4x4  | sign-heavy | master     |    0.17 |    0.64 |   1.0 % |      16.53 | no       | no     |          – |       – |
+| 4x4  | classic    | easy       |    0.04 |    0.06 | 100.0 % |       0.04 | yes      | yes    |       0.04 |    0.07 |
+| 4x4  | classic    | medium     |    0.06 |    0.14 |   0.0 % |          – | no       | no     |          – |       – |
+| 4x4  | classic    | hard       |    0.03 |    0.06 |   0.0 % |          – | no       | no     |          – |       – |
+| 4x4  | classic    | expert     |    0.04 |    0.06 |   0.0 % |          – | no       | no     |          – |       – |
+| 4x4  | classic    | master     |    0.03 |    0.05 |   0.0 % |          – | no       | no     |          – |       – |
+| 6x6  | mixed      | easy       |    1.14 |    1.74 | 100.0 % |       1.14 | yes      | yes    |       1.16 |    1.78 |
+| 6x6  | mixed      | medium     |    1.14 |    1.71 |  81.8 % |       1.39 | yes      | yes    |       1.83 |    4.91 |
+| 6x6  | mixed      | hard       |    0.82 |    1.16 |  13.1 % |       6.25 | yes      | yes    |       4.16 |   19.16 |
+| 6x6  | mixed      | expert     |    0.77 |    3.08 |  25.9 % |       2.97 | yes      | yes    |       3.07 |   14.27 |
+| 6x6  | mixed      | master     |    0.97 |    5.24 |  11.4 % |       8.44 | yes      | yes    |       8.56 |   52.90 |
+| 6x6  | sign-heavy | easy       |    1.47 |    2.57 | 100.0 % |       1.47 | yes      | yes    |       1.43 |    1.97 |
+| 6x6  | sign-heavy | medium     |    1.98 |    3.32 |  92.9 % |       2.13 | yes      | yes    |       2.53 |    6.28 |
+| 6x6  | sign-heavy | hard       |    0.77 |    1.02 |  30.7 % |       2.51 | yes      | yes    |       2.63 |   15.81 |
+| 6x6  | sign-heavy | expert     |    1.49 |    7.42 |  54.3 % |       2.75 | yes      | yes    |       3.06 |    9.96 |
+| 6x6  | sign-heavy | master     |    2.90 |   10.67 |  45.0 % |       6.46 | yes      | yes    |       5.38 |   18.25 |
+| 6x6  | classic    | easy       |    0.35 |    0.64 | 100.0 % |       0.35 | yes      | yes    |       0.35 |    0.59 |
+| 6x6  | classic    | medium     |    0.42 |    0.64 |  32.2 % |       1.29 | yes      | yes    |       1.41 |    5.91 |
+| 6x6  | classic    | hard       |    0.21 |    0.50 |   0.0 % |          – | no       | no     |          – |       – |
+| 6x6  | classic    | expert     |    0.22 |    0.46 |   1.6 % |      13.79 | no       | no     |          – |       – |
+| 6x6  | classic    | master     |    0.21 |    0.50 |   0.1 % |     214.19 | no       | no     |          – |       – |
+| 8x8  | mixed      | easy       |   11.47 |   44.33 | 100.0 % |      11.47 | yes      | yes    |       9.73 |   28.40 |
+| 8x8  | mixed      | medium     |   10.57 |   31.63 |  97.7 % |      10.82 | yes      | yes    |      10.31 |   29.79 |
+| 8x8  | mixed      | hard       |    8.65 |   29.03 |  34.8 % |      24.85 | yes      | yes    |      25.92 |  214.64 |
+| 8x8  | mixed      | expert     |   14.41 |   50.37 |  52.0 % |      27.71 | yes      | yes    |      18.63 |   92.60 |
+| 8x8  | mixed      | master     |   10.42 |   33.90 |  33.5 % |      31.11 | yes      | yes    |      30.78 |  105.77 |
+| 8x8  | sign-heavy | easy       |   11.96 |   32.40 | 100.0 % |      11.96 | yes      | yes    |      13.32 |   32.78 |
+| 8x8  | sign-heavy | medium     |   16.91 |   47.47 |  99.3 % |      17.02 | yes      | yes    |      13.34 |   51.51 |
+| 8x8  | sign-heavy | hard       |    9.07 |   29.16 |  58.3 % |      15.56 | yes      | yes    |      17.78 |   72.32 |
+| 8x8  | sign-heavy | expert     |   13.70 |   61.23 |  74.7 % |      18.33 | yes      | yes    |      16.36 |   59.44 |
+| 8x8  | sign-heavy | master     |   18.52 |   59.15 |  73.4 % |      25.23 | yes      | yes    |      26.11 |   79.84 |
+| 8x8  | classic    | easy       |    7.86 |   26.62 | 100.0 % |       7.86 | yes      | yes    |       7.06 |   24.54 |
+| 8x8  | classic    | medium     |    7.82 |   27.09 |  68.9 % |      11.36 | yes      | yes    |      12.52 |   48.60 |
+| 8x8  | classic    | hard       |    7.07 |   32.83 |   2.7 % |     261.98 | no       | no     |          – |       – |
+| 8x8  | classic    | expert     |   10.87 |   50.58 |   7.6 % |     143.05 | no       | no     |          – |       – |
+| 8x8  | classic    | master     |    7.55 |   28.09 |   1.3 % |     581.07 | no       | no     |          – |       – |
 
 The rule contradicts the capability table on no line.
 
-Drawing the full board, which every attempt starts with, takes 0.001 ms at 4x4, 0.030 ms at 6x6 and
-6.967 ms at 8x8 on average.
+Drawing the full board, which every attempt starts with, takes 0.001 ms at 4x4, 0.027 ms at 6x6 and
+6.345 ms at 8x8 on average.
 
 The logic solver alone, in microseconds, on the minimal puzzles of the same seeds in all styles
 together, by their ratings: the mean and the longest time to rate a puzzle with all its steps and
@@ -644,22 +716,22 @@ their reasons (`solve_with_difficulty`), and to say no more than whether the tec
 
 | Size | Rating  | Puzzles |  Rate | Longest | Solvable | Longest |
 | ---- | ------- | ------: | ----: | ------: | -------: | ------: |
-| 4x4  | easy    |     285 |   2.7 |     5.2 |      1.7 |     3.6 |
-| 4x4  | medium  |     192 |   3.3 |     7.7 |      2.1 |     3.4 |
-| 4x4  | expert  |     122 |  26.1 |    60.7 |     20.9 |   122.9 |
-| 4x4  | master  |       1 |  32.0 |    32.0 |     23.7 |    23.7 |
-| 6x6  | easy    |     138 |   6.8 |     9.4 |      4.6 |     6.3 |
-| 6x6  | medium  |     217 |   9.3 |    19.0 |      6.3 |    11.8 |
-| 6x6  | hard    |      23 |  11.7 |    14.8 |      8.2 |    10.6 |
-| 6x6  | expert  |      93 |  76.6 |   262.6 |     59.5 |   239.8 |
-| 6x6  | master  |      98 | 234.1 |  1080.2 |    199.6 |   778.3 |
-| 6x6  | unrated |      31 |  74.1 |   187.6 |     66.7 |   173.0 |
-| 8x8  | easy    |      20 |  12.4 |    20.9 |      9.3 |    19.7 |
-| 8x8  | medium  |     107 |  16.4 |    34.5 |     11.7 |    28.5 |
-| 8x8  | hard    |      13 |  20.1 |    29.8 |     15.3 |    23.0 |
-| 8x8  | expert  |      51 | 171.7 |   493.4 |    141.9 |   424.5 |
-| 8x8  | master  |      53 | 486.6 |  1770.2 |    451.0 |  1751.7 |
-| 8x8  | unrated |      56 | 200.3 |  1137.8 |    199.2 |  1052.7 |
+| 4x4  | easy    |     285 |   2.5 |     3.9 |      1.6 |     2.8 |
+| 4x4  | medium  |     192 |   3.0 |     3.9 |      1.9 |     2.7 |
+| 4x4  | expert  |     122 |  24.1 |    67.6 |     18.2 |    37.7 |
+| 4x4  | master  |       1 |  27.3 |    27.3 |     21.1 |    21.1 |
+| 6x6  | easy    |     138 |   6.5 |    12.9 |      4.4 |     7.0 |
+| 6x6  | medium  |     217 |   8.6 |    13.5 |      6.0 |    14.5 |
+| 6x6  | hard    |      23 |  11.1 |    15.5 |      7.6 |    10.6 |
+| 6x6  | expert  |      93 |  66.3 |   234.4 |     51.2 |   198.8 |
+| 6x6  | master  |      98 | 203.9 |   700.6 |    172.5 |   635.6 |
+| 6x6  | unrated |      31 |  65.3 |   169.9 |     58.6 |   151.5 |
+| 8x8  | easy    |      20 |  12.1 |    16.1 |      8.6 |    11.9 |
+| 8x8  | medium  |     107 |  16.1 |    36.0 |     11.4 |    25.8 |
+| 8x8  | hard    |      13 |  18.0 |    20.8 |     13.3 |    16.3 |
+| 8x8  | expert  |      51 | 166.1 |   798.5 |    138.3 |   705.4 |
+| 8x8  | master  |      53 | 480.7 |  1684.1 |    437.0 |  1616.7 |
+| 8x8  | unrated |      56 | 175.2 |   734.3 |    158.6 |   700.6 |
 
 <!-- guchopa-analysis report: end -->
 
