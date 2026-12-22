@@ -6,6 +6,7 @@
 mod certificates;
 mod comfort;
 mod common;
+mod counts;
 mod driver;
 mod examples;
 mod hints;

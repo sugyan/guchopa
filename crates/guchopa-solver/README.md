@@ -198,13 +198,16 @@ as `verify_step_with_marks`. The tests of this crate hold every step of the solv
 generated puzzles to the reader and to `first_step`, and the comfort condition to its
 definition written out on these lists.
 
-The solver answers six questions:
+The solver answers seven questions:
 
 - `solve_with_difficulty(puzzle)`: every step from the givens on, the solution if the steps
   reach it, and the `Difficulty`, which is the highest tier among the techniques of the steps. A
   puzzle that the techniques do not solve has no difficulty: it is unrated.
 - `solvable(puzzle)`: whether the techniques solve the puzzle. It builds no steps and no
   reasons and stops at the first board where no technique applies.
+- `count_steps(puzzle)`: the same, and how often each technique makes a step on the way, also as
+  cheap as that. `count_steps_up_to(puzzle, technique, most)` gives up as soon as the technique
+  makes more than `most` steps, for a generator that asks a puzzle to do with few of them.
 - `next_step(puzzle, placed)`: the first step on a board in progress.
 - `instances(puzzle, placed)`: every place on a board in progress where one of the techniques
   1 to 12 applies, each as the step that it would make, in the search order. The first of them

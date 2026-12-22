@@ -131,16 +131,20 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
 - `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`,
-  `next_step` and `instances`, `LogicConfig` and `SolveResult`. The driver takes the first
-  instance of the cheapest technique that looks at one line, or else the what-if with the
+  `count_steps`, `next_step` and `instances`, `LogicConfig` and `SolveResult`. The driver takes the
+  first instance of the cheapest technique that looks at one line, or else the what-if with the
   shortest chain, applies it and starts over; the difficulty is the highest tier among the
   steps. `instances` lists every instance of the techniques of a line on a board as steps, in
   the order of the driver; its first entry is the step of `next_step` whenever it has one.
-  These four serve both games: `LogicSolver` hands a puzzle of the three-hand game to
-  `logic/three.rs`. The other modules of `logic/` belong to the two-hand game, except for those
-  that are described below as shared. `next_step_with_marks` and `instances_with_marks` take
-  the eliminations of earlier steps as well, which only the three-hand game has. No question
-  is refused any more; the error `Unsupported` stays in the signatures for a further game.
+  `count_steps` counts the steps of a solution by their technique (`StepCounts`) without building
+  one, `count_steps_up_to` gives up when a technique makes too many, and `solvable` is the count
+  without the numbers. All of them go through the one driver, whose visitor can end the way;
+  `tests/logic/counts.rs` holds the counts to the steps. These questions serve both games:
+  `LogicSolver` hands a puzzle of the three-hand game to `logic/three.rs`. The other modules of
+  `logic/` belong to the two-hand game, except for those that are described below as shared.
+  `next_step_with_marks` and `instances_with_marks` take the eliminations of earlier steps as
+  well, which only the three-hand game has. No question is refused any more; the error
+  `Unsupported` stays in the signatures for a further game.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
   on a puzzle that is asked for as easy or medium (and on no other, whatever its rating turns
   out to be), for the techniques of a line up to the tier of the solver. A
