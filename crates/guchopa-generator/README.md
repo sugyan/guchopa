@@ -10,8 +10,8 @@ for by its difficulty. It keeps no clue that it can do without: when any one of 
 removed, it has several solutions or needs a harder technique than it was allowed. A puzzle that
 is asked for as easy or medium is also [*comfortable*](#comfort): it opens with at least three
 cells that can be deduced and does not lead a player from one single place to look to the next,
-and it keeps the clues that this takes. A puzzle that is made without a difficulty can be rated
-easy or medium as well, but nothing makes it comfortable.
+and it keeps the clues that this takes. A two-hand puzzle that is made without a difficulty can be
+rated easy or medium as well, but nothing makes it comfortable.
 
 ## Example
 
@@ -76,23 +76,28 @@ assert_eq!(generated.stats.attempts, 3);
 
 ## What is offered
 
-`generate` serves the two-hand game on boards of size 4, 6 and 8. For each size and style it
-offers the difficulties of this table, and a request without a difficulty wherever the table has
-a line:
+`generate` serves the two-hand game on boards of size 4, 6 and 8 and the three-hand game on
+boards of size 6 and 9. For each size and style it offers the difficulties of this table, and a
+request without a difficulty wherever the table has a line:
 
-| Size | `mixed` | `sign-heavy` | `classic` |
-|---|---|---|---|
-| 4 | easy, medium, expert | easy, medium, expert | easy |
-| 6 | easy to master | easy to master | easy, medium |
-| 8 | easy to master | easy to master | easy, medium |
+| Game | Size | `mixed` | `sign-heavy` | `classic` |
+|---|---|---|---|---|
+| two hands | 4 | easy, medium, expert | easy, medium, expert | easy |
+| two hands | 6 | easy to master | easy to master | easy, medium |
+| two hands | 8 | easy to master | easy to master | easy, medium |
+| three hands | 6 | easy to expert | easy to expert | easy |
+| three hands | 9 | easy to expert | easy, medium, hard | easy, hard, expert |
 
 Everything else is refused with `GenerateError::Unsupported` before a random number is drawn.
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.
 
+The three-hand game holds two things back. Its `master` puzzles are rated and explained by the
+logic solver, but not made. And its boards of 12x12 come from a chain that is not proven to reach
+every board, so no puzzles are made of them. Without a sign no puzzle of this game is medium,
+because every technique of that tier looks through one.
+
 The steps behind `generate` reach further than the table. `sample_solution`, `reduce` and
-`reduce_within` already work for the three-hand game, at every size of that game, and the logic
-solver rates its puzzles; `generate` does not serve that game yet. And `sample_solution` draws the boards of the
-two-hand game from 10x10 to 16x16, for which the table has no line yet.
+`reduce_within` work for every size of the three-hand game and for the two-hand game up to 16x16.
 
 The table is a decision with a rule behind it. A difficulty is listed for a size and a style
 when at least five in a hundred attempts under that cap are rated with it and a puzzle of it
@@ -106,6 +111,9 @@ table is a reason to look at both, and not by itself a reason to change the tabl
 [record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
 has the rule and the numbers of every line.
 
+These are the numbers of the rule for the two-hand game, and the reasons that follow are those of
+its lists.
+
 That is why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
 some need a what-if, and a long what-if is found by one attempt in a hundred with many signs
 and by fewer otherwise. Without signs few puzzles need a technique above `medium` at all: one
@@ -118,6 +126,9 @@ list lacks: about 1 in a hundred sign-heavy puzzles of size 4 and classic puzzle
 about 1 in 600 mixed puzzles of size 4, and about 11 in a hundred classic puzzles of size 8. A
 program that shows the rating of a puzzle must not look it up in the list.
 
+These are puzzles of two hands. A three-hand puzzle that is made without a difficulty is never
+harder than the last difficulty of its list.
+
 ## How a puzzle is made
 
 `generate` makes *attempts*. Each attempt takes its random numbers from where the one before
@@ -127,15 +138,16 @@ stopped:
    uniformly from the table of all valid lines, and starts over as soon as a row breaks a column.
    Every valid board has the same chance in each try, so the boards that come out are exactly
    uniformly distributed. The number of tries grows fast with the board: about 14 at 4x4, 700
-   at 6x6 and 144,000 at 8x8 with two hands, and 15,000 at 6x6 with three hands. The boards
-   above 8x8, which `generate` does not offer, are drawn in other ways, which
-   [Full boards](#full-boards) describes.
+   at 6x6 and 144,000 at 8x8 with two hands, and 15,000 at 6x6 with three hands. The boards of
+   9x9 are exactly uniform as well, but drawn in another way, and those above 9x9, which
+   `generate` does not offer, in a third one: [Full boards](#full-boards) describes them.
 2. **Every clue.** The board is given away completely: a hand in every cell and a sign on every
    edge. With three hands a sign says which hand wins, never just that the hands differ.
 3. **Removal under a cap.** `reduce_within` tries to take each clue away once, in a random
-   order. The *cap* is the difficulty that was asked for, or `master`, the highest tier, when
-   none was. A clue stays away when the puzzle without it passes these tests, and is put back
-   otherwise:
+   order. The *cap* is the difficulty that was asked for. When none was, it is `master`, the
+   highest tier, with two hands, and the last difficulty that the table lists for the size and
+   the style with three. A clue stays away when the puzzle without it passes these tests, and is
+   put back otherwise:
    - it still has exactly one solution, which the exact solver decides by counting up to two.
      This test is the cheapest one and comes first;
    - the logic solver with the techniques up to the cap, and with its default limits, still
@@ -181,6 +193,10 @@ This section is about the puzzles that are asked for as easy or medium. One that
 a difficulty is made under the cap `master` and is not held to the condition, whatever its
 rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
 medium, and 91.7 % and 83.0 % of these are not comfortable.
+
+This and the numbers below are about the two-hand game. The condition is the same with three hands,
+and there it also holds for a request without a difficulty where the list of the table ends at
+`easy`.
 
 A puzzle that is minimal for the easy techniques often leaves exactly one place to look at a
 time, and the next one only after that: the solver gets through, but a player has to find the
@@ -236,7 +252,7 @@ The `Style` sets the order of the removal:
 | `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 9 signs |
 | `Style::Classic` | `classic` | the signs are all removed, then the hands are tried | about 9 hands |
 
-The numbers are those of a request without a difficulty. An easy puzzle keeps the most clues,
+The numbers are those of a two-hand request without a difficulty. An easy puzzle keeps the most clues,
 as the section on comfort tells, and a master puzzle the fewest: about 3 hands and 7 signs in
 the mixed style at 6x6.
 
@@ -250,7 +266,7 @@ two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 ### Time
 
 Nothing in an attempt is approximated or cut short to save time: every removal is tested as
-described, and the measured times leave room. The
+described, and the measured times, which are those of the two-hand game, leave room. The
 [table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
 made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
 average there at 4x4 and 6x6. At 8x8 it took 7 to 19 milliseconds, of which 7 went into drawing the
@@ -270,12 +286,12 @@ longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mi
 | two hands | 10, 12, 14, 16 | chain of switch and cycle moves | randomised, not proven uniform |
 | three hands | 12 | chain of switch moves and trades | randomised, not proven uniform |
 
-`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with an exact method. No
-puzzle depends on the boards above 8x8 yet, because `generate` offers none of these sizes. Once
-it does, everything that decides which board the random numbers give is part of what a seed means:
-the order of the choices and of the draws for the squares, and the start of a chain, its moves,
-the order of its draws and the number of its proposals. A change to any of them then needs a new
-`GENERATOR_VERSION`.
+`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with an exact method.
+Everything that decides which board the random numbers give is part of what a seed means: for the
+squares, on which the three-hand puzzles of 9x9 depend, the order of the choices and of the draws.
+No puzzle depends on the boards above 9x9 yet, because `generate` offers none of these sizes. Once
+it does, the same is true of the start of a chain, its moves, the order of its draws and the number
+of its proposals. A change to any of this then needs a new `GENERATOR_VERSION`.
 
 ### Two hands
 
@@ -612,7 +628,13 @@ the sampler relies on two things about the chain that nothing above proves.
 ## Reproducibility
 
 The same seed, the same parameters and the same `GENERATOR_VERSION` give the same puzzle on every
-platform, natively and in WebAssembly.
+platform, natively and in WebAssembly. What a seed means is therefore made of everything that a
+puzzle comes out of, in either game: the draws of the full board, the order of the removal, the
+tests of the removal, and with them the techniques of the logic solver, their limits, the comfort
+condition and `MAX_WHAT_IF_STEPS`. A change that gives one seed another puzzle raises the version. A
+difficulty that the table did not list and lists now does not, with one exception: when it is the
+last one of a line of the three-hand game, it is the new cap of a request without a difficulty, and
+these puzzles change.
 
 - `GameRng::new(seed)` is ChaCha with 20 rounds. The seed fills the first eight bytes of the key
   in little-endian order and the rest of the key is zero.

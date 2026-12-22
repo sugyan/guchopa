@@ -23,9 +23,10 @@ Two games share the engine:
   joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
-  for "this side wins". The core types support this game from the start, and the logic solver
-  solves and rates it; a component that does not implement it yet must reject it with an explicit
-  error and never answer wrongly.
+  for "this side wins". The core types support this game from the start, the logic solver
+  solves and rates it, and the generator makes puzzles of it; a component that does not implement
+  it yet, which are the WebAssembly module, the command-line tool, the analysis and everything
+  under `packages/`, must reject it with an explicit error and never answer wrongly.
 
 ## Architecture
 
@@ -369,17 +370,16 @@ never add `rand` or `getrandom` to it.
   boards of 6x6 stay with the rows, because seeds of that size are in use. The other
   `sampled_sizes`, two hands from 10x10 to 16x16 and three hands at 12x12, come from the chain of
   `chain.rs`: randomised, not proven uniform. Every other size is refused with `NotSampled`.
-  `generate` offers fewer sizes than are drawn, and no size of the three-hand game, so a loop over
-  what can be generated goes over `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
+  `generate` offers fewer sizes than are drawn, so a loop over what can be generated goes over
+  `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
 - `squares.rs`: `FrequencySquares`, the squares of 6x6 and of 9x9 that hold rock, paper and
   scissors equally often in every line. How such a square can go on depends only on how often the
   columns hold every hand, so the squares are counted case by case, from the last row upwards, and
   drawn with equal probability; those without three equal hands in a row are the full boards of
   the three-hand game. The table of the counts is built on first use and shared for the rest of
   the process (4.6 MB at 9x9). A test derives every count of the table again, and others pin the
-  order of the choices and of the draws, which is part of what a seed means at 9x9. No puzzle
-  depends on it yet; once `generate` offers 9x9 with three hands, a change to it needs a new
-  `GENERATOR_VERSION`.
+  order of the choices and of the draws, which is part of what a seed means at 9x9: the puzzles of
+  three hands at that size depend on it, so a change to it needs a new `GENERATOR_VERSION`.
 - `chain.rs`: `SwitchChain`, a Markov chain on full boards, for both games. A move is refused
   when a line would then hold three equal hands. A switch move exchanges the two hands of a
   checkerboard at the crossings of two rows and two columns. With two hands one proposal in
@@ -416,21 +416,27 @@ never add `rand` or `getrandom` to it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
   every game, size and style. The table is a decision, and a rule is its reason: enough
   attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
-  `docs/logic-solver-analysis.md` has the rule with its numbers, and
+  `docs/logic-solver-analysis.md` has the rule with its numbers for the two-hand game, and
   `guchopa-analysis report yield --times` measures both. Nobody changes the table on the
   strength of a measurement alone: a line on which the rule and the table disagree is reported
-  and decided first.
+  and decided first. The three-hand game never lists `master` and holds the boards of 12x12 back.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
-  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
-  the table does not list is refused before a random number is drawn
-  (`GeneratorParams::is_offered`), which includes three hands until the generator serves that
-  game and the boards above 8x8, although `sample_solution` draws them. `generate` makes
-  attempts, each from where the random numbers of the one before stopped: a full board, the
-  removal under the cap (the difficulty of the request, or `master` without one) and the rating
-  by the logic solver with its default limits. Without a difficulty the first attempt is the puzzle; with
-  one, the first attempt whose rating is that difficulty. After `MAX_ATTEMPTS` the error is
-  `TargetNotReached` with the ratings that were seen. `supported_sizes` lists the sizes of a
-  game that the table has.
+  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS`, `MAX_WHAT_IF_STEPS` and
+  `GENERATOR_VERSION`. A request that the table does not list is refused before a random number is
+  drawn (`GeneratorParams::is_offered`), which includes the larger boards that `sample_solution`
+  draws. `generate` makes attempts, each from where the random numbers of the one before stopped:
+  a full board, the removal under the cap and the rating by the logic solver with its default
+  limits. The cap is the difficulty of the request; without one it is `master` with two hands and
+  the last difficulty of the line of the table with three (`GeneratorParams::cap`). Without a
+  difficulty the first attempt is the puzzle; with one, the first attempt whose rating is that
+  difficulty. After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
+  `supported_sizes` lists the sizes of a game that the table has.
+- What a seed means is fixed in both games. For three hands it is made of the draws of the board
+  (rows at 6x6, squares at 9x9), the order of the removal and its test, which rests on the
+  techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig`, the comfort condition and
+  `MAX_WHAT_IF_STEPS`. A change to any of them needs a new `GENERATOR_VERSION`, and so does a new
+  last difficulty of a line of the table, because it moves the puzzles without a difficulty. A
+  request that was refused before needs none.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
   read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
   crate, this crate lists itself as a dev-dependency with the feature.
@@ -438,7 +444,8 @@ never add `rand` or `getrandom` to it.
   generators, among them one that repeats its first numbers, so that no attempt of `generate`
   differs from the first.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
-  with its rating and its number of attempts. A change that gives a seed another puzzle raises
+  with its rating and its number of attempts; for three hands there is one for every request that
+  the table offers, and a test asks for it. A change that gives a seed another puzzle raises
   `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
   change to the ladder of the logic solver, to a technique, to a limit of `LogicConfig` or to
   the comfort condition moves the puzzles as well, because the removal asks the solver.
@@ -468,8 +475,10 @@ for the target `wasm32` only.
   `serve_info`, which read the request from any `serde` deserializer and write the answer to
   any serializer. Requests are read strictly with `from_map`, and an optional field is left
   out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
-  puzzle itself before it calls the solver, and refuses the three-hand game itself, whatever
-  the solver knows of it. Every failure maps to one code of the contract.
+  puzzle itself before it calls the solver. The module serves the two-hand game only: `generate`
+  and `hint` refuse the other one themselves, whatever the generator and the solver know of it,
+  and `info` leaves its lines of the capability table out. Every failure maps to one code of the
+  contract.
 - `src/bindings.rs` (`wasm32` only): the three exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
@@ -510,7 +519,7 @@ board, which is a second file in the text format and defaults to the givens, in 
 
 All commands serve the two-hand game only: a puzzle of the three-hand game is refused with an
 explicit message, although the exact solver could solve it, until the whole tool supports that
-game. A failure is a message on standard error that starts with `guchopa:` and the exit status
+game, and `generate` asks for two hands and lists what is offered of them. A failure is a message on standard error that starts with `guchopa:` and the exit status
 1; the program does not panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.

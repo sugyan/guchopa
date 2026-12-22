@@ -19,7 +19,8 @@ pub struct Capability {
     pub style: Style,
     /// The difficulties that can be asked for, from the easiest to the
     /// hardest. There is at least one. A puzzle that is made without a
-    /// difficulty can have any rating, also one that is not listed here.
+    /// difficulty can have a rating that is not listed here: any other one
+    /// with two hands, and one below the last of the list with three.
     pub difficulties: &'static [Difficulty],
 }
 
@@ -33,18 +34,40 @@ const fn two(size: u8, style: Style, difficulties: &'static [Difficulty]) -> Cap
     }
 }
 
+/// A line of the table for the three-hand game.
+const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> Capability {
+    Capability {
+        rules: Rules {
+            hands: Hands::Three,
+        },
+        size,
+        style,
+        difficulties,
+    }
+}
+
 /// The table.
 ///
 /// It is a decision of the project, and a rule is its reason: enough
 /// attempts have to reach a difficulty, and a puzzle of it must not take
 /// too long to find. The rule is written down in
-/// `docs/logic-solver-analysis.md`, with the numbers for every line and
-/// the reasons why some lists have a gap or stop early. The command
-/// `report yield --times` of `guchopa-analysis` measures both parts of the
-/// rule for every size, style and tier and says where the rule and the
-/// table disagree. A measurement that contradicts the table is a reason to
-/// look at both, and not by itself a reason to change the table.
-const TABLE: [Capability; 9] = [
+/// `docs/logic-solver-analysis.md`, with the numbers for every line of the
+/// two-hand game and the reasons why some lists have a gap or stop early.
+/// The command `report yield --times` of `guchopa-analysis` measures both
+/// parts of the rule for every size, style and tier of that game and says
+/// where the rule and the table disagree. A measurement that contradicts the
+/// table is a reason to look at both, and not by itself a reason to change
+/// the table.
+///
+/// The three-hand game holds back the difficulty master, whatever its share
+/// is, and the boards of 12x12, which come from a chain that is not proven to
+/// reach every board. Without a sign no puzzle of that game is medium,
+/// because every technique of that tier looks through one. The last
+/// difficulty of a line of that game is also the cap of a request without a
+/// difficulty: with another one, the seeds of these requests give other
+/// puzzles, which is a new
+/// [`GENERATOR_VERSION`](crate::GENERATOR_VERSION).
+const TABLE: [Capability; 15] = [
     two(4, Style::Mixed, &[Easy, Medium, Expert]),
     two(4, Style::SignHeavy, &[Easy, Medium, Expert]),
     two(4, Style::Classic, &[Easy]),
@@ -54,6 +77,12 @@ const TABLE: [Capability; 9] = [
     two(8, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(8, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
     two(8, Style::Classic, &[Easy, Medium]),
+    three(6, Style::Mixed, &[Easy, Medium, Hard, Expert]),
+    three(6, Style::SignHeavy, &[Easy, Medium, Hard, Expert]),
+    three(6, Style::Classic, &[Easy]),
+    three(9, Style::Mixed, &[Easy, Medium, Hard, Expert]),
+    three(9, Style::SignHeavy, &[Easy, Medium, Hard]),
+    three(9, Style::Classic, &[Easy, Hard, Expert]),
 ];
 
 /// Everything that [`generate`](crate::generate) offers: one entry for
@@ -63,10 +92,12 @@ const TABLE: [Capability; 9] = [
 ///
 /// The entries are ordered by the game, then by the size, then by the
 /// style in the order of [`Style::ALL`]. A game, a size or a style that
-/// reaches no difficulty has no entry. The three-hand game has none yet,
-/// because the generator does not serve it. The boards above 8x8 have none
-/// yet either, although [`sample_solution`](crate::sample_solution) draws
-/// them.
+/// reaches no difficulty has no entry. The boards of the two-hand game above
+/// 8x8 and those of the three-hand game above 9x9 have none, although
+/// [`sample_solution`](crate::sample_solution) draws them.
+///
+/// The three-hand game never lists [`Difficulty::Master`]: its master puzzles
+/// are rated and explained, but not made.
 ///
 /// ```
 /// use guchopa_generator::{Style, capabilities};
@@ -146,6 +177,19 @@ mod tests {
         };
         assert_eq!(capability(two, 10, Style::Mixed), None);
         assert_eq!(capability(two, 5, Style::Mixed), None);
-        assert_eq!(capability(three, 6, Style::Mixed), None);
+        assert_eq!(capability(three, 8, Style::Mixed), None);
+        assert_eq!(capability(three, 12, Style::Mixed), None);
+    }
+
+    #[test]
+    fn the_three_hand_game_lists_no_master_puzzle_and_no_medium_one_without_signs() {
+        for entry in TABLE
+            .iter()
+            .filter(|entry| entry.rules.hands == Hands::Three)
+        {
+            assert!(!entry.difficulties.contains(&Master), "{entry:?}");
+            let medium = entry.difficulties.contains(&Medium);
+            assert!(!(medium && entry.style == Style::Classic), "{entry:?}");
+        }
     }
 }
