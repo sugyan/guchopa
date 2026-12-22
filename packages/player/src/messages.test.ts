@@ -331,11 +331,25 @@ describe("hint texts", () => {
   });
 
   it("counts the completions of a line", () => {
-    expect(hints.lineEnumeration({ line: col, total: 1 })).toBe(
-      "Column 6 can be completed in one way only.",
+    const needs = [
+      { hand: "rock", count: 2 },
+      { hand: "paper", count: 1 },
+    ];
+    expect(hints.lineEnumeration({ line: col, total: 1, needs, signs: [] })).toBe(
+      "Column 6 needs 2 more rock and 1 more paper. Without three equal hands in a row, " +
+        "it can be completed in one way only.",
     );
-    expect(hints.lineEnumeration({ line: row, total: 3 })).toBe(
-      "Row 1 can be completed in 3 ways only. They agree in the marked cells.",
+    const equal = { sign: "same", pair: [at(0, 0), at(0, 1)] } as const;
+    const different = { sign: "differ", pair: [at(0, 3), at(0, 4)] } as const;
+    expect(hints.lineEnumeration({ line: row, total: 3, needs, signs: [equal] })).toBe(
+      "Row 1 needs 2 more rock and 1 more paper. With the =\u00a0sign between columns 1 and 2, " +
+        "and without three equal hands in a row, it can be completed in 3 ways only. " +
+        "They agree in the marked cells.",
+    );
+    expect(hints.lineEnumeration({ line: row, total: 2, needs, signs: [equal, different] })).toBe(
+      "Row 1 needs 2 more rock and 1 more paper. With the =\u00a0sign between columns 1 and 2 " +
+        "and the ×\u00a0sign between columns 4 and 5, and without three equal hands in a row, " +
+        "it can be completed in 2 ways only. They agree in the marked cells.",
     );
     expect(hints.completion(["rock", "paper", "paper", "rock"])).toBe("rock, paper, paper, rock");
   });

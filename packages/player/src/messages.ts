@@ -60,6 +60,12 @@ export interface HintCappedPair {
   cap: Cell;
 }
 
+/** A sign of a line between the two cells that it joins. */
+export interface HintSign {
+  sign: "same" | "differ";
+  pair: CellPair;
+}
+
 /**
  * Everything the hints say. The texts are built from structured parameters:
  * lines and cells with zero-based numbers, and the names of hands as the
@@ -181,8 +187,20 @@ export interface HintMessages {
    * three cells of each group, the groups in the order of the line.
    */
   groupCount(parts: HandCount & { groups: readonly (readonly Cell[])[] }): string;
-  /** The line can be completed in `total` ways only. */
-  lineEnumeration(parts: { line: Line; total: number }): string;
+  /**
+   * The line can be completed in `total` ways only, one or more, which the
+   * frame lists after this text. What rules every other way out is said as
+   * well, so that a reader can go through them: how many cells each hand
+   * still `needs`, the `signs` of the line with an empty end, which can be
+   * none and are marked on the board, and the rule against three equal hands
+   * in a row.
+   */
+  lineEnumeration(parts: {
+    line: Line;
+    total: number;
+    needs: readonly { hand: string; count: number }[];
+    signs: readonly HintSign[];
+  }): string;
   /** The accessible name of one completion: the names of its hands in line order. */
   completion(hands: readonly string[]): string;
 
@@ -533,8 +551,8 @@ const hints: HintMessages = {
     "group-count": {
       name: "Counting groups",
       description:
-        "Some groups of empty cells must hold a hand at least once. " +
-        "Count them against what the line may still take.",
+        "Some groups of empty cells need a hand at least once each. When they use up all that " +
+        "the line may still take, its other cells get none.",
     },
     "balanced-block": {
       name: "Balanced block",
@@ -683,11 +701,21 @@ const hints: HintMessages = {
       `and no other cell of the ${lineNoun(line)} can be ${hand}.`
     );
   },
-  lineEnumeration: ({ line, total }) =>
-    total === 1
-      ? `${capitalised(lineName(line))} can be completed in one way only.`
-      : `${capitalised(lineName(line))} can be completed in ${total} ways only. ` +
-        `They agree in the marked cells.`,
+  lineEnumeration: ({ line, total, needs, signs }) => {
+    const missing = listed(needs.map(({ hand, count }) => `${count} more ${hand}`));
+    const joined = signs.map(
+      ({ sign, pair }) => `the ${SIGNS[sign]}\u00a0sign between ${placesIn(line, pair)}`,
+    );
+    const limits =
+      joined.length === 0
+        ? "Without three equal hands in a row"
+        : `With ${listed(joined)}, and without three equal hands in a row`;
+    const ways =
+      total === 1
+        ? "it can be completed in one way only."
+        : `it can be completed in ${total} ways only. They agree in the marked cells.`;
+    return `${capitalised(lineName(line))} needs ${missing}. ${limits}, ${ways}`;
+  },
   completion: (hands) => hands.join(", "),
 
   assumptionTitle: "Suppose…",

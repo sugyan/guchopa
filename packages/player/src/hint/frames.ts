@@ -248,6 +248,7 @@ function premise(
     }
     case "balanced-block":
       return { cells: reason.cells, edges: [...reason.blocks, ...reason.pairs] };
+    // What limits the completions depends on the board: see `openSigns`.
     case "line-enumeration":
       return {};
   }
@@ -309,6 +310,19 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const signs = edge.dir === "right" ? puzzle.signs.right : puzzle.signs.down;
     const sign = signs[edge.row]?.[edge.col];
     return sign === "same" || sign === "differ" ? sign : unsupported("an edge without = or x");
+  }
+
+  /** The signs of a line that still say something about an empty cell of `board`, in line order. */
+  function openSigns(line: Line, board: Grid): Edge[] {
+    const dir = "row" in line ? "right" : "down";
+    const signs = puzzle.signs[dir];
+    return lineCells(line, puzzle.size)
+      .map((cell): Edge => ({ ...cell, dir }))
+      .filter(
+        (edge) =>
+          signs[edge.row]?.[edge.col] != null &&
+          edgeEnds(edge).some((cell) => handAt(board, cell) === null),
+      );
   }
 
   function handCount(line: Line, hand: Hand, count: number): HandCount {
@@ -519,8 +533,23 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         const at = lineCells(line, puzzle.size);
         const positions = (wanted: (cell: Cell) => boolean) =>
           at.flatMap((cell, position) => (wanted(cell) ? [position] : []));
+        const needs = ([0, 1] as const)
+          .map((hand) => ({
+            hand: name(hand),
+            count:
+              quota(puzzle.rules, puzzle.size) -
+              at.filter((cell) => handAt(board, cell) === hand).length,
+          }))
+          .filter(({ count }) => count > 0);
+        const signs = openSigns(line, board).map((edge) => ({
+          sign: signOn(edge),
+          pair: pairOf(edge),
+        }));
         return [
-          { kind: "text", text: hints.lineEnumeration({ line, total: reason.total }) },
+          {
+            kind: "text",
+            text: hints.lineEnumeration({ line, total: reason.total, needs, signs }),
+          },
           {
             kind: "completions",
             rows: [...reason.completions]
@@ -699,6 +728,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
                 pieces: explain(reason, step.actions, boardCells),
                 highlight: {
                   ...premise(reason, step.actions),
+                  ...(reason.kind === "line-enumeration"
+                    ? { edges: openSigns(line, boardCells) }
+                    : {}),
                   targets: step.actions.map((action) => action.cell),
                   ghosts: step.actions,
                 },

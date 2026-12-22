@@ -22,6 +22,7 @@ export type {
   HandCount,
   HintCappedPair,
   HintFlaw,
+  HintSign,
   HelpMessages,
   HintMessages,
   HintPlacement,

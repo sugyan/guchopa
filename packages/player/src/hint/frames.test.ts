@@ -10,6 +10,7 @@ import type { SymbolSet } from "../symbols/types.js";
 import { fixtures } from "../testing/fixtures.js";
 import { reordered } from "../testing/reorder.js";
 import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.js";
+import { parseGrid } from "../testing/text.js";
 import { verifyImplication } from "../testing/verify-step.js";
 import { hasHints, hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
 
@@ -337,7 +338,10 @@ describe("simple steps", () => {
     const [intro, completions, conclusion] = frame.pieces;
     expect(intro).toEqual({
       kind: "text",
-      text: "Row 7 can be completed in 3 ways only. They agree in the marked cells.",
+      text:
+        "Row 7 needs 2 more rock and 4 more paper. With the =\u00a0sign between columns 2 and 3, " +
+        "and without three equal hands in a row, it can be completed in 3 ways only. " +
+        "They agree in the marked cells.",
     });
     if (completions?.kind !== "completions") throw new Error("no completions");
     const { reason } = sampleSteps.lineEnumeration.step;
@@ -351,6 +355,48 @@ describe("simple steps", () => {
       text: "So the cells in columns 1 and 4 must be paper, and the cell in column 3 must be rock.",
     });
     expect(frame.highlight.cells).toBeUndefined();
+    // The sign that the text names is marked on the board.
+    expect(frame.highlight.edges).toEqual([{ row: 6, col: 1, dir: "right" }]);
+  });
+
+  test("an enumeration names and marks the signs of its line that have an empty end, and no other", () => {
+    // Row 8 of the fixture has an = sign and an × sign. A sign with both of
+    // its ends filled says nothing more about the row. The frame tells what
+    // a step says, so the steps here need not be right about the row.
+    const { easy8 } = fixtures;
+    const line = { row: 7 };
+    const enumerated = (cells: string) => {
+      const board = parseGrid(cells);
+      const hands = defined(easy8.solution[7]);
+      const empty = hands.flatMap((_, col) => (board[7]?.[col] === null ? [col] : []));
+      const step: Step = {
+        technique: "line-enumeration",
+        actions: empty.map((col) => ({ kind: "place", cell: at(7, col), hand: hands[col] ?? 0 })),
+        reason: { kind: "line-enumeration", line, total: 1, completions: [hands] },
+      };
+      const frame = defined(
+        hintFrames(step, {
+          puzzle: easy8.puzzle,
+          cells: board,
+          symbols: handSymbols,
+          messages: defaultMessages,
+        })[1],
+      );
+      return { text: texts(frame)[0], edges: frame.highlight.edges };
+    };
+    const rest = "...R.... / ........ / ........ / ........ / ........ / ........ / ........ / ";
+    expect(enumerated(`${rest}.PP.P...`)).toEqual({
+      text:
+        "Row 8 needs 4 more rock and 1 more paper. With the ×\u00a0sign between columns 6 and 7, " +
+        "and without three equal hands in a row, it can be completed in one way only.",
+      edges: [{ row: 7, col: 5, dir: "right" }],
+    });
+    expect(enumerated(`${rest}..P.PRP.`)).toEqual({
+      text:
+        "Row 8 needs 3 more rock and 1 more paper. With the =\u00a0sign between columns 2 and 3, " +
+        "and without three equal hands in a row, it can be completed in one way only.",
+      edges: [{ row: 7, col: 1, dir: "right" }],
+    });
   });
 });
 
@@ -1319,8 +1365,8 @@ describe("a group-count", () => {
   test("tells every kind of group in a frame of its own, then the count", () => {
     expect(framesOf(groupCount).map((frame) => texts(frame))).toEqual([
       [
-        "Some groups of empty cells must hold a hand at least once. " +
-          "Count them against what the line may still take.",
+        "Some groups of empty cells need a hand at least once each. When they use up all that " +
+          "the line may still take, its other cells get none.",
         "Look at column 4.",
       ],
       [
