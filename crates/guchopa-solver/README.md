@@ -189,7 +189,8 @@ step was found on, with nothing but the puzzle and the placed cells and with no 
 solver, down to every move of a what-if. `first_step` follows the definition of the solver to
 the letter and returns the step that a solver has to take first on a board, and `instances`
 lists every instance of the techniques 1 to 12 on a board by the same definition; both are slow
-and exist to be compared with. The tests of this crate hold every step of the solver on
+and exist to be compared with. For the three-hand game each of them has a form with marks, such
+as `verify_step_with_marks`. The tests of this crate hold every step of the solver on
 generated puzzles to the reader and to `first_step`, and the comfort condition to its
 definition written out on these lists.
 

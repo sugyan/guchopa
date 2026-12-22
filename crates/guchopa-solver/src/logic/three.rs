@@ -48,14 +48,14 @@ use super::LogicConfig;
 use super::marks::Marks;
 use super::step::Step;
 
-mod cells;
+pub(super) mod cells;
 #[cfg(test)]
 mod oracle;
-mod state;
-mod table;
-mod techniques;
+pub(super) mod state;
+pub(super) mod table;
+pub(super) mod techniques;
 #[cfg(test)]
-mod testing;
+pub(super) mod testing;
 
 pub(super) use techniques::Instance;
 

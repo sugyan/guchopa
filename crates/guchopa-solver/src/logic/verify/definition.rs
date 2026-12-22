@@ -20,11 +20,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, violations};
 
+use super::three::{self, Known};
 use super::{Groups, Reading, View, conclusions, relied_on};
-use crate::logic::LogicConfig;
 use crate::logic::step::{
     Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Technique,
 };
+use crate::logic::{LogicConfig, Marks};
 
 /// The techniques that look at a single line, in the order of the ladder.
 const IN_LINE: [Technique; 12] = [
@@ -58,16 +59,36 @@ const HANDS: [(Hand, Hand); 2] = [(Hand::Rock, Hand::Paper), (Hand::Paper, Hand:
 /// The tests compare the steps of the solver with this one. It is slow: a
 /// what-if follows every assumption on the board to its end.
 ///
+/// A board of the three-hand game is read without a mark; see
+/// [`first_step_with_marks`].
+///
 /// # Panics
 ///
-/// Panics if the puzzle is one of the three-hand game or if `placed` and
-/// the puzzle differ in size.
+/// Panics if `placed` and the puzzle differ in size.
 pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Option<Step> {
-    assert_eq!(
-        puzzle.rules().hands,
-        Hands::Two,
-        "the definition is the one of the two-hand game"
-    );
+    first_step_with_marks(puzzle, placed, &Marks::new(puzzle.size()), config)
+}
+
+/// The step of [`first_step`] on a board on which earlier steps have ruled
+/// out the hands of `marks`.
+///
+/// The two-hand game has no marks, and none are read there. For the
+/// three-hand game this follows the techniques that the solver knows.
+///
+/// # Panics
+///
+/// Panics if `placed` or, with three hands, `marks` and the puzzle differ in
+/// size.
+pub fn first_step_with_marks(
+    puzzle: &Puzzle,
+    placed: &Grid,
+    marks: &Marks,
+    config: &LogicConfig,
+) -> Option<Step> {
+    if puzzle.rules().hands == Hands::Three {
+        let mut steps = instances_with_marks(puzzle, placed, marks, config);
+        return (!steps.is_empty()).then(|| steps.swap_remove(0));
+    }
     assert_eq!(
         placed.size(),
         puzzle.size(),
@@ -106,28 +127,47 @@ pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Optio
     })
 }
 
-/// Every instance of the techniques that look at a single line and that
-/// `config` allows on the board of `puzzle` when the cells of `placed` are
-/// known, each as the step that it makes, in the order of the solver: by
-/// technique in the order of the ladder, then by line with the rows before
-/// the columns, then in the order in which the technique scans the line.
+/// Every instance of the techniques other than the two what-if techniques
+/// that `config` allows on the board of `puzzle` when the cells of `placed`
+/// are known, each as the step that it makes, in the order of the solver:
+/// by technique in the order of the ladder and then in the order in which
+/// the technique goes through the board.
 ///
 /// This is the list that [`LogicSolver::instances`] has to return, written
 /// down by the definition of each technique and without the code of the
 /// solver.
 ///
+/// A board of the three-hand game is read without a mark; see
+/// [`instances_with_marks`].
+///
 /// [`LogicSolver::instances`]: crate::logic::LogicSolver::instances
 ///
 /// # Panics
 ///
-/// Panics if the puzzle is one of the three-hand game or if `placed` and
-/// the puzzle differ in size.
+/// Panics if `placed` and the puzzle differ in size.
 pub fn instances(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Vec<Step> {
-    assert_eq!(
-        puzzle.rules().hands,
-        Hands::Two,
-        "the definition is the one of the two-hand game"
-    );
+    instances_with_marks(puzzle, placed, &Marks::new(puzzle.size()), config)
+}
+
+/// The list of [`instances`] on a board on which earlier steps have ruled
+/// out the hands of `marks`.
+///
+/// The two-hand game has no marks, and none are read there.
+///
+/// # Panics
+///
+/// Panics if `placed` or, with three hands, `marks` and the puzzle differ in
+/// size.
+pub fn instances_with_marks(
+    puzzle: &Puzzle,
+    placed: &Grid,
+    marks: &Marks,
+    config: &LogicConfig,
+) -> Vec<Step> {
+    if puzzle.rules().hands == Hands::Three {
+        let known = Known::new(puzzle, placed, marks).unwrap_or_else(|error| panic!("{error}"));
+        return three::definition::instances(known, config);
+    }
     assert_eq!(
         placed.size(),
         puzzle.size(),

@@ -69,6 +69,43 @@
 //! [`verify_step`] also compares the technique of a step with its reason
 //! and with the configuration of the solver.
 //!
+//! # Three hands
+//!
+//! What is known about a board of the three-hand game is its placed cells
+//! and the marks of the earlier steps ([`Marks`]), and most of a reason is
+//! about hands that an empty cell *cannot* hold. Each comes with a
+//! certificate, an [`Exclusion`](crate::logic::Exclusion), and the reader
+//! checks it down to the last certificate that it rests on:
+//!
+//! - `noted`: the hand is marked in the cell;
+//! - `quota`: the line holds the cell, and the listed cells are the placed
+//!   cells of the line with the hand, all of them and as many as the quota
+//!   allows or more;
+//! - `triple`: the two listed cells hold the hand and are three consecutive
+//!   cells of one line together with the cell;
+//! - `differ`: the edge carries `differ`, and its other end holds the hand;
+//! - `pair-quota`: the edge carries `=`, its other end is empty, the line is
+//!   the one of the edge, and the listed cells are the placed cells of the
+//!   line with the hand, one fewer than the quota;
+//! - `pair-capped`: the edge as before, and the cap lies in its line, next
+//!   to the pair, and holds the hand;
+//! - `linked`: the edge carries `=` or a sign that names the winner, `via`
+//!   is its other end and is empty, the hand is the one that the sign
+//!   forces there, and the inner certificate rules that hand out in `via`.
+//!
+//! A `last-hand` holds when its two certificates rule out the two other
+//! hands of the empty cell, and a `last-place` when its cells are the placed
+//! cells of the line with the hand and the empty cells that it does not
+//! block are exactly as many as the line still needs. The largest reach of
+//! a certificate in the reason decides which of the three techniques with
+//! that reason the step belongs to.
+//!
+//! A cell can have several certificates for the same hand. The reader
+//! accepts every valid one and cannot tell whether it is the one that the
+//! definition of the solver keeps.
+//!
+//! # What the reader cannot see
+//!
 //! A reason can pass the reader and still not be the one that the solver
 //! has to give: the reader cannot see whether an earlier line has an
 //! instance too, or whether another assumption has a shorter chain.
@@ -78,18 +115,24 @@
 
 use guchopa_core::{Cell, Edge, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, violations};
 
-use super::LogicConfig;
 use super::step::{Action, Contradiction, Implication, Reason, Step, Technique, Witness};
+use super::{LogicConfig, Marks};
 
 mod definition;
+mod three;
 
-pub use definition::{first_step, instances};
+pub use definition::{first_step, first_step_with_marks, instances, instances_with_marks};
+
+use three::Known;
 
 /// Checks a step that a solver with the configuration `config` found on
 /// the board `placed` of `puzzle`: the technique is the one of the reason
 /// and one that the configuration allows, a chain and a list of completions
 /// are no longer than the configuration says, and the reason is a
 /// certificate for the actions as [`verify_reason`] defines it.
+///
+/// A board of the three-hand game is read without a mark; see
+/// [`verify_step_with_marks`].
 ///
 /// # Errors
 ///
@@ -100,6 +143,29 @@ pub fn verify_step(
     step: &Step,
     config: &LogicConfig,
 ) -> Result<(), String> {
+    verify_step_with_marks(puzzle, placed, &Marks::new(puzzle.size()), step, config)
+}
+
+/// Checks a step like [`verify_step`], on a board on which earlier steps
+/// have ruled out the hands of `marks`.
+///
+/// In a solution of the three-hand game these are the eliminations of the
+/// steps before this one. The two-hand game has no marks, and none are read
+/// there.
+///
+/// # Errors
+///
+/// Returns what is wrong with the step.
+pub fn verify_step_with_marks(
+    puzzle: &Puzzle,
+    placed: &Grid,
+    marks: &Marks,
+    step: &Step,
+    config: &LogicConfig,
+) -> Result<(), String> {
+    if puzzle.rules().hands == Hands::Three {
+        return three::verify_step(Known::new(puzzle, placed, marks)?, step, config);
+    }
     let technique = match &step.reason {
         Reason::Pair { .. } => Technique::Pair,
         Reason::Sandwich { .. } => Technique::Sandwich,
@@ -156,6 +222,9 @@ pub fn verify_step(
 /// board `placed` of `puzzle`, as the documentation of this module spells
 /// out.
 ///
+/// A board of the three-hand game is read without a mark; see
+/// [`verify_reason_with_marks`].
+///
 /// # Errors
 ///
 /// Returns what is wrong: the first cell, edge, count or action that does
@@ -166,8 +235,26 @@ pub fn verify_reason(
     actions: &[Action],
     reason: &Reason,
 ) -> Result<(), String> {
-    if puzzle.rules().hands != Hands::Two {
-        return Err("the reader knows the two-hand game only".to_owned());
+    verify_reason_with_marks(puzzle, placed, &Marks::new(puzzle.size()), actions, reason)
+}
+
+/// Checks a reason like [`verify_reason`], on a board on which earlier
+/// steps have ruled out the hands of `marks`, as [`verify_step_with_marks`]
+/// reads them.
+///
+/// # Errors
+///
+/// Returns what is wrong: the first cell, edge, count or action that does
+/// not fit.
+pub fn verify_reason_with_marks(
+    puzzle: &Puzzle,
+    placed: &Grid,
+    marks: &Marks,
+    actions: &[Action],
+    reason: &Reason,
+) -> Result<(), String> {
+    if puzzle.rules().hands == Hands::Three {
+        return three::verify_reason(Known::new(puzzle, placed, marks)?, actions, reason);
     }
     if placed.size() != puzzle.size() {
         return Err("the board and the puzzle differ in size".to_owned());
@@ -229,6 +316,8 @@ struct View {
     cells: Vec<Option<Hand>>,
     /// The signs between the positions `pos` and `pos + 1`, by `pos`.
     signs: Vec<Option<Sign>>,
+    /// How often the line holds each hand when it is full.
+    quota: usize,
 }
 
 impl View {
@@ -240,6 +329,7 @@ impl View {
             line,
             cells: placed.line(line).collect(),
             signs: puzzle.signs().line(line).collect(),
+            quota: usize::from(puzzle.rules().quota(puzzle.size())),
         })
     }
 
@@ -249,7 +339,7 @@ impl View {
 
     /// How often the line holds each hand when it is full.
     fn quota(&self) -> usize {
-        self.cells.len() / 2
+        self.quota
     }
 
     fn cell(&self, pos: usize) -> Cell {
