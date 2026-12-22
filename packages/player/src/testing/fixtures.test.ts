@@ -58,15 +58,25 @@ function solveWithEasyTechniques(puzzle: Puzzle): (Hand | null)[][] {
   return cells;
 }
 
+/**
+ * How long the plain search may take for one puzzle, in milliseconds. A
+ * 9x9 board with few clues needs a few seconds, and more on a busy machine.
+ */
+const SEARCH_TIME = 60_000;
+
 describe("fixtures", () => {
   test("cover the boards the player is built for", () => {
     expect(twoHands.map((fixture) => fixture.puzzle.size)).toEqual([4, 6, 6, 6, 6, 8, 8, 10]);
     expect(new Set(threeHands.map((fixture) => fixture.puzzle.size))).toEqual(new Set([6, 9]));
   });
 
-  test.each(allFixtures)("$name has exactly one solution, the stored one", (fixture) => {
-    expect(bruteForceSolutions(fixture.puzzle, 2)).toEqual([fixture.solution]);
-  });
+  test.each(allFixtures)(
+    "$name has exactly one solution, the stored one",
+    (fixture) => {
+      expect(bruteForceSolutions(fixture.puzzle, 2)).toEqual([fixture.solution]);
+    },
+    SEARCH_TIME,
+  );
 
   test.each(allFixtures)("$name: the solution keeps the givens and every rule", (fixture) => {
     const { puzzle, solution } = fixture;

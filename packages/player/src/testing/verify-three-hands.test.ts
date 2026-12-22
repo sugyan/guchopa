@@ -69,15 +69,20 @@ describe("the sample steps of the three-hand game", () => {
     expect(new Set(samples.map(({ name }) => name)).size).toBe(samples.length);
   });
 
-  test.each(samples)("$name: the board has the one solution of the puzzle", (sample) => {
-    const { puzzle, solution } = sample.fixture;
-    puzzle.givens.forEach((row, r) => {
-      row.forEach((hand, c) => {
-        if (hand !== null) expect(sample.cells[r]?.[c], `${r},${c}`).toBe(hand);
+  test.each(samples)(
+    "$name: the board has the one solution of the puzzle",
+    (sample) => {
+      const { puzzle, solution } = sample.fixture;
+      puzzle.givens.forEach((row, r) => {
+        row.forEach((hand, c) => {
+          if (hand !== null) expect(sample.cells[r]?.[c], `${r},${c}`).toBe(hand);
+        });
       });
-    });
-    expect(bruteForceSolutions(samplePuzzle(sample), 2)).toEqual([solution]);
-  });
+      expect(bruteForceSolutions(samplePuzzle(sample), 2)).toEqual([solution]);
+    },
+    // The plain search takes seconds for a 9x9 board with few clues.
+    60_000,
+  );
 
   test.each(samples)("$name: every action is true of the solution", (sample) => {
     for (const { kind, cell, hand } of sample.step.actions) {
