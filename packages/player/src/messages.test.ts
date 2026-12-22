@@ -710,9 +710,18 @@ describe("hint texts of the three-hand game", () => {
   });
 
   it("speaks of the ways to place a hand, of one and of several", () => {
-    const parts = { line: row, hand: "rock", need: 2, grouped: false };
+    const parts = { line: row, hand: "rock", need: 2, grouped: false, out: false };
     expect(threeHands.fits({ ...parts, total: 2 })).toBe(
       "Row 1 needs rock in 2 more cells. Without three in a row, there are only 2 ways:",
+    );
+    expect(threeHands.fits({ ...parts, total: 2, out: true })).toBe(
+      "Row 1 needs rock in 2 more cells. Without the cells where rock is out already and without " +
+        "three in a row, there are only 2 ways:",
+    );
+    // What is left to a group says as much.
+    expect(threeHands.fits({ ...parts, total: 1, grouped: true, out: true })).toBe(
+      "Row 1 needs rock in 2 more cells. Without three in a row, and with the ways that are left " +
+        "to its groups, there is only one way to place them:",
     );
     const cells = [at(0, 2), at(0, 4)];
     expect(threeHands.neverThere({ line: row, cells, hand: "rock", total: 2 })).toBe(
@@ -763,20 +772,17 @@ describe("hint texts of the three-hand game", () => {
     ).toBe("So the cell in row 4 cannot be paper.");
   });
 
-  it("says that a line has one completion", () => {
-    expect(
-      threeHands.lineFit({
-        line: row,
-        total: 1,
-        needs: [{ hand: "rock", count: 1 }],
-        signs: true,
-        out: false,
-        agreeing: 1,
-        losing: 0,
-      }),
-    ).toBe(
+  it("says how many completions a line has and where they agree", () => {
+    const parts = { line: row, needs: [{ hand: "rock", count: 1 }], out: false, losing: 0 };
+    expect(threeHands.lineFit({ ...parts, total: 1, signs: true, agreeing: [at(0, 3)] })).toBe(
       "Row 1 needs 1 more rock. With the marked signs and without three equal hands in a row, " +
         "it can be completed in one way only.",
+    );
+    expect(
+      threeHands.lineFit({ ...parts, total: 2, signs: false, agreeing: [at(0, 3), at(0, 5)] }),
+    ).toBe(
+      "Row 1 needs 1 more rock. Without three equal hands in a row, it can be completed in 2 " +
+        "ways only. They agree on the cells in columns 4 and 6.",
     );
   });
 

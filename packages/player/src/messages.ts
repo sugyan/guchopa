@@ -230,10 +230,19 @@ export interface ThreeHandHintMessages {
   ): string;
   /**
    * All `total` ways to give the line the `need` cells of a hand that it
-   * needs. `grouped` tells whether signs join some of its empty cells. The
-   * frame lists the ways after this text.
+   * needs. `grouped` tells whether signs join some of its empty cells, and
+   * `out` whether the frames before have ruled the hand out in one of them:
+   * there would be more ways without that. The frame lists the ways after
+   * this text.
    */
-  fits(parts: { line: Line; hand: string; need: number; total: number; grouped: boolean }): string;
+  fits(parts: {
+    line: Line;
+    hand: string;
+    need: number;
+    total: number;
+    grouped: boolean;
+    out: boolean;
+  }): string;
   /** The accessible name of one of those ways. */
   fit(parts: { line: Line; cells: readonly Cell[]; hand: string }): string;
   /** None of the `total` ways gives `hand` to any of the empty `cells`. */
@@ -259,8 +268,8 @@ export interface ThreeHandHintMessages {
    * after this text. What rules every other way out: how many cells each hand
    * still `needs`, the signs of the line, which are marked if there are
    * `signs`, the rule against three in a row, and the hands that are crossed
-   * out on the board if there are any `out`. `agreeing` counts the empty
-   * cells with one hand in all ways, `losing` those that have a hand in none
+   * out on the board if there are any `out`. `agreeing` are the empty cells
+   * with one hand in all ways; `losing` counts those that have a hand in none
    * of them that was possible before.
    */
   lineFit(parts: {
@@ -269,7 +278,7 @@ export interface ThreeHandHintMessages {
     needs: readonly { hand: string; count: number }[];
     signs: boolean;
     out: boolean;
-    agreeing: number;
+    agreeing: readonly Cell[];
     losing: number;
   }): string;
   /** What follows for the cells of a line: the hands that they take and those that they cannot take. */
@@ -1013,10 +1022,16 @@ const threeHands: ThreeHandHintMessages = {
       `That makes ${count + rest}, ${excess ? "too many" : "too few"}.`
     );
   },
-  fits: ({ line, hand, need, total, grouped }) =>
-    `${capitalised(lineName(line))} needs ${hand} in ${moreCells(need)}. ` +
-    `Without three in a row${grouped ? ", and with the ways that are left to its groups" : ""}, ` +
-    (total === 1 ? "there is only one way to place them:" : `there are only ${total} ways:`),
+  fits: ({ line, hand, need, total, grouped, out }) => {
+    // The ways that are left to a group leave out its hands that are out.
+    const limits = grouped
+      ? "Without three in a row, and with the ways that are left to its groups"
+      : `${out ? `Without the cells where ${hand} is out already and w` : "W"}ithout three in a row`;
+    return (
+      `${capitalised(lineName(line))} needs ${hand} in ${moreCells(need)}. ${limits}, ` +
+      (total === 1 ? "there is only one way to place them:" : `there are only ${total} ways:`)
+    );
+  },
   fit: ({ line, cells, hand }) => `${hand} in ${placesIn(line, cells)}`,
   neverThere: ({ line, cells, hand, total }) => {
     const places = alternatives(cells.map((cell) => placesIn(line, [cell])));
@@ -1050,7 +1065,7 @@ const threeHands: ThreeHandHintMessages = {
       "without three equal hands in a row",
     ];
     const remarks = [
-      ...(agreeing > 0 ? [`They agree in the marked ${agreeing === 1 ? "cell" : "cells"}.`] : []),
+      ...(agreeing.length > 0 ? [`They agree on ${cellsIn(line, agreeing)}.`] : []),
       ...(losing > 0 ? ["A hand that none of them has in a cell is out there."] : []),
     ];
     return [

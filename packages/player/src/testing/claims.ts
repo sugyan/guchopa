@@ -224,6 +224,93 @@ export function falseClaims(
     claim(inGroups === lineCells(line, size).filter(open).map(cellKey).sort().join(" "), sentence);
   };
 
+  /**
+   * The ways to place a hand in a line are as many as the sentence says, and
+   * every one of them is listed. They are counted anew under what the
+   * sentence names: the hands that are crossed out where it says that the hand
+   * is out or that ways are left, and the signs where it speaks of groups.
+   */
+  const readFits = (sentence: string) => {
+    const [, noun = "", number = "", name = "", need, limits = "", total] =
+      /^(Row|Column) (\d+) needs (\w+) in (\d+) more cells?\. (Without .+), there (?:is|are) only (one|\d+) ways?/.exec(
+        sentence,
+      ) ?? [];
+    if (need === undefined) return;
+    const line = lineOf(noun, number);
+    const hand = handOf(name);
+    const cellsOf = lineCells(line, size);
+    const places = cellsOf.filter(open);
+    const grouped = limits.includes("groups");
+    const crossed = grouped || limits.includes("is out already");
+    // Every way to fill the empty cells that the sentence leaves.
+    let fillings: Hand[][] = [[]];
+    places.forEach((cell, at) => {
+      const before = places[at - 1];
+      const near =
+        before !== undefined && Math.abs(before.row - cell.row + before.col - cell.col) === 1;
+      fillings = fillings.flatMap((hands) => {
+        const last = hands.at(-1);
+        const next =
+          grouped && near && last !== undefined ? followed(before, cell, last) : undefined;
+        return (next === undefined ? HANDS : [next])
+          .filter((item) => !crossed || !struck.has(`${cellKey(cell)} ${item}`))
+          .map((item) => [...hands, item]);
+      });
+    });
+    const ways = new Set(
+      fillings.flatMap((hands) => {
+        const holds = cellsOf.map((cell) => {
+          const at = places.indexOf(cell);
+          return (at === -1 ? handAt(board, cell) : hands[at]) === hand;
+        });
+        const many = hands.filter((item) => item === hand).length;
+        const three = holds.some((held, at) => held && holds[at + 1] && holds[at + 2]);
+        return many === Number(need) && !three ? [holds.join()] : [];
+      }),
+    );
+    const rows = frame.pieces.find((piece) => piece.kind === "fits")?.rows ?? [];
+    const shown = new Set(rows.map(({ hands }) => hands.map((item) => item === hand).join()));
+    const count = total === "one" ? 1 : Number(total);
+    claim(ways.size === count && shown.size === count, sentence);
+    claim(
+      [...ways].every((way) => shown.has(way)),
+      sentence,
+    );
+  };
+
+  /** What the ways to place a hand or to complete a line have in common. */
+  const readShared = (sentence: string) => {
+    for (const piece of frame.pieces) {
+      if (piece.kind === "fits") {
+        const [, start = "", name = "", places] =
+          /^(It has no|It has|None of them has|All of them have) (\w+) in ([\w, ]+)\.$/.exec(
+            sentence,
+          ) ?? [];
+        if (places === undefined) continue;
+        const held = numbers(places).flatMap((place) =>
+          piece.rows.map(({ hands }) => hands[place - 1] === handOf(name)),
+        );
+        const always = !start.includes("no") && !start.includes("None");
+        claim(
+          held.every((holds) => holds === always),
+          sentence,
+        );
+      }
+      if (piece.kind === "completions") {
+        const total = /it can be completed in (one|\d+) ways? only/.exec(sentence)?.[1];
+        if (total === undefined) continue;
+        claim(piece.rows.length === (total === "one" ? 1 : Number(total)), sentence);
+        const places = /They agree on the cells? in ([\w, ]+)\./.exec(sentence)?.[1] ?? "";
+        const agreeing = numbers(places).map((place) => place - 1);
+        claim(total === "one" || agreeing.join() === piece.agreeing.join(), sentence);
+        const alike = agreeing.every(
+          (at) => new Set(piece.rows.map(({ hands }) => hands[at])).size === 1,
+        );
+        claim(alike, sentence);
+      }
+    }
+  };
+
   for (const sentence of sentencesOf(frame)) {
     for (const [, noun = "", number = "", name = "", count] of sentence.matchAll(
       /(row|column) (\d+) already holds (\w+) in (\d+) cells?, as many as a (?:row|column) may hold/g,
@@ -301,6 +388,8 @@ export function falseClaims(
     readExclusion(sentence);
     readGroups(sentence);
     readCount(sentence);
+    readFits(sentence);
+    readShared(sentence);
   }
 
   // The marked signs are there, and a cell that shows candidates is empty.

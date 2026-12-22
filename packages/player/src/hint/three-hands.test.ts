@@ -46,6 +46,23 @@ function reasonOf<Kind extends Reason["kind"]>({ step }: SampleStep, kind: Kind)
   return step.reason as ReasonOf<Kind>;
 }
 
+/** The board of a fixture game before its first step with such a reason, and the frames of that step. */
+function playedTo(
+  name: string,
+  wanted: (reason: Reason) => boolean,
+): { cells: SampleStep["cells"]; frames: HintFrame[] } {
+  const { puzzle, solution, steps = [] } = defined(games.find((game) => game.name === name));
+  const index = steps.findIndex(({ reason }) => wanted(reason));
+  const { cells } = steps
+    .slice(0, index)
+    .reduce(
+      (state, { actions }) => gameReducer(state, { type: "applyHint", actions }),
+      createGame(puzzle, solution),
+    );
+  const context = { puzzle, cells, symbols: handSymbols, messages: defaultMessages };
+  return { cells, frames: hintFrames(defined(steps[index]), context) };
+}
+
 /** The hands that a frame draws in a cell, those crossed out with an x: "0 1x". */
 function drawn(frame: HintFrame, cell: Cell): string {
   const found = frame.highlight.candidates?.find((item) => cellKey(item.cell) === cellKey(cell));
@@ -243,6 +260,14 @@ describe("what a frame says is true of the board that it is shown with", () => {
     const joined = (part: string, other: string) => misread(threeLineCountMany, 1, part, other);
     expect(joined("columns 3 and 4", "columns 2 and 3")).toHaveLength(1);
     expect(joined("An empty cell without such a sign is a group of its own. ", "")).toHaveLength(1);
+    const { threeHandFitThree, threeLineFitBoth } = threeHandSampleSteps;
+    const fitted = (part: string, other: string) => misread(threeHandFitThree, -2, part, other);
+    expect(fitted("only 3 ways", "only 3 ways")).toEqual([]);
+    expect(fitted("only 3 ways", "only 2 ways")).not.toEqual([]);
+    expect(fitted("rock in row 9.", "rock in row 3.")).toHaveLength(1);
+    const completed = (part: string, other: string) => misread(threeLineFitBoth, -1, part, other);
+    expect(completed("in 3 ways", "in 2 ways")).toHaveLength(1);
+    expect(completed("cell in row 4. A", "cells in rows 1 and 4. A")).not.toEqual([]);
   });
 
   test.each(simple)("$name crosses out no hand that the cell holds in the solution", (sample) => {
@@ -542,20 +567,12 @@ describe("the groups of a line", () => {
 
   test("a count leaves out the cells that hold the hand already", () => {
     // Column 1 holds rock in row 9, which is no part of what the empty cells can bring.
-    const game = defined(games.find(({ name }) => name === "9x9 three hands, hard"));
-    const { puzzle, solution, steps = [] } = game;
-    const index = steps.findIndex(
-      ({ reason }) => reason.kind === "line-count" && "col" in reason.line && reason.line.col === 0,
+    const { cells, frames } = playedTo(
+      "9x9 three hands, hard",
+      (reason) => reason.kind === "line-count" && "col" in reason.line && reason.line.col === 0,
     );
-    const { cells } = steps
-      .slice(0, index)
-      .reduce(
-        (state, { actions }) => gameReducer(state, { type: "applyHint", actions }),
-        createGame(puzzle, solution),
-      );
     expect(handAt(cells, at(8, 0))).toBe(0);
-    const context = { puzzle, cells, symbols: handSymbols, messages: defaultMessages };
-    const counts = defined(hintFrames(defined(steps[index]), context).at(-2));
+    const counts = defined(frames.at(-2));
     expect(sentencesOf(counts)).toEqual([
       "Column 1 needs rock in exactly 2 more cells. The framed ways do not add up to that:",
       "Scissors-paper in rows 4 and 5 brings no rock, and the other empty cells at most 1. " +
@@ -639,6 +656,33 @@ describe("the groups of a line", () => {
     ]);
   });
 
+  test("the ways to place a hand name the cells that are out for it before", () => {
+    const reason = reasonOf(threeHandFit, "hand-fit");
+    const { hand, fits } = reason;
+    // An earlier hint has struck the hand out in one of the cells that it goes to in no way.
+    const cell = defined(
+      reason.units
+        .flatMap(({ cells }) => cells)
+        .find((item) => !fits.flat().some((fit) => cellKey(fit) === cellKey(item))),
+    );
+    const units = reason.units.map((unit): typeof unit => ({
+      ...unit,
+      states: unit.states.map((state, first) =>
+        cellKey(defined(unit.cells[0])) === cellKey(cell) && first === hand
+          ? { ...state, status: "dead", dead: { cell, hand, why: { kind: "noted" } } }
+          : state,
+      ) as typeof unit.states,
+    }));
+    const step: Step = { ...threeHandFit.step, reason: { ...reason, units } };
+    const fitting = defined(framesOf(threeHandFit, { step }).at(-2));
+    expect(sentencesOf(fitting)[0]).toBe(
+      "Row 2 needs paper in 2 more cells. Without the cells where paper is out already and " +
+        "without three in a row, there is only one way to place them:",
+    );
+    const { puzzle } = threeHandFit.fixture;
+    expect(falseClaims(puzzle, threeHandFit.cells, fitting).wrong).toEqual([]);
+  });
+
   test("a line without a group of several cells speaks of hands instead of ways", () => {
     const frames = framesOf(threeHandFit);
     expect(frames).toHaveLength(4);
@@ -661,7 +705,7 @@ describe("the completions of a line", () => {
     expect(sentencesOf(last)).toEqual([
       "Column 3 needs 2 more rock, 2 more paper and 1 more scissors. Without the hands that are " +
         "crossed out and without three equal hands in a row, it can be completed in 3 ways only. " +
-        "They agree in the marked cell. A hand that none of them has in a cell is out there.",
+        "They agree on the cell in row 4. A hand that none of them has in a cell is out there.",
       "So the cell in row 4 must be paper, and the cells in rows 1 and 5 cannot be scissors.",
     ]);
     const piece = last.pieces.find((item) => item.kind === "completions");
