@@ -44,12 +44,20 @@ A few words are used in one sense only:
 
 ### The three limits
 
-**A short chain has at most 4 deductions.** The puzzles that are made without a difficulty show
-which chains turn up when nobody asks for them, and their number falls off behind 4. At 6x6 with
-mixed clues, 231 and 233 steps have chains of 3 and 4 deductions, and 89, 56 and 27 have chains of
-5, 6 and 7. With many signs the numbers are 280 and 386, then 192, 152 and 114. The same step down
-is there at 8x8. So with this limit an expert puzzle has the chains that are common, and a master
-puzzle needs one that is not.
+**A short chain has at most 4 deductions.** Behind 4, the number of chains drops. The minimal
+puzzles show it best, because no limit has shaped the chains in them. At 6x6 with mixed clues, 684
+and 682 steps have chains of 3 and 4 deductions, and 269, 161 and 102 have chains of 5, 6 and 7.
+With many signs the numbers are 762 and 1139, then 555, 414 and 360. The same drop is there at 8x8,
+and in the puzzles that are made without a difficulty. So every single length above 4 is clearly
+rarer than 3 and than 4.
+
+This does not make the longer chains rare when they are taken together. With mixed clues they are a
+third of the steps at 6x6 (33.7 %) and more at 8x8 (43.7 %). With many signs they are more than
+half: 54.2 % and 57.7 %. So a master puzzle is not a rare puzzle everywhere. Of the attempts under
+the cap master, 11.4 % give one at 6x6 with mixed clues, but 45.0 % do with many signs, and 73.4 %
+at 8x8. Whoever wants to move the limit should not expect that it separates the common puzzles from
+the uncommon ones. It is set where the numbers drop. That an expert step should not ask for more
+than that is a judgement about readers, like the next two limits.
 
 The limit also has to leave enough master puzzles. The attempts under the cap master are the same
 puzzles whatever `short_chain` is, so the table behind the yield can tell what another value would
@@ -879,9 +887,9 @@ then it has a rating that its list lacks.
 
 ## What was tried and not adopted
 
-- **A `short_chain` of 5.** The number of chains falls off behind 4 and not behind 5, and at 6x6
-  with mixed clues only 7.8 % of the attempts would give a master puzzle, which comes close to the
-  5 % of the rule. See [the limits](#the-three-limits).
+- **A `short_chain` of 5.** The number of chains drops the most behind 4 and not behind 5, and at
+  6x6 with mixed clues only 7.8 % of the attempts would give a master puzzle, which comes close to
+  the 5 % of the rule. See [the limits](#the-three-limits).
 - **Another `long_chain`.** With 10, more of the minimal puzzles are unrated, and 14 brings little
   at 6x6 and longer chains to the puzzles of 8x8. See the same section.
 - **Another `max_completions`, or none.** It only matters at 8x8, and there a longer list would move
