@@ -231,8 +231,8 @@ export interface ThreeHandHintMessages {
   /**
    * All `total` ways to give the line the `need` cells of a hand that it
    * needs. `grouped` tells whether signs join some of its empty cells, and
-   * `out` whether the frames before have ruled the hand out in one of them:
-   * there would be more ways without that. The frame lists the ways after
+   * `out` whether the frames before have ruled the hand out in one of them,
+   * without which there can be more ways. The frame lists the ways after
    * this text.
    */
   fits(parts: {
@@ -1015,18 +1015,22 @@ const threeHands: ThreeHandHintMessages = {
     const brings = `${capitalised(wayNames(group))} brings ${count === 0 ? "no" : count} ${hand}`;
     if (excess && rest === 0) return `${brings}. That alone is too many.`;
     if (alone) return `${brings}, and no other cell is empty. That is too few.`;
-    if (rest === 0)
+    if (rest === 0) {
       return `${brings}, and the other empty cells cannot bring any. That is too few.`;
+    }
     return (
       `${brings}, and the other empty cells ${excess ? "at least" : "at most"} ${rest}. ` +
       `That makes ${count + rest}, ${excess ? "too many" : "too few"}.`
     );
   },
   fits: ({ line, hand, need, total, grouped, out }) => {
-    // The ways that are left to a group leave out its hands that are out.
+    const alone = out
+      ? `Without the cells where ${hand} is out already and without three in a row`
+      : "Without three in a row";
+    // The ways that are left to the groups are those without a hand that is out.
     const limits = grouped
       ? "Without three in a row, and with the ways that are left to its groups"
-      : `${out ? `Without the cells where ${hand} is out already and w` : "W"}ithout three in a row`;
+      : alone;
     return (
       `${capitalised(lineName(line))} needs ${hand} in ${moreCells(need)}. ${limits}, ` +
       (total === 1 ? "there is only one way to place them:" : `there are only ${total} ways:`)
