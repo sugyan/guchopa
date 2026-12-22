@@ -5,12 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Hand, Hands, Puzzle, Rules};
+use guchopa_core::{Board, Cell, Hand, Hands, Puzzle, Rules};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::{
-    Action, Contradiction, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique,
+    Action, Contradiction, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Step, Technique,
     deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
@@ -184,6 +184,37 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
         }
     }
     assert_eq!(described, Technique::LADDER);
+}
+
+#[test]
+fn a_hint_can_show_a_longer_chain_than_the_difficulty_lets_expect() {
+    let document = document("techniques.md");
+    assert!(document.contains("A hint of the game can show a longer chain than the difficulty"));
+    let params = GeneratorParams {
+        difficulty: Some(Difficulty::Expert),
+        ..GeneratorParams::new(TWO, 6)
+    };
+    let made = generate_seeded(119, &params).expect("the request is offered");
+    assert_eq!(made.difficulty, Difficulty::Expert);
+
+    // One right entry that the solver would not have made yet, and then
+    // nothing but its hints.
+    let solver = LogicSolver::default();
+    let mut board = Board::new(made.puzzle.givens().clone());
+    let cell = Cell { row: 4, col: 1 };
+    board.set(cell, Some(made.solution.get(cell)));
+    let mut techniques = Vec::new();
+    while let Ok(Hint::Step(step)) = solver.hint(&made.puzzle, &board) {
+        for action in &step.actions {
+            board.set(action.cell(), Some(action.hand()));
+        }
+        techniques.push(step.technique);
+    }
+    assert!(board.cells().is_full());
+    assert!(
+        techniques.contains(&Technique::WhatIfLong),
+        "{techniques:?}"
+    );
 }
 
 #[test]

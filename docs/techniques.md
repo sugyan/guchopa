@@ -479,6 +479,8 @@ round 3, quota-full: r2c2=R
 contradiction: r2c2=R and r2c2=P at once
 ```
 
-A hint of the game can show an even longer chain. That happens now and then in a master puzzle,
-when you have filled in cells in another order than the solver. The puzzle is still solvable from
-where you are, and the hint shows the shortest chain that there is.
+A hint of the game can show a longer chain than the difficulty lets you expect: one of more than
+four deductions in an expert puzzle, or one of more than twelve in a master puzzle. The difficulty
+belongs to the way that the solver takes. When you have filled in cells in another order, even the
+shortest chain of your board can now and then be longer. The puzzle is still solvable from where you
+are, and the hint shows the shortest chain that there is.
