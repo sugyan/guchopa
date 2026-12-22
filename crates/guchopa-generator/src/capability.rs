@@ -42,11 +42,11 @@ const fn two(size: u8, style: Style, difficulties: &'static [Difficulty]) -> Cap
 /// an attempt divided by the share of the attempts that reach the
 /// difficulty. The time depends on the machine, so the rule has
 /// a margin: below 40 milliseconds a difficulty is listed, above 60 it is
-/// not, and between the two this table decides. The example
-/// `difficulty_stats` measures both numbers for every size, style and
-/// tier and says where the rule and the table disagree. A measurement
-/// that contradicts the table is a reason to look at both, and not by
-/// itself a reason to change the table.
+/// not, and between the two this table decides. The command
+/// `report yield --times` of `guchopa-analysis` measures both numbers for
+/// every size, style and tier and says where the rule and the table
+/// disagree. A measurement that contradicts the table is a reason to look
+/// at both, and not by itself a reason to change the table.
 ///
 /// Some lists have a gap or stop early. At size 4, no attempt is rated
 /// hard, while some need a what-if, and a long what-if is too rare to ask

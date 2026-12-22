@@ -53,14 +53,14 @@ equally often, and a sign says either that two neighbours tie or which of them w
 | [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; an easy or a medium puzzle also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4, 6x6 and 8x8. *Planned:* puzzles larger than 8x8; it already draws their full boards, up to 16x16, at random but not proven to be uniformly distributed. |
 | [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint` and `info`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
-| `crates/guchopa-analysis` | *Planned.* Development-only tools that calibrate the difficulty tiers. |
+| [`crates/guchopa-analysis`](crates/guchopa-analysis) | A program for the development of the engine that measures the difficulty tiers: how often each is reached, what the techniques do, and what a puzzle of it is like. |
 | [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
 | [`packages/web`](packages/web) | Web app around the player. It runs the engine as a WebAssembly module in a Web Worker, and starts a new worker when the module threw anything but a refusal of the engine, such as the trap of a panic; its tests replay the contract file of the engine on the built module and play whole games with the player as judge. |
 | [`scripts/build-player-dist.sh`](scripts/build-player-dist.sh) | Builds the player and assembles the package that the branch `player-dist` holds, from which other projects install it. |
 | [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks the files and the history for content that must not be published. |
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
-the WebAssembly bindings, the command-line tool and the analysis tools.
+the WebAssembly bindings, the command-line tool and the analysis program.
 
 ## Command line
 

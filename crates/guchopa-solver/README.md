@@ -209,28 +209,25 @@ whether a puzzle is at most that hard. The configuration also holds the two limi
 of a chain and the largest number of completions that a step lists. Puzzles of the three-hand
 game are refused with the error `logic::Unsupported`.
 
-The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
-8x8, and prints how the solver rates them, how often each technique makes a step, how long the
-chains of the what-if steps are and how long a call takes:
-
-```bash
-cargo run --release -p guchopa-solver --example logic_stats
-```
-
-On larger samples of such puzzles, 3,000 at 6x6 and 400 at 8x8, the ratings are spread like
-this:
+The program `guchopa-analysis` measures the solver: how it rates puzzles from which no clue can
+be removed, how often each technique makes a step, how long the chains of the what-if steps are
+and how long a call takes. Its command `report minimal` gives these ratings for puzzles with
+hands and signs that were made without asking the solver, 3,000 at 6x6 and 1,000 at 8x8:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
-| 6x6 | 8 % | 54 % | 8 % | 20 % | 11 % | 1 % |
-| 8x8 | 1 % | 30 % | 12 % | 25 % | 30 % | 2 % |
+| 6x6 | 7.6 % | 55.2 % | 6.5 % | 18.6 % | 11.3 % | 0.8 % |
+| 8x8 | 0.2 % | 29.5 % | 10.2 % | 25.8 % | 27.2 % | 7.1 % |
 
-At 6x6 no what-if step of these puzzles has a chain of fewer than three deductions, and seven
-in ten have three or four: 715, 670, 244, 137 and 81 steps have chains of 3 to 7 deductions. At
-8x8 one step in fifteen has a chain of two deductions, and six in ten have at most four. The
-limit of a short chain, 4 deductions, lies where the numbers fall off. A call takes a few
-microseconds for a puzzle that needs no what-if and some tens to hundreds of microseconds for
-one that does, up to about a millisecond at 8x8.
+Its command `report what-if` counts the deductions in the chains. In 1,000 puzzles of the
+generator at 6x6 with hands and signs, made without a difficulty, no what-if step has a chain of
+fewer than three deductions, and two in three have three or four: 231, 233, 89, 56 and 27 steps
+have chains of 3 to 7 deductions. In 300 such puzzles at 8x8, one step in twelve has a chain of
+two deductions, and three in five have at most four: 64, 161, 218, 95 and 75 steps have chains
+of 2 to 6. The limit of a short chain, 4 deductions, lies where the numbers fall off. A call
+takes up to some twenty microseconds for a puzzle that needs no what-if and some tens to
+hundreds of microseconds on average for one that does; the slowest at 8x8 take one or two
+milliseconds.
 
 ### What-if
 

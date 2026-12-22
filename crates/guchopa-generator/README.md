@@ -96,10 +96,10 @@ when at least five in a hundred attempts under that cap are rated with it and a 
 takes at most 50 milliseconds on average, which is the mean time of an attempt divided by the
 share of the attempts that reach the difficulty. The time depends on the machine, so the rule
 has a margin: below 40 milliseconds a difficulty is listed, above 60 it is not, and in between
-the table decides. The example `difficulty_stats` measures both numbers and marks every line
-on which the rule and the table disagree; in a run over 10,000 attempts at the sizes 4 and 6
-and 3,000 at size 8 they agreed on every line. A measurement that contradicts the table is a
-reason to look at both, and not by itself a reason to change the table.
+the table decides. The command `report yield --times` of `guchopa-analysis` measures both numbers
+and names every line on which the rule and the table disagree; so far there is none, and a test
+of that crate holds the table to the share of the attempts. A measurement that contradicts the
+table is a reason to look at both, and not by itself a reason to change the table.
 
 That is why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
 some need a what-if, and a long what-if is found by one attempt in a hundred with many signs
@@ -183,29 +183,33 @@ a single line fills, for the techniques up to the cap. A puzzle is comfortable w
 The condition is `LogicSolver::comfortable` of `guchopa-solver`, whose README gives the
 definition. It is a filter on these two ways and not a promise about every order of play: a
 player who takes the deductions in another order can still come to a board with one place to
-look. The example `comfort_stats` plays the puzzles in random orders and counts such boards.
-On 400 puzzles of each kind and 20 orders per puzzle, the share of the orders that met at
-least one, and the number of such boards on an average order, without the condition and with
-it:
+look. The command `report comfort` of `guchopa-analysis` plays the puzzles in random orders and
+counts such boards. On 500 puzzles of each kind at 6x6 and 300 at 8x8, with 20 orders per
+puzzle, the share of the orders that met at least one, and the number of such boards on an
+average order, without the condition and with it:
 
 | Puzzles | Without comfort | With comfort |
 |---|---|---|
-| 6x6 mixed, easy | 86 %, 4.0 boards | 44 %, 0.9 boards |
-| 6x6 mixed, medium | 60 %, 1.6 | 16 %, 0.2 |
-| 6x6 sign-heavy, easy | 99 %, 8.7 | 65 %, 1.8 |
-| 6x6 sign-heavy, medium | 95 %, 4.0 | 27 %, 0.4 |
-| 8x8 mixed, easy | 88 %, 5.5 | 55 %, 1.5 |
-| 8x8 mixed, medium | 74 %, 3.1 | 33 %, 0.7 |
-| 8x8 sign-heavy, easy | 100 %, 12.5 | 77 %, 3.3 |
-| 8x8 sign-heavy, medium | 98 %, 6.7 | 50 %, 1.2 |
+| 6x6 mixed, easy | 85.2 %, 3.99 boards | 44.4 %, 0.88 boards |
+| 6x6 mixed, medium | 60.6 %, 1.69 | 17.6 %, 0.27 |
+| 6x6 sign-heavy, easy | 99.5 %, 8.75 | 65.0 %, 1.78 |
+| 6x6 sign-heavy, medium | 94.8 %, 3.97 | 27.2 %, 0.45 |
+| 6x6 classic, easy | 49.9 %, 1.52 | 11.2 %, 0.18 |
+| 6x6 classic, medium | 22.3 %, 0.45 | 5.2 %, 0.07 |
+| 8x8 mixed, easy | 89.0 %, 5.57 | 54.7 %, 1.55 |
+| 8x8 mixed, medium | 74.1 %, 3.12 | 32.3 %, 0.68 |
+| 8x8 sign-heavy, easy | 99.7 %, 12.18 | 77.5 %, 3.27 |
+| 8x8 sign-heavy, medium | 97.5 %, 6.65 | 48.0 %, 1.13 |
+| 8x8 classic, easy | 70.7 %, 2.97 | 26.2 %, 0.55 |
+| 8x8 classic, medium | 37.6 %, 1.21 | 11.0 %, 0.19 |
 
-So the condition takes most of these boards away, not all of them. It costs clues. Over the
-seeds 0 to 199, an easy puzzle of size 6 keeps 5.7 hands and 7.0 signs on average in the mixed
-style, where the removal without the condition left 4.9 and 6.5; with many signs it keeps 14.4
-signs instead of 12.0, and without signs 10.2 hands instead of 9.6. A medium puzzle keeps 0.3
-hands and 0.6 signs more in the mixed style and 1.9 signs more with many signs. The effect is
+So the condition takes most of these boards away, not all of them. It costs clues. Of the
+same puzzles, an easy one of size 6 keeps 5.75 hands and 6.77 signs on average in the mixed
+style, where the removal without the condition left 4.94 and 6.34; with many signs it keeps 14.40
+signs instead of 11.89, and without signs 10.20 hands instead of 9.62. A medium puzzle keeps 0.36
+hands and 0.52 signs more in the mixed style and 1.94 signs more with many signs. The effect is
 largest with many signs, because a single given hand with signs around it rarely opens three
-cells: without the condition, such a puzzle opened 1.2 cells on average.
+cells: without the condition, such an easy puzzle opened 1.19 cells on average.
 
 `reduce` is the removal with the first test alone. Its puzzles lose their single solution with
 any clue, and some of them are beyond every technique, more of them on the larger boards.
@@ -227,7 +231,7 @@ signs, but on a small board the signs can all turn out to be spare: about 2 in a
 puzzles of size 4 that are made without a difficulty show hands only, and about 9 in a hundred
 of the easy ones. No puzzle of size 6 or 8 did in a sample of 3,000 and of 600 under any cap.
 And a sign-heavy puzzle nearly always keeps a single hand, but an easy one now and then keeps
-two: about 3 in a hundred at size 4 and 1 in a hundred at size 6.
+two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 
 ### Time
 
@@ -385,36 +389,16 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
 
 ## Measuring
 
-The example `generate_stats` generates puzzles for a range of seeds and prints the average,
-the smallest and the largest number of givens and of signs, and the time per puzzle, for every
-size and style and there for a request without a difficulty and for every difficulty that is
-offered:
+The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches
+each difficulty and the time per puzzle, which are the two numbers of the rule behind the
+capability table, the numbers of clues and the attempts of every request, and what the comfort
+condition does. Run it after a change to the removal, to the ladder of the logic solver or to
+one of its limits. A line on which the rule and the table disagree is something to report and
+to decide, not something to fix in the table on the spot:
 
 ```bash
-cargo run --release -p guchopa-generator --example generate_stats
-```
-
-The example `difficulty_stats` gives the numbers of the rule behind the capability table. For
-every size, style and tier it makes the first attempt of the seeds from 0 on, 1,500 of them at
-the sizes 4 and 6 and 300 at size 8 unless told otherwise, and prints how many were rated with
-the tier, how the others were rated, how long an attempt takes and how long a puzzle of the
-tier, what the rule says and whether the table says the same; then it times `generate` for
-everything that the table offers and counts the attempts. Run it after a change to the removal,
-to the ladder of the logic solver or to one of its limits. A line on which the rule and the
-table disagree is something to report and to decide, not something to fix in the table on the
-spot:
-
-```bash
-cargo run --release -p guchopa-generator --example difficulty_stats
-cargo run --release -p guchopa-generator --example difficulty_stats -- 10000 3000 30
-```
-
-The example `comfort_stats` plays the easy and the medium puzzles of 6x6 and 8x8 in random
-orders and counts the boards that leave a single place to look, as the section on comfort
-reports:
-
-```bash
-cargo run --release -p guchopa-generator --example comfort_stats
+cargo run --release -p guchopa-analysis -- report --times
+cargo run --release -p guchopa-analysis -- report yield comfort texture
 ```
 
 The example `sampler_stats` measures the chain that draws the large boards. Without an argument

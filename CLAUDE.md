@@ -42,7 +42,7 @@ guchopa/
 │   ├── guchopa-generator/  seeded generator: full boards, removal of clues, difficulty
 │   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info
 │   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve, rate, hint
-│   └── guchopa-analysis/   (planned) development-only calibration tools
+│   └── guchopa-analysis/   the program that measures the difficulty tiers, for development only
 ├── packages/
 │   ├── player/             guchopa-player: React player components and the engine contract
 │   └── web/                guchopa-web: web app around the player
@@ -156,7 +156,8 @@ caller comes in as a callback, so the crate needs no random number generator.
   (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
   a given of the puzzle is an error, checked before anything that would panic on it. The
   notes of a board are never read.
-- `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier and `LADDER`, `Action`,
+- `logic/step.rs`: `Difficulty`, `Technique` with its name, its tier, `LADDER` and the question
+  whether a what-if follows it (`is_followed`, answered by `IN_CHAIN`), `Action`,
   `Step` and `Reason` with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`,
   `Contradiction`). The types cover all fourteen techniques and follow the engine contract of
   the player field by field. The tiers and the default limits of `LogicConfig` are constants
@@ -242,9 +243,6 @@ caller comes in as a callback, so the crate needs no random number generator.
   of a seed from the parts of the generator, `sample_solution` and `reduce`, and not with
   `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
   techniques, which the tests need and which `generate` never returns.
-- `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
-  makes a step, how long the chains of the what-if steps are, and the time per puzzle by
-  rating. Run it in release mode before and after a change to the search or to a limit.
 
 The solver applies all fourteen techniques. The limits of `LogicConfig` are a short chain of at
 most 4 deductions, a long chain of at most 12 and at most 3 completions in a
@@ -301,9 +299,9 @@ never add `rand` or `getrandom` to it.
   every game, size and style. The table is a decision, and a rule is its reason: a difficulty
   is listed where at least five in a hundred attempts under that cap are rated with it and a
   puzzle of it takes at most 50 milliseconds on average, with a margin from 40 to 60
-  milliseconds within which the table decides. The example `difficulty_stats` measures both
-  numbers. Nobody changes the table on the strength of a measurement alone: a line on which
-  the rule and the table disagree is reported and decided first.
+  milliseconds within which the table decides. `guchopa-analysis report yield --times` measures
+  both numbers. Nobody changes the table on the strength of a measurement alone: a line on
+  which the rule and the table disagree is reported and decided first.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
   the table does not list is refused before a random number is drawn
@@ -326,19 +324,6 @@ never add `rand` or `getrandom` to it.
   `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
   change to the ladder of the logic solver, to a technique, to a limit of `LogicConfig` or to
   the comfort condition moves the puzzles as well, because the removal asks the solver.
-- `examples/generate_stats.rs`: the average, the smallest and the largest number of givens and
-  of signs and the time per puzzle, per size and style, for a request without a difficulty and
-  for every difficulty that is offered. Run it in release mode.
-- `examples/difficulty_stats.rs`: for every size, style and tier, how many first attempts are
-  rated with the tier, how the others are rated, how long an attempt and a puzzle of the tier
-  take, what the rule of the table says and whether the table says the same; then the time
-  and the attempts of `generate` for everything that the table offers. Run it in release mode
-  after a change to the removal or to the logic solver, and report a line on which the rule
-  and the table disagree instead of changing the table.
-- `examples/comfort_stats.rs`: plays the easy and the medium puzzles of 6x6 and 8x8 in random
-  orders, with the instance of every board drawn from `LogicSolver::instances`, and counts
-  the boards that leave a single place to look. It measures what the comfort condition, which
-  speaks of two orders only, leaves for the others. Run it in release mode.
 - `examples/sampler_stats.rs`: the measurements behind the chain: connectivity and exact mixing
   on the small boards, comparisons with all boards of 8x8, the decay of the agreement with an
   earlier board, diagnostics at 10x10 to 16x16, the boards without a switch move, how long the
@@ -415,6 +400,46 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
   `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
   every kind of reason.
 - `tests/cli.rs` runs the built program.
+
+### Analysis (`guchopa-analysis`)
+
+A program for development that measures what the tiers are worth: the calibration of the
+difficulty and its record. It depends on the core, the solver and the generator, and nothing
+depends on it. Its README describes the commands. `report` prints tables in Markdown, or puts
+them between two marker lines of a document; `puzzle` prints the same measurements for one
+puzzle. Run it in release mode after a change to the removal, to a technique, to a limit of
+`LogicConfig` or to the comfort condition: `report --quick` for a look, `report` for the
+numbers. A number about the tiers that a document of the repository states comes from here.
+
+The report is the same on every machine and for any number of threads, but for its last part, the
+times, which is only made with `--times`. Keep it so: a result is a function of its seed, sums are
+sums of integers, and a division comes last. The sizes come from the capability table or from the
+command line and are written down nowhere else, so a size that the table gets later shows up by
+itself.
+
+- `src/main.rs`: the command line and the error messages.
+- `src/scope.rs`: `Scope`, what a report covers, with `Amounts`, the sizes of the samples: the
+  defaults of the full and of the quick report are its constants. A number of puzzles is a
+  `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
+- `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
+- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal without the comfort
+  condition. That removal is written a second time here, on the public parts of the generator,
+  so that the generator needs no switch for a measurement; the tests hold it to `reduce_within`.
+- `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
+  width of the boards, and random orders of play. Both ask `LogicSolver::instances`.
+- `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
+  table asks for it.
+- `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
+  tables. The texts state what was measured and how; what follows from it belongs into the
+  document around them. `src/markdown.rs` lays out tables and numbers, and `src/document.rs`
+  replaces what stands between the markers.
+- `src/rule.rs`: the rule of the capability table. Its ignored test holds the table to the part of
+  the rule that does not depend on the machine and names the combinations that are left out for
+  their time alone. When it fails, the disagreement is reported and decided; the table is not
+  changed to make it pass.
+- `src/case.rs`: the text of `puzzle`.
+- `tests/program.rs` runs the built program: the tables of the quick report, the same bytes on one
+  thread and on four, the document, and the refusals.
 
 ### Web packages (`packages/`)
 
