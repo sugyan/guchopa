@@ -49,7 +49,7 @@ assert_eq!(solver.count(&open, usize::MAX), 8);
 | `Solver` | The interface of a solver: up to a given number of solutions of a puzzle. |
 | `ExactSolver`, `Uniqueness` | The solver that finds every solution, and its answer to the question whether a puzzle has none, one or several. |
 | `logic::LogicSolver`, `logic::LogicConfig`, `logic::SolveResult` | The solver that fills a board step by step with techniques that a person can follow, the limits it works within, and what it made of a puzzle. |
-| `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, the cells it fills and the reason, which is enough to check the step. |
+| `logic::Step`, `logic::Action`, `logic::Reason` | One step of such a solution: the technique, what it does to which cells and the reason, which is enough to check the step. |
 | `logic::Technique`, `logic::Difficulty` | The techniques of both games in the order in which the solver tries them, and the five tiers of difficulty. |
 | `logic::Excluded`, `logic::Exclusion`, `logic::Marks` | For the three-hand game: a hand that an empty cell cannot hold with the certificate for it, and the hands that earlier steps have ruled out. |
 | `logic::Unit`, `logic::UnitState`, `logic::UnitStatus` | For the three-hand game: empty cells of a line that signs tie together, and what a step says about each of the three ways to fill them. |
@@ -212,9 +212,10 @@ The solver answers six questions:
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
 whether a puzzle is at most that hard. The configuration also holds the two limits on the length
-of a chain and the largest number of completions that a step lists. The first four questions are
-answered for both games. A puzzle of the three-hand game has no comfort condition and no hint
-yet; both are refused with the error `logic::Unsupported`.
+of a chain, the largest number of completions that a step lists and, for three hands, the largest
+number of fits. The first four questions are answered for both games. A puzzle of the three-hand
+game has no comfort condition and no hint yet; both are refused with the error
+`logic::Unsupported`.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
 8x8, and prints how the solver rates them, how often each technique makes a step, how long the
@@ -447,21 +448,45 @@ the same certificates. An exclusion is not remembered: every board gets a table 
 | 5 | `linked-last-place` | medium | As 3, with exclusions of reach 1 at most. |
 | 6 | `chained-last-hand` | hard | As 2, with every exclusion of the table. |
 | 7 | `chained-last-place` | hard | As 3, with every exclusion of the table. |
+| 8 | `line-count` | hard | A line needs a hand some times more. A state of a unit is impossible when it holds the hand too often beside the least that the other units of the line hold, or not often enough beside the most that they hold. |
+| 9 | `hand-fit` | hard | The ways to put the missing hands of one kind into a line, the *fits*, are few enough to list. A state of a unit that agrees with none of them is impossible. |
+| 10 | `line-fit` | hard | The completions of a line are few enough to list. A cell that holds the same hand in all of them takes it, and any other loses the hands that it holds in none. |
 
 A place belongs to the first of the three forms that shows it: a cell that is left with one hand
 at reach 0 is a `last-hand` and nothing else. The solver goes through the board line by line for
 `sign`, with the rows before the columns; cell by cell in row-major order for the forms of
-`last-hand`; and for those of `last-place` line by line, and in each line rock before paper
-before scissors.
+`last-hand`; for those of `last-place`, for `line-count` and for `hand-fit` line by line, and in
+each line rock before paper before scissors; and line by line for `line-fit`.
 
-The ladder goes on with five more techniques, `line-count`, `hand-fit`, `line-fit` and the two
-what-ifs, which `Technique::THREE_HAND_LADDER` lists. The solver does not know them yet. Where one
-of them is needed it stops, and the puzzle is unrated.
+The techniques 8 to 10 look at a line as a whole and use every exclusion of the table. A *unit* of
+a line is a run of consecutive empty cells, as long as possible, in which links join the
+neighbours. A placed cell, a slot without a sign and an `x` end a unit, and an empty cell can be a
+unit of its own. The hand in the first cell of a unit fixes the others, so a unit has three
+*states*. A state with a hand that is excluded in its cell is *dead*; the others are *live*, and
+the premises above speak of these alone. What follows from the impossible states is the same for
+`line-count` and `hand-fit`: a unit that is left with one state takes its hands, and in a unit that
+is left with two every cell loses its hand under the third. Where a unit would be left with none,
+the board has no solution and the technique says nothing.
 
-Those techniques can also rule a hand out in a cell without filling it. A solution carries these
+A fit is a set of as many empty cells as the line still needs of the hand. Inside every unit it is
+where one of the live states has the hand, and together with the placed cells it makes no three in
+a row. A completion keeps every rule inside the line, the `x` signs included, and gives no cell an
+excluded hand. A `hand-fit` lists at most `max_fits` fits and a `line-fit` at most
+`max_completions` completions, 3 each unless the configuration says otherwise.
+
+These limits cost little. A line *says something new* when an empty cell has a hand that is not
+excluded there and that no valid completion of the line gives it. With links alone and no mark,
+every line of six cells that says something new has an instance of one of the ten techniques,
+104,712 of 104,712. With `x` signs as well, which tie no unit together, 1,308 of 494,718 have
+none, and of random lines of nine and twelve cells with signs and marks of every kind fewer than
+one in a hundred. Without the limit on the completions there is no such line.
+
+These three techniques can rule a hand out in a cell without filling it. A solution carries the
 eliminations along as *marks*, `logic::Marks`, and `next_step_with_marks` and
-`instances_with_marks` take them next to the placed cells. The seven techniques above only fill
-cells, so the marks that they read come from the caller.
+`instances_with_marks` take them next to the placed cells.
+
+The ladder ends with the two what-ifs, which `Technique::THREE_HAND_LADDER` lists. The solver does
+not know them in this game yet. Where one of them is needed it stops, and the puzzle is unrated.
 
 The example `step_lines` prints the steps of every puzzle of a file, of either game, as lines of
 JSON. With a second file of such lines, or with `-` for lines on standard input, it compares them

@@ -164,10 +164,10 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `logic/step.rs`, shared by the two games: `Difficulty`, `Technique` with its name, its tier,
   `LADDER` for two hands, `THREE_HAND_LADDER` and `ALL`, `Action`, `Step` and `Reason` with its
   parts (`Blocked`, `CappedPair`, `Witness`, `Implication`, `Contradiction`, and for three hands
-  `Excluded` and `Exclusion`). The types follow the engine contract of the player field by
-  field. A new technique is declared where both ladders keep ascending. The tiers, the default
-  limits of `LogicConfig` and the reach that a technique of the medium tier looks at are
-  constants at the top of this file and nowhere else.
+  `Excluded`, `Exclusion`, `Unit`, `UnitState` and `UnitStatus`). The types follow the engine
+  contract of the player field by field. A new technique is declared where both ladders keep
+  ascending. The tiers, the default limits of `LogicConfig` and the reach that a technique of the
+  medium tier looks at are constants at the top of this file and nowhere else.
 - `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
   empty.
 - `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of
@@ -177,7 +177,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   what-if techniques have the kind `what-if` and the `linked-` and `chained-` forms of
   `last-hand` and `last-place` the kind of the plain form. Each type with named fields has a
   private copy of its declaration, its shape, from which the code that writes and reads the type
-  itself is derived (`remote`), so a new field has to be added to the type and to its shape.
+  itself is derived (`remote`), so a new field has to be added to the type and to its shape. A
+  `UnitState` and a `Hint` have two shapes, one for writing and one for reading, because their
+  JSON is built in another way than the type.
   Reading is strict as in the core crate: `from_map` and `from_name`. `logic/serde_impl/tests.rs`
   pins one document per kind of reason, witness, contradiction, violation and hint; nearly all of
   them are steps that the solver takes on a board of the test, so a change to a shape or to a step
@@ -229,11 +231,20 @@ caller comes in as a callback, so the crate needs no random number generator.
   definition. A table belongs to one state and is made as far as the `Level` of a technique
   looks (`raise`). `techniques.rs` has `ON_BOARD`, the techniques that conclude from the board
   as it is, `scan`, which goes through the whole board for one technique, and `Instance`, a
-  small value whose reason is written out from the state and the table that it was found on.
-  `three.rs` itself has the `Sheet`, a state with its table, and the driver. `soundness.rs`
-  holds what the table and every technique of `ON_BOARD` say about a line to all completions of
-  the line, and `oracle.rs` what they say about a board to all its solutions; a new technique
-  joins both by joining `ON_BOARD`.
+  small value whose reason is written out from the state and the table that it was found on. An
+  instance puts hands into cells and rules hands out; `actions` lists both in their order.
+  `three.rs` itself has the `Sheet`, a state with its table, and the driver.
+- `logic/three/techniques/*.rs`: `sign`, the two families `last_hand` and `last_place`, and the
+  techniques of a whole line. `units.rs` has the units of a line with the states that are left
+  for them and the rule that turns refuted states into actions, which `line_count.rs` and
+  `hand_fit.rs` share. `line_fit.rs` finds the completions of a line with the line table and
+  reads it only as far as it takes to see that there are too many. `soundness.rs` holds what the
+  table and every technique of `ON_BOARD` say about a line to all completions of the line, and
+  `three/oracle.rs` what they say about a board to all its solutions; a new technique joins both
+  by joining `ON_BOARD`. `completeness.rs` checks the other direction: a line whose completions
+  say something that the table does not has an instance, and the test counts the lines where the
+  limits on the lists of a reason leave none. `three/testing.rs` has the lines that these tests
+  look at.
 - `logic/verify.rs` (the public module `logic::verify`, which exists only with the feature
   `testing`; the tests of this crate always have it, through a dev-dependency of the crate on
   itself): `verify_reason` and `verify_step`, a reader who checks the reason of a step as a
@@ -256,9 +267,11 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `logic/verify/three.rs`, `logic/verify/three/definition.rs`: the same two for the three-hand
   game, behind the same functions of `logic::verify` and their forms with marks. The reader
   follows a certificate down to what it rests on and takes the technique of a step from the
-  largest reach. The definition makes the exclusion table cell by cell and hand by hand, and its
-  tests hold the table of the solver with every certificate, and every instance in its order, to
-  it. Both have to stay free of the code of `logic/three/`.
+  largest reach. `verify/three/units.rs` has what both know of a whole line: the units, the
+  states that a count or the fits refute, the fits and the completions, all by trying out one
+  possibility after the other. The definition makes the exclusion table cell by cell and hand by
+  hand, and its tests hold the table of the solver with every certificate, and every instance in
+  its order, to it. All of this has to stay free of the code of `logic/three/`.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
   solver judge every step; `examples.rs` holds the example puzzles of the documentation and
   `ratings.rs` two puzzles of every tier with their rating and their steps. `certificates.rs`
@@ -273,7 +286,7 @@ caller comes in as a callback, so the crate needs no random number generator.
   generator is a dev-dependency for these tests; it depends on this crate itself, which a
   dev-dependency may do. `three.rs` and `three/` test the three-hand game: `three/examples.txt`
   has a board for every technique of the ladder with its first step as JSON, also for the
-  techniques that the solver does not know yet, and `three/certificates.rs` brings every
+  what-ifs, which the solver does not know yet, and `three/certificates.rs` brings every
   instance of every board on the way through a puzzle before the solution, the reader and the
   definition, and copies of it that are wrong in one detail before the reader. `common.rs`
   makes the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`,
@@ -287,9 +300,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   compares them with such lines of another implementation. After a change to the three-hand
   solver, compare it on many puzzles.
 
-The solver applies all fourteen techniques of the two-hand game and the first seven of the
-twelve of the three-hand game. The limits of `LogicConfig` are a short chain of at most 4
-deductions, a long chain of at most 12 and at most 3 completions in a `line-enumeration`.
+The solver applies all fourteen techniques of the two-hand game and the first ten of the twelve
+of the three-hand game, all but the two what-ifs. The limits of `LogicConfig` are a short chain of
+at most 4 deductions, a long chain of at most 12, at most 3 completions in a `line-enumeration`
+or a `line-fit` and at most 3 fits in a `hand-fit`.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
 `testing`, so `cargo test` and `cargo clippy --all-targets` always cover the JSON shapes and the
