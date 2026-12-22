@@ -1,10 +1,12 @@
 //! A Markov chain on full boards, for the boards that are too large to be
 //! drawn exactly.
 
-use guchopa_core::{Cell, Grid, Hand, MAX_SIZE, Rules, RulesError, Solution};
+use guchopa_core::{Cell, Grid, Hand, Hands, MAX_SIZE, Rules, RulesError, Solution};
 use rand_core::Rng;
 
 use crate::rng::Draw;
+
+mod trade;
 
 /// The largest number of rows of a board.
 const LINES: usize = MAX_SIZE as usize;
@@ -62,7 +64,8 @@ const ORDERS: [[usize; 3]; 6] = [
     [2, 1, 0],
 ];
 
-/// One proposal in this many is a cycle move; the others are switch moves.
+/// With two hands, one proposal in this many is a cycle move; the others
+/// are switch moves.
 ///
 /// The cycle moves are the only way out of a board without a switch move,
 /// and a single one of them is drawn far more rarely than a single switch
@@ -73,14 +76,14 @@ const ORDERS: [[usize; 3]; 6] = [
 /// chain of switch moves alone.
 const CYCLE_ONE_IN: u32 = 8;
 
-/// A full board that changes by *switch moves* and *cycle moves*, each of
-/// which turns a valid board into another valid board.
+/// A full board that changes by *switch moves*, *cycle moves* and *trade
+/// moves*, each of which turns a valid board into another valid board.
 ///
 /// # The moves
 ///
-/// A move names `k` rows `r0, r1, ...` and `k` columns `c0, c1, ...`: two
-/// of each for a switch move and three of each for a cycle move. It is
-/// *accepted* when
+/// A switch move and a cycle move name `k` rows `r0, r1, ...` and `k`
+/// columns `c0, c1, ...`: two of each for a switch move and three of each
+/// for a cycle move. Such a move is *accepted* when
 ///
 /// 1. the cells at the crossings alternate along a cycle: for every `i`,
 ///    the row `ri` holds a hand `x` in the column `ci` and another hand `y`
@@ -95,6 +98,30 @@ const CYCLE_ONE_IN: u32 = 8;
 /// keeps how often every line holds every hand and stays valid. Making the
 /// same move again takes an accepted move back.
 ///
+/// A trade move belongs to the three-hand game. It names two rows and three
+/// columns, or two columns and three rows, and exchanges the contents of
+/// the two lines in the three places. It is accepted when
+///
+/// 1. each of the two lines holds all three hands in these places, and
+///    the two lines hold different hands in each of them: one has
+///    `x y z` where the other has `y z x`;
+/// 2. after the exchange, none of the five lines holds three equal hands
+///    in a row.
+///
+/// The two lines of the trade keep their hands in another order, and each of
+/// the other three keeps its two hands with their places exchanged, so the
+/// board stays valid, and the same move again takes the trade back.
+///
+/// A switch and a trade are the smallest exchanges between two lines. Take
+/// two rows and another way to fill them that keeps the hands of both rows
+/// and of every column. In the columns that change, the two rows exchange
+/// their hands `x` and `y`; read as arrows from `x` to `y`, these columns
+/// form circles, because each row keeps its hands, and a circle through
+/// different hands has two or three of them. A circle of two is a switch,
+/// and one of three a trade. So these moves turn the first way into the
+/// second, as long as the rule about three equal hands does not refuse one
+/// on the way.
+///
 /// # The chain
 ///
 /// [`SwitchChain::propose`] draws a move at random, with probabilities
@@ -107,16 +134,25 @@ const CYCLE_ONE_IN: u32 = 8;
 /// is. A chain like this visits all the boards that it can reach from its
 /// start equally often in the long run.
 ///
-/// Which boards it can reach is known for the two-hand game up to 8x8,
-/// where the boards can be listed: there the switch moves alone lead from
-/// every board to every other. They do not at 12x12, where 32 boards have
-/// no accepted switch move at all; a chain of switch moves alone could
-/// neither reach nor leave them. The cycle moves are there for these
-/// boards, which have 25 or 58 of them, and one proposal in eight is a
-/// cycle move. Whether the two kinds of moves together connect all boards
-/// of the sizes from 10x10 upwards is not known. With three hands nothing
-/// is known, and the [`diagonal_board`] of that game has no accepted switch
-/// move.
+/// The two games draw different kinds of moves. Which boards a chain can
+/// reach is known where the boards can be listed.
+///
+/// - **Two hands** draw switch and cycle moves. Up to 8x8 the switch moves
+///   alone lead from every board to every other. They do not at 12x12,
+///   where 32 boards have no accepted switch move at all; a chain of switch
+///   moves alone could neither reach nor leave them. The cycle moves are
+///   there for these boards, which have 25 or 58 of them, and one proposal
+///   in eight is a cycle move. Whether the two kinds of moves together
+///   connect all boards of the sizes from 10x10 upwards is not known.
+/// - **Three hands** draw switch and trade moves. At 6x6 the trade moves
+///   alone lead from every one of the 35,599,500 boards to every other.
+///   The switch moves alone do not: 2,700 boards have none, among them the
+///   [`diagonal_board`], where the sampler starts. One proposal in four is
+///   a trade move. No line of a 6x6 board can hold three equal hands, so
+///   this says nothing about how the refused moves of a larger board limit
+///   the reach there; whether the chain reaches every board of 9x9 and of
+///   12x12 is not known, and the README of the crate tells what was
+///   measured.
 ///
 /// ```
 /// use guchopa_core::{Hands, Rules};
@@ -225,7 +261,9 @@ impl SwitchChain {
     ///
     /// With `p = n * (n - 1) / 2` pairs and `t = n * (n - 1) * (n - 2) / 6`
     /// sets of three lines on a board of size `n`, a proposal calls
-    /// [`Draw::below`] three times, in this order:
+    /// [`Draw::below`] three times.
+    ///
+    /// # Two hands
     ///
     /// 1. `below(8)` for the kind of the move: zero is a cycle move, every
     ///    other result a switch move.
@@ -238,18 +276,42 @@ impl SwitchChain {
     ///    `a < b < c`, put into the order number `o` of the six orders
     ///    `abc`, `acb`, `bac`, `bca`, `cab`, `cba`.
     ///
+    /// An alternating cycle of four or six cells comes out of exactly one
+    /// result of the draws, so one proposal makes a given switch move with
+    /// the probability `7 / (8 * p * p)` and a given cycle move with
+    /// `1 / (48 * t * t)`.
+    ///
+    /// # Three hands
+    ///
+    /// 1. `below(8)` for the kind of the move: zero is a trade of two rows,
+    ///    one a trade of two columns, every other result a switch move.
+    /// 2. For a switch move, `below(p)` for the rows and `below(p)` for the
+    ///    columns, as with two hands.
+    /// 3. For a trade, `below(p)` gives the number of the pair of lines
+    ///    that make the exchange, rows or columns, and then `below(t)` the
+    ///    number of the set of three crossing lines.
+    ///
+    /// One proposal makes a given switch move with the probability
+    /// `3 / (4 * p * p)` and a given trade with `1 / (8 * p * t)`.
+    ///
+    /// # The numbers of the lines
+    ///
     /// The pairs `(i, j)` of two lines with `i < j` are numbered from zero
     /// in ascending order of `j` and then of `i`: `(0, 1)`, `(0, 2)`,
     /// `(1, 2)`, `(0, 3)` and so on. The sets of three lines `(i, j, k)`
     /// with `i < j < k` are numbered in ascending order of `k`, then of `j`
     /// and then of `i`: `(0, 1, 2)`, `(0, 1, 3)`, `(0, 2, 3)`, `(1, 2, 3)`,
-    /// `(0, 1, 4)` and so on.
-    ///
-    /// The numbers are drawn whatever the board holds. An alternating cycle
-    /// of four or six cells comes out of exactly one result of the draws,
-    /// so one proposal makes a given switch move with the probability
-    /// `7 / (8 * p * p)` and a given cycle move with `1 / (48 * t * t)`.
+    /// `(0, 1, 4)` and so on. The numbers are drawn whatever the board
+    /// holds.
     pub fn propose<R: Rng + ?Sized>(&mut self, rng: &mut R) -> bool {
+        match self.rules.hands {
+            Hands::Two => self.propose_switch_or_cycle(rng),
+            Hands::Three => self.propose_switch_or_trade(rng),
+        }
+    }
+
+    /// The proposal of the two-hand game.
+    fn propose_switch_or_cycle<R: Rng + ?Sized>(&mut self, rng: &mut R) -> bool {
         let n = u32::from(self.size);
         if rng.below(CYCLE_ONE_IN) != 0 {
             let pairs = n * (n - 1) / 2;
@@ -388,9 +450,12 @@ pub const fn chain_proposals(size: u8) -> u32 {
 /// holds each of them equally often and never the same hand twice in a
 /// row.
 ///
-/// With three hands a [`SwitchChain`] cannot leave this board: its rows
-/// are shifted copies of each other, and no two of them cross two columns
-/// in a checkerboard.
+/// With three hands no switch move of a [`SwitchChain`] is accepted on this
+/// board: its rows are shifted copies of each other, and no two of them
+/// cross two columns in a checkerboard. Its trade moves are the way out:
+/// two rows that are shifted against each other make a trade in any three
+/// columns in which one of them holds all three hands, and none of these
+/// trades is refused.
 ///
 /// # Errors
 ///
@@ -420,7 +485,7 @@ mod tests {
 
     use super::*;
     use crate::rng::GameRng;
-    use crate::testing::{Scripted, board, rows};
+    use crate::testing::{Scripted, board, fit, pairs, rows, word};
 
     const TWO: Rules = Rules { hands: Hands::Two };
     const THREE: Rules = Rules {
@@ -434,11 +499,6 @@ mod tests {
             .filter(|&cell| chain.get(cell) == Hand::Paper)
             .map(|cell| 1 << cell.index(chain.size()))
             .sum()
-    }
-
-    /// Every pair of two different lines of a board, the lower one first.
-    fn pairs(size: u8) -> impl Iterator<Item = [u8; 2]> + Clone {
-        (0..size).flat_map(move |first| (first + 1..size).map(move |second| [first, second]))
     }
 
     /// The boards that one accepted move away from the board of `chain`,
@@ -654,12 +714,6 @@ mod tests {
         assert!(ORDERS.windows(2).all(|pair| pair[0] != pair[1]));
     }
 
-    /// A 32-bit number for which [`Draw::below`] with the bound `bound`
-    /// returns `value` at once.
-    fn word(value: u32, bound: u32) -> u32 {
-        u32::try_from(((2 * u64::from(value) + 1) << 31) / u64::from(bound)).unwrap()
-    }
-
     #[test]
     fn a_proposal_draws_its_kind_and_then_its_lines() {
         let start = SwitchChain::new(&diagonal_board(TWO, 6).unwrap());
@@ -809,22 +863,6 @@ mod tests {
                 assert!(accepted > 0, "{rules:?}, {size}");
                 assert_ne!(chain.solution(), start);
             }
-        }
-    }
-
-    #[test]
-    fn the_diagonal_board_of_three_hands_has_cycle_moves_only() {
-        // Two rows of the board are the same or shifted against each
-        // other, so no two of them cross two columns in a checkerboard. A
-        // cycle of three rows and three columns can alternate.
-        for (&size, expected) in THREE.sizes().iter().zip([192, 2_187, 12_288]) {
-            let mut chain = SwitchChain::new(&diagonal_board(THREE, size).unwrap());
-            for rows in pairs(size) {
-                for cols in pairs(size) {
-                    assert!(!chain.switch(rows, cols), "{size}: {rows:?}, {cols:?}");
-                }
-            }
-            assert_eq!(cycles(&mut chain).len(), expected, "{size}");
         }
     }
 
@@ -985,38 +1023,6 @@ mod tests {
             *counts.entry(key(&chain)).or_insert(0) += 1;
         }
         counts
-    }
-
-    /// How well counts of boards fit the probabilities of the boards: the
-    /// chi-square statistic on the scale of a standard normal variable,
-    /// by the approximation of Wilson and Hilferty, and its degrees of
-    /// freedom. Counts that fit give a number around 0 and above 4 once in
-    /// 30,000 times. The boards of which fewer than ten are expected, and
-    /// the boards without a probability, are one class.
-    fn fit(counts: &BTreeMap<u64, u32>, probabilities: &BTreeMap<u64, f64>) -> (f64, usize) {
-        let draws = f64::from(counts.values().sum::<u32>());
-        let (mut value, mut classes) = (0.0, 0);
-        let (mut other_seen, mut other_expected) = (draws, draws);
-        for (board, probability) in probabilities {
-            let expected = draws * probability;
-            if expected >= 10.0 {
-                let seen = f64::from(counts.get(board).copied().unwrap_or(0));
-                value += (seen - expected).powi(2) / expected;
-                classes += 1;
-                other_seen -= seen;
-                other_expected -= expected;
-            }
-        }
-        if other_seen > 0.5 || other_expected > 0.5 {
-            // A class that should be empty and is not counts like one in
-            // which half a board is expected.
-            value += (other_seen - other_expected).powi(2) / other_expected.max(0.5);
-            classes += 1;
-        }
-        let freedom = (classes - 1) as f64;
-        let spread = 2.0 / (9.0 * freedom);
-        let z = ((value / freedom).cbrt() - (1.0 - spread)) / spread.sqrt();
-        (z, classes - 1)
     }
 
     // The chain is uniform in the long run because a proposal leads from a
