@@ -222,7 +222,7 @@ Suppose row 4, column 5 holds rock. That forces:
 Which in turn forces at the same time:
   - Row 5, column 2 is rock: in column 2, an = sign joins the cells in rows 4 and 5: they hold the same hand. The cell in row 4 holds rock.
   - Row 3, column 3 is paper: in column 3, an = sign joins the cells in rows 3 and 4: they hold the same hand. The cell in row 4 holds paper.
-  - Row 5, column 1 is rock: in column 1, an = sign joins the empty cells in rows 5 and 6: they hold the same hand. Next to them, the cell in row 4 holds paper, so paper in both would make three in a row.
+  - Row 5, column 1 is rock: in column 1, an = sign joins the empty cells in rows 5 and 6: they hold the same hand. Next to them, the cell in row 4 holds paper, so paper in both would make three in a row. The cell in row 6 takes rock as well, but the chain does not need it.
 Now row 5, column 3 would have to be paper and rock at once:
   - paper, because in row 5, the cells in columns 1 and 2 both hold rock. A third rock next to them would make three in a row.
   - rock, because in column 3, the cells in rows 3 and 4 both hold paper. A third paper next to them would make three in a row.
@@ -235,6 +235,9 @@ that cell and says nothing about the other cells: the hand in that cell follows 
 alone. Only where the chain fills every empty cell of the line in this way, so that the text
 has told what stops the hand in each of them, does it add that no cell is left and the line
 cannot be completed.
+
+Where a move rests on an `=` pair, its reason speaks of both cells. If the chain fills only one of
+them, the text adds that the other one takes the same hand and that the chain does not need it.
 
 A `line-enumeration` lists every way to complete its row or column, of which there are at most
 three, and names what rules all other ways out: how many cells each hand still needs there,

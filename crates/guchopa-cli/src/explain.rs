@@ -82,9 +82,10 @@ fn step_text(puzzle: &Puzzle, step: &Step) -> String {
                     let moves: Vec<Action> = group.iter().map(|link| link.action).collect();
                     let reason = &group[0].reason;
                     text += &format!(
-                        "  - {}: {}\n",
+                        "  - {}: {}{}\n",
                         capitalised(&placements(line_of(reason), &moves)),
-                        link_premise(puzzle, reason, &moves)
+                        link_premise(puzzle, reason, &moves),
+                        pair_rest(chain, reason)
                     );
                 }
             }
@@ -427,6 +428,37 @@ fn link_premise(puzzle: &Puzzle, reason: &Reason, moves: &[Action]) -> String {
     text
 }
 
+/// What becomes of the other cell where `reason`, the reason of a deduction
+/// of `chain`, is about an `=` pair and the chain fills only one of the two
+/// cells: a sentence with a space in front of it. The reason speaks of both
+/// cells, so a reader could look for the second one among the moves. The
+/// text is empty where there is nothing to say: for a reason that is not
+/// about an `=` pair, and where the chain fills both cells, be it by one
+/// deduction or by two.
+fn pair_rest(chain: &[Implication], reason: &Reason) -> String {
+    let (Reason::EqualPairCapped {
+        line, edge, hand, ..
+    }
+    | Reason::EqualPairQuota {
+        line, edge, hand, ..
+    }
+    | Reason::LastPair {
+        line, edge, hand, ..
+    }) = reason
+    else {
+        return String::new();
+    };
+    let filled = |cell: Cell| chain.iter().any(|link| link.action.cell() == cell);
+    match ends(*edge).into_iter().find(|&cell| !filled(cell)) {
+        Some(cell) => format!(
+            " The cell in {} takes {} as well, but the chain does not need it.",
+            places(*line, &[cell]),
+            other(*hand)
+        ),
+        None => String::new(),
+    }
+}
+
 /// What the completions of a `line-enumeration` have to respect, as the
 /// parts of one sentence: how many cells of `line` each hand still needs,
 /// the signs at its empty cells, and the rule against three equal hands.
@@ -703,9 +735,10 @@ fn contradiction_text(
             text += ":";
             for link in moves {
                 text += &format!(
-                    "\n  - {}, because {}",
+                    "\n  - {}, because {}{}",
                     link.action.hand(),
-                    link_premise(puzzle, &link.reason, &[link.action])
+                    link_premise(puzzle, &link.reason, &[link.action]),
+                    pair_rest(chain, &link.reason)
                 );
             }
             text
@@ -1933,11 +1966,116 @@ mod tests {
                 "  - Row 2, column 2 is rock: column 2 needs exactly two more paper. An = \
                  sign joins the empty cells in rows 1 and 2: they hold the same hand. If \
                  both were paper, every other empty cell of the column would be rock, and \
-                 rows 3 to 5 would hold rock three times in a row.",
+                 rows 3 to 5 would hold rock three times in a row. The cell in row 1 takes \
+                 rock as well, but the chain does not need it.",
                 "Now row 2 holds rock in 4 cells, but it may hold it in 3 only.",
                 "So row 6, column 3 cannot hold rock: it is paper.",
             ]
         );
+    }
+
+    /// The lines of `text` that say what becomes of the other cell of an
+    /// `=` pair.
+    fn remarks(text: &[String]) -> Vec<&str> {
+        let remarked = |line: &&String| line.contains("the chain does not need it");
+        text.iter().filter(remarked).map(String::as_str).collect()
+    }
+
+    #[test]
+    fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
+        // Both deductions of the last round fill one cell of their pair,
+        // one because of the paper above it and one for the lack of room.
+        let both = told(
+            "
+            +---------+
+            | .=. . . |
+            |         |
+            | . . . . |
+            |   =     |
+            | . . . P |
+            | =   x   |
+            | . . . . |
+            +---------+",
+        );
+        assert_eq!(
+            both,
+            [
+                "what-if-short (expert), a chain of 3 deductions",
+                "Suppose row 1, column 3 holds paper. That forces:",
+                "  - In row 1, columns 1 and 2 are rock: in row 1, an = sign joins the empty \
+                 cells in columns 1 and 2: they hold the same hand. Next to them, the cell in \
+                 column 3 holds paper, so paper in both would make three in a row.",
+                "Which in turn forces at the same time:",
+                "  - Row 3, column 2 is paper: in column 2, an = sign joins the empty cells \
+                 in rows 2 and 3: they hold the same hand. Next to them, the cell in row 1 \
+                 holds rock, so rock in both would make three in a row. The cell in row 2 \
+                 takes paper as well, but the chain does not need it.",
+                "  - Row 3, column 1 is paper: in column 1, an = sign joins the empty cells \
+                 in rows 3 and 4: they hold the same hand. The column may hold rock in 2 \
+                 cells and already does in 1, so there is no room for two more. The cell in \
+                 row 4 takes paper as well, but the chain does not need it.",
+                "Now row 3 holds paper in 3 cells, but it may hold it in 2 only.",
+                "So row 1, column 3 cannot hold paper: it is rock.",
+            ]
+        );
+
+        // The pair gives one of the two hands of the contradiction.
+        let conflict = told(
+            "
+            +---------+
+            | . . . . |
+            |         |
+            | . P . . |
+            |     =   |
+            | . . . P |
+            | =       |
+            | .x. . . |
+            +---------+",
+        );
+        assert_eq!(
+            remarks(&conflict),
+            [
+                "  - paper, because in column 1, an = sign joins the empty cells in rows 3 and \
+              4: they hold the same hand. Next to them, the cell in row 2 holds rock, so \
+              rock in both would make three in a row. The cell in row 4 takes paper as well, \
+              but the chain does not need it."
+            ]
+        );
+    }
+
+    #[test]
+    fn the_other_cell_of_an_equal_pair_is_left_out_where_a_move_fills_it() {
+        // The = pair of column 3 gives the paper in row 6. The chain takes
+        // the paper in row 5 from the = pair of row 5, which gives the
+        // cell next to it as well.
+        let elsewhere = told(
+            "
+            +-------------+
+            | . . . .=. . |
+            |     =       |
+            | . . . . . P |
+            |             |
+            | . . . . . R |
+            |   =     x = |
+            | P . . . . R |
+            |             |
+            | R . .=. . P |
+            |   x =       |
+            | . . . . . . |
+            +-------------+",
+        );
+        assert_eq!(
+            elsewhere[10..12],
+            [
+                "  - In row 5, columns 3 and 4 are paper: in row 5, an = sign joins the empty \
+                 cells in columns 3 and 4: they hold the same hand. Next to them, the cell in \
+                 column 2 holds rock, so rock in both would make three in a row.",
+                "  - Row 6, column 3 is paper: in column 3, an = sign joins the empty cells in \
+                 rows 5 and 6: they hold the same hand. Next to them, the cell in row 4 holds \
+                 rock, so rock in both would make three in a row.",
+            ]
+        );
+        assert_eq!(remarks(&elsewhere), [""; 0]);
     }
 
     #[test]
