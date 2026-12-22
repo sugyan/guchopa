@@ -56,8 +56,7 @@
 //!
 //! A hint reads the notes of a player in this game, because these are where
 //! the eliminations of earlier steps can be seen; [`LogicSolver::hint`] says
-//! how. The comfort condition does not know this game yet and refuses it with
-//! [`Unsupported`].
+//! how.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -510,8 +509,8 @@ pub struct SolveResult {
 }
 
 /// The error of a [`LogicSolver`] that is asked for something that it does
-/// not have for the game of the puzzle: so far
-/// [`LogicSolver::comfortable`] knows the two-hand game only.
+/// not have for the game of the puzzle. It has everything for the two games
+/// of today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Unsupported {
     /// The rules of the puzzle that the solver refused.
@@ -529,16 +528,6 @@ impl fmt::Display for Unsupported {
 }
 
 impl std::error::Error for Unsupported {}
-
-/// Checks that `puzzle` is one of the two-hand game, for the questions that
-/// the solver only answers there.
-fn check_rules(puzzle: &Puzzle) -> Result<(), Unsupported> {
-    let rules = puzzle.rules();
-    match rules.hands {
-        Hands::Two => Ok(()),
-        Hands::Three => Err(Unsupported { rules }),
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -594,17 +583,24 @@ mod tests {
         +---------+";
 
     #[test]
-    fn three_hands_have_no_comfort_yet() {
-        let rules = Rules {
+    fn every_question_is_answered_for_both_games() {
+        let three = Rules {
             hands: Hands::Three,
         };
-        let puzzle = blank(rules, 6);
-        let solver = LogicSolver::default();
-        let refused = Unsupported { rules };
-
-        assert_eq!(solver.comfortable(&puzzle), Err(refused));
+        for rules in [TWO, three] {
+            // Nothing follows from a board without a clue, and many boards
+            // solve it.
+            let puzzle = blank(rules, 6);
+            let solver = LogicSolver::default();
+            assert_eq!(solver.solvable(&puzzle), Ok(false));
+            assert_eq!(solver.comfortable(&puzzle), Ok(false));
+            assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
+            assert_eq!(solver.instances(&puzzle, puzzle.givens()), Ok(vec![]));
+            let board = guchopa_core::Board::new(Grid::new(6));
+            assert_eq!(solver.hint(&puzzle, &board), Err(HintError::NotUnique));
+        }
         assert_eq!(
-            refused.to_string(),
+            Unsupported { rules: three }.to_string(),
             "the logic solver does not support the game with 3 hands"
         );
     }

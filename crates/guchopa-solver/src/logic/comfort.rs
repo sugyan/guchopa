@@ -33,6 +33,11 @@
 //! the ladder that has one, in the last line that has one, and is the
 //! last in the order in which the technique scans the line.
 //!
+//! With three hands an instance can rule a hand out instead of filling a
+//! cell; there the cells of an instance are all cells to which it does
+//! something. The condition is the same. How it is found on the boards of
+//! that game is the business of `logic::three::comfort`.
+//!
 //! This is a filter on two orders of play and not a promise about every
 //! order: a player who takes the deductions in another order can still
 //! come to a board with one place to look. A what-if takes no part: a
@@ -49,15 +54,15 @@
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Line, MAX_SIZE, Puzzle};
+use guchopa_core::{Hands, Line, MAX_SIZE, Puzzle};
 
 use super::state::State;
 use super::techniques::{self, IN_LINE, Instance};
-use super::{LogicSolver, Unsupported, check_rules};
+use super::{LogicSolver, Unsupported, three};
 
 /// Which instance of a board a walk applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Pick {
+pub(super) enum Pick {
     /// The first instance in the order of the solver.
     First,
     /// The last instance in the order of the solver.
@@ -101,7 +106,9 @@ impl LogicSolver {
     /// [`LogicSolver::solve_with_difficulty`], and the one that always
     /// takes the last. A place to look is a set of cells that one look at
     /// one line fills; several techniques that fill the same cells are
-    /// one place.
+    /// one place. In the three-hand game, where a step can also rule a hand
+    /// out, it is the set of cells that one instance fills or takes a hand
+    /// from.
     ///
     /// The answer says nothing about the other orders in which a player
     /// can fill the board. Only the techniques that look at one line
@@ -161,9 +168,12 @@ impl LogicSolver {
     ///
     /// # Errors
     ///
-    /// Returns [`Unsupported`] for a puzzle of the three-hand game.
+    /// Does not fail: the condition is defined for both games. The error is
+    /// for a game that the solver would not know.
     pub fn comfortable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
-        check_rules(puzzle)?;
+        if puzzle.rules().hands == Hands::Three {
+            return Ok(three::comfort::is_comfortable(puzzle, &self.config));
+        }
         let givens = State::new(puzzle, puzzle.givens());
         Ok(self.width(&givens) >= givens.empty_cells().min(3)
             && self.walk(givens.clone(), Pick::First)

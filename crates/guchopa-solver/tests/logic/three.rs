@@ -10,6 +10,7 @@ use guchopa_solver::logic::{Action, Difficulty, LogicConfig, LogicSolver, Marks,
 use crate::common::{Clue, Lcg, shuffle, take_back};
 
 mod certificates;
+mod comfort;
 mod driver;
 mod examples;
 mod hints;

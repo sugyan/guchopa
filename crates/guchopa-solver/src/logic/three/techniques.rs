@@ -205,6 +205,14 @@ impl Instance {
         })
     }
 
+    /// The cells to which the instance does something: those that take a hand
+    /// and those that lose one.
+    pub(crate) fn cells(&self) -> Cells {
+        let Effect { place, eliminate } = self.effect;
+        let changed = (place.iter().chain(&eliminate)).fold(0, |all, positions| all | positions);
+        Cells::at(self.line, changed)
+    }
+
     /// For every hand, the cells that take it from the instance.
     pub(crate) fn filled(&self) -> PerHand {
         self.effect

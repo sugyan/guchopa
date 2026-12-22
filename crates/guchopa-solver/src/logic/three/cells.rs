@@ -121,6 +121,11 @@ impl Cells {
         self.0[word] & bit != 0
     }
 
+    /// The number of cells in the set.
+    pub(crate) fn len(self) -> u32 {
+        self.0.iter().map(|word| word.count_ones()).sum()
+    }
+
     /// Whether the set has no cell.
     pub(crate) fn is_empty(self) -> bool {
         self == Cells::EMPTY
@@ -321,6 +326,7 @@ mod tests {
                 assert_eq!(cells.iter().collect::<BTreeSet<_>>(), listed);
                 assert!(cells.iter().is_sorted_by(|a, b| a < b), "row-major order");
                 assert_eq!(cells.is_empty(), listed.is_empty());
+                assert_eq!(cells.len() as usize, listed.len());
                 for cell in Cell::all(n) {
                     assert_eq!(cells.contains(cell), listed.contains(&cell));
                 }

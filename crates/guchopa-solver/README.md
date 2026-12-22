@@ -213,8 +213,7 @@ The solver answers six questions:
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
 whether a puzzle is at most that hard. The configuration also holds the two limits on the length
 of a chain, the largest number of completions that a step lists and, for three hands, the largest
-number of fits. All questions but one are answered for both games. A puzzle of the three-hand game
-has no comfort condition yet; it is refused with the error `logic::Unsupported`.
+number of fits. All questions are answered for both games.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
 8x8, and prints how the solver rates them, how often each technique makes a step, how long the
@@ -324,6 +323,10 @@ empty cells if that is smaller, and two walks fill the board: the one that takes
 instance of every board, which is the path of the solver, and the one that takes the last
 instance, which belongs to the last technique of the ladder that has one, in the last line that
 has one.
+
+With three hands `instances` lists the techniques 1 to 10 of that ladder, and an instance can rule a
+hand out instead of filling a cell. The cells of an instance are all cells to which it does something.
+Up to the medium tier every instance of either game fills cells and does nothing else.
 
 This is a filter on two orders of play and not a property of every order. A player who takes
 the deductions in another order can still come to a board with one place to look; the README

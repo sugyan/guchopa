@@ -136,8 +136,8 @@ caller comes in as a callback, so the crate needs no random number generator.
   These four serve both games: `LogicSolver` hands a puzzle of the three-hand game to
   `logic/three.rs`. The other modules of `logic/` belong to the two-hand game, except for those
   that are described below as shared. `next_step_with_marks` and `instances_with_marks` take
-  the eliminations of earlier steps as well, which only the three-hand game has. `comfortable`
-  still refuses that game with the error `Unsupported`.
+  the eliminations of earlier steps as well, which only the three-hand game has. No question
+  is refused any more; the error `Unsupported` stays in the signatures for a further game.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
   on easy and medium puzzles, for the techniques of a line up to the tier of the solver. A
   *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
@@ -246,6 +246,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   `Table::named` the placed cells that a certificate names. A change to one of the first five
   techniques, to their premises or to the length has to keep the arguments true.
   `what_if/tests.rs` has a board for each point of the definition.
+- `logic/three/comfort.rs`: the condition of `logic/comfort.rs` for the three-hand game, whose
+  instances can rule a hand out: a place to look is the set of cells to which an instance does
+  something. Its tests hold the search to the list of all instances, and
+  `tests/logic/three/comfort.rs` the answer to the definition.
 - `logic/three/hint.rs`: which step a player of the three-hand game sees, who has written the
   eliminations of earlier hints into the notes. A note *shows* the elimination of every hand that
   it does not hold. The eliminations of the rating that the notes show are marks from the start,

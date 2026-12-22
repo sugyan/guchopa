@@ -25,6 +25,7 @@
 //! - [`what_if`]: the search for the what-if of a board, which the solver
 //!   asks for where no technique has an instance.
 //! - [`hint`]: the step that a player with notes sees next.
+//! - [`comfort`]: whether a puzzle leaves more than one place to look.
 //! - this module: the [`Sheet`], a state together with its table, and the
 //!   [`Driver`], which takes the first instance of the cheapest technique,
 //!   or else the shortest what-if, applies it and starts over.
@@ -48,6 +49,7 @@ use super::marks::Marks;
 use super::step::{Action, Step, Technique};
 
 pub(super) mod cells;
+pub(super) mod comfort;
 pub(super) mod hint;
 pub(super) mod lines;
 #[cfg(test)]
@@ -95,7 +97,7 @@ impl Sheet {
     fn scan(&mut self, config: &LogicConfig, visit: Visit<'_>) -> ControlFlow<()> {
         let limits = Limits::of(config);
         for technique in ON_BOARD {
-            if technique.difficulty() <= config.max_tier {
+            if config.allows(technique) {
                 techniques::scan(technique, &self.state, &mut self.table, limits, visit)?;
             }
         }
