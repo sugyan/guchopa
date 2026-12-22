@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { engineErrorCode } from "../engine/errors.js";
 import { isSeed } from "../engine/seed.js";
-import type { Board, Difficulty, GenerateRequest, Hint, Style } from "../engine/types.js";
+import type { Board, Difficulty, GenerateRequest, Hint, Step, Style } from "../engine/types.js";
+import { createGame, gameReducer, toBoard } from "../state/reducer.js";
 import { createFixtureEngine } from "./fixture-engine.js";
-import { fixtures } from "./fixtures.js";
+import { allFixtures, fixtures } from "./fixtures.js";
 import { allSampleSteps, samplePuzzle, sampleSteps } from "./steps.js";
 
 const request = (overrides: Partial<GenerateRequest> = {}): GenerateRequest => ({
@@ -333,6 +334,95 @@ describe("hint", () => {
     });
     expect(await engine.hint(puzzle, board())).toBe(scripted);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("hint along a game that is played by hints", () => {
+  const engine = createFixtureEngine();
+  const threeHands = allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 3);
+
+  describe.each([false, true])("with automatic candidates %s", (autoCandidates) => {
+    test.each(threeHands)("$name: the hints are the steps of the fixture", async (fixture) => {
+      const { puzzle, solution, steps = [] } = fixture;
+      let game = createGame(puzzle, solution, { autoCandidates });
+      const given: Step[] = [];
+      for (;;) {
+        const hint = await engine.hint(puzzle, toBoard(game));
+        if (hint.kind !== "step") {
+          expect(hint).toEqual({ kind: "solved" });
+          break;
+        }
+        given.push(hint.step);
+        const next = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
+        expect(next).not.toBe(game);
+        game = next;
+      }
+      expect(given).toEqual(steps);
+      expect(game.status).toBe("solved");
+      expect(game.past).toHaveLength(steps.length);
+    });
+  });
+
+  // The game of this fixture up to the first hint that only takes a hand away.
+  const { puzzle, solution, steps = [] } = fixtures.threeMixedExpert6;
+  const at = steps.findIndex(({ actions }) => actions.every(({ kind }) => kind === "eliminate"));
+  const before = steps
+    .slice(0, at)
+    .reduce(
+      (game, { actions }) => gameReducer(game, { type: "applyHint", actions }),
+      createGame(puzzle, solution),
+    );
+  const elimination = steps[at];
+
+  test("an elimination is repeated until the notes show it", async () => {
+    if (elimination === undefined) throw new Error("the game has no elimination");
+    const { cells } = toBoard(before);
+    const [action] = elimination.actions;
+    if (action === undefined) throw new Error("the step has no action");
+    const { cell, hand } = action;
+    const withNote = (note: Board["cells"][number]) => ({
+      cells,
+      notes: cells.map((row, r) =>
+        row.map((_, c) =>
+          r === cell.row && c === cell.col ? note.filter((item) => item !== null) : [],
+        ),
+      ),
+    });
+    const others = ([0, 1, 2] as const).filter((item) => item !== hand);
+    // Without notes at all, with an empty note, and with one that still holds the hand.
+    expect(await engine.hint(puzzle, { cells })).toEqual({ kind: "step", step: elimination });
+    expect(await engine.hint(puzzle, withNote([]))).toEqual({ kind: "step", step: elimination });
+    expect(await engine.hint(puzzle, withNote([0, 1, 2]))).toEqual({
+      kind: "step",
+      step: elimination,
+    });
+    // Once the note shows the elimination, the game goes on.
+    expect(elimination.actions).toHaveLength(1);
+    expect(await engine.hint(puzzle, withNote(others))).toEqual({
+      kind: "step",
+      step: steps[at + 1],
+    });
+  });
+
+  test("a board that the hints do not lead over has no step", async () => {
+    // The last cell that the hints fill, filled first.
+    const last = steps.at(-1)?.actions.at(-1);
+    if (last === undefined) throw new Error("the game has no steps");
+    const { cell, hand } = last;
+    const ahead = gameReducer(createGame(puzzle, solution), { type: "place", cell, hand });
+    expect(await engine.hint(puzzle, toBoard(ahead))).toEqual({ kind: "stuck" });
+  });
+
+  test("notes that are no notes of the board are refused, and wrong ones are no mistakes", async () => {
+    const { cells, notes = [] } = toBoard(before);
+    const refused = async (wrong: unknown) =>
+      rejection(engine.hint(puzzle, { cells, notes: wrong } as Board));
+    expect(await refused(notes.slice(1))).toBe("invalid-request");
+    expect(await refused(notes.map((row) => row.slice(1)))).toBe("invalid-request");
+    expect(await refused(notes.map((row) => row.map(() => [3])))).toBe("invalid-request");
+    // A note that has lost the hand of the solution.
+    const wrong = solution.map((row) => row.map((hand) => [((hand + 1) % 3) as 0 | 1 | 2]));
+    expect((await engine.hint(puzzle, { cells, notes: wrong })).kind).not.toBe("mistakes");
   });
 });
 

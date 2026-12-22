@@ -44,14 +44,20 @@ export type {
 export {
   createGame,
   CYCLE_MERGE_MS,
+  entryRefusal,
   findMistakes,
   gameReducer,
   hasEntries,
+  hasNotes,
   isGiven,
   MAX_HISTORY,
   revealTarget,
+  sameBoard,
   toBoard,
 } from "./state/reducer.js";
+export type { EntryRefusal, GameOptions } from "./state/reducer.js";
+export { handsOf, noteRefusal, shownNote, shownNotes } from "./state/notes.js";
+export type { NoteRefusal } from "./state/notes.js";
 export type {
   Assists,
   CycleRun,
