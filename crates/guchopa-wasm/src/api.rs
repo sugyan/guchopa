@@ -25,12 +25,14 @@
 use std::fmt;
 use std::marker::PhantomData;
 
-use guchopa_core::{Board, Cell, HandSet, Puzzle, Rules, Solution};
+use guchopa_core::{Board, Cell, HandSet, Hands, Puzzle, Rules, Solution};
 use guchopa_generator::{
     Capability, GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, capabilities,
     generate_seeded,
 };
-use guchopa_solver::logic::{Difficulty, Hint, HintError, InvalidBoard, LogicSolver, Technique};
+use guchopa_solver::logic::{
+    Difficulty, Hint, HintError, InvalidBoard, LogicSolver, Technique, Unsupported,
+};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, Serializer};
@@ -349,6 +351,14 @@ pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError
 pub fn hint(request: &HintRequest) -> Result<Hint, EngineError> {
     let HintRequest { puzzle, board } = request;
     check_board(puzzle, board)?;
+    // The module serves hints for one game, whatever the solver knows.
+    let rules = puzzle.rules();
+    if rules.hands != Hands::Two {
+        return Err(EngineError::new(
+            ErrorCode::Unsupported,
+            Unsupported { rules },
+        ));
+    }
     LogicSolver::default().hint(puzzle, board).map_err(|error| {
         let code = match error {
             HintError::InvalidBoard(_) => ErrorCode::InvalidRequest,
@@ -363,9 +373,10 @@ pub fn hint(request: &HintRequest) -> Result<Hint, EngineError> {
 /// Checks that `board` is a board of `puzzle`: of its size, with hands of
 /// its game only, and with its givens.
 ///
-/// The solver checks the size and the givens as well, but only after it
-/// has refused a game that it does not know. A board that makes no sense
-/// is the fault of the request in every game, so it is refused first.
+/// The solver checks the size and the givens as well, but a request for
+/// the three-hand game never gets that far. A board that makes no sense is
+/// the fault of the request in every game, so it is refused before the
+/// game is.
 fn check_board(puzzle: &Puzzle, board: &Board) -> Result<(), EngineError> {
     if board.size() != puzzle.size() {
         return Err(EngineError::invalid(InvalidBoard::Size {
@@ -539,7 +550,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use guchopa_core::{Grid, Hand, Hands};
+    use guchopa_core::{Grid, Hand};
     use serde_json::{Value, json};
 
     use super::*;

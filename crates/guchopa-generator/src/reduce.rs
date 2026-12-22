@@ -1,6 +1,6 @@
 //! From a full board to a puzzle: giving every clue and taking clues away.
 
-use guchopa_core::{Cell, Edge, Puzzle, Solution};
+use guchopa_core::{Cell, Edge, Hands, Puzzle, Solution};
 use guchopa_solver::ExactSolver;
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Unsupported};
 use rand_core::Rng;
@@ -181,8 +181,9 @@ pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -
 ///
 /// # Errors
 ///
-/// Returns [`Unsupported`] for a board of the three-hand game, which the
-/// logic solver does not know. No random number is taken then.
+/// Returns [`Unsupported`] for a board of the three-hand game, of which
+/// this crate makes no puzzles within a tier yet. No random number is
+/// taken then.
 ///
 /// ```
 /// use guchopa_core::{Hands, Rules};
@@ -204,14 +205,17 @@ pub fn reduce_within<R: Rng + ?Sized>(
     style: Style,
     max_tier: Difficulty,
 ) -> Result<Puzzle, Unsupported> {
+    // The refusal is a decision of this function and not an answer of the
+    // solver, and it comes before a random number is drawn.
+    let rules = solution.rules();
+    if rules.hands != Hands::Two {
+        return Err(Unsupported { rules });
+    }
     let exact = ExactSolver::new();
     let logic = LogicSolver::new(LogicConfig {
         max_tier,
         ..LogicConfig::default()
     });
-    // The solver refuses a game that it does not know here, before a random
-    // number is drawn.
-    logic.solvable(&Puzzle::from_solution(solution))?;
 
     let mut removal = Removal::start(rng, solution, style);
     // The test of one solution is the cheapest and comes first. A
@@ -264,7 +268,7 @@ fn is_comfortable(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use guchopa_core::{Hands, Rules, Sign};
+    use guchopa_core::{Rules, Sign};
     use guchopa_solver::Uniqueness;
 
     use super::*;
@@ -591,10 +595,15 @@ mod tests {
 
         let solution = sample_solution(&mut GameRng::new(2), THREE, 6).unwrap();
         let mut rng = Counting::new(GameRng::new(5));
-        assert_eq!(
-            reduce_within(&mut rng, &solution, Style::Mixed, Difficulty::Master),
-            Err(Unsupported { rules: THREE })
-        );
+        for style in Style::ALL {
+            for max_tier in Difficulty::ALL {
+                assert_eq!(
+                    reduce_within(&mut rng, &solution, style, max_tier),
+                    Err(Unsupported { rules: THREE }),
+                    "{style:?}, {max_tier}"
+                );
+            }
+        }
         assert_eq!(rng.taken(), 0);
     }
 
