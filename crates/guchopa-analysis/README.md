@@ -57,7 +57,11 @@ these two lines, which have to be there once each:
 <!-- guchopa-analysis report: end -->
 ```
 
-Whatever stands between them is replaced, and the rest of the document stays as it is.
+Whatever stands between them is replaced, and the rest of the document stays as it is:
+
+```bash
+cargo run --release -p guchopa-analysis -- report --times --write <document>
+```
 
 **What is covered.** The sizes are those of the capability table of the generator, so a size that
 the generator offers later is in the tables without a change here. `--sizes` takes any size of

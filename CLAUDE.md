@@ -430,7 +430,7 @@ itself.
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
   table asks for it.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
-  tables. The texts state what was measured and how; what follows from it belongs into the
+  tables. The texts state what was measured and how; what follows from it belongs in the
   document around them. `src/markdown.rs` lays out tables and numbers, and `src/document.rs`
   replaces what stands between the markers.
 - `src/rule.rs`: the rule of the capability table. Its ignored test holds the table to the part of
