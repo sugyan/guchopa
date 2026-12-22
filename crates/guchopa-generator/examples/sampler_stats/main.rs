@@ -1,13 +1,13 @@
-//! Measures the sampler of the large boards of the two-hand game: the
-//! chain of switch and cycle moves behind `sample_solution` at 10x10 and
-//! above.
+//! Measures the samplers of the large boards: the chain of switch and cycle
+//! moves behind `sample_solution` with two hands at 10x10 and above, and the
+//! chain of switch moves and trades with three hands at 9x9 and 12x12.
 //!
 //! ```bash
 //! cargo run --release -p guchopa-generator --example sampler_stats -- [SECTION]...
 //! ```
 //!
 //! Without an argument the program prints every section that takes at most
-//! a few minutes on four processors. The sections are:
+//! a few minutes on four processors. The sections for two hands are:
 //!
 //! - `graph`: all boards at 4x4, 6x6 and 8x8 as a graph whose edges are the
 //!   accepted switch moves, and at 4x4 and 6x6 also with the cycle moves:
@@ -41,6 +41,32 @@
 //!   of them has.
 //! - `stay`: how often a chain that starts on a board of 12x12 without a
 //!   switch move is still there after the proposals of the sampler.
+//!
+//! The sections for three hands are:
+//!
+//! - `graph3`: all boards of 6x6 and the accepted moves between them: which
+//!   boards the moves reach, and how many moves a board has.
+//! - `mixing3`: the exact distribution of the chain after `t` proposals at
+//!   6x6, as its total variation distance to the uniform distribution; the
+//!   second eigenvalue of the chain; and a check of this computation
+//!   against the chain itself.
+//! - `shares3`: how fast the chain would be with more or fewer trades.
+//! - `compare3`: boards of the chain at 6x6 against the exact frequencies of
+//!   several properties, for several numbers of proposals.
+//! - `count3`: how many boards there are at 9x9 and at 12x12.
+//! - `compare9`: boards of the chain at 9x9 against boards that another
+//!   method draws exactly uniformly (`squares.rs`).
+//! - `decay3`: how fast a chain forgets an earlier board at every size, and
+//!   how many proposals are enough if nothing is forgotten more slowly.
+//! - `stuck3`: a search through all boards of 9x9 for one without a move,
+//!   and the numbers of moves of random boards of 9x9 and 12x12.
+//! - `reach3`: a million random boards of 9x9 and ten thousand of 12x12 that
+//!   are led to the start by accepted moves.
+//! - `diagnostics12`: properties of the boards of 12x12, and chains from two
+//!   kinds of first boards against each other.
+//!
+//! One section is for both games:
+//!
 //! - `speed`: the time that `sample_solution` takes for a board.
 //!
 //! Every board is drawn from a fixed seed, so all numbers but the times are
@@ -54,74 +80,60 @@ use std::time::Instant;
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Rules, Solution};
 use guchopa_generator::{
-    Draw, GameRng, SwitchChain, chain_proposals, diagonal_board, sample_solution, sampled_sizes,
+    Draw, GameRng, SwitchChain, chain_proposals, diagonal_board, exact_sizes, sample_solution,
+    sampled_sizes,
 };
 use guchopa_solver::LineTable;
 
+mod squares;
+mod three_hands;
+
 const TWO: Rules = Rules { hands: Hands::Two };
 
-/// The sections that run when none is asked for.
-const DEFAULT_SECTIONS: [&str; 8] = [
-    "graph",
-    "mixing",
-    "compare",
-    "decay",
-    "diagnostics",
-    "stuck",
-    "stay",
-    "speed",
+/// The sections in the order in which they run, each with whether it runs
+/// when no section is asked for.
+const SECTIONS: [(&str, bool, fn()); 21] = [
+    ("graph", true, graph_section),
+    ("mixing", true, || {
+        mixing_section(4, 120, 10);
+        mixing_section(6, 2_000, 100);
+    }),
+    ("mixing8", false, || mixing_section(8, 3_000, 100)),
+    ("starts", false, starts_section),
+    ("compare", true, compare_section),
+    ("decay", true, decay_section),
+    ("diagnostics", true, diagnostics_section),
+    ("stuck", true, stuck_section),
+    ("stuck12", false, stuck12_section),
+    ("stay", true, stay_section),
+    ("graph3", true, three_hands::graph3_section),
+    ("mixing3", true, three_hands::mixing3_section),
+    ("shares3", true, three_hands::shares3_section),
+    ("compare3", true, three_hands::compare3_section),
+    ("count3", true, three_hands::count3_section),
+    ("compare9", true, three_hands::compare9_section),
+    ("decay3", true, three_hands::decay3_section),
+    ("stuck3", true, three_hands::stuck3_section),
+    ("reach3", true, three_hands::reach3_section),
+    ("diagnostics12", true, three_hands::diagnostics12_section),
+    ("speed", true, speed_section),
 ];
 
 fn main() {
     let asked: Vec<String> = env::args().skip(1).collect();
-    let known = ["mixing8", "starts", "stuck12"];
-    for section in &asked {
-        let section = section.as_str();
-        assert!(
-            DEFAULT_SECTIONS.contains(&section) || known.contains(&section),
-            "unknown section {section}"
-        );
+    for name in &asked {
+        let known = SECTIONS.iter().any(|&(section, ..)| section == name);
+        assert!(known, "unknown section {name}");
     }
-    let wanted = |section: &str| {
-        if asked.is_empty() {
-            DEFAULT_SECTIONS.contains(&section)
+    for (section, by_default, run) in SECTIONS {
+        let wanted = if asked.is_empty() {
+            by_default
         } else {
             asked.iter().any(|name| name == section)
+        };
+        if wanted {
+            run();
         }
-    };
-    if wanted("graph") {
-        graph_section();
-    }
-    if wanted("mixing") {
-        mixing_section(4, 120, 10);
-        mixing_section(6, 2_000, 100);
-    }
-    if wanted("mixing8") {
-        mixing_section(8, 3_000, 100);
-    }
-    if wanted("starts") {
-        starts_section();
-    }
-    if wanted("compare") {
-        compare_section();
-    }
-    if wanted("decay") {
-        decay_section();
-    }
-    if wanted("diagnostics") {
-        diagnostics_section();
-    }
-    if wanted("stuck") {
-        stuck_section();
-    }
-    if wanted("stuck12") {
-        stuck12_section();
-    }
-    if wanted("stay") {
-        stay_section();
-    }
-    if wanted("speed") {
-        speed_section();
     }
 }
 
@@ -401,12 +413,13 @@ fn lines_of_key(size: u8, key: u64) -> Vec<u16> {
 }
 
 /// The boards of a size and, for each of them, the boards that one accepted
-/// switch move leads to and, if asked for, the boards that one accepted
-/// cycle move leads to.
+/// switch move leads to and the boards that one accepted move of the other
+/// kind of the game leads to: a cycle move with two hands, which is left
+/// out unless it is asked for, and a trade with three.
 ///
 /// A graph holds either all boards or, when it is *folded*, one board of
-/// every class under the symmetries that keep the start of the sampler; see
-/// [`images`]. A chain that starts there is at every moment as likely to be
+/// every class under symmetries that keep the start of the sampler; see
+/// [`images`] for two hands. A chain that starts there is at every moment as likely to be
 /// at a board as at any of its images, so the probabilities of one board of
 /// every class describe its whole distribution, and a move that leads to
 /// another board of a class counts as a move to the board that stands for
@@ -416,15 +429,21 @@ struct Graph {
     boards: Vec<u64>,
     /// How many boards every board stands for: one in a graph of all
     /// boards, the size of its class in a folded graph.
-    classes: Vec<u8>,
+    classes: Vec<u32>,
+    /// The index of the board where the sampler starts.
+    start: usize,
+    /// The probabilities with which one proposal makes a given switch move
+    /// and a given move of the other kind, as [`SwitchChain::propose`]
+    /// describes them.
+    weights: [f64; 2],
     /// Where the switch moves of every board start in `switches`, and the
     /// end of the last.
     switch_starts: Vec<usize>,
     /// The indices of the boards that the switch moves lead to.
     switches: Vec<u32>,
-    /// The same for the cycle moves; empty when they were not asked for.
-    cycle_starts: Vec<usize>,
-    cycles: Vec<u32>,
+    /// The same for the moves of the other kind.
+    other_starts: Vec<usize>,
+    others: Vec<u32>,
 }
 
 /// The images of a board under the symmetries that keep the board where the
@@ -464,8 +483,8 @@ fn images(size: u8, key: u64) -> [u64; 8] {
 struct Part {
     switch_counts: Vec<usize>,
     switches: Vec<u32>,
-    cycle_counts: Vec<usize>,
-    cycles: Vec<u32>,
+    other_counts: Vec<usize>,
+    others: Vec<u32>,
 }
 
 impl Graph {
@@ -484,7 +503,7 @@ impl Graph {
                 .map(|&key| {
                     let mut images = images(size, key);
                     images.sort_unstable();
-                    1 + images.windows(2).filter(|pair| pair[0] != pair[1]).count() as u8
+                    1 + images.windows(2).filter(|pair| pair[0] != pair[1]).count() as u32
                 })
                 .collect();
         }
@@ -522,13 +541,13 @@ impl Graph {
                 }
                 done.switch_counts.push(done.switches.len() - before);
                 if !cycles {
-                    done.cycle_counts.push(0);
+                    done.other_counts.push(0);
                     continue;
                 }
                 // Only the columns in which the rows hold the right hands
                 // need a try: with `x` in the cell of the row `ri` and the
                 // column `ci`, and the other hand in the next column.
-                let before = done.cycles.len();
+                let before = done.others.len();
                 let papers = |row: u8| key >> (usize::from(row) * n) & full;
                 for r0 in 0..size {
                     for r1 in r0 + 1..size {
@@ -557,7 +576,7 @@ impl Graph {
                                                     ^ bit(rows[i], cols[i])
                                                     ^ bit(rows[i], cols[(i + 1) % 3])
                                             });
-                                            done.cycles.push(index_of(other));
+                                            done.others.push(index_of(other));
                                         }
                                     }
                                 }
@@ -565,32 +584,55 @@ impl Graph {
                         }
                     }
                 }
-                done.cycle_counts.push(done.cycles.len() - before);
+                done.other_counts.push(done.others.len() - before);
             }
             done
         });
+        let begin = key_of(size, &lines_of(&start_of(size)));
+        let start = boards.binary_search(&begin).expect("the start is a board");
+        let n = f64::from(size);
+        let pairs = n * (n - 1.0) / 2.0;
+        let triples = pairs * (n - 2.0) / 3.0;
+        let weights = [
+            7.0 / (8.0 * pairs * pairs),
+            1.0 / (48.0 * triples * triples),
+        ];
+        Graph::join(size, boards, classes, start, weights, parts)
+    }
+
+    /// The graph of the boards `boards` whose moves are in `parts`, in the
+    /// order of the boards.
+    fn join(
+        size: u8,
+        boards: Vec<u64>,
+        classes: Vec<u32>,
+        start: usize,
+        weights: [f64; 2],
+        parts: Vec<Part>,
+    ) -> Graph {
         let mut graph = Graph {
             size,
-            boards: Vec::new(),
+            boards,
             classes,
+            start,
+            weights,
             switch_starts: vec![0],
             switches: Vec::new(),
-            cycle_starts: vec![0],
-            cycles: Vec::new(),
+            other_starts: vec![0],
+            others: Vec::new(),
         };
         for part in parts {
             for (starts, counts) in [
                 (&mut graph.switch_starts, &part.switch_counts),
-                (&mut graph.cycle_starts, &part.cycle_counts),
+                (&mut graph.other_starts, &part.other_counts),
             ] {
                 for count in counts {
                     starts.push(starts[starts.len() - 1] + count);
                 }
             }
             graph.switches.extend(part.switches);
-            graph.cycles.extend(part.cycles);
+            graph.others.extend(part.others);
         }
-        graph.boards = boards;
         graph
     }
 
@@ -603,35 +645,15 @@ impl Graph {
         &self.switches[self.switch_starts[board]..self.switch_starts[board + 1]]
     }
 
-    /// The boards that the cycle moves of a board lead to.
-    fn cycles(&self, board: usize) -> &[u32] {
-        &self.cycles[self.cycle_starts[board]..self.cycle_starts[board + 1]]
-    }
-
-    /// The index of the board where the sampler starts.
-    fn start(&self) -> usize {
-        let key = key_of(self.size, &lines_of(&start_of(self.size)));
-        self.boards
-            .binary_search(&key)
-            .expect("the start is a board")
-    }
-
-    /// The probabilities with which one proposal makes a given switch move
-    /// and a given cycle move, as [`SwitchChain::propose`] describes them.
-    fn weights(&self) -> [f64; 2] {
-        let n = f64::from(self.size);
-        let pairs = n * (n - 1.0) / 2.0;
-        let triples = pairs * (n - 2.0) / 3.0;
-        [
-            7.0 / (8.0 * pairs * pairs),
-            1.0 / (48.0 * triples * triples),
-        ]
+    /// The boards that the moves of the other kind of a board lead to.
+    fn others(&self, board: usize) -> &[u32] {
+        &self.others[self.other_starts[board]..self.other_starts[board + 1]]
     }
 
     /// The probability that one proposal changes the given board.
     fn leaving(&self, board: usize) -> f64 {
-        let [switch, cycle] = self.weights();
-        switch * self.switches(board).len() as f64 + cycle * self.cycles(board).len() as f64
+        let [switch, other] = self.weights;
+        switch * self.switches(board).len() as f64 + other * self.others(board).len() as f64
     }
 
     /// The sizes of the connected components, the largest first.
@@ -648,7 +670,7 @@ impl Graph {
             let mut size = 0;
             while let Some(board) = open.pop() {
                 size += 1;
-                for &other in self.switches(board).iter().chain(self.cycles(board)) {
+                for &other in self.switches(board).iter().chain(self.others(board)) {
                     if !seen[other as usize] {
                         seen[other as usize] = true;
                         open.push(other as usize);
@@ -666,7 +688,7 @@ impl Graph {
     /// symmetric, so the same step multiplies any vector by it.
     fn step(&self, from: &[f64], to: &mut [f64]) {
         const CHUNK: usize = 1 << 16;
-        let [switch, cycle] = self.weights();
+        let [switch, other_kind] = self.weights;
         let next = AtomicUsize::new(0);
         let chunks: Vec<_> = to.chunks_mut(CHUNK).map(std::sync::Mutex::new).collect();
         let workers = thread::available_parallelism().map_or(1, usize::from);
@@ -688,7 +710,7 @@ impl Graph {
                             };
                             *slot = from[board]
                                 + switch * flow(self.switches(board))
-                                + cycle * flow(self.cycles(board));
+                                + other_kind * flow(self.others(board));
                         }
                     }
                 });
@@ -720,7 +742,7 @@ fn graph_section() {
     println!("size     boards  components   least    mean  most  at the start");
     for size in [4, 6] {
         graph_line(&Graph::new(size, true, false), |graph, board| {
-            graph.switches(board).len() + graph.cycles(board).len()
+            graph.switches(board).len() + graph.others(board).len()
         });
     }
     println!();
@@ -744,7 +766,7 @@ fn graph_line(graph: &Graph, degree: impl Fn(&Graph, usize) -> usize) {
         graph.size,
         graph.len(),
         components.len(),
-        degrees[graph.start()],
+        degrees[graph.start],
     );
     if components.len() > 1 {
         println!("     sizes of the components: {components:?}");
@@ -769,23 +791,35 @@ fn distance(graph: &Graph, distribution: &[f64]) -> f64 {
 }
 
 /// The second largest eigenvalue of the chain and its eigenvector, by
-/// repeated multiplication of a vector whose entries add up to zero.
+/// repeated multiplication of a vector whose entries add up to zero over
+/// all boards. In a folded graph these are the largest value and the vector
+/// among those that give all boards of a class the same entry.
 /// Returns `None` when the value does not settle within `limit` steps.
 fn second_eigenvalue(graph: &Graph, limit: usize) -> Option<(f64, Vec<f64>)> {
-    let count = graph.len();
+    let classes: Vec<f64> = graph
+        .classes
+        .iter()
+        .map(|&class| f64::from(class))
+        .collect();
+    let count: f64 = classes.iter().sum();
+    let sum = |of: &dyn Fn(usize) -> f64| -> f64 {
+        (0..classes.len())
+            .map(|board| classes[board] * of(board))
+            .sum()
+    };
     // Any start will do that is not orthogonal to the eigenvector.
-    let mut vector: Vec<f64> = (0..count)
+    let mut vector: Vec<f64> = (0..graph.len())
         .map(|index| (index as f64 * 0.618_033_988_749_895).fract() - 0.5)
         .collect();
-    let mut image = vec![0.0; count];
+    let mut image = vec![0.0; graph.len()];
     let mut value = 0.0;
     for step in 0..limit {
-        let mean = vector.iter().sum::<f64>() / count as f64;
+        let mean = sum(&|board| vector[board]) / count;
         vector.iter_mut().for_each(|entry| *entry -= mean);
-        let norm = vector.iter().map(|entry| entry * entry).sum::<f64>().sqrt();
+        let norm = sum(&|board| vector[board] * vector[board]).sqrt();
         vector.iter_mut().for_each(|entry| *entry /= norm);
         graph.step(&vector, &mut image);
-        let quotient: f64 = vector.iter().zip(&image).map(|(a, b)| a * b).sum();
+        let quotient = sum(&|board| vector[board] * image[board]);
         std::mem::swap(&mut vector, &mut image);
         if step > 100 && (quotient - value).abs() < 1e-13 {
             return Some((quotient, vector));
@@ -802,7 +836,7 @@ fn check_matrix(graph: &Graph, t: usize, chains: usize) -> ChiSquare {
     const CHUNKS: usize = 64;
     let count = graph.len();
     let mut exact = vec![0.0; count];
-    exact[graph.start()] = 1.0;
+    exact[graph.start] = 1.0;
     let mut next = vec![0.0; count];
     for _ in 0..t {
         graph.step(&exact, &mut next);
@@ -868,13 +902,13 @@ fn mixing_section(size: u8, horizon: usize, every: usize) {
     // A chain from the start of the sampler, on one board of every class
     // under the symmetries of that start.
     let folded = Graph::new(size, true, true);
-    let (mut distances, agreement) = curves(&folded, &[folded.start()], horizon);
+    let (mut distances, agreement) = curves(&folded, &[folded.start], horizon);
     let mut names = vec!["the start"];
     // The other first boards need all boards, which takes too long at 8x8.
     if size < 8 {
         let graph = Graph::new(size, true, false);
         let count = graph.len();
-        let begin = graph.start();
+        let begin = graph.start;
         // After so few proposals the boards are still far from evenly
         // likely, so this tells a wrong matrix from the right one.
         let t = usize::from(size) * usize::from(size);
@@ -912,7 +946,7 @@ fn mixing_section(size: u8, horizon: usize, every: usize) {
                 "{name:>14}: board {:#x}, {} switch and {} cycle moves, leaves with probability {:.5}, entry of the eigenvector {:.3}",
                 graph.boards[board],
                 graph.switches(board).len(),
-                graph.cycles(board).len(),
+                graph.others(board).len(),
                 graph.leaving(board),
                 (vector[board] * scale).abs()
             );
@@ -1016,13 +1050,13 @@ fn starts_section() {
             .iter()
             .zip(&folded.classes)
             .filter(|&(first, _)| first == most)
-            .map(|(_, &class)| u32::from(class))
+            .map(|(_, &class)| class)
             .sum();
         println!(
             "{size:>4} {:>7} {:>8} {:>10} {least:>6} {most:>6} {with_most:>21}",
             graph.len(),
             folded.len(),
-            firsts[folded.start()]
+            firsts[folded.start]
         );
     }
     println!();
@@ -1963,23 +1997,28 @@ fn stay_section() {
 fn speed_section() {
     println!("== speed: the time of sample_solution per board ==");
     println!();
-    println!("size  method      proposals  milliseconds");
-    for &size in sampled_sizes(TWO) {
-        let boards = if size == 8 { 50 } else { 200 };
-        let mut rng = GameRng::new(u64::from(size));
-        let clock = Instant::now();
-        for _ in 0..boards {
-            let board = sample_solution(&mut rng, TWO, black_box(size));
-            black_box(board).expect("the size is sampled");
-        }
-        let millis = clock.elapsed().as_secs_f64() * 1e3 / f64::from(boards);
-        if size <= 8 {
-            println!("{size:>4}  rejection           -  {millis:>12.3}");
-        } else {
-            println!(
-                "{size:>4}  chain      {:>10}  {millis:>12.3}",
-                chain_proposals(size)
-            );
+    println!("hands  size  method      proposals  milliseconds");
+    for hands in [Hands::Two, Hands::Three] {
+        let rules = Rules { hands };
+        for &size in sampled_sizes(rules) {
+            let boards = if (hands, size) == (Hands::Two, 8) {
+                50
+            } else {
+                200
+            };
+            let mut rng = GameRng::new(u64::from(size));
+            let clock = Instant::now();
+            for _ in 0..boards {
+                let board = sample_solution(&mut rng, rules, black_box(size));
+                black_box(board).expect("the size is sampled");
+            }
+            let millis = clock.elapsed().as_secs_f64() * 1e3 / f64::from(boards);
+            let (method, proposals) = if exact_sizes(rules).contains(&size) {
+                ("rejection", "-".to_string())
+            } else {
+                ("chain", chain_proposals(size).to_string())
+            };
+            println!("{hands:>5} {size:>5}  {method:<9} {proposals:>11}  {millis:>12.3}");
         }
     }
     println!();
