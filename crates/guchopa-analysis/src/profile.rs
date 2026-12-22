@@ -7,7 +7,7 @@ use guchopa_solver::logic::{
     Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
 };
 
-use crate::making::capped;
+use crate::making::{TWO, capped};
 
 /// The number of techniques.
 pub const TECHNIQUES: usize = Technique::LADDER.len();
@@ -90,7 +90,13 @@ pub struct Path {
 
 impl Profile {
     /// Measures a puzzle of the two-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the puzzle is one of the three-hand game.
     pub fn of(puzzle: &Puzzle) -> Profile {
+        // The solver serves both games, and they share the technique `sign`.
+        assert_eq!(puzzle.rules(), TWO, "a puzzle of the two-hand game");
         let result = LogicSolver::default()
             .solve_with_difficulty(puzzle)
             .expect("a puzzle of the two-hand game");
@@ -183,7 +189,7 @@ pub fn chain_lengths(steps: &[Step]) -> Vec<usize> {
 ///
 /// # Panics
 ///
-/// Panics if the reason is one of the three-hand game.
+/// Panics if the reason belongs to the three-hand game alone.
 pub fn technique_of(reason: &Reason) -> Technique {
     match reason {
         Reason::Pair { .. } => Technique::Pair,
@@ -244,7 +250,7 @@ mod tests {
     use guchopa_generator::{GeneratorParams, Style};
 
     use super::*;
-    use crate::making::{TWO, attempt, generated};
+    use crate::making::{attempt, generated};
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")

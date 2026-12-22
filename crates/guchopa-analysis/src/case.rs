@@ -134,3 +134,37 @@ fn shown(action: &Action) -> String {
 fn shown_all(actions: &[Action]) -> String {
     actions.iter().map(shown).collect::<Vec<_>>().join(" ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "a puzzle of the two-hand game")]
+    fn a_puzzle_of_the_three_hand_game_is_not_described() {
+        // The technique `sign` alone solves this one, and both games have
+        // it: no step would give the other game away.
+        let puzzle: Puzzle = "hands=3
+            +-------------+
+            | R=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            | v           |
+            | .=.<.=.<.=. |
+            +-------------+"
+            .parse()
+            .expect("the text draws a puzzle");
+        let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+        let result = result.expect("the solver knows the game");
+        assert!(result.difficulty.is_some(), "the solver rates the puzzle");
+        let signs = |step: &Step| step.technique == Technique::Sign;
+        assert!(result.steps.iter().all(signs), "only `sign` is used");
+        describe(&puzzle);
+    }
+}
