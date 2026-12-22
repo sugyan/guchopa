@@ -1,0 +1,346 @@
+//! Holds the documents in `docs/` to the engine: the examples are read out
+//! of the Markdown files, so a document that is wrong fails here.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use guchopa_core::{Hand, Hands, Puzzle, Rules};
+use guchopa_generator::{
+    GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
+};
+use guchopa_solver::logic::{
+    Action, Contradiction, Difficulty, LogicSolver, Reason, Step, Technique, deductions,
+};
+use guchopa_solver::{ExactSolver, Uniqueness};
+
+/// The rules of the two-hand game.
+const TWO: Rules = Rules { hands: Hands::Two };
+
+/// The root of the repository.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The text of a file of the repository.
+fn text(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// The text of a document in `docs/`.
+fn document(name: &str) -> String {
+    text(&root().join("docs").join(name))
+}
+
+/// The lines of a document with the word whether they are inside a fenced
+/// block. The fences themselves are left out.
+fn lines(document: &str) -> impl Iterator<Item = (bool, &str)> {
+    let mut inside = false;
+    document.lines().filter_map(move |line| {
+        if line.starts_with("```") {
+            inside = !inside;
+            return None;
+        }
+        Some((inside, line))
+    })
+}
+
+/// The lines of every block of a document that is fenced as `text`.
+fn blocks(document: &str) -> Vec<Vec<&str>> {
+    let mut blocks = document.split("\n```text\n");
+    blocks.next();
+    blocks
+        .map(|rest| {
+            let (block, _) = rest.split_once("\n```\n").expect("a fence ends the block");
+            block.lines().collect()
+        })
+        .collect()
+}
+
+/// The puzzle that the lines of a board draw.
+fn board(lines: &[&str]) -> Puzzle {
+    let drawn = lines.join("\n");
+    drawn
+        .parse()
+        .unwrap_or_else(|error| panic!("{error}:\n{drawn}"))
+}
+
+/// The cells and hands of some actions, as the command-line tool lists
+/// them.
+fn cells(actions: &[Action]) -> String {
+    let cells = actions.iter().map(|action| {
+        let (cell, hand) = (action.cell(), action.hand());
+        format!("r{}c{}={}", cell.row + 1, cell.col + 1, hand.letter())
+    });
+    cells.collect::<Vec<String>>().join(" ")
+}
+
+/// A step as `docs/techniques.md` writes it below a board.
+fn step_line(step: &Step) -> String {
+    let mut line = format!("{}: {}", step.technique, cells(&step.actions));
+    if let Reason::WhatIf { chain, .. } = &step.reason {
+        line += &format!(" (chain of {})", deductions(chain).count());
+    }
+    line
+}
+
+/// The chain of a what-if as `docs/techniques.md` writes it, or nothing for
+/// another step.
+fn chain_lines(step: &Step) -> Vec<String> {
+    let Reason::WhatIf {
+        cell,
+        assumed,
+        chain,
+        contradiction,
+    } = &step.reason
+    else {
+        return Vec::new();
+    };
+    let place = |cell, hand| cells(&[Action::Place { cell, hand }]);
+    let mut lines = vec![format!("suppose {}", place(*cell, *assumed))];
+    for deduction in deductions(chain) {
+        // The name of a reason of one line is that of its technique.
+        let technique = Technique::LADDER.into_iter().find(|technique| {
+            let kind = format!("{:?}", deduction[0].reason);
+            kind.starts_with(&format!("{technique:?} "))
+        });
+        let actions: Vec<Action> = deduction.iter().map(|link| link.action).collect();
+        lines.push(format!(
+            "round {}, {}: {}",
+            deduction[0].round,
+            technique.expect("a chain is made of techniques of a line"),
+            cells(&actions)
+        ));
+    }
+    lines.push(match contradiction {
+        Contradiction::Conflict { cell } => {
+            let [rock, paper] = [Hand::Rock, Hand::Paper].map(|hand| place(*cell, hand));
+            format!("contradiction: {rock} and {paper} at once")
+        }
+        Contradiction::Rule { violation } => format!("contradiction: {violation}"),
+    });
+    lines
+}
+
+#[test]
+fn every_example_of_the_techniques_is_the_step_of_the_solver() {
+    let document = document("techniques.md");
+    let solver = LogicSolver::default();
+    let exact = ExactSolver::new();
+    let mut described = Vec::new();
+    // The headings of the second level are the tiers, and those of the
+    // third level number and name the techniques.
+    for tier in document.split("\n## ").skip(1) {
+        let (tier, parts) = tier.split_once('\n').expect("a heading ends");
+        for part in parts.split("\n### ").skip(1) {
+            let (heading, body) = part.split_once('\n').expect("a heading ends");
+            let named: Vec<Technique> = heading
+                .split("(`")
+                .skip(1)
+                .map(|name| {
+                    let (name, _) = name.split_once("`)").expect("the name ends");
+                    Technique::LADDER
+                        .into_iter()
+                        .find(|technique| technique.to_string() == name)
+                        .unwrap_or_else(|| panic!("{name} is no technique"))
+                })
+                .collect();
+            for technique in &named {
+                described.push(*technique);
+                let number = described.len();
+                assert!(heading.contains(&format!("{number}. ")), "{heading}");
+                let name = technique.difficulty().to_string();
+                assert!(tier.to_lowercase().contains(&name), "{heading}: {tier}");
+            }
+
+            // Every block is a board with its step or the chain of the
+            // step above it.
+            let mut shown = Vec::new();
+            let mut chains: Vec<String> = Vec::new();
+            for block in blocks(body) {
+                if block[0].starts_with("suppose ") {
+                    assert_eq!(block, chains, "{heading}");
+                    chains.clear();
+                    continue;
+                }
+                assert!(chains.is_empty(), "{heading}: a chain is not told");
+                let (line, drawn) = block.split_last().expect("a block has lines");
+                let puzzle = board(drawn);
+                let step = solver
+                    .next_step(&puzzle, puzzle.givens())
+                    .expect("a puzzle of the two-hand game")
+                    .unwrap_or_else(|| panic!("{heading}: the solver has no step"));
+                assert_eq!(*line, step_line(&step), "{heading}");
+                // The board is one that can come up in a game: it can be
+                // completed.
+                assert_eq!(exact.count(&puzzle, 1), 1, "{heading}");
+                chains = chain_lines(&step);
+                shown.push(step.technique);
+            }
+            assert!(chains.is_empty(), "{heading}: a chain is not told");
+            shown.dedup();
+            assert_eq!(shown, named, "{heading}");
+        }
+    }
+    assert_eq!(described, Technique::LADDER);
+}
+
+#[test]
+fn the_puzzle_of_the_rules_is_solved_as_the_page_tells() {
+    let document = document("rules.md");
+    let boards: Vec<Puzzle> = blocks(&document).iter().map(|block| board(block)).collect();
+    assert!(boards.len() > 2);
+
+    // The first board is the puzzle of the seed that the page names.
+    let params = GeneratorParams {
+        difficulty: Some(Difficulty::Easy),
+        ..GeneratorParams::new(TWO, 4)
+    };
+    assert_eq!(params.style, Style::Mixed);
+    let generated = generate_seeded(13, &params).expect("the request is offered");
+    assert_eq!(boards[0], generated.puzzle);
+    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains("the easy 4x4 puzzle with mixed clues and the seed 13."));
+
+    // Every other board has the same signs and more cells of the only
+    // solution, and the last one has them all.
+    let solution = match ExactSolver::new().uniqueness(&boards[0]) {
+        Uniqueness::Unique(solution) => solution,
+        other => panic!("{other:?}"),
+    };
+    for pair in boards.windows(2) {
+        let (before, after) = (&pair[0], &pair[1]);
+        assert_eq!(before.signs(), after.signs());
+        assert!(before.givens().count() < after.givens().count());
+        for (cell, hand) in before.givens().filled() {
+            assert_eq!(after.givens().get(cell), Some(hand), "{after}");
+        }
+        assert!(solution.satisfies(after), "{after}");
+    }
+    let last = boards.last().expect("there are boards").givens();
+    assert_eq!(last.count(), 16);
+}
+
+#[test]
+fn the_rules_list_what_the_generator_offers() {
+    let document = document("rules.md");
+    let mut listed = Vec::new();
+    for size in supported_sizes(TWO) {
+        let start = format!("| {size}x{size} | ");
+        let row = document.lines().find_map(|line| line.strip_prefix(&start));
+        let row = row.unwrap_or_else(|| panic!("no line for the size {size}"));
+        let row = row.strip_suffix(" |").expect("the row ends");
+        for (style, difficulties) in Style::ALL.into_iter().zip(row.split(" | ")) {
+            listed.push((*size, style, String::from(difficulties)));
+        }
+    }
+    let offered: Vec<_> = capabilities()
+        .iter()
+        .map(|entry| {
+            let names = entry.difficulties.iter().map(Difficulty::to_string);
+            let names: Vec<String> = names.collect();
+            (entry.size, entry.style, names.join(", "))
+        })
+        .collect();
+    assert_eq!(listed, offered);
+
+    // The names of the styles that the command-line tool takes.
+    for style in Style::ALL {
+        assert!(document.contains(&format!("(`{style}`)")), "{style}");
+    }
+    let version = format!("This page was written for version {GENERATOR_VERSION}.");
+    assert!(document.contains(&version), "{version}");
+}
+
+/// The tables of the record are far too slow to be made here. What can be
+/// checked is that they are those of this version of the generator, which
+/// a change that moves a puzzle or a rating raises, and of this ladder.
+#[test]
+fn the_record_of_the_calibration_is_that_of_this_engine() {
+    let document = document("logic-solver-analysis.md");
+    let (_, rest) = document
+        .split_once("\n<!-- guchopa-analysis report: begin -->\n")
+        .expect("the generated part starts");
+    let (generated, _) = rest
+        .split_once("\n<!-- guchopa-analysis report: end -->\n")
+        .expect("the generated part ends");
+    let version = format!("with version {GENERATOR_VERSION} of the generator");
+    assert!(generated.contains(&version), "{version}");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_guchopa-analysis"))
+        .args(["report", "ladder"])
+        .output()
+        .expect("the program starts");
+    let report = String::from_utf8(output.stdout).expect("the report is text");
+    let ladder = report.find("### The ladder").expect("the part is there");
+    assert!(generated.contains(report[ladder..].trim_end()), "{report}");
+}
+
+/// The address of a heading on a page, as the web pages of repositories
+/// make it: small letters, a hyphen for every space, and no other sign.
+fn anchor(heading: &str) -> String {
+    let kept = heading.chars().filter_map(|c| match c {
+        ' ' | '-' => Some('-'),
+        '_' => Some('_'),
+        c if c.is_alphanumeric() => Some(c),
+        _ => None,
+    });
+    kept.collect::<String>().to_lowercase()
+}
+
+#[test]
+fn every_relative_link_of_the_documents_leads_somewhere() {
+    let root = root();
+    let mut documents = vec![root.join("README.md")];
+    for directory in ["docs", "crates", "packages"] {
+        let entries = fs::read_dir(root.join(directory)).expect("the directory is there");
+        for entry in entries {
+            let path = entry.expect("the entry can be read").path();
+            let page = if path.is_dir() {
+                path.join("README.md")
+            } else {
+                path
+            };
+            if page.extension().is_some_and(|extension| extension == "md") && page.is_file() {
+                documents.push(page);
+            }
+        }
+    }
+    documents.sort();
+    assert!(documents.len() > 10, "{documents:?}");
+
+    let mut followed = 0;
+    for page in &documents {
+        let content = text(page);
+        let prose: Vec<&str> = lines(&content)
+            .filter_map(|(fenced, line)| (!fenced).then_some(line))
+            .collect();
+        for target in prose.join("\n").split("](").skip(1) {
+            let (target, _) = target.split_once(')').expect("the link ends");
+            if target.contains("://") {
+                continue;
+            }
+            let (path, heading) = target.split_once('#').unwrap_or((target, ""));
+            let path = if path.is_empty() {
+                page.clone()
+            } else {
+                page.parent().expect("a file has a directory").join(path)
+            };
+            assert!(path.exists(), "{}: {target}", page.display());
+            if !heading.is_empty() {
+                let content = text(&path);
+                let mut headings = lines(&content).filter_map(|(fenced, line)| {
+                    let title = line.trim_start_matches('#');
+                    (!fenced && title.len() < line.len()).then(|| anchor(title.trim()))
+                });
+                assert!(
+                    headings.any(|anchor| anchor == heading),
+                    "{}: {target}",
+                    page.display()
+                );
+            }
+            followed += 1;
+        }
+    }
+    assert!(followed > 20, "{followed} links");
+}
