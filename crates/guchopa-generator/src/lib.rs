@@ -609,7 +609,7 @@ mod tests {
     #[test]
     fn a_seed_gives_the_same_puzzle_every_time() {
         for (rules, size) in [(TWO, 6), (THREE, 6), (THREE, 9)] {
-            for difficulty in [None, Some(Difficulty::Hard)] {
+            for difficulty in [None, Some(Difficulty::Expert)] {
                 let params = GeneratorParams {
                     difficulty,
                     ..GeneratorParams::new(rules, size)
