@@ -4,7 +4,12 @@ export type { PuzzleAppProps } from "./components/PuzzleApp.js";
 export { Player } from "./components/Player.js";
 export type { PlayerProps, RuleFeedback, SolveResult } from "./components/Player.js";
 export { Board } from "./components/Board.js";
-export type { BoardHandle, BoardHighlight, BoardProps } from "./components/Board.js";
+export type {
+  BoardHandle,
+  BoardHighlight,
+  BoardProps,
+  CellCandidates,
+} from "./components/Board.js";
 export { HintPanel } from "./components/HintPanel.js";
 export type { HintPanelHandle, HintPanelProps } from "./components/HintPanel.js";
 export { HowToPlay } from "./components/HowToPlay.js";

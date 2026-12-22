@@ -169,6 +169,23 @@
   }
 
   /*
+   * A hand that is ruled out steps back behind the line through it. The line
+   * is a border, which forced colours keep.
+   */
+  .guchopa-player .guchopa-hand[data-struck] .guchopa-glyph {
+    opacity: 0.5;
+  }
+
+  .guchopa-player .guchopa-hand[data-struck]::after {
+    content: "";
+    position: absolute;
+    inset-inline: -4%;
+    top: calc(50% - 1px);
+    border-top: 2px solid var(--guchopa-color-text);
+    transform: rotate(-38deg);
+  }
+
+  /*
    * A cell that takes part in a rule violation is hatched and outlined, so
    * the mark does not depend on colour.
    */
@@ -231,6 +248,34 @@
     );
     outline: 2px dashed var(--guchopa-color-hint);
     outline-offset: -2px;
+  }
+
+  /*
+   * The cell whose hand a what-if assumes has a border of two lines and a
+   * question mark in its corner, whatever else a frame says about it.
+   */
+  .guchopa-player .guchopa-cell[data-assumed] {
+    border-color: transparent;
+    outline: 4px double var(--guchopa-color-hint);
+    outline-offset: -3px;
+  }
+
+  .guchopa-player .guchopa-cell-assumed {
+    position: absolute;
+    top: -2%;
+    right: -2%;
+    width: clamp(0.75rem, 34%, 1.25rem);
+    aspect-ratio: 1;
+    border-radius: 22%;
+    background: var(--guchopa-color-hint);
+    color: var(--guchopa-color-bg);
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-cell-assumed svg {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 
   /* The number of a cell along a marked line, in its corner. */

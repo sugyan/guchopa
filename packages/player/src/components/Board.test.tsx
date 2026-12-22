@@ -503,7 +503,6 @@ describe("highlight", () => {
           ghosts: [
             { kind: "place", cell: { row: 0, col: 0 }, hand: 1 },
             { kind: "place", cell: { row: 1, col: 1 }, hand: 1 },
-            { kind: "eliminate", cell: { row: 2, col: 2 }, hand: 0 },
           ],
         }}
       />,
@@ -517,7 +516,89 @@ describe("highlight", () => {
     const given = cellAt(1, 1).querySelector(".guchopa-hand");
     expect(given).toHaveAttribute("data-hand", "0");
     expect(given).not.toHaveAttribute("data-ghost");
-    expect(cellAt(2, 2).querySelector(".guchopa-hand")).toBeNull();
+  });
+
+  describe("on the board of the three-hand game", () => {
+    const { puzzle } = threeHands6;
+    const cell = { row: 0, col: 1 };
+    const notes = (value: number) =>
+      puzzle.givens.map((hands, r) => hands.map((_, c) => (r === 0 && c === 1 ? value : 0)));
+    /** The small hands in a cell, those crossed out with an x: "0 1x". */
+    const small = (row: number, col: number) =>
+      Array.from(
+        cellAt(row, col).querySelectorAll(".guchopa-note .guchopa-hand"),
+        (hand) =>
+          (hand.getAttribute("data-hand") ?? "") + (hand.hasAttribute("data-struck") ? "x" : ""),
+      ).join(" ");
+
+    it("previews an elimination as the crossed out hand in the note of the cell", () => {
+      const ghosts = [{ kind: "eliminate", cell, hand: 1 }] as const;
+      const { rerender } = render(
+        <Board puzzle={puzzle} notes={notes(0b110)} highlight={{ ghosts }} />,
+      );
+      expect(small(0, 1)).toBe("1x 2");
+      // Without a note, the two other hands are what is left.
+      rerender(<Board puzzle={puzzle} highlight={{ ghosts }} />);
+      expect(small(0, 1)).toBe("0 1x 2");
+      // A hand that the note has lost already is crossed out all the same.
+      rerender(<Board puzzle={puzzle} notes={notes(0b100)} highlight={{ ghosts }} />);
+      expect(small(0, 1)).toBe("1x 2");
+      // The preview is for the eye; the cell is as it was.
+      expect(cellAt(0, 1)).toHaveAccessibleName("Row 1, column 2, empty, candidate scissors");
+    });
+
+    it("draws the candidates of a highlight in place of the note and of a ghost", () => {
+      const highlight: BoardHighlight = {
+        candidates: [
+          { cell, hands: [2], struck: [0] },
+          { cell: { row: 0, col: 2 }, hands: [0, 1] },
+        ],
+        ghosts: [
+          { kind: "place", cell, hand: 2 },
+          { kind: "eliminate", cell: { row: 0, col: 2 }, hand: 1 },
+        ],
+      };
+      render(<Board puzzle={puzzle} notes={notes(0b011)} highlight={highlight} />);
+      expect(small(0, 1)).toBe("0x 2");
+      expect(cellAt(0, 1).querySelector("[data-ghost]")).toBeNull();
+      expect(small(0, 2)).toBe("0 1x");
+      expect(cellAt(0, 1)).toHaveAccessibleName(
+        "Row 1, column 2, empty, candidates rock and paper",
+      );
+    });
+
+    it("draws no candidates in a filled cell", () => {
+      const filled = { row: 2, col: 3 };
+      const highlight: BoardHighlight = {
+        candidates: [{ cell: filled, hands: [0], struck: [1] }],
+        ghosts: [{ kind: "eliminate", cell: filled, hand: 0 }],
+      };
+      render(<Board puzzle={puzzle} highlight={highlight} />);
+      expect(small(2, 3)).toBe("");
+      expect(cellAt(2, 3).querySelectorAll(".guchopa-hand")).toHaveLength(1);
+    });
+  });
+
+  it("marks the assumed cell on top of everything else that is said about it", () => {
+    const assumed = { row: 0, col: 0 };
+    const { container, rerender } = render(
+      <Board
+        puzzle={easy4.puzzle}
+        highlight={{
+          assumed,
+          targets: [assumed],
+          ghosts: [{ kind: "place", cell: assumed, hand: 1 }],
+        }}
+      />,
+    );
+    expect(cellAt(0, 0)).toHaveAttribute("data-assumed");
+    expect(cellAt(0, 0)).toHaveAttribute("data-highlight", "target");
+    expect(cellAt(0, 0).querySelector("[data-ghost]")).toHaveAttribute("data-hand", "1");
+    // The mark is a shape and not a colour alone, and it is there once.
+    expect(cellAt(0, 0).querySelector(".guchopa-cell-assumed svg")).not.toBeNull();
+    expect(container.querySelectorAll("[data-assumed]")).toHaveLength(1);
+    rerender(<Board puzzle={easy4.puzzle} highlight={{ targets: [assumed] }} />);
+    expect(container.querySelector("[data-assumed], .guchopa-cell-assumed")).toBeNull();
   });
 });
 

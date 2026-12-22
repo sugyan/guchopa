@@ -7,7 +7,7 @@ import {
   type SignRelation,
 } from "../messages.js";
 import { allEdges, cellKey, edgeKey, handAt, lineCells, type Grid } from "../state/geometry.js";
-import { handsOf } from "../state/notes.js";
+import { allHands, handsOf, maskOf } from "../state/notes.js";
 import { signAt, type ViolationMarks } from "../state/rules.js";
 import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
@@ -15,6 +15,15 @@ import { CellView, cellOfElement, type CellHighlight } from "./CellView.js";
 import { classNames, customProperties, Root, type Theme } from "./root.js";
 import { SignView } from "./SignView.js";
 import { tapHandlers } from "./tap.js";
+
+/** The hands that a cell is said to be able to take, drawn small in the cell. */
+export interface CellCandidates {
+  cell: Cell;
+  /** The hands that are still possible. */
+  hands: readonly Hand[];
+  /** Hands to draw crossed out: the cell cannot take them. */
+  struck?: readonly Hand[] | undefined;
+}
 
 /**
  * What a board emphasises on top of the game itself, for example to
@@ -41,11 +50,23 @@ export interface BoardHighlight {
   /** Cells to mark as the ones that are about to change. */
   targets?: readonly Cell[] | undefined;
   /**
-   * Placements to preview: the hand is drawn small while its cell is empty,
-   * in place of the note of the cell. Eliminations are accepted and show
-   * nothing.
+   * What a step would do, as a preview in cells that are empty. A placement
+   * draws its hand small, in place of the note of the cell. An elimination
+   * draws its hand crossed out in the note; a cell without a note shows all
+   * hands for it, since the two others are what the elimination leaves.
    */
   ghosts?: readonly Action[] | undefined;
+  /**
+   * Hands to draw in empty cells for as long as the highlight lasts, whatever
+   * note the cell has. They take the place of a ghost hand as well; the
+   * elimination of a ghost still crosses its hand out.
+   */
+  candidates?: readonly CellCandidates[] | undefined;
+  /**
+   * The cell whose hand is only assumed, as in a what-if. It wears a mark of
+   * its own, which tells it from the cells that the assumption leads to.
+   */
+  assumed?: Cell | undefined;
 }
 
 /** What a host can ask of a rendered board. */
@@ -114,6 +135,11 @@ function signsOf(puzzle: Puzzle, { row, col }: Cell): SignRelation[] {
     const sign = signAt(puzzle, edge);
     return sign === null ? [] : [{ relation: relation(sign, isFirst), neighbour }];
   });
+}
+
+/** The mask that holds some hands. */
+function masksOf(hands: readonly Hand[]): number {
+  return hands.reduce<number>((mask, hand) => mask | maskOf(hand), 0);
 }
 
 function keysOf(cells: readonly Cell[] | undefined): ReadonlySet<string> {
@@ -225,9 +251,31 @@ export function Board({
   const highlightedEdges = new Set(highlight?.edges?.map(edgeKey));
   const outlines = outlinesOf(highlight?.groups);
   const ghosts = new Map<string, Hand>();
-  for (const ghost of highlight?.ghosts ?? []) {
-    if (ghost.kind === "place") ghosts.set(cellKey(ghost.cell), ghost.hand);
+  /** The hands to cross out in every cell, as masks. */
+  const struck = new Map<string, number>();
+  const strike = (cell: Cell, mask: number) => {
+    struck.set(cellKey(cell), (struck.get(cellKey(cell)) ?? 0) | mask);
+  };
+  for (const { kind, cell, hand } of highlight?.ghosts ?? []) {
+    if (kind === "place") ghosts.set(cellKey(cell), hand);
+    else strike(cell, maskOf(hand));
   }
+  const candidates = new Map<string, number>();
+  for (const { cell, hands, struck: out = [] } of highlight?.candidates ?? []) {
+    candidates.set(cellKey(cell), masksOf(hands));
+    strike(cell, masksOf(out));
+  }
+  const assumedKey = highlight?.assumed && cellKey(highlight.assumed);
+
+  /** What an empty cell with the given note draws small: the hands, those crossed out, and a ghost. */
+  const contentOf = (key: string, note: number) => {
+    const out = struck.get(key) ?? 0;
+    const shown = candidates.get(key);
+    if (shown !== undefined) return { note: shown, struck: out, ghost: null };
+    // An elimination in a cell without a note leaves the other hands as its note.
+    const own = note === 0 && out !== 0 ? allHands(puzzle.rules) : note;
+    return { note: own, struck: out, ghost: ghosts.get(key) ?? null };
+  };
 
   const highlightOf = (key: string): CellHighlight | null => {
     if (targets.has(key)) return "target";
@@ -280,6 +328,7 @@ export function Board({
                 const key = cellKey(cell);
                 const hand = handAt(cells, cell);
                 const note = hand === null ? (notes?.[row]?.[col] ?? 0) : 0;
+                const content = contentOf(key, note);
                 const given = handAt(puzzle.givens, cell) !== null;
                 const description: CellDescription = {
                   row,
@@ -297,14 +346,16 @@ export function Board({
                     row={row}
                     col={col}
                     hand={hand}
-                    ghost={ghosts.get(key) ?? null}
-                    note={note}
+                    ghost={content.ghost}
+                    note={content.note}
+                    struck={content.struck}
                     given={given}
                     selected={selected?.row === row && selected.col === col}
                     tabbable={tabStop.row === row && tabStop.col === col}
                     flagged={description.flagged}
                     conflict={description.conflict}
                     highlight={highlightOf(key)}
+                    assumed={key === assumedKey}
                     ordinal={ordinals.get(key) ?? null}
                     label={messages.cellLabel(description)}
                     inert={!interactive}
