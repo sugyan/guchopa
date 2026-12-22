@@ -313,11 +313,14 @@ describe("the form", () => {
     expect(screen.getByRole("form")).toBeInTheDocument();
   });
 
-  it("has no rules to open for a game without a description", async () => {
+  it("opens the rules of the three-hand game where that is chosen", async () => {
     const { user } = setup({ engine: offering(rich, threeHands) });
     await form();
     await user.click(radio("Rock, paper and scissors"));
-    expect(screen.queryByRole("button", { name: "How to play" })).toBeNull();
+    await user.click(button("How to play"));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Fill every cell with rock, paper or scissors.",
+    );
   });
 });
 

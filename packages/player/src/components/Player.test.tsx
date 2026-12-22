@@ -693,9 +693,12 @@ describe("the rules of the game", () => {
     expect(screen.queryByRole("button", { name: "How to play" })).toBeNull();
   });
 
-  it("are not offered for a game that has no description yet", () => {
-    setup(threeHands6);
-    expect(screen.queryByRole("button", { name: "How to play" })).toBeNull();
+  it("are those of the game that is played", async () => {
+    const { user } = setup(threeHands6);
+    await user.click(button("How to play"));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Fill every cell with rock, paper or scissors.",
+    );
   });
 
   it("use the symbols and the messages of the player", async () => {

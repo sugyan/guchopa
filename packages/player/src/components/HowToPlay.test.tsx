@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { defaultMessages } from "../messages.js";
 import { letterSymbols } from "../symbols/letters.js";
-import { hasHowToPlay, HowToPlay, type HowToPlayProps } from "./HowToPlay.js";
+import { HowToPlay, type HowToPlayProps } from "./HowToPlay.js";
 
 function setup(overrides: Partial<HowToPlayProps> = {}, strict = false) {
   const props = { rules: { hands: 2 } as const, onClose: vi.fn<() => void>(), ...overrides };
@@ -149,17 +149,44 @@ describe("HowToPlay", () => {
   });
 });
 
-describe("a game without a description", () => {
-  it("is known beforehand", () => {
-    expect(hasHowToPlay({ hands: 2 })).toBe(true);
-    expect(hasHowToPlay({ hands: 3 })).toBe(false);
+describe("the three-hand game", () => {
+  const rules = { hands: 3 } as const;
+
+  it("has its rules, with pictures of its own boards", () => {
+    const { container } = setup({ rules });
+    expect(dialog()).toHaveTextContent("Fill every cell with rock, paper or scissors.");
+    const items = within(dialog()).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[2]).toHaveTextContent(
+      "paper beats rock, scissors beats paper and rock beats scissors",
+    );
+    expect(within(dialog()).getAllByRole("img")).toHaveLength(3);
+    expect(container.querySelectorAll(".guchopa-sign")).toHaveLength(5);
+    expect(container.querySelectorAll(".guchopa-sign[data-broken]")).toHaveLength(0);
   });
 
-  it("is refused with an error instead of a wrong explanation", () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(() => render(<HowToPlay rules={{ hands: 3 }} onClose={() => undefined} />)).toThrow(
-      "There is no description of the game with 3 hands.",
-    );
-    quiet.mockRestore();
+  it("explains the palette, the notes, the automatic candidates and their keys", () => {
+    setup({ rules });
+    const text = dialog().textContent;
+    expect(text).toContain("select it, then press a hand under the board");
+    expect(text).not.toContain("to change it: empty");
+    expect(text).toContain("rock on the left, paper in the middle and scissors on the right");
+    // The names of the switches as the palette has them.
+    const { palette } = defaultMessages;
+    expect(text).toContain(`Turn ${palette.notes} on`);
+    expect(text).toContain(`Turn ${palette.autoCandidates} on`);
+    expect(text).toContain("1 or R for rock, 2 or P for paper, 3 or S for scissors");
+    expect(text).toContain("N turns Notes on and off");
+  });
+
+  it("does not speak of hints, which the game does not have yet", () => {
+    setup({ rules, hints: true });
+    expect(dialog()).not.toHaveTextContent("Hint explains");
+    expect(dialog()).toHaveTextContent("Check marks every entry");
+  });
+
+  it("leaves the palette out of the description of the two-hand game", () => {
+    setup();
+    expect(dialog()).not.toHaveTextContent(/Notes|candidates|under the board/);
   });
 });

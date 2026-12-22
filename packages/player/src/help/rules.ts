@@ -98,14 +98,75 @@ function twoHandRules(rules: Rules, symbols: SymbolSet, messages: Messages): Hel
 }
 
 /**
- * The rules of a game as texts with pictures, or `null` for a game that has
- * no description yet: only the two-hand game has one.
+ * The rules of the three-hand game, with pictures as above on boards of six
+ * by six cells, on which every hand has two places in a line. The last
+ * picture shows every pair of different hands with its winner, and the sign
+ * between them in both directions.
  */
-export function helpRules(rules: Rules, symbols: SymbolSet, messages: Messages): HelpRule[] | null {
+function threeHandRules(rules: Rules, symbols: SymbolSet, messages: Messages): HelpRule[] {
+  const { help } = messages;
+  const name = (hand: Hand) => symbols.hands[hand].label;
+  const fine = { row: 0 };
+  const broken = { row: 2 };
+  const blank = "......";
+
+  const noThree = draw(rules, ["RRPSSP", blank, "SPPPRR", blank, blank, blank]);
+  const balance = draw(rules, ["RPSRPS", blank, "RPRSPR", blank, blank, blank]);
+  const signs = draw(rules, ["PR....", blank, "SP.RR.", blank, "RS..P.", "....S."], {
+    right: [
+      [0, 0, "first-wins"],
+      [2, 0, "first-wins"],
+      [2, 3, "same"],
+      [4, 0, "first-wins"],
+    ],
+    down: [[4, 4, "second-wins"]],
+  });
+
+  return [
+    {
+      id: "no-three",
+      text: help.noThree,
+      picture: { ...noThree, caption: help.noThreeExample({ fine, broken, hand: name(1) }) },
+    },
+    {
+      id: "balance",
+      text: help.balance([name(0), name(1), name(2)]),
+      picture: {
+        ...balance,
+        caption: help.balanceExample({
+          fine,
+          line: broken,
+          hand: name(0),
+          count: 3,
+          quota: quota(rules, balance.puzzle.size),
+        }),
+      },
+    },
+    {
+      id: "signs",
+      text: help.winSigns([
+        { winner: name(1), loser: name(0) },
+        { winner: name(2), loser: name(1) },
+        { winner: name(0), loser: name(2) },
+      ]),
+      picture: {
+        ...signs,
+        caption: help.winSignsExample([
+          { line: { row: 0 }, winner: name(1) },
+          { line: { row: 2 }, winner: name(2) },
+          { line: { row: 4 }, winner: name(0) },
+        ]),
+      },
+    },
+  ];
+}
+
+/** The rules of a game as texts with pictures. */
+export function helpRules(rules: Rules, symbols: SymbolSet, messages: Messages): HelpRule[] {
   switch (rules.hands) {
     case 2:
       return twoHandRules(rules, symbols, messages);
     case 3:
-      return null;
+      return threeHandRules(rules, symbols, messages);
   }
 }

@@ -7,7 +7,7 @@ export { Board } from "./components/Board.js";
 export type { BoardHandle, BoardHighlight, BoardProps } from "./components/Board.js";
 export { HintPanel } from "./components/HintPanel.js";
 export type { HintPanelHandle, HintPanelProps } from "./components/HintPanel.js";
-export { hasHowToPlay, HowToPlay } from "./components/HowToPlay.js";
+export { HowToPlay } from "./components/HowToPlay.js";
 export type { HowToPlayProps } from "./components/HowToPlay.js";
 export type { Theme } from "./components/root.js";
 
@@ -20,6 +20,7 @@ export type {
   CellDescription,
   CellPair,
   HandCount,
+  HandWin,
   HintCappedPair,
   HintFlaw,
   HintSign,

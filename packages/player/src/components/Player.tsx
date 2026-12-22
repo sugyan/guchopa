@@ -46,7 +46,7 @@ import { CompletionBanner } from "./CompletionBanner.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Controls } from "./Controls.js";
 import { HintPanel, type HintPanelHandle } from "./HintPanel.js";
-import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
+import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
@@ -89,8 +89,7 @@ export interface PlayerProps {
   hintPlacement?: "below" | "beside" | undefined;
   /**
    * Whether the player has a button above the board that opens the rules of
-   * the game. Default: `true`. A game without a description of its rules,
-   * which so far is the three-hand game, has no such button.
+   * the game. Default: `true`.
    */
   howToPlay?: boolean | undefined;
   /**
@@ -551,7 +550,6 @@ function Game({
 
   const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
   const frame = hint?.frames[hint.index];
-  const offersHelp = howToPlay && hasHowToPlay(state.puzzle.rules);
 
   return (
     <Root
@@ -560,7 +558,7 @@ function Game({
       className={classNames("guchopa-game", className)}
       onKeyDown={handleKeyDown}
     >
-      {(difficulty !== undefined || onNewPuzzle !== undefined || offersHelp) && (
+      {(difficulty !== undefined || onNewPuzzle !== undefined || howToPlay) && (
         <div className="guchopa-header">
           {difficulty === undefined ? (
             <span />
@@ -585,7 +583,7 @@ function Game({
                 {messages.newPuzzle}
               </Button>
             )}
-            {offersHelp && (
+            {howToPlay && (
               <Button
                 variant="quiet"
                 label={messages.help.title}

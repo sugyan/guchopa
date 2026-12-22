@@ -14,7 +14,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { Button } from "./Button.js";
 import { GenerateForm } from "./GenerateForm.js";
-import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
+import { HowToPlay } from "./HowToPlay.js";
 import { Player, type PlayerProps } from "./Player.js";
 import { classNames, Root, type Theme } from "./root.js";
 
@@ -488,13 +488,9 @@ export function PuzzleApp({
         error={failure === null ? null : failureText(failure, messages)}
         onGenerate={generate}
         onCancel={cancel}
-        onHelp={
-          hasHowToPlay({ hands: settings.hands })
-            ? () => {
-                setHelping(true);
-              }
-            : undefined
-        }
+        onHelp={() => {
+          setHelping(true);
+        }}
         symbols={symbols}
         messages={messages}
         seedRef={seedField}

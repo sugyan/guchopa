@@ -271,6 +271,12 @@ export interface HintMessages {
   unsupported: string;
 }
 
+/** Two hands, by their names, of which the first one beats the second one. */
+export interface HandWin {
+  winner: string;
+  loser: string;
+}
+
 /**
  * What the dialog with the rules of the game says. `hands` are the names of
  * the hands in play, in ascending order.
@@ -283,11 +289,11 @@ export interface HelpMessages {
   /** What the player has to do. */
   goal(hands: readonly string[]): string;
   rulesTitle: string;
-  /** A rule of the two-hand game: no three equal hands lie next to each other. */
+  /** A rule of both games: no three equal hands lie next to each other. */
   noThree: string;
   /** Describes the picture of that rule: the line `fine` keeps it, `broken` holds `hand` three times in a row. */
   noThreeExample(parts: { fine: Line; broken: Line; hand: string }): string;
-  /** A rule of the two-hand game: every line holds every hand equally often. */
+  /** A rule of both games: every line holds every hand equally often. */
   balance(hands: readonly string[]): string;
   /** Describes the picture of that rule: the line `fine` keeps it, the counted line holds `hand` too often. */
   balanceExample(parts: HandCount & { fine: Line }): string;
@@ -295,13 +301,28 @@ export interface HelpMessages {
   signs: string;
   /** Describes the picture of that rule, in which every sign is kept. */
   signsExample: string;
+  /** A rule of the three-hand game: what its signs mean, and which hand beats which. */
+  winSigns(wins: readonly HandWin[]): string;
+  /**
+   * Describes the picture of that rule, in which every sign is kept: in each
+   * of the lines a sign is open towards `winner`.
+   */
+  winSignsExample(signs: readonly { line: Line; winner: string }[]): string;
   playTitle: string;
-  /** What a tap or click on a cell does. */
+  /** What a tap or click on a cell does in the two-hand game. */
   tap(hands: readonly string[]): string;
+  /** How a hand is entered in the three-hand game: a cell is selected, then a hand is pressed. */
+  select: string;
+  /** Three-hand game: what the notes are for and where each hand stands in them. */
+  notes(hands: readonly string[]): string;
+  /** Three-hand game: what automatic candidates show, and what they leave to the player. */
+  autoCandidates: string;
   /** The hands a puzzle starts with never change. */
   givens: string;
   /** How to play with the keyboard. */
   keyboard(hands: readonly string[]): string;
+  /** Follows `keyboard` in the three-hand game: the keys for notes. */
+  notesKeyboard: string;
   assistTitle: string;
   /** The board marks rule violations while it is filled. */
   liveFeedback: string;
@@ -829,9 +850,31 @@ const help: HelpMessages = {
     `${capitalised(lineName(fine))} is fine. ${capitalised(lineName(line))} holds ${hand} ` +
     `in ${count} cells, but it may hold it in ${quota} only.`,
   signs: "An =\u00a0sign joins two equal hands, a ×\u00a0sign joins two different hands.",
+  winSigns: (wins) =>
+    `An =\u00a0sign joins two equal hands. Every other sign is open towards the hand that wins: ` +
+    `${listed(wins.map(({ winner, loser }) => `${winner} beats ${loser}`))}.`,
+  winSignsExample: (signs) =>
+    `The open side is at the winner: ` +
+    `${listed(signs.map(({ line, winner }) => `${winner} in ${lineName(line)}`))}.`,
   signsExample: "Equal hands around every =\u00a0sign, different hands around every ×\u00a0sign.",
   playTitle: "Playing",
   tap: (hands) => `Tap or click a cell to change it: empty, ${hands.join(", ")}, and empty again.`,
+  select:
+    "Tap or click a cell to select it, then press a hand under the board to put it there. " +
+    "Press the same hand again to take it back.",
+  notes: (hands) => {
+    const places = ["on the left", "in the middle", "on the right"];
+    const placed = hands.map((hand, index) => `${hand} ${places[index] ?? ""}`);
+    return (
+      `Turn Notes on to write down which hands an empty cell can still take. ` +
+      `They are drawn small, each in its own place: ${listed(placed)}.`
+    );
+  },
+  autoCandidates:
+    "Turn Auto candidates on to see in every empty cell the hands that it can still take. A hand " +
+    "is left out when the row or the column cannot hold any more of it, or when it would be the " +
+    "third one in a row. What follows from a sign is for you to find: with Notes on, you can " +
+    "strike out more.",
   givens: "The hands that a puzzle starts with are fixed.",
   keyboard: (hands) => {
     const keys = hands.map(
@@ -842,6 +885,7 @@ const help: HelpMessages = {
       `${keys.join(", ")}, and 0 or Backspace to empty the cell. Ctrl+Z takes a move back.`
     );
   },
+  notesKeyboard: "N turns Notes on and off, and while they are on the same keys write notes.",
   assistTitle: "When you are stuck",
   liveFeedback: "Hands that break a rule are marked while you play.",
   check: "Check marks every entry that differs from the solution.",
