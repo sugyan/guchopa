@@ -15,7 +15,9 @@ permissions:
   contents: read
 
 # One run at a time. A run that has started finishes, and of the runs that
-# wait only the newest is kept, so the site ends up with the latest build.
+# wait only the newest is kept, so the site ends up with the latest build. A
+# run that is started again after main has gone on publishes nothing; the
+# first job sees to that.
 concurrency:
   group: deploy-web
   cancel-in-progress: false
@@ -35,9 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pages: read
     outputs:
-      ready: ${{ steps.ask.outputs.ready }}
+      ready: ${{ steps.newest.outputs.ready }}
     steps:
       # The answer names what the site is built by: "workflow", or "legacy" for
       # a site that is built from a branch, which this workflow must not
@@ -65,6 +68,25 @@ jobs:
             echo "::notice title=The web app is not published::GitHub Pages is not switched on for" \
               "this workflow. To publish the app, choose the source \"GitHub Actions\" under" \
               "Settings, Pages, and run the workflow again."
+          fi
+
+      # A run can be started again long after its commit, and it would then
+      # put the old app back. The push that brought main further has a run of
+      # its own, so there is nothing to publish here. The way back to an
+      # older app is a commit on main that undoes the newer ones.
+      - name: Ask whether main has gone on
+        id: newest
+        if: steps.ask.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$newest" = "$GITHUB_SHA" ]; then
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >>"$GITHUB_OUTPUT"
+            echo "::notice title=This is not the newest commit::main has gone on to $newest, so" \
+              "nothing is published. To publish what main holds now, start the workflow by hand."
           fi
 
   build:

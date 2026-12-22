@@ -510,8 +510,8 @@ An npm workspace with two packages; both have a README.
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it. The
 workflow `deploy-web` builds the module and the app from `main`, checks them and publishes the app
-on GitHub Pages; where the repository has no site that is built by a workflow, it ends with a
-notice and is no failure.
+on GitHub Pages; where the repository has no site that is built by a workflow, or where `main`
+has gone on since the commit of the run, it ends with a notice and is no failure.
 
 The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
 (feature `serde`), and hints in those of `guchopa-solver`, so a change to one side has to be
