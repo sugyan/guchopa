@@ -4,7 +4,7 @@
 
 use guchopa_core::Puzzle;
 use guchopa_solver::logic::{
-    Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length,
+    Action, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, chain_length,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -367,4 +367,33 @@ fn a_puzzle_beyond_the_ladder_ends_where_no_technique_helps() {
     assert_eq!(further.difficulty, Some(Difficulty::Master));
     assert!(further.steps.len() > result.steps.len());
     assert_eq!(&further.steps[..result.steps.len()], result.steps);
+}
+
+#[test]
+fn a_full_board_that_breaks_a_rule_is_no_solution() {
+    // The two givens break the sign between them. Every assumption then ends
+    // in that contradiction, so the steps fill the board all the same.
+    let puzzle: Puzzle = "
+        hands=3
+        +-------------+
+        | R=P . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+"
+        .parse()
+        .unwrap();
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+    let filled = |step: &Step| matches!(step.actions[..], [Action::Place { .. }]);
+    assert_eq!(result.steps.iter().filter(|step| filled(step)).count(), 34);
+    assert_eq!((result.solution, result.difficulty), (None, None));
+    assert_eq!(solver.solvable(&puzzle), Ok(false));
 }
