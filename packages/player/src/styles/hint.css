@@ -189,7 +189,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    padding-block: 0.125rem;
+    /* The text around it cuts off what leaves this box, such as the frame of a way. */
+    padding: 2px;
     /* Positions count from the left, as on the board. */
     direction: ltr;
   }
@@ -228,11 +229,15 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A way that is out has a line through it. One that this step rules out has a frame as well. */
+  /*
+   * A way that is out has a line through its hands. One that this step rules
+   * out has a frame as well. The line ends before the number, which the text
+   * adds up and which has to stay readable.
+   */
   .guchopa-player .guchopa-hint-way:not([data-status="possible"])::after {
     content: "";
     position: absolute;
-    inset-inline: -0.125rem 0;
+    inset-inline: -0.125rem 1.125rem;
     top: calc(50% - 1px);
     border-top: 2px solid var(--guchopa-color-muted);
   }

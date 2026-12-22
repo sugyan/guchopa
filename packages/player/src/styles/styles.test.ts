@@ -176,6 +176,18 @@ function customProperties(entry: StyleEntry | undefined): string[] {
   return (entry?.declarations ?? []).map(propertyOf).filter((name) => name.startsWith("--"));
 }
 
+/** The lengths in CSS pixels that the declarations of a property name, in the order of the source. */
+function pixelsOf(entry: StyleEntry, property: string): number[] {
+  const lengths: number[] = [];
+  for (const declaration of entry.declarations) {
+    if (propertyOf(declaration) !== property) continue;
+    eachObject(declaration, ({ unit, value }) => {
+      if (unit === "px" && typeof value === "number") lengths.push(value);
+    });
+  }
+  return lengths;
+}
+
 const sheet = read();
 
 describe("the style sheet", () => {
@@ -237,6 +249,35 @@ describe("the style sheet", () => {
       ),
     );
     expect([...unknown]).toEqual([]);
+  });
+
+  it("draws the outline of a cell inside the cell, where the frame of the board shows it whole", () => {
+    const outlined = sheet.styles.filter(
+      ({ selectors, declarations }) =>
+        selectors.some((selector) => selector.includes(".guchopa-cell[")) &&
+        declarations.some((declaration) => propertyOf(declaration) === "outline"),
+    );
+    // The cells that are about to change, and the one that a what-if assumes.
+    expect(outlined.length).toBeGreaterThanOrEqual(2);
+    for (const entry of outlined) {
+      const [width = NaN] = pixelsOf(entry, "outline");
+      const [offset = NaN] = pixelsOf(entry, "outline-offset");
+      expect(offset, entry.selectors.join()).toBeLessThanOrEqual(-width);
+    }
+  });
+
+  it("leaves room for the frame of a way at the edge of the text that scrolls", () => {
+    const ways = sheet.styles.filter(({ selectors }) =>
+      selectors.some((selector) => selector.includes(".guchopa-hint-way")),
+    );
+    const widths = ways.flatMap((entry) => pixelsOf(entry, "outline"));
+    const units = sheet.styles.find(({ selectors }) =>
+      selectors.includes(`.${ROOT} .guchopa-hint-units`),
+    );
+    const paddings = units === undefined ? [] : pixelsOf(units, "padding");
+    expect(widths.length).toBeGreaterThan(0);
+    expect(paddings).toHaveLength(4);
+    expect(Math.min(...paddings)).toBeGreaterThanOrEqual(Math.max(...widths));
   });
 
   it("moves nothing unless the system has no preference about motion", () => {
@@ -305,6 +346,17 @@ function luminance(colour: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
+/** `share` percent of a colour over another one. */
+function mixed(colour: string, ground: string, share: number): string {
+  const channels = [1, 3, 5].map((at) => {
+    const [over = 0, under = 0] = [colour, ground].map((item) =>
+      parseInt(item.slice(at, at + 2), 16),
+    );
+    return Math.round((over * share + under * (100 - share)) / 100);
+  });
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
 describe("the palettes", () => {
   const tokens = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
   const [light = "", dark = ""] = tokens.split("@media (prefers-color-scheme: dark)");
@@ -340,6 +392,29 @@ describe("the palettes", () => {
       expect(contrast(colours, mark, "cell"), mark).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it.each(palettes)(
+    "$name: a hand on a cell that a hint marks stands out as well",
+    ({ colours }) => {
+      const [, share] =
+        /\[data-highlight="cell"\] \{[^}]*color-mix\(in srgb, var\(--guchopa-color-hint\) (\d+)%/.exec(
+          readFileSync(join(import.meta.dirname, "board.css"), "utf8"),
+        ) ?? [];
+      const [hint = "", cell = ""] = [colours.get("hint"), colours.get("cell")];
+      const marked = new Map([...colours, ["marked", mixed(hint, cell, Number(share))]]);
+      for (const hand of ["rock", "paper", "scissors"]) {
+        expect(contrast(marked, hand, "marked"), hand).toBeGreaterThanOrEqual(3);
+      }
+      // One that is crossed out has the same colour: the line through it tells it apart.
+      const struck = sheet.styles.filter(({ selectors }) =>
+        selectors.some((selector) => selector.includes("[data-struck]")),
+      );
+      expect(struck.length).toBeGreaterThan(0);
+      expect(struck.flatMap(({ declarations }) => declarations.map(propertyOf))).not.toContain(
+        "opacity",
+      );
+    },
+  );
 
   it.each(palettes)("$name: text can be read at 4.5 to 1", ({ colours }) => {
     for (const text of ["text", "muted"]) {

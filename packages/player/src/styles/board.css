@@ -169,19 +169,19 @@
   }
 
   /*
-   * A hand that is ruled out steps back behind the line through it. The line
-   * is a border, which forced colours keep.
+   * A hand that is ruled out has a line through it and keeps its full colour:
+   * it is as small as the others and lies on a highlighted cell most of the
+   * time, where a paler one would be hard to make out. The line is a border,
+   * which forced colours keep, and a thin gap on either side cuts it out of
+   * the hand.
    */
-  .guchopa-player .guchopa-hand[data-struck] .guchopa-glyph {
-    opacity: 0.65;
-  }
-
   .guchopa-player .guchopa-hand[data-struck]::after {
     content: "";
     position: absolute;
     inset-inline: -4%;
     top: calc(50% - 1px);
     border-top: 2px solid var(--guchopa-color-text);
+    box-shadow: 0 0 0 0.5px var(--guchopa-color-cell);
     transform: rotate(-38deg);
   }
 
@@ -256,8 +256,9 @@
    */
   .guchopa-player .guchopa-cell[data-assumed] {
     border-color: transparent;
+    /* Inside the cell, or the frame of the board would cut it off at its edge. */
     outline: 4px double var(--guchopa-color-hint);
-    outline-offset: -3px;
+    outline-offset: -4px;
   }
 
   .guchopa-player .guchopa-cell-assumed {
