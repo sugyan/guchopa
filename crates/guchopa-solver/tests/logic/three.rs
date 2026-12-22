@@ -53,8 +53,8 @@ impl Progress {
     }
 }
 
-/// A full board of size `n`. The generator draws those of size 6; the exact
-/// solver finds the others with random choices.
+/// A full board of size `n`. Those of size 6 come from the generator; the
+/// exact solver finds the others with random choices.
 fn full_board(rng: &mut Lcg, n: u8) -> Solution {
     if n == 6 {
         let mut rng = GameRng::new(rng.below(1 << 30) as u64);

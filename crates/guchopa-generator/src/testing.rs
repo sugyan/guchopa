@@ -1,5 +1,6 @@
 //! Helpers shared by the unit tests of this crate.
 
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 
 use guchopa_core::{Cell, Grid, Hand, Rules, Solution};
@@ -26,6 +27,81 @@ pub(crate) fn board(rules: Rules, rows: &[&str]) -> Solution {
         }
     }
     Solution::new(rules, &grid).expect("the rows are a valid board")
+}
+
+/// Every pair of two different lines of a board, the lower one first.
+pub(crate) fn pairs(size: u8) -> impl Iterator<Item = [u8; 2]> + Clone {
+    (0..size).flat_map(move |first| (first + 1..size).map(move |second| [first, second]))
+}
+
+/// How well counts of boards fit the probabilities of the boards: the
+/// chi-square statistic on the scale of a standard normal variable,
+/// by the approximation of Wilson and Hilferty, and its degrees of
+/// freedom. Counts that fit give a number around 0 and above 4 once in
+/// 30,000 times. The boards of which fewer than ten are expected, and
+/// the boards without a probability, are one class.
+pub(crate) fn fit<K: Ord>(
+    counts: &BTreeMap<K, u32>,
+    probabilities: &BTreeMap<K, f64>,
+) -> (f64, usize) {
+    let draws = f64::from(counts.values().sum::<u32>());
+    let (mut value, mut classes) = (0.0, 0);
+    let (mut other_seen, mut other_expected) = (draws, draws);
+    for (board, probability) in probabilities {
+        let expected = draws * probability;
+        if expected >= 10.0 {
+            let seen = f64::from(counts.get(board).copied().unwrap_or(0));
+            value += (seen - expected).powi(2) / expected;
+            classes += 1;
+            other_seen -= seen;
+            other_expected -= expected;
+        }
+    }
+    if other_seen > 0.5 || other_expected > 0.5 {
+        // A class that should be empty and is not counts like one in
+        // which half a board is expected.
+        value += (other_seen - other_expected).powi(2) / other_expected.max(0.5);
+        classes += 1;
+    }
+    (standard(value, classes - 1), classes - 1)
+}
+
+/// How well two samples of the same size fit each other, as [`fit`] says
+/// it: `counts` holds for every class how often it came up in the one and
+/// in the other. The classes that came up fewer than twenty times in both
+/// together are one class.
+pub(crate) fn fit_each_other(counts: impl Iterator<Item = [u32; 2]>) -> f64 {
+    let (mut value, mut classes) = (0.0, 0);
+    let mut add = |[first, second]: [u32; 2]| {
+        let [first, second] = [first, second].map(f64::from);
+        value += (first - second).powi(2) / (first + second);
+        classes += 1;
+    };
+    let mut rare = [0; 2];
+    for [first, second] in counts {
+        if first + second < 20 {
+            rare = [rare[0] + first, rare[1] + second];
+        } else {
+            add([first, second]);
+        }
+    }
+    if rare != [0; 2] {
+        add(rare);
+    }
+    standard(value, classes - 1)
+}
+
+/// A chi-square statistic on the scale of a standard normal variable.
+fn standard(value: f64, freedom: usize) -> f64 {
+    let freedom = freedom as f64;
+    let spread = 2.0 / (9.0 * freedom);
+    ((value / freedom).cbrt() - (1.0 - spread)) / spread.sqrt()
+}
+
+/// A 32-bit number for which [`Draw::below`](crate::Draw::below) with the
+/// bound `bound` returns `value` at once.
+pub(crate) fn word(value: u32, bound: u32) -> u32 {
+    u32::try_from(((2 * u64::from(value) + 1) << 31) / u64::from(bound)).unwrap()
 }
 
 /// A generator that returns the numbers of a list, one per call, and counts
