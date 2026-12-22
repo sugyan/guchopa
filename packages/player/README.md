@@ -194,6 +194,7 @@ so the board and the buttons stay where they are when the last cell is filled.
 | `solution`      | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
 | `difficulty`    | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
 | `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
+| `assist`        | `"hint"` \| `"check"` \| `"none"` | Optional. The buttons for help: `hint` (default) for Check and Hint, `check` for Check alone, `none` for neither; see [Hints](#hints).                               |
 | `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
 | `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
 | `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
@@ -221,16 +222,16 @@ The keyboard works while the focus is inside the player, so several players can 
 | Space, Enter                        | Advance the cell like a tap.                                  |
 | Ctrl+Z or Cmd+Z                     | Undo.                                                         |
 | Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                         |
-| `H`                                 | Ask for a hint, when the player has an engine.                |
+| `H`                                 | Ask for a hint, when the player offers hints.                 |
 | Escape                              | Close an open hint; otherwise remove the selection.           |
 
 ### How to play
 
 A "?" button above the board opens a description of the game in a dialog: the rules, each with a
 small board as its picture, the two signs, how to enter hands by tap and by keyboard, and what the
-check and the hints do. It mentions the hints only when the player has an engine, and the live
-marks only with `ruleFeedback="live"`. The button comes before the board in the order of the Tab
-key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
+check and the hints do. It mentions the check and the hints only when the player offers them, and
+the live marks only with `ruleFeedback="live"`. The button comes before the board in the order of
+the Tab key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
 
 The description covers the two-hand game. A three-hand puzzle has no button, because there is no
 text for that game yet.
@@ -301,6 +302,12 @@ keeps 21rem free there.
 
 The hints cover the two-hand game. For a three-hand puzzle the player says that hints are not
 available, without asking the engine; it never explains a step that it does not fully understand.
+
+A host that ranks games by the help that was used can offer less of it. `assist="check"` takes the
+Hint button away and `assist="none"` the Check button as well, together with their texts in the
+description of the game. There are no hints without checks, because a hint on a board with wrong
+entries is a check. `assist` may change during a game: hints that are taken away leave nothing
+behind, neither an open one nor one that the engine still works on.
 
 ### Recording a game
 

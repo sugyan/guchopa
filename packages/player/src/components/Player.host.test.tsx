@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { Activity, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine, Hand, Hint } from "../engine/types.js";
@@ -213,6 +213,89 @@ describe("onHintRequest", () => {
     const { user, news } = setup(threeHands6, { engine: waiting().engine });
     await user.click(button("Hint"));
     expect(news()).toEqual(["asked"]);
+  });
+});
+
+describe("assist", () => {
+  const names = () =>
+    within(screen.getByRole("group", { name: "Game controls" }))
+      .getAllByRole("button")
+      .map((control) => control.getAttribute("aria-label") ?? control.textContent);
+
+  /** What the description of the game says about the help. */
+  async function described(user: UserEvent) {
+    await user.click(button("How to play"));
+    const text = screen.getByRole("dialog").textContent;
+    await user.click(button("Got it"));
+    return { check: text.includes("Check marks"), hint: text.includes("Hint explains") };
+  }
+
+  it("offers checks and hints unless the host says otherwise", async () => {
+    const { user } = setup(easy6, { engine: waiting().engine });
+    expect(names()).toEqual(["Undo", "Redo", "Reset", "Check", "Hint"]);
+    expect(await described(user)).toEqual({ check: true, hint: true });
+  });
+
+  it("can offer checks without hints", async () => {
+    const { engine } = waiting();
+    const { user, news } = setup(easy6, { engine, assist: "check" });
+    expect(names()).toEqual(["Undo", "Redo", "Reset", "Check"]);
+    expect(await described(user)).toEqual({ check: true, hint: false });
+    await user.click(cellAt(0, 0));
+    news();
+    await user.keyboard("h");
+    expect(news()).toEqual([]);
+    expect(engine.hint).not.toHaveBeenCalled();
+  });
+
+  it("can offer neither, and then the banner does not speak of help", async () => {
+    // Every cell is given but the last one, which takes rock.
+    const givens = easy4.solution.map((row, r) =>
+      row.map((hand, c) => (r === 3 && c === 3 ? null : hand)),
+    );
+    const { user } = setup(
+      { ...easy4, puzzle: { ...easy4.puzzle, givens } },
+      { engine: waiting().engine, assist: "none" },
+    );
+    expect(names()).toEqual(["Undo", "Redo", "Reset"]);
+    expect(await described(user)).toEqual({ check: false, hint: false });
+    await user.click(cellAt(3, 3));
+    expect(screen.getByText("Solved!")).toBeInTheDocument();
+    expect(screen.queryByText(/checks|hints/)).toBeNull();
+  });
+
+  it("can take the hints away during a game, and an open one with them", async () => {
+    const { engine, answer } = waiting();
+    const { user, player, rerender } = setup(easy6, { engine });
+    await user.click(cellAt(0, 0));
+    await user.click(button("Hint"));
+    await answer(step);
+    expect(hintIsOpen()).toBe(true);
+    expect(cellAt(2, 0)).toHaveAttribute("data-highlight", "line");
+
+    rerender(player({ assist: "none" }));
+    expect(hintIsOpen()).toBe(false);
+    expect(cellAt(2, 0)).not.toHaveAttribute("data-highlight");
+    // It is closed, not hidden: Escape is for the selection again.
+    await user.click(cellAt(0, 1));
+    await user.keyboard("{Escape}");
+    expect(cellAt(0, 1)).not.toHaveAttribute("data-selected");
+    rerender(player());
+    expect(hintIsOpen()).toBe(false);
+    expect(handsOnShow(6)[0]?.slice(0, 2)).toEqual([0, 0]);
+  });
+
+  it("gives up a hint in the making when it takes the hints away", async () => {
+    const { engine, answer } = waiting();
+    const { user, player, news, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    rerender(player({ assist: "check" }));
+    rerender(player());
+    expect(button("Hint")).not.toHaveAttribute("aria-busy");
+    news();
+    await answer(step);
+    expect(news()).toEqual([]);
+    expect(hintIsOpen()).toBe(false);
   });
 });
 

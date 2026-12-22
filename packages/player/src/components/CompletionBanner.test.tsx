@@ -12,6 +12,11 @@ describe("CompletionBanner", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("says nothing about help where none was offered", () => {
+    const { container } = render(<CompletionBanner messages={defaultMessages} />);
+    expect(container).toHaveTextContent(/^Solved!$/);
+  });
+
   it("offers another puzzle when the host provides one", async () => {
     const user = userEvent.setup();
     const onNewPuzzle = vi.fn<() => void>();

@@ -66,6 +66,18 @@ export interface PlayerProps {
    */
   engine?: Pick<Engine, "hint"> | undefined;
   /**
+   * How much of the help that uses the solution the player offers: `hint`
+   * (default) has the Check button and, with an engine, the Hint button,
+   * `check` has the Check button only, and `none` has neither. There are no
+   * hints without checks, because a hint on a board with wrong entries is a
+   * check.
+   *
+   * It may change during a game. Hints that are taken away leave nothing
+   * behind: an open one closes, and one that the engine still works on is
+   * given up.
+   */
+  assist?: "none" | "check" | "hint" | undefined;
+  /**
    * Where the hint panel goes. `below` (default): under the board. `beside`:
    * next to the board where the viewport is at least 80rem wide, and under
    * it otherwise. Beside the board the panel lies outside the column of the
@@ -193,7 +205,8 @@ function Game({
   puzzle,
   solution,
   difficulty,
-  engine,
+  engine: hintEngine,
+  assist = "hint",
   hintPlacement = "below",
   howToPlay = true,
   onNewPuzzle,
@@ -219,6 +232,13 @@ function Game({
   const panel = useRef<HintPanelHandle>(null);
   const helpId = useId();
   const solved = state.status === "solved";
+
+  const offersCheck = assist !== "none";
+  // A player that offers no hints is the same as one without an engine.
+  const engine = assist === "hint" ? hintEngine : undefined;
+  const offersHint = engine !== undefined;
+  // The host may take the hints away while one is open.
+  if (!offersHint && hint !== null) setHint(null);
 
   /** Numbers the hint requests; an answer counts only while its number is the latest. */
   const request = useRef(0);
@@ -323,14 +343,15 @@ function Game({
     };
   }, [searching, messages]);
 
-  // A request is given up when the player is unmounted or an `<Activity>` hides
-  // it: its answer would open and count a hint that nobody sees.
+  // A request is given up when the player is unmounted, when an `<Activity>`
+  // hides it and when it stops to offer hints: its answer would open and count
+  // a hint that nobody sees or wants.
   useLayoutEffect(
     () => () => {
       request.current += 1;
       setSearching(false);
     },
-    [],
+    [offersHint],
   );
 
   const announce = (text: string) => {
@@ -423,7 +444,7 @@ function Game({
     }
   };
 
-  const canHint = engine !== undefined && !solved && !searching && hint === null;
+  const canHint = offersHint && !solved && !searching && hint === null;
 
   const requestHint = () => {
     if (engine === undefined || !canHint) return;
@@ -491,7 +512,7 @@ function Game({
     const activates = event.key === " " || event.key === "Enter";
     if (activates && target.closest("button, a[href], summary") !== null) return;
     if (command.action.type === "hint") {
-      if (engine === undefined) return;
+      if (!offersHint) return;
       event.preventDefault();
       requestHint();
       return;
@@ -596,7 +617,7 @@ function Game({
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
         </p>
-        {engine !== undefined && (
+        {offersHint && (
           <HintPanel
             ref={panel}
             frames={hint?.frames ?? null}
@@ -627,8 +648,8 @@ function Game({
         onReset={() => {
           setResetting(true);
         }}
-        onCheck={handleCheck}
-        onHint={engine === undefined ? undefined : requestHint}
+        onCheck={offersCheck ? handleCheck : undefined}
+        onHint={offersHint ? requestHint : undefined}
         canHint={canHint}
         hintBusy={searching}
       />
@@ -637,7 +658,11 @@ function Game({
         controls: nothing above it moves when the board becomes solved.
       */}
       {solved && (
-        <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
+        <CompletionBanner
+          messages={messages}
+          assists={offersCheck ? state.assists : undefined}
+          onNewPuzzle={onNewPuzzle}
+        />
       )}
       <p
         className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
@@ -682,7 +707,8 @@ function Game({
       {helping && (
         <HowToPlay
           rules={state.puzzle.rules}
-          hints={engine !== undefined}
+          checks={offersCheck}
+          hints={offersHint}
           liveFeedback={ruleFeedback === "live"}
           symbols={symbols}
           messages={messages}
