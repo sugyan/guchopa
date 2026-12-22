@@ -347,7 +347,9 @@ like an uncaught one, and the game goes on.
 Every rule of the style sheet sits in the cascade layer `guchopa` and under the root class
 `.guchopa-player`; all classes start with `guchopa-`. Nothing leaks into the page, and any
 unlayered rule of the host wins over the player. That includes broad resets such as
-`* { padding: 0 }`: keep those in a layer that is declared before `guchopa`, or scope them.
+`* { padding: 0 }`: keep those in a layer that is declared before `guchopa`, or scope them. A
+reset in such a layer, for example the one of Tailwind CSS, leaves the dialogs of the player in the
+middle of the window and its lists with their markers.
 
 The look is controlled by custom properties on the root element. Set them in a rule for the class
 you pass as `className`:
