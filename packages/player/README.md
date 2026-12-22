@@ -345,15 +345,17 @@ or a frame before it has ruled out.
   places of a hand in a line** (`last-place` and its two further forms) says how many the line
   needs, goes through the cells that cannot take it, and shows the ones that are left.
 - **Counting ways** (`line-count`) is about groups of empty cells that signs join, so that one hand
-  decides the others. The board outlines them, and the panel lists the three ways to fill each
-  with the number of the counted hand. A frame each then tells the ways that are out from the
+  decides the others; an empty cell without such a sign is a group of its own. The board outlines
+  them, and the panel lists the three ways to fill each with the number of the counted hand. A
+  frame each then tells the ways that are out from the
   start, the ways that do not add up to what the line needs, with the numbers that say so, and what
   is left. **Fitting one hand** (`hand-fit`) goes the same way, but shows all arrangements of the
   hand in the line, which are three at most, and names what goes with none of them.
 - **Fitting a whole line** (`line-fit`) first tells which hands are out in the line, because the list
   of its completions is complete only without them, and then shows the list.
 - **A what-if** rules out the hand that it assumed. It can end in a cell that has no hand left or in
-  a line that has too few places for a hand; both are told like the steps above. A move that looks
+  a line that has too few places for a hand; both are told like the steps above. A cell in which it
+  ends with two different hands stays empty and shows both of them small. A move that looks
   through several signs has a frame for each of them, all with the number of the move, and the
   hand comes with the last one.
 

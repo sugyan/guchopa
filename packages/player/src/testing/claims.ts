@@ -385,6 +385,18 @@ export function falseClaims(
       const missing = line === undefined ? 0 : each - holders(line, handOf(name)).length;
       claim(list.every(open) && list.length === missing, sentence);
     }
+    // Two moves want different hands in one cell, which shows both of them.
+    for (const [, row, col, one = "", other = ""] of sentence.matchAll(
+      /the cell in row (\d+), column (\d+) would have to be (\w+) and (\w+) at once/g,
+    )) {
+      const cell = { row: Number(row) - 1, col: Number(col) - 1 };
+      const drawn = highlight.candidates?.find((item) => cellKey(item.cell) === cellKey(cell));
+      const names = drawn?.hands.map((hand) => NAMES[hand]).sort();
+      claim(
+        open(cell) && allMarked([cell]) && names?.join() === [one, other].sort().join(),
+        sentence,
+      );
+    }
     readExclusion(sentence);
     readGroups(sentence);
     readCount(sentence);

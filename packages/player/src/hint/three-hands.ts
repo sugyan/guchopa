@@ -26,7 +26,8 @@
  *   deduction has one frame, unless several of its exclusions look through a
  *   sign: then it has one for each of them, all with the number of the
  *   deduction, and the last one has the conclusion. The contradictions
- *   `no-hand` and `no-place` are told in the same way.
+ *   `no-hand` and `no-place` are told in the same way, and a `conflict` draws
+ *   both hands that the chain wants in its cell.
  */
 import type { BoardHighlight, CellCandidates } from "../components/Board.js";
 import { deductionsOf } from "../engine/deductions.js";
@@ -1113,14 +1114,15 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         const { cell } = contradiction;
         const [first, second] = chain
           .filter((action) => sameCell(action.cell, cell))
-          .map((action) => name(action.hand));
+          .map((action) => action.hand);
         if (first === undefined || second === undefined) {
           return unsupported("a conflict without two implications");
         }
         return [
           {
-            pieces: [text(hints.conflict({ cell, hands: [first, second] }))],
-            highlight: {},
+            pieces: [text(hints.conflict({ cell, hands: [name(first), name(second)] }))],
+            // The cell stays empty, and shows the two hands that it would need.
+            highlight: { candidates: [{ cell, hands: [first, second] }] },
             marks: { cells: [cell], edges: [] },
           },
         ];

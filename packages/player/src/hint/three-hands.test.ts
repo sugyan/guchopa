@@ -872,6 +872,9 @@ describe("a what-if of the three-hand game", () => {
       "Now the cell in row 1, column 1 would have to be paper and rock at once.",
     ]);
     expect(frames.at(-2)?.marks).toEqual({ cells: [at(0, 0)], edges: [] });
+    // It stays empty and shows both hands.
+    expect(filled(defined(frames.at(-2)), at(0, 0))).toBe(false);
+    expect(drawn(defined(frames.at(-2)), at(0, 0))).toBe("0 1");
   });
 
   test("a cell without a hand is told hand by hand", () => {
