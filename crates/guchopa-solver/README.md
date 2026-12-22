@@ -216,15 +216,15 @@ of a chain, the largest number of completions that a step lists and, for three h
 number of fits. All questions are answered for both games.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
-8x8, and prints how the solver rates them, how often each technique makes a step, how long the
-chains of the what-if steps are and how long a call takes:
+8x8 and as many at 6x6 and 9x9 with three hands, and prints how the solver rates them, how often each
+technique makes a step, how long the chains of the what-if steps are and how long a call takes:
 
 ```bash
 cargo run --release -p guchopa-solver --example logic_stats
 ```
 
-On larger samples of such puzzles, 3,000 at 6x6 and 400 at 8x8, the ratings are spread like
-this:
+On larger samples of such puzzles of the two-hand game, 3,000 at 6x6 and 400 at 8x8, the ratings
+are spread like this:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
@@ -509,7 +509,20 @@ The search gives an assumption up as soon as its what-if can be no shorter than 
 is always safe here: a contradiction of round `r` has at least `r` deductions. It skips the hands of a
 solution as with two hands, as long as the marks are true in it.
 
-A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
+A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated. Of the
+puzzles that `logic_stats` builds, from which no clue can be removed, larger samples of 3,000 at 6x6
+and 400 at 9x9 are rated like this:
+
+| Size | easy | medium | hard | expert | master | unrated |
+|---|---|---|---|---|---|---|
+| 6x6 | 1 % | 20 % | 20 % | 35 % | 22 % | 3 % |
+| 9x9 | 0 % | 0 % | 5 % | 11 % | 22 % | 63 % |
+
+At 6x6 the what-if steps of these puzzles have the lengths 1 to 5 in 657, 2,500, 2,340, 1,664 and
+1,076 cases and fewer after that. A call takes about ten microseconds at 6x6 for a puzzle that needs
+no what-if. One that does goes through about a hundred rounds for each, which take less than a
+microsecond, so an expert puzzle takes some hundreds of microseconds at either size and a master
+puzzle one to three milliseconds.
 
 #### Hints and notes with three hands
 

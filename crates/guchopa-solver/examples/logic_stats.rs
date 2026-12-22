@@ -1,18 +1,22 @@
 //! Measures how far the logic solver gets on puzzles with one solution, and
 //! how long it takes.
 //!
-//! For the board sizes 6 and 8 of the two-hand game the program builds
-//! puzzles the way a generator does: it draws a full board, every board
-//! with the same chance, gives every hand and every sign away and then
-//! takes the clues back one by one, hands and signs in one random order,
-//! for as long as the board stays the only solution. It prints
+//! For the board sizes 6 and 8 of the two-hand game and 6 and 9 of the
+//! three-hand game the program builds puzzles the way a generator does: it
+//! draws a full board, gives every hand and every sign away and then takes
+//! the clues back one by one, hands and signs in one random order, for as
+//! long as the board stays the only solution. The boards of 9x9 come from the
+//! exact solver with random choices, which prefers some boards to others; of
+//! the other sizes every board has the same chance. It prints for each game
 //!
-//! - how the solver rates the puzzles, with its default limits and when
-//!   `line-enumeration` may list any number of completions;
+//! - how the solver rates the puzzles, with its default limits and when a
+//!   reason may list any number of completions of a line and of ways to put
+//!   a hand into it;
 //! - how many of the puzzles it solves when it is held to the techniques
 //!   up to each tier;
 //! - how often each technique makes a step, and in how many puzzles;
-//! - how many deductions the chains of the what-if steps have;
+//! - how long the what-if steps are, by their number of deductions, with one
+//!   more where a what-if with three hands ends in something that is missing;
 //! - the time of [`LogicSolver::solve_with_difficulty`] by the rating of
 //!   the puzzle, and the average time of [`LogicSolver::solvable`].
 //!
@@ -28,18 +32,36 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Signs, Solution, violations};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique, deductions};
+use guchopa_solver::logic::{
+    Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length,
+};
 use guchopa_solver::{ExactSolver, LineTable};
 
-/// The board sizes to measure, each with the number of puzzles.
-const CASES: [(u8, usize); 2] = [(6, 200), (8, 40)];
+/// A game with its ladder and the board sizes to measure, each with the
+/// number of puzzles.
+struct Game {
+    hands: Hands,
+    ladder: &'static [Technique],
+    cases: [(u8, usize); 2],
+}
+
+/// The two games.
+const GAMES: [Game; 2] = [
+    Game {
+        hands: Hands::Two,
+        ladder: &Technique::LADDER,
+        cases: [(6, 200), (8, 40)],
+    },
+    Game {
+        hands: Hands::Three,
+        ladder: &Technique::THREE_HAND_LADDER,
+        cases: [(6, 200), (9, 40)],
+    },
+];
 
 /// The calls in one batch, and the batches, that give the time of a call.
 const REPEATS: u32 = 20;
 const BATCHES: u32 = 10;
-
-/// The rules of the two-hand game.
-const TWO: Rules = Rules { hands: Hands::Two };
 
 /// A linear congruential generator: the same puzzles on every run.
 struct Lcg(u64);
@@ -73,8 +95,7 @@ struct Stats {
     signs: usize,
     /// The puzzles with each rating, in the order of [`RATINGS`].
     rated: [usize; 6],
-    /// The same when a step of `line-enumeration` may list any number of
-    /// completions.
+    /// The same when a step may list any number of completions and fits.
     rated_without_cap: [usize; 6],
     /// The puzzles that the solver solves with the techniques up to each
     /// tier.
@@ -82,9 +103,9 @@ struct Stats {
     /// For each technique, in the order of the ladder, the steps that it
     /// makes and the puzzles in which it makes one. A puzzle that the
     /// solver gives up counts with the steps up to there.
-    steps: [usize; 14],
-    used_in: [usize; 14],
-    /// The what-if steps by the number of deductions in their chains.
+    steps: Vec<usize>,
+    used_in: Vec<usize>,
+    /// The what-if steps by their length.
     chains: Vec<usize>,
     /// The time of one call of `solve_with_difficulty` per puzzle: for
     /// each rating the sum and the longest.
@@ -95,12 +116,25 @@ struct Stats {
 }
 
 fn main() {
-    let all: Vec<(u8, usize, Stats)> = CASES
-        .into_iter()
-        .map(|(n, puzzles)| (n, puzzles, measure(n, puzzles)))
+    for (index, game) in GAMES.iter().enumerate() {
+        if index > 0 {
+            println!("\n");
+        }
+        report(game);
+    }
+}
+
+/// Measures the sizes of a game and prints the tables.
+fn report(game: &Game) {
+    let cases = game.cases.into_iter();
+    let all: Vec<(u8, usize, Stats)> = cases
+        .map(|(n, puzzles)| (n, puzzles, measure(game, n, puzzles)))
         .collect();
 
-    println!("Puzzles of the two-hand game from which no clue can be removed.");
+    println!(
+        "Puzzles of the game with {} hands from which no clue can be removed.",
+        game.hands
+    );
     println!();
     println!("The rating of the puzzles:");
     println!("size puzzles givens signs |  easy medium   hard expert master unrated");
@@ -113,7 +147,7 @@ fn main() {
         print_ratings(&stats.rated);
     }
     println!();
-    println!("The same when line-enumeration may list any number of completions:");
+    println!("The same when a step may list any number of completions and fits:");
     println!("size puzzles |  easy medium   hard expert master unrated");
     for (n, puzzles, stats) in &all {
         print!("{n:>4} {puzzles:>7} |");
@@ -138,7 +172,7 @@ fn main() {
         print!(" | size {n:<2} steps puzzles share");
     }
     println!();
-    for (index, technique) in Technique::LADDER.into_iter().enumerate() {
+    for (index, technique) in game.ladder.iter().enumerate() {
         print!(
             "{:18} {:6}",
             technique.name(),
@@ -156,7 +190,7 @@ fn main() {
     }
 
     println!();
-    println!("The what-if steps by the number of deductions in their chains:");
+    println!("The what-if steps by their length:");
     let longest = all.iter().map(|(_, _, stats)| stats.chains.len()).max();
     print!("size |");
     for length in 0..longest.unwrap_or(0) {
@@ -226,12 +260,13 @@ fn micros(duration: Duration) -> f64 {
 
 /// Builds `puzzles` puzzles of size `n` and lets the logic solver loose on
 /// them.
-fn measure(n: u8, puzzles: usize) -> Stats {
+fn measure(game: &Game, n: u8, puzzles: usize) -> Stats {
     let mut rng = Lcg(u64::from(n));
     let config = LogicConfig::default();
     let solver = LogicSolver::new(config);
     let without_cap = LogicSolver::new(LogicConfig {
         max_completions: u8::MAX,
+        max_fits: u8::MAX,
         ..config
     });
     let limited =
@@ -242,29 +277,34 @@ fn measure(n: u8, puzzles: usize) -> Stats {
         rated: [0; 6],
         rated_without_cap: [0; 6],
         solved_up_to: [0; 5],
-        steps: [0; 14],
-        used_in: [0; 14],
+        steps: vec![0; game.ladder.len()],
+        used_in: vec![0; game.ladder.len()],
         chains: vec![0; usize::from(config.long_chain) + 1],
         solve: [Duration::ZERO; 6],
         slowest: [Duration::ZERO; 6],
         solvable: Duration::ZERO,
     };
     for _ in 0..puzzles {
-        let solution = full_board(&mut rng, n);
+        let solution = full_board(&mut rng, game.hands, n);
         let puzzle = minimal_puzzle(&mut rng, &solution);
         stats.givens += puzzle.givens().count();
         stats.signs += puzzle.signs().count();
 
         let result = solver
             .solve_with_difficulty(&puzzle)
-            .expect("a puzzle of the two-hand game");
+            .expect("the solver knows both games");
         let rating = rating_index(result.difficulty);
         stats.rated[rating] += 1;
-        let mut steps = [0; 14];
+        let mut steps = vec![0; game.ladder.len()];
         for step in &result.steps {
-            steps[technique_index(step.technique)] += 1;
-            if let Reason::WhatIf { chain, .. } = &step.reason {
-                stats.chains[deductions(chain).count()] += 1;
+            steps[technique_index(game.ladder, step.technique)] += 1;
+            if let Reason::WhatIf {
+                chain,
+                contradiction,
+                ..
+            } = &step.reason
+            {
+                stats.chains[chain_length(chain, contradiction)] += 1;
             }
         }
         for (index, &count) in steps.iter().enumerate() {
@@ -277,7 +317,7 @@ fn measure(n: u8, puzzles: usize) -> Stats {
         }
         let uncapped = without_cap
             .solve_with_difficulty(&puzzle)
-            .expect("a puzzle of the two-hand game");
+            .expect("the solver knows both games");
         stats.rated_without_cap[rating_index(uncapped.difficulty)] += 1;
 
         let time = time_of(|| {
@@ -316,19 +356,25 @@ fn rating_index(difficulty: Option<Difficulty>) -> usize {
 }
 
 /// The place of a technique in the ladder.
-fn technique_index(technique: Technique) -> usize {
-    let mut ladder = Technique::LADDER.into_iter();
+fn technique_index(ladder: &[Technique], technique: Technique) -> usize {
     ladder
-        .position(|listed| listed == technique)
+        .iter()
+        .position(|&listed| listed == technique)
         .expect("every technique is on the ladder")
 }
 
 /// A full board of size `n`, each with the same chance: rows that are
 /// drawn from all valid rows, starting over as soon as a column breaks a
-/// rule.
-fn full_board(rng: &mut Lcg, n: u8) -> Solution {
-    let table = LineTable::get(TWO, n).expect("the size is allowed");
-    let blank = Puzzle::new(TWO, Grid::new(n), Signs::new(n)).expect("the size is allowed");
+/// rule. With three hands that would take too long at 9x9, so the exact
+/// solver finds these boards with random choices.
+fn full_board(rng: &mut Lcg, hands: Hands, n: u8) -> Solution {
+    let rules = Rules { hands };
+    let table = LineTable::get(rules, n).expect("the size is allowed");
+    let blank = Puzzle::new(rules, Grid::new(n), Signs::new(n)).expect("the size is allowed");
+    if hands == Hands::Three && n > 6 {
+        let mut boards = ExactSolver::new().solve_with(&blank, 1, |hands| rng.below(hands));
+        return boards.pop().expect("a board without clues has a solution");
+    }
     loop {
         let mut grid = Grid::new(n);
         let fits = (0..n).all(|row| {
@@ -339,7 +385,7 @@ fn full_board(rng: &mut Lcg, n: u8) -> Solution {
             violations(&blank, &grid).is_empty()
         });
         if fits {
-            return Solution::new(TWO, &grid).expect("a full board that breaks no rule");
+            return Solution::new(rules, &grid).expect("a full board that breaks no rule");
         }
     }
 }

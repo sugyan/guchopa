@@ -321,10 +321,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   makes the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`,
   and not with `generate`: they are minimal for the uniqueness alone, so some of them are
   beyond the techniques, which the tests need and which `generate` never returns.
-- `examples/logic_stats.rs`: how the solver rates minimal puzzles, how often each technique
-  makes a step, how long the chains of the what-if steps are, and the time per puzzle by
-  rating. Run it in release mode before and after a change to the search or to a limit.
-
+- `examples/logic_stats.rs`: how the solver rates minimal puzzles of either game, how often each
+  technique makes a step, how long the chains of the what-if steps are, and the time per puzzle
+  by rating. Run it in release mode before and after a change to a search or to a limit.
 - `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or its
   hints for the boards of another file, or compares them with such lines of another
   implementation. After a change to the three-hand solver, compare it on many puzzles.
