@@ -1677,8 +1677,8 @@ impl Stuck {
             return;
         }
         self.rows.push(line);
-        for col in 0..n {
-            self.cols[col] |= (line >> col & 1) << row;
+        for (col, bits) in self.cols.iter_mut().enumerate().take(n) {
+            *bits |= (line >> col & 1) << row;
         }
         // The moves of a row are final when the two rows below it are
         // placed; the last two rows have none below them.
@@ -1717,8 +1717,8 @@ impl Stuck {
             }
         }
         self.rows.pop();
-        for col in 0..n {
-            self.cols[col] &= !(1 << row);
+        for bits in self.cols.iter_mut().take(n) {
+            *bits &= !(1 << row);
         }
     }
 }
