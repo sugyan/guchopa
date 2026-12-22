@@ -1,6 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { deductionsOf } from "../engine/deductions.js";
-import type { Action, Cell, Hand, Implication, Line, Step } from "../engine/types.js";
+import type {
+  Action,
+  Cell,
+  Contradiction,
+  Excluded,
+  Hand,
+  Implication,
+  Line,
+  Reason,
+  Step,
+  TwoHandTechnique,
+} from "../engine/types.js";
 import { sameValue } from "../engine/equal.js";
 import { defaultMessages } from "../messages.js";
 import { cellKey, edgeEnds, handAt, lineCells } from "../state/geometry.js";
@@ -105,7 +116,8 @@ function shown(sample: SampleStep, frame: HintFrame): (Hand | null)[][] {
 describe("every hint", () => {
   test.each(allSampleSteps)("$name starts with a nudge that keeps the answer back", (sample) => {
     const [nudge] = framesOf(sample);
-    const { name, description } = defaultMessages.hints.technique[sample.step.technique];
+    const technique = sample.step.technique as TwoHandTechnique;
+    const { name, description } = defaultMessages.hints.technique[technique];
     expect(nudge?.kind).toBe("nudge");
     expect(nudge?.title).toBe(name);
     expect(texts(defined(nudge))[0]).toBe(description);
@@ -1211,6 +1223,52 @@ describe("names and limits", () => {
     if (sign.step.reason.kind !== "sign") throw new Error("not a sign");
     const winning: Step = { ...sign.step, reason: { ...sign.step.reason, sign: "first-wins" } };
     expect(() => framesOf(sign, winning)).toThrow("guchopa: hints do not cover win signs");
+  });
+
+  describe("what belongs to the three-hand game is rejected, not explained wrongly", () => {
+    const { pair, whatIfTriple } = sampleSteps;
+    const line = { row: 2 };
+    const out = (hand: Hand): Excluded => ({ cell: at(2, 2), hand, why: { kind: "noted" } });
+    const reasons: Reason[] = [
+      { kind: "last-hand", cell: at(2, 2), hand: 0, excluded: [out(1), out(2)] },
+      { kind: "last-place", line, hand: 0, cells: [], blocked: [out(0)] },
+      { kind: "line-count", line, hand: 0, need: 1, cells: [], units: [] },
+      { kind: "hand-fit", line, hand: 0, need: 1, cells: [], units: [], fits: [] },
+      { kind: "line-fit", line, total: 0, completions: [], excluded: [] },
+    ];
+
+    test.each(reasons)("the reason $kind", (reason) => {
+      expect(() => framesOf(pair, { ...pair.step, reason })).toThrow(
+        `guchopa: hints do not cover the reason ${reason.kind}`,
+      );
+    });
+
+    test("such a reason inside a what-if", () => {
+      const step = structuredClone(whatIfTriple.step);
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      defined(step.reason.chain[0]).reason = defined(reasons[0]);
+      expect(() => framesOf(whatIfTriple, step)).toThrow(
+        "guchopa: hints do not cover the reason last-hand",
+      );
+    });
+
+    test.each([
+      { kind: "no-hand", cell: at(2, 2), excluded: [out(0), out(1), out(2)] },
+      { kind: "no-place", line, hand: 0, cells: [], blocked: [out(0)] },
+    ] satisfies Contradiction[])("the contradiction $kind", (contradiction) => {
+      const step = structuredClone(whatIfTriple.step);
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      step.reason.contradiction = contradiction;
+      expect(() => framesOf(whatIfTriple, step)).toThrow(
+        `guchopa: hints do not cover the contradiction ${contradiction.kind}`,
+      );
+    });
+
+    test("a technique without a name in the messages", () => {
+      expect(() => framesOf(pair, { ...pair.step, technique: "line-count" })).toThrow(
+        "guchopa: hints do not cover the technique line-count",
+      );
+    });
   });
 });
 

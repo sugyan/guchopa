@@ -1,4 +1,4 @@
-import type { Cell, Difficulty, Line, Style, Technique } from "./engine/types.js";
+import type { Cell, Difficulty, Line, Style, TwoHandTechnique } from "./engine/types.js";
 import type { Assists } from "./state/types.js";
 
 /** How a cell relates to one of its neighbours through a sign, seen from the cell. */
@@ -81,8 +81,8 @@ export interface HintMessages {
   close: string;
   /** Where a frame stands among the frames of a hint; both numbers count from one. */
   progress(current: number, total: number): string;
-  /** The name of every technique and what it is about, without naming cells. */
-  technique: Record<Technique, { name: string; description: string }>;
+  /** The name of every technique of the two-hand game and what it is about, without naming cells. */
+  technique: Record<TwoHandTechnique, { name: string; description: string }>;
   /** Points at a row or a column. */
   lookAtLine(line: Line): string;
   /** Points at a cell. */

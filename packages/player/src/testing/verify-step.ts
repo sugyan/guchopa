@@ -9,14 +9,14 @@ import type {
   Reason,
   Sign,
   Step,
-  Technique,
+  TwoHandTechnique,
 } from "../engine/types.js";
 import { sameValue } from "../engine/equal.js";
 import { cellKey, edgeEnds, handAt, lineCells, sameCell, type Grid } from "../state/geometry.js";
 import { quota, signAt, violations } from "../state/rules.js";
 
-/** The reason kind that every technique gives. */
-const REASON_KINDS: Record<Technique, Reason["kind"]> = {
+/** The reason kind that every technique of the two-hand game gives. */
+const REASON_KINDS: Record<TwoHandTechnique, Reason["kind"]> = {
   pair: "pair",
   sandwich: "sandwich",
   sign: "sign",
@@ -417,6 +417,12 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
           : [];
       });
     }
+    case "last-hand":
+    case "last-place":
+    case "line-count":
+    case "hand-fit":
+    case "line-fit":
+      throw new Error(`hint step: a ${reason.kind} belongs to the three-hand game`);
     case "what-if": {
       demand(!nested, "a what-if chain uses a what-if");
       demand(handAt(grid, reason.cell) === null, "the assumed cell is not empty");
@@ -472,6 +478,10 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
           "there is no conflict on the cell",
         );
       } else {
+        demand(
+          reason.contradiction.kind === "rule",
+          `the contradiction ${reason.contradiction.kind} belongs to the three-hand game`,
+        );
         const { violation } = reason.contradiction;
         demand(
           violations(puzzle, state).some((item) => sameValue(item, violation)),
@@ -530,7 +540,8 @@ export function verifyImplication(puzzle: Puzzle, cells: Grid, implication: Impl
 export function verifyStep(puzzle: Puzzle, cells: Grid, step: Step): void {
   demand(puzzle.rules.hands === 2, "only the two-hand game has hint steps");
   demand(
-    REASON_KINDS[step.technique] === step.reason.kind,
+    step.technique in REASON_KINDS &&
+      REASON_KINDS[step.technique as TwoHandTechnique] === step.reason.kind,
     `the technique ${step.technique} does not give a ${step.reason.kind} reason`,
   );
   const expected = follows(puzzle, cells, step.reason, false);

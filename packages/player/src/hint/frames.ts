@@ -11,6 +11,9 @@ import type {
   Reason,
   Rules,
   Step,
+  Technique,
+  ThreeHandReason,
+  TwoHandTechnique,
 } from "../engine/types.js";
 import { deductionsOf } from "../engine/deductions.js";
 import type { CellPair, HandCount, HintFlaw, HintPlacement, Messages } from "../messages.js";
@@ -85,11 +88,28 @@ interface Stage {
   marks?: ViolationMarks;
 }
 
-/** A reason of a what-if chain or of a simple step: every kind but the what-if itself. */
-type SimpleReason = Exclude<Reason, { kind: "what-if" }>;
+/**
+ * A reason of a what-if chain or of a simple step of the two-hand game: every
+ * kind of that game but the what-if itself.
+ */
+type SimpleReason = Exclude<Reason, { kind: "what-if" } | ThreeHandReason>;
 
 function unsupported(what: string): never {
   throw new Error(`guchopa: hints do not cover ${what}`);
+}
+
+/** The reason as one that has frames, which those of the three-hand game do not have. */
+function covered(reason: Exclude<Reason, { kind: "what-if" }>): SimpleReason {
+  switch (reason.kind) {
+    case "last-hand":
+    case "last-place":
+    case "line-count":
+    case "hand-fit":
+    case "line-fit":
+      return unsupported(`the reason ${reason.kind}`);
+    default:
+      return reason;
+  }
 }
 
 function other(hand: Hand): Hand {
@@ -365,6 +385,13 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
 
   function name(hand: Hand): string {
     return symbols.hands[hand].label;
+  }
+
+  /** What the messages call a technique, and what they say about it. */
+  function described(technique: Technique): { name: string; description: string } {
+    return technique in hints.technique
+      ? hints.technique[technique as TwoHandTechnique]
+      : unsupported(`the technique ${technique}`);
   }
 
   /** The sign on an edge, which a two-hand hint can only meet as `same` or `differ`. */
@@ -781,7 +808,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
    * of its own; every other reason has one frame.
    */
   function simple(step: Step, reason: SimpleReason): HintFrame[] {
-    const technique = hints.technique[step.technique];
+    const technique = described(step.technique);
     const line = lineOf(reason);
     const stages: Stage[] =
       reason.kind === "last-pair"
@@ -840,6 +867,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         marks: { cells: [cell], edges: [] },
       };
     }
+    if (contradiction.kind !== "rule") {
+      return unsupported(`the contradiction ${contradiction.kind}`);
+    }
     const { violation } = contradiction;
     const marks = violationMarks([violation], board);
     switch (violation.kind) {
@@ -872,7 +902,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
 
   /** The frames of a what-if: the assumption, its chain, the contradiction and the conclusion. */
   function whatIf(step: Step, reason: ReasonOf<"what-if">): HintFrame[] {
-    const technique = hints.technique[step.technique];
+    const technique = described(step.technique);
     const { cell, assumed, chain } = reason;
     const assumption: Action = { kind: "place", cell, hand: assumed };
     const frames: HintFrame[] = [
@@ -898,7 +928,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     const moves = deductionsOf(chain).map((implications) => {
       const [{ round, reason: why }] = implications;
       if (why.kind === "what-if") unsupported("a what-if inside a what-if");
-      return { round, reason: why, actions: implications.map(({ action }) => action) };
+      return { round, reason: covered(why), actions: implications.map(({ action }) => action) };
     });
 
     /** The cells that the chain fills. */
@@ -1096,7 +1126,7 @@ export function hintFrames(step: Step, context: HintContext): HintFrame[] {
   if (!hasHints(context.puzzle.rules)) unsupported("the three-hand game");
   const { simple, whatIf } = frameBuilders(context);
   const { reason } = step;
-  const frames = reason.kind === "what-if" ? whatIf(step, reason) : simple(step, reason);
+  const frames = reason.kind === "what-if" ? whatIf(step, reason) : simple(step, covered(reason));
   return frames.map((frame) => ({ ...frame, highlight: withoutRepeats(frame.highlight) }));
 }
 

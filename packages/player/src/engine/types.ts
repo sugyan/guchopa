@@ -26,6 +26,23 @@
  *   of another hand on either side, the instance of the cap before the pair
  *   comes first, whatever it holds.
  *
+ * The three-hand game keeps these rules and adds to them:
+ *
+ * - `excluded` of a `last-hand` lists the lower of the two other hands
+ *   first, that of a `no-hand` rock, paper and scissors, and that of a
+ *   `line-fit` ascends by position and, for one cell, by hand;
+ * - `units` ascend by position and cover every empty cell of their line
+ *   once, and entry `s` of `states` is the one with the hand `s` in the
+ *   first cell;
+ * - `fits` come in the order of their lists of positions, and `completions`
+ *   in the order of their hands, rock before paper before scissors;
+ * - the actions of a `line-count` and of a `hand-fit` go unit by unit, one
+ *   for each cell; those of a `line-fit` go by position and, for one cell,
+ *   by hand; every other step has one action, except a `last-place`, whose
+ *   actions ascend by position;
+ * - in a `chain`, a `sign` comes by line and position, a `last-hand` by cell
+ *   in row-major order and a `last-place` by line and then by hand.
+ *
  * A deduction is one instance of a technique in one round of a chain. It
  * can give several cells; the chain then lists an implication for each of
  * them, one after the other, with the same `round` and the same `reason`.
@@ -88,9 +105,19 @@ export interface Puzzle {
   };
 }
 
-/** The player's view: givens and entries together. `notes` is used by the three-hand game only. */
+/** The player's view: givens and entries together. */
 export interface Board {
   cells: (Hand | null)[][];
+  /**
+   * Three-hand game only: for every cell the hands that the player still
+   * holds possible there, in any order. An empty list means that the cell has
+   * no note, and the notes of filled cells are ignored.
+   *
+   * A note *shows* that a hand is out when it is not empty and does not hold
+   * the hand. That is all an engine takes from the notes: which of the
+   * eliminations that it finds itself the player already has. A note is never
+   * a premise of a hint and never a mistake.
+   */
   notes?: Hand[][][];
 }
 
@@ -137,7 +164,7 @@ export interface GenerateResult {
 
 /** The answer to a hint request for the current board. */
 export type Hint =
-  /** Entries that differ from the solution, row-major. */
+  /** Entries that differ from the solution, row-major. Notes are no entries. */
   | { kind: "mistakes"; cells: Cell[] }
   | { kind: "step"; step: Step }
   | { kind: "solved" }
@@ -147,8 +174,8 @@ export type Hint =
    */
   | { kind: "stuck" };
 
-/** The fourteen solving techniques of the logic solver, cheapest first. */
-export type Technique =
+/** The fourteen techniques of the two-hand game, cheapest first. */
+export type TwoHandTechnique =
   | "pair"
   | "sandwich"
   | "sign"
@@ -164,10 +191,37 @@ export type Technique =
   | "what-if-short"
   | "what-if-long";
 
-/** One consequence of a step. */
+/**
+ * The techniques that only the three-hand game has, cheapest first. Its
+ * ladder starts with `sign`, goes on with these nine and ends with
+ * `what-if-short` and `what-if-long`.
+ */
+export type ThreeHandTechnique =
+  | "last-hand"
+  | "last-place"
+  | "linked-last-hand"
+  | "linked-last-place"
+  | "chained-last-hand"
+  | "chained-last-place"
+  | "line-count"
+  | "hand-fit"
+  | "line-fit";
+
+/** The solving techniques of the logic solver, those of both games. */
+export type Technique = TwoHandTechnique | ThreeHandTechnique;
+
+/**
+ * One consequence of a step.
+ *
+ * What a page does with the actions of a hint that the player accepts:
+ * `place` enters the hand, and `eliminate` takes the hand out of the note of
+ * the cell. If that note was empty, or would become empty, it becomes the two
+ * other hands. The next hint relies on this.
+ */
 export type Action =
+  /** The cell holds the hand. */
   | { kind: "place"; cell: Cell; hand: Hand }
-  /** Three-hand game only. */
+  /** Three-hand game only: the empty cell does not hold the hand. */
   | { kind: "eliminate"; cell: Cell; hand: Hand };
 
 /** One deduction: the technique, what it changes and why. */
@@ -181,13 +235,21 @@ export interface Step {
  * Why a step holds. In the descriptions A is `hand` and B is the other hand;
  * "placed" means known on the board the hint was computed from (or, inside a
  * what-if chain, assumed or derived earlier in the chain).
+ *
+ * `sign` and `what-if` belong to both games, the other kinds of this list to
+ * the two-hand game, and `ThreeHandReason` has those of the three-hand game.
  */
 export type Reason =
+  | ThreeHandReason
   /** Two adjacent placed cells hold A. Actions: B in each empty line neighbour of the pair. */
   | { kind: "pair"; line: Line; cells: [Cell, Cell]; hand: Hand }
   /** Two placed cells hold A with exactly one empty cell between them. Action: B in the middle. */
   | { kind: "sandwich"; line: Line; cells: [Cell, Cell]; hand: Hand }
-  /** `from` is the placed end of the signed edge and holds `hand`. Action: the other end. */
+  /**
+   * `from` is the placed end of the signed edge and holds `hand`. Action: the
+   * other end. With two hands the sign is `same` or `differ`, with three
+   * hands `same` or one of the win signs.
+   */
   | { kind: "sign"; edge: Edge; sign: Sign; from: Cell; hand: Hand }
   /** The line already holds its quota of A in `cells`. Actions: B in every empty cell of the line. */
   | { kind: "quota-full"; line: Line; hand: Hand; cells: Cell[] }
@@ -266,11 +328,15 @@ export type Reason =
   | { kind: "line-enumeration"; line: Line; total: number; completions: Hand[][] }
   /**
    * Assuming `assumed` in `cell` forces the `chain` and ends in
-   * `contradiction`. Action: the other hand in `cell`.
+   * `contradiction`. Action: with two hands the other hand in `cell`, with
+   * three hands an `eliminate` of `assumed` there.
    *
    * The length of a chain counts its deductions, the runs of consecutive
    * implications with the same `round` and the same `reason`;
-   * `chain.length` counts implications, which are filled cells.
+   * `chain.length` counts implications, which are filled cells. With three
+   * hands, a contradiction `no-hand` or `no-place` counts as one more, and
+   * the chain can be empty: the contradiction then stands on the board with
+   * the assumption alone.
    *
    * A chain has no greatest length. A puzzle is rated with chains of 12
    * deductions at most, 4 of them for a `what-if-short`, but the chain of a
@@ -285,6 +351,138 @@ export type Reason =
       chain: Implication[];
       contradiction: Contradiction;
     };
+
+/** The reasons that only the three-hand game has. A line needs each hand `size / 3` times. */
+export type ThreeHandReason =
+  /**
+   * `cell` is empty and cannot hold either of the two other hands, which
+   * `excluded` lists. Action: place `hand` in `cell`.
+   *
+   * The techniques `last-hand`, `linked-last-hand` and `chained-last-hand`
+   * share this kind. They differ in how far their exclusions reach: 0, 1, or
+   * 2 and more.
+   */
+  | { kind: "last-hand"; cell: Cell; hand: Hand; excluded: [Excluded, Excluded] }
+  /**
+   * `line` holds `hand` in the placed `cells` and needs more of it. `blocked`
+   * lists the empty cells of the line that cannot hold the hand; the other
+   * empty cells are exactly as many as the line needs. Actions: place `hand`
+   * in each of them. `last-place`, `linked-last-place` and
+   * `chained-last-place` share this kind as the three above share theirs.
+   */
+  | { kind: "last-place"; line: Line; hand: Hand; cells: Cell[]; blocked: Excluded[] }
+  /**
+   * `line` holds `hand` in the placed `cells` and needs `need` more. `units`
+   * are all units of the line. A state is `refuted` when its `count` plus the
+   * smallest counts of the other units, over their states that are not dead,
+   * exceeds `need`, or when its `count` plus their largest counts falls short
+   * of it. Actions, unit by unit: a unit with one state left takes the hands
+   * of that state, and a unit with two left loses, cell by cell, the hand of
+   * its refuted state.
+   */
+  | { kind: "line-count"; line: Line; hand: Hand; need: number; cells: Cell[]; units: Unit[] }
+  /**
+   * As a `line-count`, but exact for one hand: `fits` are all ways, at most
+   * 3, to choose `need` empty cells for `hand` such that every unit holds the
+   * hand exactly as in one of its states that are not dead, and no three
+   * consecutive cells of the line hold it. A state is `refuted` when no fit
+   * agrees with it. Actions as for a `line-count`.
+   */
+  | {
+      kind: "hand-fit";
+      line: Line;
+      hand: Hand;
+      need: number;
+      cells: Cell[];
+      units: Unit[];
+      fits: Cell[][];
+    }
+  /**
+   * `completions` are all `total` ways, at most 3, to fill the line (each
+   * lists the `size` hands in line order) that keep the placed cells, avoid
+   * every hand of `excluded` and respect the quota, the no-three rule and the
+   * signs inside the line. `excluded` lists every excluded hand of every
+   * empty cell of the line. Actions: an empty cell with the same hand in all
+   * completions takes it; every other empty cell loses each hand that is not
+   * in `excluded` and that no completion gives it.
+   */
+  | {
+      kind: "line-fit";
+      line: Line;
+      total: number;
+      completions: Hand[][];
+      excluded: Excluded[];
+    };
+
+/**
+ * Why an empty cell cannot hold a hand, as something that can be checked on
+ * the board alone.
+ *
+ * The *reach* of an exclusion counts the signs that it looks through: 0 for
+ * `noted`, `quota`, `triple` and `differ`, 1 for `pair-quota` and
+ * `pair-capped`, and one more than that of its `why` for `linked`.
+ */
+export type Exclusion =
+  /**
+   * An earlier step of the same solve took the hand away. In a hint the note
+   * of the cell shows it: the note is not empty and does not hold the hand.
+   */
+  | { kind: "noted" }
+  /** `line`, the row or the column of the cell, already holds all it may of the hand, in `cells`. */
+  | { kind: "quota"; line: Line; cells: Cell[] }
+  /** The two placed `cells` hold the hand and are three in a row with the cell. */
+  | { kind: "triple"; cells: [Cell, Cell] }
+  /** `edge` carries `differ` and joins the cell to a placed neighbour that holds the hand. */
+  | { kind: "differ"; edge: Edge }
+  /**
+   * `edge` carries `same` and joins the cell to an empty neighbour. Both
+   * would hold the hand, but `line`, the line of the edge, has room for one
+   * more only; `cells` are its placed cells with the hand.
+   */
+  | { kind: "pair-quota"; edge: Edge; line: Line; cells: Cell[] }
+  /**
+   * `edge` carries `same` and joins the cell to an empty neighbour. Both
+   * would hold the hand and make three in a row with `cap`, the placed cell
+   * right before or after the two in the line of the edge.
+   */
+  | { kind: "pair-capped"; edge: Edge; cap: Cell }
+  /**
+   * `edge` carries `same` or a win sign and joins the cell to the empty
+   * neighbour `via`. With the hand in the cell, `via` would hold `hand`,
+   * which `why` rules out there.
+   */
+  | { kind: "linked"; edge: Edge; via: Cell; hand: Hand; why: Exclusion };
+
+/** One hand that one empty cell cannot hold, and why. */
+export interface Excluded {
+  cell: Cell;
+  hand: Hand;
+  why: Exclusion;
+}
+
+/**
+ * A run of consecutive empty cells of a line that `same` and win signs join,
+ * as long as it goes; a single cell without such a sign is one as well.
+ */
+export interface Unit {
+  cells: Cell[];
+  states: [UnitState, UnitState, UnitState];
+}
+
+/**
+ * One of the three ways to fill a unit. The state `s`, its index in
+ * `states`, gives the hand `s` to the first cell and to every further cell
+ * the hand that the sign before it forces; `hands` lists them in the order
+ * of the cells. `count` is the number of cells that hold the hand of the
+ * reason.
+ */
+export type UnitState =
+  /** Possible as far as the step knows. */
+  | { hands: Hand[]; count: number; status: "kept" }
+  /** The step shows it impossible. */
+  | { hands: Hand[]; count: number; status: "refuted" }
+  /** Ruled out before the step: `dead` is the first cell of the unit whose hand is excluded. */
+  | { hands: Hand[]; count: number; status: "dead"; dead: Excluded };
 
 /** An empty cell that cannot take the last missing hand of its line, and why. */
 export interface Blocked {
@@ -311,8 +509,10 @@ export interface CappedPair {
 
 /**
  * One forced move of a what-if chain. `round` starts at 1. `reason` is one
- * of the first nine kinds, down to `last-pair`: a chain uses no
- * `group-count`, no `balanced-block`, no `line-enumeration` and no what-if.
+ * of the first nine kinds of the two-hand game, down to `last-pair`: a chain
+ * uses no `group-count`, no `balanced-block`, no `line-enumeration` and no
+ * what-if. With three hands it is a `sign`, or a `last-hand` or a
+ * `last-place` whose exclusions reach at most 1. `action` is a `place`.
  * It is the reason of the deduction that the chain takes for the move,
  * which need not be the cheapest technique that gives the cell: a chain
  * reuses a deduction for every cell that it gives.
@@ -326,7 +526,20 @@ export interface Implication {
 /** How a what-if chain ends. */
 export type Contradiction =
   /** Two implications of the last round disagree on `cell`. */
-  { kind: "conflict"; cell: Cell } | { kind: "rule"; violation: Violation };
+  | { kind: "conflict"; cell: Cell }
+  | { kind: "rule"; violation: Violation }
+  /**
+   * Three-hand game only: the empty `cell` has no hand left. `excluded` tells
+   * for rock, paper and scissors why, with exclusions that reach at most 1.
+   */
+  | { kind: "no-hand"; cell: Cell; excluded: [Excluded, Excluded, Excluded] }
+  /**
+   * Three-hand game only: `line` holds `hand` in the placed `cells`, too few
+   * of them, and cannot take the rest. `blocked` lists the empty cells that
+   * cannot hold the hand, with exclusions that reach at most 1; `cells` and
+   * the other empty cells of the line together are fewer than it needs.
+   */
+  | { kind: "no-place"; line: Line; hand: Hand; cells: Cell[]; blocked: Excluded[] };
 
 /** A broken rule among the filled cells of a board. */
 export type Violation =
@@ -344,7 +557,7 @@ export interface EngineInfo {
   /** Crate version, e.g. "0.1.0". */
   engineVersion: string;
   generatorVersion: number;
-  /** The ladder of the fourteen techniques, cheapest first. */
+  /** The ladder of the two-hand game with its fourteen techniques, cheapest first. */
   techniques: { technique: Technique; difficulty: Difficulty }[];
   /** What `generate` supports. */
   games: GameInfo[];
@@ -354,6 +567,13 @@ export interface EngineInfo {
 export interface GameInfo {
   rules: Rules;
   sizes: SizeInfo[];
+  /**
+   * The ladder of this game, cheapest first. Present for the three-hand game,
+   * with its twelve techniques; omitted for the two-hand game, whose ladder
+   * is `EngineInfo.techniques`. Its last tier can be one that no style
+   * offers: ratings and hints use it all the same.
+   */
+  techniques?: { technique: Technique; difficulty: Difficulty }[];
 }
 
 /** The styles offered for one board size. */
