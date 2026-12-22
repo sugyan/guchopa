@@ -151,7 +151,7 @@ fn the_steps_of_the_puzzles_of_the_solver_are_told_truly() {
 }
 
 /// Every copy of `text` with one of its words exchanged or one of its
-/// sentences left out.
+/// sentences or lines left out.
 fn wrong_copies(text: &str) -> Vec<String> {
     let mut copies = Vec::new();
     let mut exchange = |at: usize, old: &str, new: &str| {
@@ -159,7 +159,7 @@ fn wrong_copies(text: &str) -> Vec<String> {
         let after = after.strip_prefix(old).expect("the word stands there");
         copies.push(format!("{before}{new}{after}"));
     };
-    let sets: [&[&str]; 18] = [
+    let sets: [&[&str]; 22] = [
         &["rock", "paper", "scissors"],
         &["R", "P", "S"],
         &["row", "column"],
@@ -177,6 +177,10 @@ fn wrong_copies(text: &str) -> Vec<String> {
         &["takes", "leaves out"],
         &["cannot be", "can only be"],
         &["one way", "2 ways", "3 ways"],
+        &[":", " at the same time:"],
+        &["takes", "take"],
+        &["different", "equal"],
+        &["That forces", "Which in turn forces"],
         &["This way", "Neither of the two ways", "None of these ways"],
     ];
     for set in sets {
@@ -205,6 +209,9 @@ fn wrong_copies(text: &str) -> Vec<String> {
             lines[line] = left.concat().trim_end().to_owned();
             copies.push(lines.join("\n"));
         }
+        let mut lines: Vec<&str> = text.lines().collect();
+        lines.remove(line);
+        copies.push(lines.join("\n"));
     }
     copies
 }
@@ -220,15 +227,7 @@ fn a_text_with_one_wrong_word_is_refused() {
         steps.extend(solver.next_step(&puzzle, board.cells()).unwrap());
         for step in steps {
             let text = hint_text(&puzzle, &board, &Hint::Step(step.clone()));
-            // What a reason in short says cannot be read closely enough, but
-            // its end can.
-            let in_short = step.technique >= Technique::WhatIfShort;
-            let kept = text.lines().take(if in_short { 2 } else { 0 });
-            let kept = kept.map(|line| line.len() + 1).sum();
             for copy in wrong_copies(&text) {
-                if copy.get(..kept) != text.get(..kept) {
-                    continue;
-                }
                 let read = Reader::default().read(&puzzle, &board, None, &step, &copy);
                 if read.is_ok() && names_another_cell(&text, &copy) {
                     also_true += 1;
@@ -311,7 +310,7 @@ fn blurred_puzzle(rng: &mut GameRng, solution: &Solution) -> Puzzle {
 
 /// Forms that no puzzle of the default run needs, or only a few: each has
 /// to occur among many.
-const RARE: [&str; 6] = [
+const RARE: [&str; 21] = [
     "in {line}, {cells} both hold {hand}, \
      and a third {hand} next to them would make three in a row",
     "in {line}, {cells} both hold {hand}, \
@@ -323,6 +322,22 @@ const RARE: [&str; 6] = [
     "the {mark} sign from there to {cell} asks for different hands, \
      and that cell already holds {hand}",
     "the note of that cell leaves {hand} out",
+    "their notes leave {hand} out",
+    "leaves out a cell that can only be {hand}",
+    "No other choice goes with what is left in {group}",
+    "{mark} signs join the cells in {places}",
+    "Now {cell} would have to be {hand} and {hand} at once:",
+    "Now no hand is left for {cell}. ",
+    "That leaves no cell for {hand}, so the {noun} cannot be completed",
+    "That leaves only {cells} for {hand}, but the {noun} needs it in {count}",
+    "Now {line} holds {hand} three times in a row, in {span}",
+    "Now {line} holds {hand} in {count cells}, but it may hold it in {count} only",
+    "Now the {mark} sign in {line} joins two different hands, in {places}",
+    "Now the {mark} sign in {line} joins two equal hands, in {places}",
+    "Now the {mark} sign in {line} is broken, in {places}: the cell in {places} \
+     should win, but its {hand} does not beat the {hand} in {places}",
+    "{cells} takes {hand} as well, but the chain does not need it",
+    "{cells} take {hand} as well, but the chain does not need them",
 ];
 
 #[test]

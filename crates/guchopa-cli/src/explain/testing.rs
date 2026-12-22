@@ -56,6 +56,18 @@ pub(super) fn told_where(wanted: impl Fn(&Step) -> bool, text: &str, notes: &str
     told_on(&puzzle, &board, step.expect("the board has such a step"))
 }
 
+/// The words for the first step on the board that `text` draws for a player
+/// with these `notes`, line by line.
+pub(super) fn told_next(text: &str, notes: &str) -> Vec<String> {
+    let puzzle = puzzle(text);
+    let mut board = Board::new(puzzle.givens().clone());
+    crate::notes::read(notes, &mut board).expect("the notes fit the board");
+    let solver = LogicSolver::default();
+    let step = solver.next_step_with_marks(&puzzle, board.cells(), &shown(&board));
+    let step = step.unwrap().expect("the board has a step");
+    told_on(&puzzle, &board, step)
+}
+
 /// The hands that the notes of `board` show as ruled out: those that a note
 /// does not hold.
 pub(super) fn shown(board: &Board) -> Marks {

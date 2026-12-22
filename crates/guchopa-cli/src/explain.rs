@@ -66,6 +66,8 @@ fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
     } = &step.reason
     {
         text += &match chain_length(chain, contradiction) {
+            // The assumed hand breaks a rule by itself.
+            0 => String::from(", a chain without a deduction"),
             1 => String::from(", a chain of 1 deduction"),
             count => format!(", a chain of {count} deductions"),
         };

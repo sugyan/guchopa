@@ -366,8 +366,45 @@ So row 2, column 5 cannot be rock.
 In the notes, write PS (paper or scissors) for row 2, column 5.
 ```
 
-A what-if is told in short: the hint names the assumed hand and what follows, but not the reasons for
-it.
+A what-if is told round by round, as in the two-hand game. Each of its deductions is one of the steps
+with a sign, with the last hand of a cell or with the last places in a line, and rests on what the
+rounds before it have filled as well; none of them looks through more than one sign. There are two
+more ways for a chain to end: a cell that can hold none of the three hands, and a row or column that
+has fewer cells left for a hand than it needs. Both are told with the reason for everything that is
+out. Such an end does not stand on the board, and somebody has to see that nothing is left, so it
+counts as a deduction of the chain:
+
+```text
+$ cat long.txt
+hands=3
++-------------+
+| .>. . . . . |
+|             |
+| . . R .=. . |
+|     ^ v     |
+| . . P . .>. |
+|           v |
+| . . . . .>. |
+|         ^   |
+| . . P . . . |
+|   v     v   |
+| S . . R . . |
++-------------+
+$ guchopa hint long.txt
+what-if-long (master), a chain of 5 deductions
+Suppose row 4, column 5 holds rock. That forces at the same time:
+  - Row 4, column 6 is scissors: in row 4, a > sign joins the cells in columns 5 and 6: the one in column 5 wins. The cell in column 5 holds rock, and rock beats scissors.
+  - Row 5, column 5 is paper: in column 5, a ^ sign joins the cells in rows 4 and 5: the one in row 5 wins. The cell in row 4 holds rock, and paper beats rock.
+Which in turn forces:
+  - Row 3, column 6 is rock: in column 6, a v sign joins the cells in rows 3 and 4: the one in row 3 wins. The cell in row 4 holds scissors, and rock beats scissors.
+Which in turn forces:
+  - Row 3, column 5 is paper: in row 3, a > sign joins the cells in columns 5 and 6: the one in column 5 wins. The cell in column 6 holds rock, and paper beats rock.
+Now no hand is left for row 2, column 4. It cannot be rock: if it were, the = sign to row 2, column 5 would ask for rock there as well; but row 2 has no room for two more: it holds rock in 1 cell and may hold it in 2. It cannot be paper: if it were, the = sign to row 2, column 5 would ask for paper there as well; but column 5 already holds paper in 2 cells, as many as a column may hold. It cannot be scissors: if it were, the v sign to row 3, column 4 would ask for paper there, which loses to scissors; but row 3 already holds paper in 2 cells, as many as a row may hold.
+So row 4, column 5 cannot hold rock.
+In the notes, write PS (paper or scissors) for row 4, column 5.
+```
+
+Where the assumed hand alone brings about such an end, the chain has one deduction and no round.
 
 ### Notes with three hands
 

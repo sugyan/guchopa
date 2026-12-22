@@ -507,13 +507,15 @@ status 1; the program does not panic on bad input.
 - `src/explain/three_hands.rs`: the reasons of the three-hand game. Its sentences speak of a
   `Scene`, the puzzle with the filled cells on which they are true. A sentence about a cell names
   the cell and never its line alone, because the line that crosses there may hold the very hand that
-  the cell cannot. A step that rules a hand out ends with what to write into the notes. The what-if
-  is told in short, without what it rests on.
+  the cell cannot. A step that rules a hand out ends with what to write into the notes.
 - `src/explain/three_hands/lines.rs`: the reasons of a whole line. A `line-count` and a `hand-fit`
   name the groups of cells that signs tie together with the ways to fill them, then what is out from
   the start, then what the count or the choices rule out with the numbers, and what is left. A
   `line-fit` lists the ways to complete the line, after the hands that are out there and before the
   rules that leave no other way.
+- `src/explain/three_hands/what_if.rs`: the what-if of this game. Each deduction is told on a `Scene`
+  of its own, the board with the assumed hand and with what the chain took from the rounds before. A
+  cell without a hand and a line without enough places are told with every certificate.
 - `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
   certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
   where the hand that a sign asks for is stopped.
@@ -524,8 +526,9 @@ status 1; the program does not panic on bad input.
   and has to stay that way. The tests read every step on the way through the puzzles of the solver
   crate and every pinned text, an ignored test reads those of many more puzzles, and a further one
   asks that a text with one wrong word is refused. A list of a text has to be the whole list, which
-  the reader finds itself, and a text about a line has to tell everything that is out there. Of the
-  what-if, which is told in short, the reader can check the end only.
+  the reader finds itself, and a text about a line has to tell everything that is out there. A
+  what-if is read round by round on a board that grows with it, and its length is counted from the
+  text.
 - `tests/cli.rs` runs the built program.
 
 ### Analysis (`guchopa-analysis`)

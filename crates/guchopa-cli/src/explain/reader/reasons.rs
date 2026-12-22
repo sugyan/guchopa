@@ -1,5 +1,5 @@
 //! The sentences of the reasons of one cell and of one hand: a sign, what a
-//! line needs and what is left, and those of the what-if.
+//! line needs and what is left.
 
 use guchopa_core::{Hand, Sign};
 use guchopa_solver::logic::Action;
@@ -153,26 +153,5 @@ impl Page<'_> {
         let fill = cells.into_iter().map(|cell| Action::Place { cell, hand });
         self.shown.extend(fill);
         Ok(true)
-    }
-
-    /// The sentences of the what-if, which is told in short.
-    pub(super) fn in_short(&mut self, text: &str) -> Read<bool> {
-        if self
-            .form("What that forces ends in a contradiction", text)
-            .is_some()
-        {
-            return Ok(true);
-        }
-
-        let supposed = "Suppose {cell} holds {hand}";
-        if let Some([Word::Cell(cell), Word::Hand(hand)]) = self.form(supposed, text).as_deref() {
-            self.claim(self.is_empty(*cell), text)?;
-            if let Some(solution) = self.solution {
-                self.claim(solution.get(*cell) != *hand, text)?;
-            }
-            return Ok(true);
-        }
-
-        Ok(false)
     }
 }

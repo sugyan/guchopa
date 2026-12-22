@@ -7,16 +7,18 @@
 //! This module has the reasons of one cell and of one hand, which are `sign`,
 //! `last-hand` and `last-place` with their `linked-` and `chained-` forms, and
 //! the last lines of every hint: what follows, and what to write into the
-//! notes. The reasons of a whole line are in [`lines`]. The what-if is told in
-//! short: two sentences that are true of the board, without what they rest on.
+//! notes. The reasons of a whole line are in [`lines`] and the what-if is in
+//! [`what_if`].
 //!
 //! Every sentence speaks of a [`Scene`], the board on which it is true. For a
-//! step that is the board of the hint.
+//! step that is the board of the hint, and for a deduction of a what-if the
+//! board that the rounds before it have led to.
 
 use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign};
 use guchopa_solver::logic::{Action, Excluded, Reason, Step};
 
 use super::line_of;
+use super::what_if::WhatIf;
 use super::words::{
     a_sign, capitalised, cell_name, count_of_cells, ends, line_name, listed_apart, noun, places,
     the_cells,
@@ -24,6 +26,7 @@ use super::words::{
 
 mod exclusions;
 mod lines;
+mod what_if;
 
 #[cfg(test)]
 mod tests;
@@ -57,23 +60,26 @@ pub(super) fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
     };
     let reason = &step.reason;
     let line = line_of(reason);
-    let mut text = format!(
-        "{}\nSo {}.",
-        capitalised(&premise(scene, reason, &step.actions)),
-        conclusion(line, &step.actions)
-    );
+    let mut text = match WhatIf::of(reason) {
+        Some(what_if) => what_if::text(scene, what_if) + ".",
+        None => format!(
+            "{}\nSo {}.",
+            capitalised(&premise(scene, reason, &step.actions)),
+            conclusion(line, &step.actions)
+        ),
+    };
     if let Some(notes) = notes(board, line, &step.actions) {
         text += &format!("\n{notes}");
     }
     text
 }
 
-/// What a reason rests on, as one or more sentences that start with a small
-/// letter. `actions` are what its step does.
+/// What a reason other than a what-if rests on, as one or more sentences that
+/// start with a small letter. `actions` are what its step does.
 ///
 /// # Panics
 ///
-/// Panics if the reason belongs to the two-hand game.
+/// Panics if the reason is a what-if or belongs to the two-hand game.
 fn premise(scene: Scene<'_>, reason: &Reason, actions: &[Action]) -> String {
     match reason {
         Reason::Sign {
@@ -118,11 +124,6 @@ fn premise(scene: Scene<'_>, reason: &Reason, actions: &[Action]) -> String {
             excluded,
             ..
         } => lines::line_fit(scene, *line, completions, excluded, actions),
-        // The what-if, in short.
-        Reason::WhatIf { cell, assumed, .. } => format!(
-            "suppose {} holds {assumed}. What that forces ends in a contradiction.",
-            cell_name(*cell)
-        ),
         Reason::Pair { .. }
         | Reason::Sandwich { .. }
         | Reason::QuotaFull { .. }
@@ -133,8 +134,9 @@ fn premise(scene: Scene<'_>, reason: &Reason, actions: &[Action]) -> String {
         | Reason::LastPair { .. }
         | Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
-        | Reason::LineEnumeration { .. } => {
-            panic!("no board of the three-hand game gives this reason: {reason:?}")
+        | Reason::LineEnumeration { .. }
+        | Reason::WhatIf { .. } => {
+            panic!("no line of the three-hand game gives this reason: {reason:?}")
         }
     }
 }

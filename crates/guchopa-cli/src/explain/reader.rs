@@ -24,22 +24,26 @@
 //! hand that the board rules out, so a text about a whole line that keeps one of
 //! them back is refused as well.
 //!
-//! The what-if is told in short, and so it is read: the reader holds its
-//! sentences to the board, but it cannot follow the conclusion from them.
+//! A what-if is read round by round: the board that its sentences are held to
+//! grows with what the rounds before have filled, and the length in the heading
+//! has to be the number of the deductions that the text tells.
 //!
 //! [`reasons`], [`exclusions`], [`lines`] and [`completions`] have the sentences
-//! of what a step rests on. This module has the frame of a text around them, its
+//! of what a step rests on, and [`what_if`] has the lines of a what-if. This module has the frame of a text around them, its
 //! last lines, and what the reader knows of the board.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use guchopa_core::{Board, Cell, Dir, Edge, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution};
+use guchopa_core::{
+    Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution,
+};
 use guchopa_solver::logic::{Action, Reason, Step, Technique, chain_length};
 
 mod completions;
 mod exclusions;
 mod lines;
 mod reasons;
+mod what_if;
 mod words;
 
 #[cfg(test)]
@@ -47,6 +51,7 @@ mod tests;
 
 use completions::Completion;
 use lines::Tally;
+use what_if::Chain;
 use words::{Places, Word};
 
 /// What a text says that a player should do.
@@ -84,6 +89,7 @@ impl Reader {
             reader: self,
             puzzle,
             board,
+            placed: board.cells().clone(),
             solution,
             line: None,
             cell: None,
@@ -95,6 +101,7 @@ impl Reader {
             signs: 0,
             tally: Tally::default(),
             completion: None,
+            chain: Chain::default(),
             shown: Vec::new(),
         };
         page.read(step, text).map_err(|error| {
@@ -117,6 +124,11 @@ struct Page<'a> {
     reader: &'a mut Reader,
     puzzle: &'a Puzzle,
     board: &'a Board,
+    /// The filled cells of the board that the text speaks of. Inside a what-if
+    /// there are more of them than on the board of the hint.
+    placed: Grid,
+    /// The solution, which a sentence has to agree with. There is none for what
+    /// follows from a supposition.
     solution: Option<&'a Solution>,
     /// The line that the text is about.
     line: Option<Line>,
@@ -138,6 +150,8 @@ struct Page<'a> {
     tally: Tally,
     /// The ways to complete the line, once the text has listed them.
     completion: Option<Completion>,
+    /// What a what-if fills.
+    chain: Chain,
     /// What the text has shown to follow.
     shown: Vec<Action>,
 }
@@ -150,24 +164,28 @@ impl Page<'_> {
         let mut lines = text.lines();
         let heading = lines.next().ok_or("there is no text")?;
         let mut named = format!("{technique} ({})", technique.difficulty());
-        if let Reason::WhatIf {
-            chain,
-            contradiction,
-            ..
-        } = &step.reason
-        {
-            let length = chain_length(chain, contradiction);
-            let plural = if length == 1 { "" } else { "s" };
-            named += &format!(", a chain of {length} deduction{plural}");
+        let body = lines.next().ok_or("the text ends after its heading")?;
+        let supposed = matches!(step.reason, Reason::WhatIf { .. });
+        let mut told_length = None;
+        if supposed {
+            let solution = self.solution;
+            let (cell, hand, length) = self.what_if(body, &mut lines)?;
+            self.solution = solution;
+            self.shown.push(Action::Eliminate { cell, hand });
+            named += &match length {
+                0 => String::from(", a chain without a deduction"),
+                1 => String::from(", a chain of 1 deduction"),
+                length => format!(", a chain of {length} deductions"),
+            };
+            told_length = Some(length);
+        } else {
+            for sentence in sentences(body)? {
+                self.sentence(sentence)?;
+            }
         }
         self.claim(heading == named, heading)?;
-
-        let body = lines.next().ok_or("the text ends after its heading")?;
-        for sentence in sentences(body)? {
-            self.sentence(sentence)?;
-        }
         let last = lines.next().ok_or("nothing follows")?;
-        let actions = self.conclusion(only(sentences(last)?)?)?;
+        let actions = self.conclusion(only(sentences(last)?)?, supposed)?;
         // The end is the step, no more and no less.
         self.claim(same(&actions, &step.actions), last)?;
         let notes = match lines.next() {
@@ -189,8 +207,14 @@ impl Page<'_> {
                 true
             }
             Technique::LineFit => self.is_complete(),
-            // In short: the text shows nothing that the end could be held to.
-            _ => return Ok(Reading { actions, notes }),
+            _ => match &step.reason {
+                Reason::WhatIf {
+                    chain,
+                    contradiction,
+                    ..
+                } => told_length == Some(chain_length(chain, contradiction)),
+                _ => false,
+            },
         };
         self.claim(told, "what the text rests on for this technique")?;
         self.claim(same(&actions, &self.shown.clone()), last)?;
@@ -248,7 +272,7 @@ impl Page<'_> {
     // What is on the board.
 
     fn placed(&self, cell: Cell) -> Option<Hand> {
-        self.board.get(cell)
+        self.placed.get(cell)
     }
 
     fn is_empty(&self, cell: Cell) -> bool {
@@ -330,7 +354,7 @@ impl Page<'_> {
             || self.what_the_count_leaves(text)?
             || self.completions(text)?
             || self.what_is_left(text)?
-            || self.in_short(text)?;
+            || self.spare(text)?;
         if known {
             Ok(())
         } else {
@@ -338,8 +362,9 @@ impl Page<'_> {
         }
     }
 
-    /// The last sentence: what follows.
-    fn conclusion(&mut self, text: &str) -> Read<Vec<Action>> {
+    /// The last sentence: what follows. Of a hand that was `supposed`, it says
+    /// that the cell cannot hold it.
+    fn conclusion(&mut self, text: &str, supposed: bool) -> Read<Vec<Action>> {
         let place = |cell: &Cell, hand: &Hand| Action::Place {
             cell: *cell,
             hand: *hand,
@@ -349,7 +374,13 @@ impl Page<'_> {
             hand: *hand,
         };
         let mut actions = Vec::new();
-        if let Some([Word::Cell(cell), Word::Hand(hand)]) =
+        if supposed {
+            let found = self.form("So {cell} cannot hold {hand}", text);
+            let Some([Word::Cell(cell), Word::Hand(hand)]) = found.as_deref() else {
+                return Err(format!("an unknown end: {text}"));
+            };
+            actions.push(eliminate(cell, hand));
+        } else if let Some([Word::Cell(cell), Word::Hand(hand)]) =
             self.form("So {cell} is {hand}", text).as_deref()
         {
             actions.push(place(cell, hand));

@@ -688,35 +688,6 @@ fn a_line_that_holds_too_many_is_not_called_full() {
     );
 }
 
-#[test]
-fn a_what_if_is_told_in_short() {
-    let no_hand = told(
-        "hands=3
-        +-------------+
-        | . . .>. .>. |
-        | ^           |
-        | . . . .=. . |
-        |             |
-        | . . . .>.<. |
-        |   v         |
-        | P . . . . . |
-        |           ^ |
-        | .=. . R=R . |
-        |   v         |
-        | . . P .>. . |
-        +-------------+",
-    );
-    assert_eq!(
-        no_hand,
-        [
-            "what-if-short (expert), a chain of 1 deduction",
-            "Suppose row 6, column 1 holds paper. What that forces ends in a contradiction.",
-            "So row 6, column 1 cannot be paper.",
-            "In the notes, write RS (rock or scissors) for row 6, column 1.",
-        ]
-    );
-}
-
 /// A board on which the last two rows are nearly full.
 const NOTED: &str = "hands=3
     +-------------+
