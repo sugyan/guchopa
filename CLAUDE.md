@@ -480,22 +480,36 @@ no failure, while a puzzle without exactly one solution is one. `hint` prints th
 board, which is a second file in the text format and defaults to the givens, in words or, with
 `--format json`, as the JSON of `Hint`.
 
-All commands serve the two-hand game only: a puzzle of the three-hand game is refused with an
-explicit message, although the exact solver could solve it, until the whole tool supports that
-game. A failure is a message on standard error that starts with `guchopa:` and the exit status
-1; the program does not panic on bad input.
+`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states; `generate` makes
+puzzles of the two-hand game only, until the generator makes others. In the three-hand game a step
+can rule a hand out in a cell: `rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that
+goes into a cell. A failure is a message on standard error that starts with `guchopa:` and the exit
+status 1; the program does not panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
-- `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
-  the line, what is there and what follows, with rows and columns counted from 1; a what-if is
-  headed with the number of its deductions and told round by round, each deduction once with
-  all the cells that it fills; a deduction is told with what it rests on itself
-  (`link_premise`), and a round with several deductions is headed as made at the same time,
-  because each of them speaks of the board before the round. Where the chain fills only one
-  cell of an `=` pair, the text says what becomes of the other (`pair_rest`). Two hands for one
-  cell are one statement with the reason of each hand. `step_line` is the short form of a step for
-  `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
-  every kind of reason.
+- `src/explain.rs`: every word that a hint shows, in this module and the ones below it. `hint_text`
+  tells a step as a person would: the line, what is there and what follows, with rows and columns
+  counted from 1. `step_line` is the short form of a step for `rate --steps`, with the length of a
+  chain in deductions, and `technique_counts` counts by the ladder of the game. The unit tests pin
+  the text for every kind of reason.
+- `src/explain/words.rs`: the names of cells and lines, the marks of the signs and the small words.
+- `src/explain/what_if.rs`: the frame of a what-if. It is headed with the number of its deductions
+  and told round by round, each deduction once with all the cells that it fills; a round with
+  several deductions is headed as made at the same time, because each of them speaks of the board
+  before the round. Two hands for one cell are one statement with the reason of each hand. What a
+  deduction rests on and what a broken rule looks like comes from the game, through the trait
+  `Telling`.
+- `src/explain/two_hands.rs`: the reasons of the two-hand game. A deduction is told with what it
+  rests on itself (`link_premise`). Where the chain fills only one cell of an `=` pair, the text
+  says what becomes of the other (`pair_rest`).
+- `src/explain/three_hands.rs`: the reasons of the three-hand game. Its sentences speak of a
+  `Scene`, the puzzle with the filled cells on which they are true. A sentence about a cell names
+  the cell and never its line alone, because the line that crosses there may hold the very hand
+  that the cell cannot. `sign` and the forms of `last-hand` and `last-place` are told in full. The
+  reasons of a whole line and the what-if are told in short, without what they rest on.
+- `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
+  certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
+  where the hand that a sign asks for is stopped.
 - `tests/cli.rs` runs the built program.
 
 ### Analysis (`guchopa-analysis`)

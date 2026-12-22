@@ -5,7 +5,7 @@ difficulty and gives hints.
 
 | Command | What it does |
 |---|---|
-| `guchopa generate` | Prints a puzzle with exactly one solution, made from a seed. |
+| `guchopa generate` | Prints a puzzle of the two-hand game with exactly one solution, made from a seed. |
 | `guchopa solve` | Prints the solution of a puzzle, or the number of its solutions. |
 | `guchopa rate` | Prints how hard a puzzle is and which steps solve it. |
 | `guchopa hint` | Prints the next step for a board of a puzzle, with its reason. |
@@ -15,6 +15,10 @@ cargo build --release -p guchopa-cli    # builds target/release/guchopa
 cargo run -p guchopa-cli -- --help      # or run it through cargo
 ```
 
+`solve`, `rate` and `hint` serve both games of guchopa, the one with two hands and the one with three.
+A puzzle in the text format says which game it belongs to: with three hands it starts with the line
+`hands=3`. Puzzles of the three-hand game are not generated yet.
+
 ## `guchopa generate`
 
 ```text
@@ -23,7 +27,7 @@ guchopa generate --size <N> [--seed <U64>] [--style <STYLE>] [--difficulty <DIFF
 ```
 
 Prints a puzzle of the two-hand game with exactly one solution, which the techniques of the
-logic solver find.
+logic solver find. The command does not make puzzles of the three-hand game yet.
 
 | Option | Values | Meaning |
 |---|---|---|
@@ -95,9 +99,8 @@ guchopa solve [--count <LIMIT>] [FILE]
 ```
 
 Reads a puzzle in the text format from the file, or from standard input when no file is named or
-the file is `-`, and prints its solution as a board. Puzzles of the two-hand game are solved on
-every board size. The tool does not support the three-hand game yet: a puzzle of that game, which
-starts with the line `hands=3`, is refused with a message that says so.
+the file is `-`, and prints its solution as a board. Puzzles of both games are solved on every
+board size, and the solution of a puzzle with three hands starts with the line `hands=3` as well.
 
 ```text
 $ guchopa solve puzzle.txt
@@ -183,6 +186,45 @@ steps: 1 (34 cells left empty)
 This puzzle is `unrated`: it has one solution, but the techniques do not find it. The steps are
 the ones that the solver found before it stopped, and the command still succeeds. `generate`
 never prints such a puzzle. A puzzle without exactly one solution fails as it does for `solve`.
+
+The three-hand game has techniques of its own, which the README of
+[`guchopa-solver`](../guchopa-solver) describes. A step of that game can rule a hand out in a cell
+without filling it. In the list, `r2c5!=R` says that the cell in row 2, column 5 cannot be rock,
+while `r2c5=P` puts a paper there. A what-if of this game always rules a hand out, the one that it
+tries:
+
+```text
+$ cat three.txt
+hands=3
++-------------+
+| . . . S=S . |
+|             |
+| . . P . . . |
+|             |
+| . . . . . . |
+|   v     ^   |
+| . . . . .<. |
+|     ^ ^ ^ v |
+| .=. . . . . |
+| v           |
+| . . . . R=R |
++-------------+
+$ guchopa rate --steps three.txt | head -n 14
+difficulty: master
+steps: 42
+  sign                 9
+  last-hand           17
+  last-place           1
+  linked-last-hand     3
+  line-count           2
+  what-if-short        1
+  what-if-long         9
+
+  1  line-count         r2c5!=R
+  2  line-count         r2c5=P
+  3  what-if-long       r4c5!=S  (chain of 5)
+  4  what-if-long       r6c3!=P  (chain of 9)
+```
 
 ## `guchopa hint`
 
@@ -296,5 +338,5 @@ $ guchopa hint --format json puzzle.txt
 | Status | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | The command failed: a size, a style or a difficulty that is not offered, a difficulty that no attempt reached, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle of the three-hand game, a puzzle without exactly one solution, or a board that does not belong to the puzzle. The message on standard error starts with `guchopa:`. |
+| 1 | The command failed: a size, a style or a difficulty that is not offered, a difficulty that no attempt reached, a file that cannot be read, a text that is not a puzzle (reported with its line and column), a puzzle without exactly one solution, or a board that does not belong to the puzzle. The message on standard error starts with `guchopa:`. |
 | 2 | The command line is malformed. |

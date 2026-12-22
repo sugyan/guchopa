@@ -1,6 +1,7 @@
 //! The words for every kind of reason and contradiction of the two-hand game.
 
 use guchopa_core::Hand::{Paper as P, Rock as R};
+use guchopa_core::Hands;
 use guchopa_solver::logic::Technique;
 
 use super::*;
@@ -1252,17 +1253,23 @@ fn a_step_fits_on_one_line_of_a_list() {
         | P R R P |
         +---------+",
     );
-    assert_eq!(step_line(1, &pair), "  1  pair              r2c3=P");
+    assert_eq!(
+        step_line(Hands::Two, 1, &pair),
+        "  1  pair              r2c3=P"
+    );
     let behind = Witness::Triple {
         cells: [Cell::new(4, 2), Cell::new(4, 3), Cell::new(4, 4)],
         hand: P,
     };
     assert_eq!(
-        step_line(7, &last_pair(&[Cell::new(4, 5)], behind)),
+        step_line(Hands::Two, 7, &last_pair(&[Cell::new(4, 5)], behind)),
         "  7  last-pair         r5c1=P r5c2=P"
     );
     let counted = group_count(Line::Col(3), &[3, 7], &[0], &[(5, 4)], &[], &[2]);
-    assert_eq!(step_line(31, &counted), " 31  group-count       r3c4=R");
+    assert_eq!(
+        step_line(Hands::Two, 31, &counted),
+        " 31  group-count       r3c4=R"
+    );
     let capped = first_step(
         "
         +---------+
@@ -1276,7 +1283,7 @@ fn a_step_fits_on_one_line_of_a_list() {
         +---------+",
     );
     assert_eq!(
-        step_line(12, &capped),
+        step_line(Hands::Two, 12, &capped),
         " 12  equal-pair-capped r2c4=P r3c4=P"
     );
     let what_if = first_step(
@@ -1292,18 +1299,18 @@ fn a_step_fits_on_one_line_of_a_list() {
         +---------+",
     );
     assert_eq!(
-        step_line(100, &what_if),
+        step_line(Hands::Two, 100, &what_if),
         "100  what-if-long      r2c2=P  (chain of 5)"
     );
 
     let steps = [pair.clone(), capped, pair, what_if];
     assert_eq!(
-        technique_counts(&steps),
+        technique_counts(Hands::Two, &steps),
         [
             (Technique::Pair, 2),
             (Technique::EqualPairCapped, 1),
             (Technique::WhatIfLong, 1),
         ]
     );
-    assert_eq!(technique_counts(&[]), []);
+    assert_eq!(technique_counts(Hands::Two, &[]), []);
 }

@@ -73,17 +73,19 @@ fn step_text(puzzle: &Puzzle, board: &Board, step: &Step) -> String {
     }
 }
 
-/// One step on one line, for a list of steps: its number, the technique,
-/// the cells with the hands that go into them, such as `r2c3=P`, and the
-/// length of the chain of a what-if.
-pub fn step_line(number: usize, step: &Step) -> String {
-    let mut text = format!("{number:>3}  {:<17}", step.technique);
+/// One step on one line, for a list of steps of a game: its number, the
+/// technique, what it does and the length of the chain of a what-if. A hand
+/// that goes into a cell is written `r2c3=P`, and one that is ruled out there
+/// `r2c3!=P`.
+pub fn step_line(hands: Hands, number: usize, step: &Step) -> String {
+    let width = name_width(hands);
+    let mut text = format!("{number:>3}  {:<width$}", step.technique);
     for action in &step.actions {
         let Cell { row, col } = action.cell();
         let (row, col) = (usize::from(row) + 1, usize::from(col) + 1);
         let relation = match action {
-            Action::Place { .. } => '=',
-            Action::Eliminate { .. } => '!',
+            Action::Place { .. } => "=",
+            Action::Eliminate { .. } => "!=",
         };
         let letter = action.hand().letter();
         text += &format!(" r{row}c{col}{relation}{letter}");
@@ -123,12 +125,28 @@ fn line_of(reason: &Reason) -> Line {
     }
 }
 
-/// The techniques with the number of steps that each made in `steps`, in
-/// the order of the ladder. A technique without a step is left out.
-pub fn technique_counts(steps: &[Step]) -> Vec<(Technique, usize)> {
-    Technique::LADDER
-        .into_iter()
-        .map(|technique| {
+/// The techniques of a game in the order of its ladder.
+fn ladder(hands: Hands) -> &'static [Technique] {
+    match hands {
+        Hands::Two => &Technique::LADDER,
+        Hands::Three => &Technique::THREE_HAND_LADDER,
+    }
+}
+
+/// The length of the longest name of a technique of a game, for a list in
+/// which the names stand in a column.
+pub fn name_width(hands: Hands) -> usize {
+    let names = ladder(hands).iter().map(|technique| technique.name().len());
+    names.max().unwrap_or(0)
+}
+
+/// The techniques of a game with the number of steps that each made in
+/// `steps`, in the order of the ladder. A technique without a step is left
+/// out.
+pub fn technique_counts(hands: Hands, steps: &[Step]) -> Vec<(Technique, usize)> {
+    ladder(hands)
+        .iter()
+        .map(|&technique| {
             let made = steps.iter().filter(|step| step.technique == technique);
             (technique, made.count())
         })
@@ -141,7 +159,7 @@ mod tests {
     use guchopa_core::Hand::{Paper as P, Rock as R};
     use guchopa_solver::logic::LogicSolver;
 
-    use super::testing::puzzle;
+    use super::testing::{place, puzzle};
     use super::*;
 
     #[test]
@@ -189,5 +207,38 @@ mod tests {
         board.set(Cell::new(0, 3), Some(P));
         let hint = LogicSolver::default().hint(&puzzle, &board).unwrap();
         assert!(hint_text(&puzzle, &board, &hint).starts_with("sign (easy)\n"));
+    }
+    #[test]
+    fn the_lists_of_a_game_go_by_its_own_ladder() {
+        let step = |technique, actions: &[Action]| Step {
+            technique,
+            actions: actions.to_vec(),
+            reason: Reason::LastPlace {
+                line: Line::Row(1),
+                hand: P,
+                cells: vec![],
+                blocked: vec![],
+            },
+        };
+        let ruled_out = Action::Eliminate {
+            cell: Cell::new(1, 2),
+            hand: P,
+        };
+        let steps = [
+            step(Technique::LineFit, &[ruled_out, place(1, 4, R)]),
+            step(Technique::Sign, &[place(1, 11, P)]),
+            step(Technique::LineFit, &[ruled_out]),
+        ];
+        assert_eq!(
+            technique_counts(Hands::Three, &steps),
+            [(Technique::Sign, 1), (Technique::LineFit, 2)]
+        );
+        // A hand that is ruled out cannot be taken for one that is placed.
+        assert_eq!(
+            step_line(Hands::Three, 7, &steps[0]),
+            "  7  line-fit           r2c3!=P r2c5=R"
+        );
+        assert_eq!(name_width(Hands::Two), "equal-pair-capped".len());
+        assert_eq!(name_width(Hands::Three), "chained-last-place".len());
     }
 }

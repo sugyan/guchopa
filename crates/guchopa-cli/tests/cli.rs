@@ -69,8 +69,7 @@ const IMPOSSIBLE: &str = "\
 +---------+
 ";
 
-/// A puzzle of the three-hand game with one solution. The program does not
-/// serve that game yet.
+/// A puzzle of the three-hand game with one solution.
 const THREE_HANDS: &str = "\
 hands=3
 +-------------+
@@ -85,6 +84,43 @@ hands=3
 | . R . . . . |
 |             |
 | R>. . . S . |
++-------------+
+";
+
+/// The solution of [`THREE_HANDS`].
+const THREE_HANDS_SOLUTION: &str = "\
+hands=3
++-------------+
+| R P S S R P |
+|             |
+| P S R P S R |
+|             |
+| P P S S R R |
+|             |
+| S R R P P S |
+|             |
+| S R P R P S |
+|             |
+| R S P R S P |
++-------------+
+";
+
+/// A puzzle of the three-hand game with one solution on which the logic
+/// solver rules hands out and then finds nothing more.
+const THREE_HANDS_UNRATED: &str = "\
+hands=3
++-------------+
+| . . .>. .>. |
+| ^           |
+| . . . .=. . |
+|             |
+| . . . .>.<. |
+|   v         |
+| P . . . . . |
+|           ^ |
+| .=. . R=R . |
+|   v         |
+| . . P .>. . |
 +-------------+
 ";
 
@@ -495,14 +531,29 @@ fn solve_counts_the_solutions_up_to_the_limit() {
 }
 
 #[test]
-fn solve_refuses_the_three_hand_game() {
-    let refusal = "guchopa: puzzles with 3 hands are not supported yet\n";
-    assert_eq!(failure(&["solve"], THREE_HANDS), refusal);
-    assert_eq!(failure(&["solve", "--count", "9"], THREE_HANDS), refusal);
+fn solve_serves_the_three_hand_game() {
+    assert_eq!(output(&["solve"], THREE_HANDS), THREE_HANDS_SOLUTION);
+    assert_eq!(output(&["solve", "--count", "9"], THREE_HANDS), "1\n");
     let path = file("three-hands.txt", THREE_HANDS);
     let path = path.to_str().expect("the path is text");
-    assert_eq!(failure(&["solve", path], ""), refusal);
-    // A text that is no puzzle of that game either is reported as such.
+    assert_eq!(output(&["solve", path], ""), THREE_HANDS_SOLUTION);
+
+    // Without one of its signs the puzzle has more solutions, and with a
+    // third rock in its last row it has none.
+    let loose = THREE_HANDS.replacen("R>.", "R .", 1);
+    assert_eq!(
+        failure(&["solve"], &loose),
+        "guchopa: the puzzle has more than one solution\n"
+    );
+    assert_eq!(output(&["solve", "--count", "2"], &loose), "2\n");
+    let full = THREE_HANDS.replacen("R>. . . S . |", "R>. R . S R |", 1);
+    assert_eq!(
+        failure(&["solve"], &full),
+        "guchopa: the puzzle has no solution\n"
+    );
+    assert_eq!(output(&["solve", "--count", "2"], &full), "0\n");
+
+    // A text that is no puzzle of that game is reported as such.
     let broken = THREE_HANDS.replacen('S', "Q", 1);
     let message = failure(&["solve"], &broken);
     assert!(message.contains("'Q' is not a cell"), "{message}");
@@ -593,13 +644,15 @@ fn rate_prints_the_difficulty_and_counts_the_steps() {
 /// board `text`, where the cell has to be empty.
 fn enter<'a>(text: &str, words: impl Iterator<Item = &'a str>) -> String {
     let mut lines: Vec<Vec<char>> = text.lines().map(|line| line.chars().collect()).collect();
+    // The line that names the three-hand game stands before the box.
+    let frame = usize::from(text.starts_with("hands="));
     for word in words {
         let entry = word.strip_prefix('r').and_then(|rest| rest.split_once('c'));
         let (row, rest) = entry.unwrap_or_else(|| panic!("{word} is no entry"));
         let (col, hand) = rest.split_once('=').expect("an entry places a hand");
         let row: usize = row.parse().expect("a row");
         let col: usize = col.parse().expect("a column");
-        let cell = &mut lines[2 * row - 1][2 * col];
+        let cell = &mut lines[frame + 2 * row - 1][2 * col];
         assert_eq!(*cell, '.', "{word} fills a cell that is not empty");
         *cell = hand.chars().next().expect("a hand");
     }
@@ -690,12 +743,12 @@ fn rate_fails_for_a_puzzle_without_exactly_one_solution() {
 
 #[test]
 fn rate_and_hint_refuse_what_solve_refuses() {
-    let refusal = "guchopa: puzzles with 3 hands are not supported yet\n";
     let broken = SEED_1.replace("| . R . . . . |", "| . Q . . . . |");
     let missing = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-such-file.txt");
     let missing = missing.to_str().expect("the path is text");
+    let loose = THREE_HANDS.replacen("R>.", "R .", 1);
+    let full = THREE_HANDS.replacen("R>. . . S . |", "R>. R . S R |", 1);
     for command in ["rate", "hint"] {
-        assert_eq!(failure(&[command], THREE_HANDS), refusal);
         assert_eq!(
             failure(&[command], &broken),
             "guchopa: standard input: line 4, column 5: 'Q' is not a cell: \
@@ -706,7 +759,68 @@ fn rate_and_hint_refuse_what_solve_refuses() {
             message.starts_with(&format!("guchopa: {missing}: ")),
             "{message}"
         );
+        assert_eq!(
+            failure(&[command], &loose),
+            "guchopa: the puzzle has more than one solution\n"
+        );
+        assert_eq!(
+            failure(&[command], &full),
+            "guchopa: the puzzle has no solution\n"
+        );
     }
+}
+
+#[test]
+fn rate_serves_the_three_hand_game() {
+    let report = output(&["rate", "--steps"], THREE_HANDS);
+    let (rating, steps) = report.split_once("\n\n").expect("an empty line");
+    // The techniques stand in the order of the ladder of their game.
+    assert_eq!(
+        rating,
+        "\
+difficulty: hard
+steps: 29
+  sign                 7
+  last-hand           17
+  last-place           1
+  linked-last-hand     2
+  chained-last-place   1
+  line-count           1"
+    );
+    assert_eq!(output(&["rate"], THREE_HANDS), format!("{rating}\n"));
+    let steps: Vec<&str> = steps.lines().collect();
+    assert_eq!(steps.len(), 29);
+    assert_eq!(steps[0], "  1  sign               r6c2=S");
+    assert_eq!(steps[13], " 14  chained-last-place r2c2=S r2c5=S");
+    let entries = steps
+        .iter()
+        .flat_map(|step| step.split_whitespace().skip(2));
+    let solved = enter(THREE_HANDS, entries);
+    let plain = |text: &str| text.replace(['=', '>', 'v', '^'], " ");
+    assert_eq!(plain(&solved), plain(THREE_HANDS_SOLUTION));
+}
+
+#[test]
+fn rate_writes_a_hand_that_is_ruled_out_in_a_form_of_its_own() {
+    // None of these steps fills a cell, and the puzzle ends unrated with
+    // every cell empty that was empty before.
+    assert_eq!(
+        output(&["rate", "--steps"], THREE_HANDS_UNRATED),
+        "\
+difficulty: unrated
+steps: 7 (32 cells left empty)
+  what-if-short        2
+  what-if-long         5
+
+  1  what-if-short      r6c1!=P  (chain of 1)
+  2  what-if-short      r4c3!=P  (chain of 3)
+  3  what-if-long       r2c4!=R  (chain of 5)
+  4  what-if-long       r2c3!=P  (chain of 11)
+  5  what-if-long       r6c5!=R  (chain of 11)
+  6  what-if-long       r1c4!=R  (chain of 10)
+  7  what-if-long       r6c6!=P  (chain of 12)
+"
+    );
 }
 
 #[test]
@@ -849,6 +963,51 @@ fn hint_names_the_wrong_entries() {
         hint,
         json!({ "kind": "mistakes", "cells": [{ "row": 0, "col": 1 }, { "row": 5, "col": 0 }] })
     );
+}
+
+#[test]
+fn hint_serves_the_three_hand_game() {
+    let hint = "\
+sign (easy)
+In row 6, a > sign joins the cells in columns 1 and 2: the one in column 1 wins. \
+The cell in column 1 holds rock, and rock beats scissors.
+So row 6, column 2 is scissors.
+";
+    assert_eq!(output(&["hint"], THREE_HANDS), hint);
+
+    let puzzle = file("three-hands-puzzle.txt", THREE_HANDS);
+    let puzzle = puzzle.to_str().expect("the path is text");
+    let args = ["hint", puzzle, "--board", "-"];
+    assert_eq!(output(&args, THREE_HANDS), hint);
+    assert_eq!(
+        output(&args, THREE_HANDS_SOLUTION),
+        "The board is solved.\n"
+    );
+    let wrong = enter(THREE_HANDS, ["r1c1=S", "r1c2=P", "r6c6=R"].into_iter());
+    assert_eq!(
+        output(&args, &wrong),
+        "2 entries are wrong: row 1, column 1; row 6, column 6.\n"
+    );
+
+    // Of a board only the hands are read: it may be drawn without its signs
+    // and without the line that names the game.
+    let unrated = file("three-hands-unrated.txt", THREE_HANDS_UNRATED);
+    let unrated = unrated.to_str().expect("the path is text");
+    let plain = THREE_HANDS_UNRATED.replace(['=', '>', '<', 'v', '^'], " ");
+    let plain = plain.strip_prefix("hands 3\n").expect("the game");
+    assert_eq!(
+        output(&["hint", unrated, "--board", "-"], plain),
+        output(&["hint"], THREE_HANDS_UNRATED)
+    );
+
+    let json = output(&["hint", "--format", "json"], THREE_HANDS_UNRATED);
+    let json: Value = serde_json::from_str(&json).expect("the output is JSON");
+    assert_eq!(json["kind"], "step");
+    assert_eq!(
+        json["step"]["actions"],
+        json!([{ "kind": "eliminate", "cell": { "row": 5, "col": 0 }, "hand": 1 }])
+    );
+    assert_eq!(json["step"]["reason"]["contradiction"]["kind"], "no-hand");
 }
 
 #[test]

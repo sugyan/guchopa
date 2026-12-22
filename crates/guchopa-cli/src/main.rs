@@ -8,11 +8,13 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use guchopa_core::{Board, Hands, ParseError, Puzzle, Rules, Solution};
+use guchopa_core::{Board, Cell, Hands, ParseError, Puzzle, Rules, Solution};
 use guchopa_generator::{
     GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, capabilities, generate_seeded,
 };
-use guchopa_solver::logic::{Difficulty, HintError, InvalidBoard, LogicSolver};
+use guchopa_solver::logic::{
+    Action, Difficulty, HintError, InvalidBoard, LogicSolver, Unsupported,
+};
 use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::Serialize;
 
@@ -28,7 +30,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Generate a puzzle with exactly one solution
+    /// Generate a puzzle of the two-hand game with exactly one solution
+    ///
+    /// Puzzles of the three-hand game are not generated yet; the other
+    /// commands serve both games.
     Generate(GenerateArgs),
     /// Solve a puzzle in the text format
     Solve(SolveArgs),
@@ -191,8 +196,8 @@ enum CliError {
     Io(String, io::Error),
     /// The input is not a puzzle. The text names the input.
     Parse(String, ParseError),
-    /// The puzzle belongs to a game that the tool does not serve.
-    UnsupportedGame(Hands),
+    /// The logic solver does not know the game of the puzzle.
+    Unsupported(Unsupported),
     /// The puzzle contradicts itself.
     NoSolution,
     /// The puzzle has at least two solutions.
@@ -209,9 +214,7 @@ impl fmt::Display for CliError {
             CliError::Generate(error) => write!(f, "{error}\n{}", offered()),
             CliError::Io(name, error) => write!(f, "{name}: {error}"),
             CliError::Parse(name, error) => write!(f, "{name}: {error}"),
-            CliError::UnsupportedGame(hands) => {
-                write!(f, "puzzles with {hands} hands are not supported yet")
-            }
+            CliError::Unsupported(unsupported) => unsupported.fmt(f),
             CliError::NoSolution => f.write_str("the puzzle has no solution"),
             CliError::ManySolutions => f.write_str("the puzzle has more than one solution"),
             CliError::Board(invalid) => invalid.fmt(f),
@@ -347,7 +350,7 @@ fn rate(args: &RateArgs) -> Result<(), CliError> {
     }
     let result = LogicSolver::default()
         .solve_with_difficulty(&puzzle)
-        .map_err(|unsupported| CliError::UnsupportedGame(unsupported.rules.hands))?;
+        .map_err(CliError::Unsupported)?;
 
     let mut report = match result.difficulty {
         Some(difficulty) => format!("difficulty: {difficulty}\n"),
@@ -356,18 +359,21 @@ fn rate(args: &RateArgs) -> Result<(), CliError> {
     report += &format!("steps: {}", result.steps.len());
     if result.difficulty.is_none() {
         // The steps of an unrated puzzle end on a board with empty cells.
-        let filled: usize = result.steps.iter().map(|step| step.actions.len()).sum();
-        let cells = usize::from(puzzle.size()) * usize::from(puzzle.size());
-        let empty = cells - puzzle.givens().count() - filled;
+        // With three hands a step can rule a hand out and fill nothing.
+        let actions = result.steps.iter().flat_map(|step| &step.actions);
+        let filled = actions.filter(|action| matches!(action, Action::Place { .. }));
+        let empty = Cell::count(puzzle.size()) - puzzle.givens().count() - filled.count();
         report += &format!(" ({empty} cells left empty)");
     }
-    for (technique, count) in explain::technique_counts(&result.steps) {
-        report += &format!("\n  {technique:<17} {count:>3}");
+    let hands = puzzle.rules().hands;
+    let width = explain::name_width(hands);
+    for (technique, count) in explain::technique_counts(hands, &result.steps) {
+        report += &format!("\n  {technique:<width$} {count:>3}");
     }
     if args.steps && !result.steps.is_empty() {
         report += "\n";
         for (index, step) in result.steps.iter().enumerate() {
-            report += &format!("\n{}", explain::step_line(index + 1, step));
+            report += &format!("\n{}", explain::step_line(hands, index + 1, step));
         }
     }
     print(&report)
@@ -396,9 +402,7 @@ fn hint(args: &HintArgs) -> Result<(), CliError> {
     let hint = LogicSolver::default()
         .hint(&puzzle, &board)
         .map_err(|error| match error {
-            HintError::Unsupported(unsupported) => {
-                CliError::UnsupportedGame(unsupported.rules.hands)
-            }
+            HintError::Unsupported(unsupported) => CliError::Unsupported(unsupported),
             HintError::InvalidBoard(invalid) => CliError::Board(invalid),
             HintError::NoSolution => CliError::NoSolution,
             HintError::NotUnique => CliError::ManySolutions,
@@ -414,17 +418,10 @@ fn hint(args: &HintArgs) -> Result<(), CliError> {
 }
 
 /// Reads a puzzle in the text format from the file, or from standard
-/// input, and checks that it is one of the game that the tool serves.
+/// input. The puzzle names its game.
 fn read_puzzle(file: Option<&Path>) -> Result<Puzzle, CliError> {
     let (name, text) = read_input(file)?;
-    let puzzle: Puzzle = text.parse().map_err(|error| CliError::Parse(name, error))?;
-    // The tool serves one game for now. A puzzle of the other one is refused
-    // by every command rather than served by some.
-    let hands = puzzle.rules().hands;
-    if hands != Hands::Two {
-        return Err(CliError::UnsupportedGame(hands));
-    }
-    Ok(puzzle)
+    text.parse().map_err(|error| CliError::Parse(name, error))
 }
 
 /// Reads the whole input: the file, or standard input when there is no
@@ -541,8 +538,8 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
                 .starts_with("puzzle.txt: line 1, column 1: ")
         );
         assert_eq!(
-            CliError::UnsupportedGame(Hands::Three).to_string(),
-            "puzzles with 3 hands are not supported yet"
+            CliError::Unsupported(Unsupported { rules: two }).to_string(),
+            "the logic solver does not support the game with 2 hands"
         );
         assert_eq!(
             CliError::NoSolution.to_string(),
