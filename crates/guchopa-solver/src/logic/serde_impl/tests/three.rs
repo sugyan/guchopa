@@ -4,6 +4,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::logic::three::testing::{eliminate, unit};
 
 /// A row and a column with a cell that they share.
 const ROW: Line = Line::Row(1);
@@ -184,25 +185,6 @@ const LINE_FIT: &str = concat!(
     r#""edge":{"row":1,"col":1,"dir":"down"},"line":{"col":1},"#,
     r#""cells":[{"row":0,"col":1}]}}]}}"#,
 );
-
-/// The action that rules `hand` out in the cell.
-fn eliminate(row: u8, col: u8, hand: Hand) -> Action {
-    let cell = cell(row, col);
-    Action::Eliminate { cell, hand }
-}
-
-/// The unit of `cells` with the hands, the count and the status of each of
-/// its states.
-fn unit<const N: usize>(cells: [Cell; N], states: [([Hand; N], u8, UnitStatus); 3]) -> Unit {
-    Unit {
-        cells: cells.to_vec(),
-        states: states.map(|(hands, count, status)| UnitState {
-            hands: hands.to_vec(),
-            count,
-            status,
-        }),
-    }
-}
 
 #[test]
 fn an_exclusion_is_tagged_by_its_kind() {

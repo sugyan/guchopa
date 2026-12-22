@@ -4,11 +4,13 @@
 
 use guchopa_core::{Cell, Edge, Grid, Hand, Hands, Puzzle, Sign};
 
-use super::{View, at, between, place};
-use crate::logic::step::{Action, Excluded, Exclusion, Reason, Step, Technique};
+use super::{View, at, between, letters, place};
+use crate::logic::step::{Action, Excluded, Exclusion, Reason, Step, Technique, Unit, UnitStatus};
 use crate::logic::{LogicConfig, Marks};
+use units::{PerState, Run};
 
 pub(super) mod definition;
+mod units;
 
 /// What is known about a board.
 #[derive(Clone, Copy)]
@@ -16,6 +18,15 @@ pub(super) struct Known<'a> {
     puzzle: &'a Puzzle,
     placed: &'a Grid,
     marks: &'a Marks,
+}
+
+/// The units of a line as a reason lists them.
+struct Listed {
+    runs: Vec<Run>,
+    /// The states that the reason does not call dead.
+    live: PerState,
+    /// The states that it calls refuted.
+    refuted: PerState,
 }
 
 /// What follows from a reason.
@@ -41,6 +52,15 @@ pub(super) fn verify_step(
         (Reason::LastPlace { .. }, 0) => Technique::LastPlace,
         (Reason::LastPlace { .. }, 1) => Technique::LinkedLastPlace,
         (Reason::LastPlace { .. }, _) => Technique::ChainedLastPlace,
+        (Reason::LineCount { .. }, _) => Technique::LineCount,
+        (Reason::HandFit { fits, .. }, _) => {
+            check_length("fits", fits.len(), config.max_fits)?;
+            Technique::HandFit
+        }
+        (Reason::LineFit { completions, .. }, _) => {
+            check_length("completions", completions.len(), config.max_completions)?;
+            Technique::LineFit
+        }
         // No other reason passes `conclude`.
         _ => Technique::Sign,
     };
@@ -68,6 +88,17 @@ pub(super) fn verify_reason(
     reason: &Reason,
 ) -> Result<(), String> {
     agree(actions, &known.conclude(reason)?.actions)
+}
+
+/// Checks that a list of a reason, which is about `what`, has no more
+/// entries than the configuration allows.
+fn check_length(what: &str, length: usize, most: u8) -> Result<(), String> {
+    if length > usize::from(most) {
+        return Err(format!(
+            "the reason lists {length} {what}, more than the {most} that a step may list"
+        ));
+    }
+    Ok(())
 }
 
 /// Checks that `actions` are the ones that `follow`: all of them, no other,
@@ -206,8 +237,168 @@ impl<'a> Known<'a> {
                     reach,
                 })
             }
+            Reason::LineCount {
+                line,
+                hand,
+                need,
+                cells,
+                units,
+            } => {
+                let view = View::read(self.puzzle, self.placed, *line)?;
+                let need = lacking(&view, *hand, *need, cells)?;
+                let listed = self.listed(&view, *hand, units)?;
+                let refuted = units::refuted_by_count(&listed.runs, &listed.live, *hand, need);
+                listed.conclude(&view, &refuted)
+            }
+            Reason::HandFit {
+                line,
+                hand,
+                need,
+                cells,
+                units,
+                fits,
+            } => {
+                let view = View::read(self.puzzle, self.placed, *line)?;
+                let need = lacking(&view, *hand, *need, cells)?;
+                let listed = self.listed(&view, *hand, units)?;
+                let all = units::fits(&view, &listed.runs, &listed.live, *hand, need);
+                let told: Vec<Vec<Cell>> = all
+                    .iter()
+                    .map(|fit| fit.iter().map(|&pos| view.cell(pos)).collect())
+                    .collect();
+                if let Some(missing) = told.iter().find(|fit| !fits.contains(fit)) {
+                    let cells: Vec<String> = missing.iter().map(|&cell| at(cell)).collect();
+                    return Err(format!("the fit {} is missing", cells.join(" ")));
+                }
+                if *fits != told {
+                    return Err(format!(
+                        "the fits are not the {} of the line, once each and in their order",
+                        told.len()
+                    ));
+                }
+                if fits.is_empty() {
+                    return Err(format!("the line has no fit for {hand}"));
+                }
+                let refuted = units::refuted_by_fits(&listed.runs, &listed.live, *hand, &all);
+                listed.conclude(&view, &refuted)
+            }
+            Reason::LineFit {
+                line,
+                total,
+                completions,
+                excluded,
+            } => {
+                let view = View::read(self.puzzle, self.placed, *line)?;
+                let mut lost = vec![Vec::new(); view.len()];
+                let mut last = None;
+                for entry in excluded {
+                    let pos = view.position(entry.cell)?;
+                    self.excludes(entry)?;
+                    let place = (pos, entry.hand.index());
+                    if last.is_some_and(|last| last >= place) {
+                        return Err(
+                            "the excluded hands are not in the order of the cells and the hands"
+                                .to_owned(),
+                        );
+                    }
+                    last = Some(place);
+                    lost[pos].push(entry.hand);
+                }
+                // One more than the reason lists is enough to refuse it.
+                let all = units::completions(&view, &lost, completions.len() + 1);
+                if let Some(missing) = all.iter().find(|found| !completions.contains(found)) {
+                    return Err(format!(
+                        "the completion {} of the line is missing",
+                        letters(missing)
+                    ));
+                }
+                if *completions != all {
+                    return Err(format!(
+                        "the completions are not the {} of the line, once each and in their order",
+                        all.len()
+                    ));
+                }
+                if usize::from(*total) != all.len() {
+                    return Err(format!(
+                        "the line has {} completions, not {total}",
+                        all.len()
+                    ));
+                }
+                if all.is_empty() {
+                    return Err("the line has no completion".to_owned());
+                }
+                conclusion(units::fit_actions(&view, &lost, &all))
+            }
             _ => Err("the reason is no reason of the three-hand game".to_owned()),
         }
+    }
+
+    /// Reads `units`, which a reason about `hand` lists for the line: they
+    /// are all units of the line in the order of their positions, their
+    /// states have the hands and the counts that the signs give them, and
+    /// every state that is called dead has a certificate against one of its
+    /// hands. Every unit needs a state that is not dead.
+    fn listed(&self, view: &View, hand: Hand, units: &[Unit]) -> Result<Listed, String> {
+        let runs = self.runs(view);
+        if runs.is_empty() {
+            return Err("the line has no empty cell".to_owned());
+        }
+        if units.len() != runs.len() {
+            return Err(format!(
+                "the line has {} units, and the reason lists {}",
+                runs.len(),
+                units.len()
+            ));
+        }
+        let mut live = Vec::new();
+        let mut refuted = Vec::new();
+        for (index, (unit, run)) in units.iter().zip(&runs).enumerate() {
+            let right = units::written(view, run, hand, [const { UnitStatus::Kept }; 3]);
+            if unit.cells != right.cells {
+                return Err(format!("the cells of the unit {index} are not its cells"));
+            }
+            for (number, (state, right)) in unit.states.iter().zip(&right.states).enumerate() {
+                let context =
+                    |error: String| format!("state {number} of the unit {index}: {error}");
+                if state.hands != right.hands {
+                    return Err(context(format!(
+                        "the signs ask for {}, not {}",
+                        letters(&right.hands),
+                        letters(&state.hands)
+                    )));
+                }
+                if state.count != right.count {
+                    return Err(context(format!(
+                        "it holds {hand} {} times, not {}",
+                        right.count, state.count
+                    )));
+                }
+                if let UnitStatus::Dead(entry) = &state.status {
+                    let pos = unit.cells.iter().position(|&cell| cell == entry.cell);
+                    if pos.map(|pos| state.hands[pos]) != Some(entry.hand) {
+                        return Err(context(format!(
+                            "it does not put {} into {}",
+                            entry.hand,
+                            at(entry.cell)
+                        )));
+                    }
+                    self.excludes(entry).map_err(context)?;
+                }
+            }
+            let is = |wanted: fn(&UnitStatus) -> bool| {
+                [0, 1, 2].map(|number| wanted(&unit.states[number].status))
+            };
+            live.push(is(|status| !matches!(status, UnitStatus::Dead(_))));
+            refuted.push(is(|status| matches!(status, UnitStatus::Refuted)));
+            if live[index] == [false; 3] {
+                return Err(format!("every state of the unit {index} is dead"));
+            }
+        }
+        Ok(Listed {
+            runs,
+            live,
+            refuted,
+        })
     }
 
     /// Checks that the certificate of `entry` rules its hand out in its
@@ -419,6 +610,52 @@ impl<'a> Known<'a> {
             )),
         }
     }
+}
+
+impl Listed {
+    /// What follows from the units when `refuted` are the states that the
+    /// definition of the technique refutes. The reason has to say the same.
+    fn conclude(&self, view: &View, refuted: &PerState) -> Result<Conclusion, String> {
+        for (index, (told, right)) in self.refuted.iter().zip(refuted).enumerate() {
+            for number in 0..3 {
+                if told[number] != right[number] {
+                    let verdict = if right[number] { "is" } else { "is not" };
+                    return Err(format!(
+                        "state {number} of the unit {index} {verdict} refuted"
+                    ));
+                }
+            }
+        }
+        conclusion(units::unit_actions(view, &self.runs, &self.live, refuted)?)
+    }
+}
+
+/// The conclusion with `actions`, of which there has to be one, from a
+/// reason whose technique does not depend on the reach.
+fn conclusion(actions: Vec<Action>) -> Result<Conclusion, String> {
+    if actions.is_empty() {
+        return Err("nothing follows from the reason".to_owned());
+    }
+    Ok(Conclusion { actions, reach: 0 })
+}
+
+/// Checks that the line holds `hand` in `cells` and needs it `need` times
+/// more, at least once, and returns that number.
+fn lacking(view: &View, hand: Hand, need: u8, cells: &[Cell]) -> Result<usize, String> {
+    view.counted(hand, cells)?;
+    let right = view.quota().saturating_sub(cells.len());
+    if right == 0 {
+        return Err(format!(
+            "the line holds {hand} {} times and needs no more of them",
+            cells.len()
+        ));
+    }
+    if usize::from(need) != right {
+        return Err(format!(
+            "the line needs {hand} {right} times more, not {need}"
+        ));
+    }
+    Ok(right)
 }
 
 /// An action in a message.

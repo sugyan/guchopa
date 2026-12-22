@@ -9,7 +9,9 @@ use super::state::State;
 use super::table::Table;
 use super::techniques::scan;
 use crate::logic::Marks;
-use crate::logic::step::{Action, Excluded, Exclusion, Step, Technique};
+use crate::logic::step::{
+    Action, Excluded, Exclusion, Step, Technique, Unit, UnitState, UnitStatus,
+};
 
 /// The cell in the given row and column.
 pub(crate) fn cell(row: u8, col: u8) -> Cell {
@@ -30,6 +32,12 @@ pub(crate) fn down(row: u8, col: u8) -> Edge {
 pub(crate) fn place(row: u8, col: u8, hand: Hand) -> Action {
     let cell = cell(row, col);
     Action::Place { cell, hand }
+}
+
+/// The action that rules `hand` out in the cell in the given row and column.
+pub(crate) fn eliminate(row: u8, col: u8, hand: Hand) -> Action {
+    let cell = cell(row, col);
+    Action::Eliminate { cell, hand }
 }
 
 /// The hand `hand` of the cell in the given row and column, ruled out by
@@ -55,6 +63,22 @@ pub(crate) fn linked(edge: Edge, via: Cell, hand: Hand, why: Exclusion) -> Exclu
         via,
         hand,
         why,
+    }
+}
+
+/// The unit of `cells` with the hands, the count and the status of each of
+/// its states.
+pub(crate) fn unit<const N: usize>(
+    cells: [Cell; N],
+    states: [([Hand; N], u8, UnitStatus); 3],
+) -> Unit {
+    Unit {
+        cells: cells.to_vec(),
+        states: states.map(|(hands, count, status)| UnitState {
+            hands: hands.to_vec(),
+            count,
+            status,
+        }),
     }
 }
 

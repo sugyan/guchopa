@@ -451,6 +451,7 @@ fn every_what_if_replays_without_the_techniques_of_whole_lines() {
         short_chain: 4,
         long_chain: 40,
         max_completions: 0,
+        ..LogicConfig::default()
     };
     for (n, puzzles) in [(6, 80), (8, 10)] {
         let lengths = replay_all(&mut rng, n, puzzles, config);

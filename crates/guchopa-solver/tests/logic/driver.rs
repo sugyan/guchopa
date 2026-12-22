@@ -258,6 +258,7 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
                 short_chain,
                 long_chain,
                 max_completions,
+                ..LogicConfig::default()
             };
             for step in compare(config, &puzzle, puzzle.givens(), &mut seen) {
                 let length = match &step.reason {

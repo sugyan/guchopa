@@ -44,9 +44,13 @@ pub(crate) const SHORT_CHAIN: u8 = 4;
 pub(crate) const LONG_CHAIN: u8 = 12;
 
 /// The largest number of completions of a line that
-/// [`Technique::LineEnumeration`] lists, unless a configuration says
-/// otherwise.
+/// [`Technique::LineEnumeration`] and [`Technique::LineFit`] list, unless a
+/// configuration says otherwise.
 pub(crate) const MAX_COMPLETIONS: u8 = 3;
+
+/// The largest number of fits of a hand in a line that
+/// [`Technique::HandFit`] lists, unless a configuration says otherwise.
+pub(crate) const MAX_FITS: u8 = 3;
 
 /// The largest reach of an [`Exclusion`] that a technique of the medium tier
 /// and a what-if of the three-hand game look at. It is no setting: the

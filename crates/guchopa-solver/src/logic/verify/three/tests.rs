@@ -7,7 +7,10 @@ use guchopa_core::{Line, Signs};
 
 use super::*;
 use crate::logic::step::Difficulty;
-use crate::logic::three::testing::{cell, down, excluded, linked, place, quota, right};
+use crate::logic::step::UnitStatus::{Dead, Kept, Refuted};
+use crate::logic::three::testing::{
+    cell, down, eliminate, excluded, linked, place, quota, right, unit,
+};
 use crate::logic::verify::{verify_step, verify_step_with_marks};
 use crate::testing::THREE;
 
@@ -803,6 +806,646 @@ fn the_actions_of_a_last_place_have_an_order() {
         board.read(&[first, second, second], &reason),
         "listed once each",
     );
+}
+
+/// A board on which `line-count` and `hand-fit` have something to say about
+/// the scissors of the fourth row, which has none so far: they are in the
+/// three tied cells or in the two before them. The last column is full of
+/// scissors.
+const SCISSORS: &str = "+-------------+
+     | . . . . . S |
+     |             |
+     | . . . . . . |
+     |             |
+     | . . . . . S |
+     |             |
+     | .=. .=.<. . |
+     |             |
+     | . . . . . . |
+     |             |
+     | . . . . . . |
+     +-------------+";
+
+/// The units of that row in a reason about scissors, with the status of the
+/// second state of the second unit.
+fn units_of_scissors(middle: UnitStatus) -> Vec<Unit> {
+    let full = excluded(3, 5, S, quota(Line::Col(5), &[0, 2]));
+    vec![
+        unit(
+            [cell(3, 0), cell(3, 1)],
+            [([R, R], 0, Kept), ([P, P], 0, Kept), ([S, S], 2, Kept)],
+        ),
+        unit(
+            [cell(3, 2), cell(3, 3), cell(3, 4)],
+            [
+                ([R, R, P], 0, Kept),
+                ([P, P, S], 1, middle),
+                ([S, S, R], 2, Kept),
+            ],
+        ),
+        unit(
+            [cell(3, 5)],
+            [([R], 0, Kept), ([P], 0, Kept), ([S], 1, Dead(full))],
+        ),
+    ]
+}
+
+/// A change to a reason that makes it wrong, with the cause for which the
+/// reader refuses the changed one.
+type Wrong<'a> = (&'a dyn Fn(&mut Reason), &'a str);
+
+/// Reads a copy of `right` with each of the changes in `wrong`.
+#[track_caller]
+fn refuse_each(board: &Board, actions: &[Action], right: &Reason, wrong: &[Wrong<'_>]) {
+    for (spoil, cause) in wrong {
+        let mut copy = right.clone();
+        spoil(&mut copy);
+        assert_ne!(copy, *right, "{cause}");
+        refused(board.read(actions, &copy), cause);
+    }
+}
+
+/// The number, the cells and the units of a reason that counts a hand.
+fn counted(reason: &mut Reason) -> (&mut u8, &mut Vec<Cell>, &mut Vec<Unit>) {
+    match reason {
+        Reason::LineCount {
+            need, cells, units, ..
+        }
+        | Reason::HandFit {
+            need, cells, units, ..
+        } => (need, cells, units),
+        reason => panic!("{reason:?} counts no hand"),
+    }
+}
+
+#[test]
+fn a_line_count_is_checked() {
+    // The three tied cells have a rock in every state, which is the last
+    // one of the row.
+    let board = board(
+        "+-------------+
+         | R .<.<. . . |
+         |             |
+         | . . . . P . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . P . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         +-------------+",
+    );
+    let line = Line::Row(0);
+    let papers = excluded(0, 4, P, quota(Line::Col(4), &[1, 3]));
+    let right_one = Reason::LineCount {
+        line,
+        hand: R,
+        need: 1,
+        cells: vec![cell(0, 0)],
+        units: vec![
+            unit(
+                [cell(0, 1), cell(0, 2), cell(0, 3)],
+                [
+                    ([R, P, S], 1, Kept),
+                    ([P, S, R], 1, Kept),
+                    ([S, R, P], 1, Kept),
+                ],
+            ),
+            unit(
+                [cell(0, 4)],
+                [([R], 1, Refuted), ([P], 0, Dead(papers)), ([S], 0, Kept)],
+            ),
+            unit(
+                [cell(0, 5)],
+                [([R], 1, Refuted), ([P], 0, Kept), ([S], 0, Kept)],
+            ),
+        ],
+    };
+    // One state is left for the first of the two cells and two for the
+    // other one.
+    let actions = [place(0, 4, S), eliminate(0, 5, R)];
+    assert_eq!(board.read(&actions, &right_one), Ok(()));
+    refused(
+        board.read(&actions[..1], &right_one),
+        "no rock in (0, 5) follows from the reason and is missing",
+    );
+    let more = [actions[0], actions[1], eliminate(0, 5, P)];
+    refused(
+        board.read(&more, &right_one),
+        "no paper in (0, 5) does not follow",
+    );
+    refused(
+        board.read(&[actions[1], actions[0]], &right_one),
+        "in their order",
+    );
+
+    let status = |unit: usize, state: usize, status: UnitStatus| {
+        move |reason: &mut Reason| {
+            counted(reason).2[unit].states[state].status = status.clone();
+        }
+    };
+    let dead = |cell, hand| Dead(excluded(0, cell, hand, Exclusion::Noted));
+    refuse_each(
+        &board,
+        &actions,
+        &right_one,
+        &[
+            (
+                &|reason| *counted(reason).0 = 2,
+                "the line needs rock 1 times more, not 2",
+            ),
+            (&|reason| *counted(reason).0 = 0, "not 0"),
+            (
+                &|reason| counted(reason).1.clear(),
+                "in 1 cells, and the reason lists 0",
+            ),
+            // The units are the ones of the line, with what the signs make
+            // of them.
+            (
+                &|reason| {
+                    counted(reason).2.pop();
+                },
+                "the line has 3 units, and the reason lists 2",
+            ),
+            (
+                &|reason| counted(reason).2.swap(1, 2),
+                "the cells of the unit 1 are not its cells",
+            ),
+            (
+                &|reason| counted(reason).2[0].states[1].hands = vec![P, S, P],
+                "state 1 of the unit 0: the signs ask for PSR, not PSP",
+            ),
+            (
+                &|reason| counted(reason).2[0].states[1].count = 2,
+                "state 1 of the unit 0: it holds rock 1 times, not 2",
+            ),
+            (
+                &|reason| counted(reason).2[2].states.swap(1, 2),
+                "the signs ask for P, not S",
+            ),
+            // What the reason says of a state is what the counts say.
+            (&status(1, 0, Kept), "state 0 of the unit 1 is refuted"),
+            (
+                &status(2, 1, Refuted),
+                "state 1 of the unit 2 is not refuted",
+            ),
+            (
+                &status(0, 0, Refuted),
+                "state 0 of the unit 0 is not refuted",
+            ),
+            // A dead state has a certificate against one of its own hands.
+            (
+                &status(1, 1, dead(4, P)),
+                "state 1 of the unit 1: the certificate against paper in (0, 4) fails",
+            ),
+            (
+                &status(2, 1, dead(5, P)),
+                "the certificate against paper in (0, 5) fails: no earlier step",
+            ),
+            (
+                &status(1, 1, dead(4, R)),
+                "it does not put rock into (0, 4)",
+            ),
+            (
+                &status(1, 1, dead(5, P)),
+                "it does not put paper into (0, 5)",
+            ),
+        ],
+    );
+    // A copy without the certificate is another valid reason, from which
+    // less follows.
+    let mut less = right_one.clone();
+    status(1, 1, Kept)(&mut less);
+    let both = [eliminate(0, 4, R), eliminate(0, 5, R)];
+    assert_eq!(board.read(&both, &less), Ok(()));
+    refused(
+        board.read(&actions, &less),
+        "scissors in (0, 4) does not follow",
+    );
+
+    // The hand is one that the line still needs, and the line has an empty
+    // cell.
+    let mut other = right_one.clone();
+    if let Reason::LineCount { hand, .. } = &mut other {
+        *hand = P;
+    }
+    refused(board.read(&actions, &other), "holds rock, not paper");
+    let full = Reason::LineCount {
+        line: Line::Col(4),
+        hand: P,
+        need: 0,
+        cells: vec![cell(1, 4), cell(3, 4)],
+        units: vec![],
+    };
+    refused(board.read(&[], &full), "needs no more of them");
+}
+
+#[test]
+fn a_line_count_from_which_nothing_follows_is_refused() {
+    let mut board = board(SCISSORS);
+    // The count says nothing about the scissors of the row.
+    let reason = |units| Reason::LineCount {
+        line: Line::Row(3),
+        hand: S,
+        need: 2,
+        cells: vec![],
+        units,
+    };
+    refused(
+        board.read(&[], &reason(units_of_scissors(Kept))),
+        "nothing follows from the reason",
+    );
+    refused(
+        board.read(&[], &reason(units_of_scissors(Refuted))),
+        "state 1 of the unit 1 is not refuted",
+    );
+    // Without scissors in the pair and in the first of the three cells the
+    // row falls short in every state that is left.
+    for hand in [cell(3, 0), cell(3, 2)] {
+        board.marks.insert(hand, S);
+    }
+    let mut units = units_of_scissors(Refuted);
+    for (index, first) in [(0, cell(3, 0)), (1, cell(3, 2))] {
+        let entry = excluded(3, first.col, S, Exclusion::Noted);
+        units[index].states[2].status = Dead(entry);
+    }
+    for unit in &mut units {
+        for state in &mut unit.states[..2] {
+            state.status = Refuted;
+        }
+    }
+    refused(
+        board.read(&[], &reason(units.clone())),
+        "no state is left for the unit 0",
+    );
+    // Such a unit is not one whose states are all dead.
+    board.marks.insert(cell(3, 0), R);
+    board.marks.insert(cell(3, 0), P);
+    for (state, hand) in [(0, R), (1, P)] {
+        units[0].states[state].status = Dead(excluded(3, 0, hand, Exclusion::Noted));
+    }
+    refused(
+        board.read(&[], &reason(units)),
+        "every state of the unit 0 is dead",
+    );
+}
+
+#[test]
+fn a_hand_fit_is_checked() {
+    let board = board(SCISSORS);
+    let pair = vec![cell(3, 0), cell(3, 1)];
+    let tied = vec![cell(3, 2), cell(3, 3)];
+    let right_one = Reason::HandFit {
+        line: Line::Row(3),
+        hand: S,
+        need: 2,
+        cells: vec![],
+        units: units_of_scissors(Refuted),
+        fits: vec![pair.clone(), tied.clone()],
+    };
+    let actions = [eliminate(3, 2, P), eliminate(3, 3, P), eliminate(3, 4, S)];
+    assert_eq!(board.read(&actions, &right_one), Ok(()));
+    refused(
+        board.read(&actions[1..], &right_one),
+        "no paper in (3, 2) follows",
+    );
+
+    fn fits(reason: &mut Reason) -> &mut Vec<Vec<Cell>> {
+        match reason {
+            Reason::HandFit { fits, .. } => fits,
+            reason => panic!("{reason:?} has no fits"),
+        }
+    }
+    refuse_each(
+        &board,
+        &actions,
+        &right_one,
+        &[
+            (&|reason| *counted(reason).0 = 1, "2 times more, not 1"),
+            (
+                &|reason| counted(reason).1.push(cell(3, 5)),
+                "is empty and does not hold scissors",
+            ),
+            (
+                &|reason| {
+                    fits(reason).remove(1);
+                },
+                "the fit (3, 2) (3, 3) is missing",
+            ),
+            (
+                &|reason| fits(reason).clear(),
+                "the fit (3, 0) (3, 1) is missing",
+            ),
+            (
+                &|reason| fits(reason).swap(0, 1),
+                "the fits are not the 2 of the line, once each and in their order",
+            ),
+            (
+                &|reason| fits(reason).push(vec![cell(3, 0), cell(3, 4)]),
+                "the fits are not the 2 of the line",
+            ),
+            (
+                &|reason| fits(reason)[0].reverse(),
+                "the fit (3, 0) (3, 1) is missing",
+            ),
+            (
+                &|reason| counted(reason).2[1].states[1].status = Kept,
+                "state 1 of the unit 1 is refuted",
+            ),
+            (
+                &|reason| counted(reason).2[0].states[0].status = Refuted,
+                "state 0 of the unit 0 is not refuted",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_fit_with_three_in_a_row_or_none_at_all_is_refused() {
+    // The row needs two scissors beside the first one. Its last four cells
+    // take none and the two that are left lie next to it.
+    let mut board = board(
+        "+-------------------+
+         | S . . . . . R . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         |                   |
+         | . . . . . . . . . |
+         +-------------------+",
+    );
+    let single = |col: u8, open: bool| {
+        let entry = excluded(0, col, S, Exclusion::Noted);
+        let last = if open { Kept } else { Dead(entry) };
+        let states = [([R], 0, Kept), ([P], 0, Kept), ([S], 1, last)];
+        unit([cell(0, col)], states)
+    };
+    let reason = |open: [u8; 3], fits| Reason::HandFit {
+        line: Line::Row(0),
+        hand: S,
+        need: 2,
+        cells: vec![cell(0, 0)],
+        units: [1, 2, 3, 4, 5, 7, 8]
+            .map(|col| single(col, open.contains(&col)))
+            .to_vec(),
+        fits,
+    };
+    for col in [4, 5, 7, 8] {
+        board.marks.insert(cell(0, col), S);
+    }
+    let pairs = [[1, 2], [1, 3], [2, 3]].map(|cols| cols.map(|col| cell(0, col)).to_vec());
+    let [three, first, last] = pairs;
+    let fits = vec![first.clone(), last.clone()];
+    // Both of the fits hold the third cell.
+    let mut right_one = reason([1, 2, 3], fits);
+    for state in 0..2 {
+        counted(&mut right_one).2[2].states[state].status = Refuted;
+    }
+    assert_eq!(board.read(&[place(0, 3, S)], &right_one), Ok(()));
+    let wrong = reason([1, 2, 3], vec![three, first, last]);
+    refused(
+        board.read(&[], &wrong),
+        "the fits are not the 2 of the line",
+    );
+    board.marks.insert(cell(0, 3), S);
+    refused(
+        board.read(&[], &reason([1, 2, 0], vec![])),
+        "the line has no fit for scissors",
+    );
+}
+
+#[test]
+fn a_line_fit_is_checked() {
+    // The `=` puts scissors into the fifth cell. The pair is rock or paper,
+    // and the two cells behind it are the other one of the two.
+    let board = board(
+        "+-------------+
+         | .=. . . .=S |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         +-------------+",
+    );
+    let line = Line::Row(0);
+    let short = |col| {
+        let why = Exclusion::PairQuota {
+            edge: right(0, 0),
+            line,
+            cells: vec![cell(0, 5)],
+        };
+        excluded(0, col, S, why)
+    };
+    let right_one = Reason::LineFit {
+        line,
+        total: 2,
+        completions: vec![vec![R, R, P, P, S, S], vec![P, P, R, R, S, S]],
+        excluded: vec![short(0), short(1)],
+    };
+    let actions = [eliminate(0, 2, S), eliminate(0, 3, S), place(0, 4, S)];
+    assert_eq!(board.read(&actions, &right_one), Ok(()));
+    refused(
+        board.read(&actions[..2], &right_one),
+        "scissors in (0, 4) follows from the reason and is missing",
+    );
+    refused(
+        board.read(&[actions[0], actions[1], place(0, 4, R)], &right_one),
+        "rock in (0, 4) does not follow",
+    );
+
+    /// The total, the completions and the excluded hands.
+    fn parts(reason: &mut Reason) -> (&mut u16, &mut Vec<Vec<Hand>>, &mut Vec<Excluded>) {
+        match reason {
+            Reason::LineFit {
+                total,
+                completions,
+                excluded,
+                ..
+            } => (total, completions, excluded),
+            reason => panic!("{reason:?} has no completions"),
+        }
+    }
+    refuse_each(
+        &board,
+        &actions,
+        &right_one,
+        &[
+            (&|reason| *parts(reason).0 = 3, "2 completions, not 3"),
+            (
+                &|reason| {
+                    parts(reason).1.pop();
+                    *parts(reason).0 = 1;
+                },
+                "the completion PPRRSS of the line is missing",
+            ),
+            (
+                &|reason| parts(reason).1.swap(0, 1),
+                "the completions are not the 2 of the line, once each and in their order",
+            ),
+            (
+                &|reason| parts(reason).1.push(vec![S, S, R, R, P, P]),
+                "the completions are not the 2 of the line",
+            ),
+            (
+                &|reason| parts(reason).2.swap(0, 1),
+                "not in the order of the cells and the hands",
+            ),
+            (
+                &|reason| {
+                    let entry = parts(reason).2[1].clone();
+                    parts(reason).2.push(entry);
+                },
+                "not in the order of the cells and the hands",
+            ),
+            (
+                &|reason| parts(reason).2[0].why = Exclusion::Noted,
+                "the certificate against scissors in (0, 0) fails: no earlier step",
+            ),
+            (
+                &|reason| parts(reason).2[0].cell = cell(1, 0),
+                "(1, 0) does not lie in",
+            ),
+        ],
+    );
+    // One of the two exclusions is enough for the same completions. The
+    // cell of the other one would then lose the hand by an action.
+    let mut less = right_one.clone();
+    parts(&mut less).2.remove(0);
+    refused(
+        board.read(&actions, &less),
+        "no scissors in (0, 0) follows from the reason and is missing",
+    );
+    let more = [&[eliminate(0, 0, S)], actions.as_slice()].concat();
+    assert_eq!(board.read(&more, &less), Ok(()));
+
+    // A line that is full already, one whose completions say nothing new,
+    // and one without a completion.
+    let board = self::board(
+        "+-------------+
+         | R R P P S S |
+         |             |
+         | .=. . . S S |
+         |             |
+         | R R .=. S P |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         +-------------+",
+    );
+    let line_fit = |line, completions: Vec<Vec<Hand>>, excluded| Reason::LineFit {
+        line,
+        total: u16::try_from(completions.len()).unwrap(),
+        completions,
+        excluded,
+    };
+    let full = line_fit(Line::Row(0), vec![vec![R, R, P, P, S, S]], vec![]);
+    refused(board.read(&[], &full), "nothing follows from the reason");
+    let scissors = quota(Line::Row(1), &[4, 5]);
+    let listed = [0, 1, 2, 3].map(|col| excluded(1, col, S, scissors.clone()));
+    let ways = vec![vec![R, R, P, P, S, S], vec![P, P, R, R, S, S]];
+    let known = line_fit(Line::Row(1), ways, listed.to_vec());
+    refused(board.read(&[], &known), "nothing follows from the reason");
+    let none = line_fit(Line::Row(2), vec![], vec![]);
+    refused(board.read(&[], &none), "the line has no completion");
+}
+
+#[test]
+fn a_solver_has_limits_on_the_lists_of_a_reason() {
+    let read = |board: &Board, step: &Step, max_completions, max_fits| {
+        let config = LogicConfig {
+            max_completions,
+            max_fits,
+            ..LogicConfig::default()
+        };
+        verify_step(&board.puzzle, board.puzzle.givens(), step, &config)
+    };
+    let board = board(SCISSORS);
+    let fit = Step {
+        technique: Technique::HandFit,
+        actions: vec![eliminate(3, 2, P), eliminate(3, 3, P), eliminate(3, 4, S)],
+        reason: Reason::HandFit {
+            line: Line::Row(3),
+            hand: S,
+            need: 2,
+            cells: vec![],
+            units: units_of_scissors(Refuted),
+            fits: vec![vec![cell(3, 0), cell(3, 1)], vec![cell(3, 2), cell(3, 3)]],
+        },
+    };
+    assert_eq!(read(&board, &fit, 0, 2), Ok(()));
+    refused(
+        read(&board, &fit, 9, 1),
+        "the reason lists 2 fits, more than the 1 that a step may list",
+    );
+    let mut named = fit.clone();
+    named.technique = Technique::LineCount;
+    refused(read(&board, &named, 3, 3), "its reason is one of hand-fit");
+
+    let board = self::board(
+        "+-------------+
+         | R R . . . S |
+         |             |
+         | . . P . . . |
+         |             |
+         | . . P . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         +-------------+",
+    );
+    let row = Line::Row(0);
+    let rock = |col| excluded(0, col, R, quota(row, &[0, 1]));
+    let line = Step {
+        technique: Technique::LineFit,
+        actions: vec![place(0, 2, S), place(0, 3, P), place(0, 4, P)],
+        reason: Reason::LineFit {
+            line: row,
+            total: 1,
+            completions: vec![vec![R, R, S, P, P, S]],
+            excluded: vec![
+                rock(2),
+                excluded(0, 2, P, quota(Line::Col(2), &[1, 2])),
+                rock(3),
+                rock(4),
+            ],
+        },
+    };
+    assert_eq!(read(&board, &line, 1, 0), Ok(()));
+    refused(
+        read(&board, &line, 0, 9),
+        "the reason lists 1 completions, more than the 0 that a step may list",
+    );
+    let hard = LogicConfig {
+        max_tier: Difficulty::Medium,
+        ..LogicConfig::default()
+    };
+    let capped = verify_step(&board.puzzle, board.puzzle.givens(), &line, &hard);
+    refused(capped, "above the tier");
 }
 
 #[test]

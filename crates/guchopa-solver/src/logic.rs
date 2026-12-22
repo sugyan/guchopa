@@ -90,7 +90,7 @@ use three::Sheet;
 /// let config = LogicConfig::default();
 /// assert_eq!(config.max_tier, Difficulty::Master);
 /// assert_eq!((config.short_chain, config.long_chain), (4, 12));
-/// assert_eq!(config.max_completions, 3);
+/// assert_eq!((config.max_completions, config.max_fits), (3, 3));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LogicConfig {
@@ -107,9 +107,13 @@ pub struct LogicConfig {
     /// no step at all.
     pub long_chain: u8,
     /// The largest number of completions of a line that a step of
-    /// [`Technique::LineEnumeration`] lists. A line with more completions
-    /// makes no such step.
+    /// [`Technique::LineEnumeration`] or [`Technique::LineFit`] lists. A
+    /// line with more completions makes no such step.
     pub max_completions: u8,
+    /// The largest number of ways to put a hand into a line that a step of
+    /// [`Technique::HandFit`] lists. A line with more of them makes no such
+    /// step for that hand. Only the three-hand game has the technique.
+    pub max_fits: u8,
 }
 
 impl Default for LogicConfig {
@@ -119,6 +123,7 @@ impl Default for LogicConfig {
             short_chain: step::SHORT_CHAIN,
             long_chain: step::LONG_CHAIN,
             max_completions: step::MAX_COMPLETIONS,
+            max_fits: step::MAX_FITS,
         }
     }
 }

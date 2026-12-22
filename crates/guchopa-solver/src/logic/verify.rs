@@ -100,6 +100,21 @@
 //! a certificate in the reason decides which of the three techniques with
 //! that reason the step belongs to.
 //!
+//! A `line-count` and a `hand-fit` list the units of a line, which have to be
+//! all of its runs of empty cells that signs tie together, with the hands and
+//! the counts that the signs give each state. A dead state has a certificate
+//! against one of its own hands, and every unit has a state that is not
+//! dead. The states that the reason calls refuted have to be exactly the
+//! ones that the definition refutes: for a `line-count` by the sums of the
+//! smallest and of the largest counts, for a `hand-fit` because none of the
+//! fits agrees with them. The reader tries every choice of cells to find
+//! the fits itself. For a `line-fit` it fills the line cell by cell in every
+//! way that keeps the rules and avoids the listed hands, each of which has a
+//! certificate, and has to come to the listed completions.
+//!
+//! Of the two kinds of actions, the one that rules a hand out has to say
+//! something new: the reason knows of no certificate against the hand there.
+//!
 //! A cell can have several certificates for the same hand. The reader
 //! accepts every valid one and cannot tell whether it is the one that the
 //! definition of the solver keeps.
@@ -128,7 +143,7 @@ use three::Known;
 /// Checks a step that a solver with the configuration `config` found on
 /// the board `placed` of `puzzle`: the technique is the one of the reason
 /// and one that the configuration allows, a chain and a list of completions
-/// are no longer than the configuration says, and the reason is a
+/// or of fits are no longer than the configuration says, and the reason is a
 /// certificate for the actions as [`verify_reason`] defines it.
 ///
 /// A board of the three-hand game is read without a mark; see
