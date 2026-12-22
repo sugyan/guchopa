@@ -1,30 +1,26 @@
 //! The logic solver of the three-hand game on whole puzzles: on boards that
 //! show one technique each, before the solution of a puzzle, before the
 //! reader of the certificates and before the definition of the solver.
-//!
-//! The solver does not know the what-if of this game yet. It stops where one
-//! is needed, so a puzzle from which no clue can be removed is often left
-//! half solved, and the tests start again from boards on which more cells
-//! are filled.
 
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Sign, Signs, Solution};
 use guchopa_generator::{GameRng, Style, sample_solution};
 use guchopa_solver::ExactSolver;
-use guchopa_solver::logic::{Action, Marks, Step};
+use guchopa_solver::logic::{Action, Marks, Step, Technique};
 
 use crate::common::{Clue, Lcg, shuffle, take_back};
 
 mod certificates;
+mod driver;
 mod examples;
+mod ratings;
 
 /// The rules of the three-hand game.
 const THREE: Rules = Rules {
     hands: Hands::Three,
 };
 
-/// How many techniques of the ladder the solver knows, from the first one
-/// on.
-const KNOWN: usize = 10;
+/// The number of techniques of the ladder.
+const TECHNIQUES: usize = Technique::THREE_HAND_LADDER.len();
 
 /// A board of a solution in progress: the placed cells and what the steps so
 /// far have ruled out.

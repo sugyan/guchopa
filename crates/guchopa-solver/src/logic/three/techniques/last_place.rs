@@ -9,7 +9,6 @@ use guchopa_core::{Hand, Line};
 use super::{Instance, Kind, Visit};
 use crate::logic::step::Reason;
 use crate::logic::techniques::{bits, cells};
-use crate::logic::three::cells::Cells;
 use crate::logic::three::state::State;
 use crate::logic::three::table::{Level, Table};
 
@@ -26,27 +25,21 @@ pub(super) fn scan(
     visit: Visit<'_>,
 ) -> ControlFlow<()> {
     table.raise(state, level);
-    let free = |level: Level| -> [Cells; 3] {
-        table
-            .excluded(level)
-            .map(|cells| state.empty().without(cells))
-    };
-    let (here, below) = (free(level), level.below().map(free));
-    for line in Line::all(state.size()) {
+    let mut found = table.places(state, level).tight;
+    if let Some(below) = level.below() {
+        for (found, below) in found.iter_mut().zip(table.places(state, below).tight) {
+            *found = found.without(below);
+        }
+    }
+    let [rock, paper, scissors] = found;
+    for line in (rock | paper | scissors).iter() {
         for hand in Hand::ALL {
-            let need = state.need(line, hand);
-            let free = here[hand.index()].line(line);
-            if need == 0 || free.count_ones() != u32::from(need) {
-                continue;
+            if found[hand.index()].contains(line) {
+                let excluded = table.excluded(level)[hand.index()];
+                let free = state.empty().without(excluded).line(line);
+                let kind = Kind::LastPlace { level, hand };
+                visit(&Instance::new(kind, line, hand, free))?;
             }
-            if let Some(below) = below {
-                let free = below[hand.index()].line(line);
-                if free.count_ones() == u32::from(need) {
-                    continue;
-                }
-            }
-            let kind = Kind::LastPlace { level, hand };
-            visit(&Instance::new(kind, line, hand, free))?;
         }
     }
     ControlFlow::Continue(())

@@ -6,19 +6,23 @@
 //!
 //! The reader is shown copies of the steps as well that are wrong in one
 //! detail, and has to refuse each of them. A copy that leaves out one of the
-//! exclusions of a `line-fit` can still be right, and the test works out for
-//! itself when it is.
+//! exclusions of a `line-fit`, or one of the blocked cells of a hand without
+//! a place, can still be right, and the test works out for itself when it
+//! is. A what-if without one of its moves can be right as well, where the
+//! line is short of the hand without it too; these copies are only counted.
 
-use guchopa_core::{Cell, Grid, Hand, HandSet, Hands, Puzzle, Solution};
+use guchopa_core::{Cell, Grid, Hand, HandSet, Hands, Puzzle, Solution, Violation};
 use guchopa_generator::Style;
 use guchopa_solver::LineTable;
-use guchopa_solver::logic::verify::{instances_with_marks, verify_step_with_marks};
+use guchopa_solver::logic::verify::{
+    first_step_with_marks, instances_with_marks, verify_step_with_marks,
+};
 use guchopa_solver::logic::{
-    Action, Excluded, Exclusion, LogicSolver, Reason, SolveResult, Step, Technique, Unit,
-    UnitStatus,
+    Action, Contradiction, Excluded, Exclusion, LogicSolver, Reason, SolveResult, Step, Technique,
+    Unit, UnitStatus,
 };
 
-use super::{KNOWN, Progress, THREE, full_board, minimal_puzzle};
+use super::{Progress, TECHNIQUES, THREE, full_board, minimal_puzzle};
 use crate::common::Lcg;
 
 /// What a sweep over puzzles has seen.
@@ -31,12 +35,22 @@ struct Seen {
     boards: usize,
     /// The steps that the reader saw, by their technique in the order of the
     /// ladder.
-    steps: [usize; KNOWN],
+    steps: [usize; TECHNIQUES],
     /// The wrong copies of steps that the reader refused.
     refused: usize,
     /// The copies of a `line-fit` without one of its exclusions: those that
     /// are wrong and those that are right.
     shortened: [usize; 2],
+    /// The copies of a what-if that ends in a hand without a place, without
+    /// one of the blocked cells: those that are wrong and those that are
+    /// right.
+    unblocked: [usize; 2],
+    /// The copies of a what-if without one of its moves: those that the
+    /// reader refuses and those that it accepts.
+    without_a_move: [usize; 2],
+    /// The boards without an instance, where the step is a what-if or there
+    /// is none.
+    asked: usize,
 }
 
 /// The two hands other than `hand`.
@@ -70,7 +84,21 @@ fn entries(reason: &mut Reason) -> Vec<&mut Excluded> {
         Reason::LastPlace { blocked, .. } => blocked.iter_mut().collect(),
         Reason::LineCount { units, .. } | Reason::HandFit { units, .. } => dead(units),
         Reason::LineFit { excluded, .. } => excluded.iter_mut().collect(),
-        reason => panic!("the solver has no such reason yet: {reason:?}"),
+        Reason::WhatIf {
+            chain,
+            contradiction,
+            ..
+        } => {
+            let moves = chain.iter_mut().flat_map(|link| entries(&mut link.reason));
+            let mut found: Vec<&mut Excluded> = moves.collect();
+            match contradiction {
+                Contradiction::Conflict { .. } | Contradiction::Rule { .. } => {}
+                Contradiction::NoHand { excluded, .. } => found.extend(excluded),
+                Contradiction::NoPlace { blocked, .. } => found.extend(blocked),
+            }
+            found
+        }
+        reason => panic!("a reason of the other game: {reason:?}"),
     }
 }
 
@@ -184,9 +212,149 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
                 add(format!("completion {index} left out"), copy);
             }
         }
-        reason => panic!("the solver has no such reason yet: {reason:?}"),
+        Reason::WhatIf { .. } => copies.extend(misled(step)),
+        reason => panic!("a reason of the other game: {reason:?}"),
     }
     copies
+}
+
+/// The copies of `step`, a what-if, that are wrong in the assumption, in the
+/// round of a move or in the contradiction, each with the name of the
+/// detail.
+fn misled(step: &Step) -> Vec<(String, Step)> {
+    let Reason::WhatIf {
+        assumed,
+        chain,
+        contradiction,
+        ..
+    } = &step.reason
+    else {
+        panic!("{step:?} is no what-if");
+    };
+    // The copy with a change to the parts of its reason.
+    let with = |change: &dyn Fn(&mut Reason)| {
+        let mut copy = step.clone();
+        change(&mut copy.reason);
+        copy
+    };
+    let mut copies = Vec::new();
+    for other in others(*assumed) {
+        let copy = with(&|reason| {
+            if let Reason::WhatIf { assumed, .. } = reason {
+                *assumed = other;
+            }
+        });
+        copies.push((format!("{other} assumed"), copy));
+    }
+    // A reason that holds one round earlier gives its move there already.
+    // The rounds start at 1.
+    for index in 0..chain.len() {
+        let copy = with(&|reason| {
+            if let Reason::WhatIf { chain, .. } = reason {
+                chain[index].round -= 1;
+            }
+        });
+        copies.push((format!("move {index} one round earlier"), copy));
+    }
+    match contradiction {
+        Contradiction::Rule {
+            violation: Violation::Quota { count, .. },
+        } => {
+            for told in [count - 1, count + 1] {
+                let copy = with(&|reason| {
+                    if let Reason::WhatIf {
+                        contradiction:
+                            Contradiction::Rule {
+                                violation: Violation::Quota { count, .. },
+                            },
+                        ..
+                    } = reason
+                    {
+                        *count = told;
+                    }
+                });
+                copies.push((format!("the count {told} of a hand too many"), copy));
+            }
+        }
+        Contradiction::NoPlace { cells, .. } => {
+            for index in 0..cells.len() {
+                let copy = with(&|reason| {
+                    if let Reason::WhatIf {
+                        contradiction: Contradiction::NoPlace { cells, .. },
+                        ..
+                    } = reason
+                    {
+                        cells.remove(index);
+                    }
+                });
+                copies.push((format!("holder {index} left out"), copy));
+            }
+        }
+        Contradiction::Conflict { .. }
+        | Contradiction::Rule { .. }
+        | Contradiction::NoHand { .. } => {}
+    }
+    copies
+}
+
+/// The copies of `step`, if it is a what-if, that leave out one of its moves
+/// each.
+fn without_a_move(step: &Step) -> Vec<Step> {
+    let moves = match &step.reason {
+        Reason::WhatIf { chain, .. } => chain.len(),
+        _ => 0,
+    };
+    let without = |index: usize| {
+        let mut copy = step.clone();
+        if let Reason::WhatIf { chain, .. } = &mut copy.reason {
+            chain.remove(index);
+        }
+        copy
+    };
+    (0..moves).map(without).collect()
+}
+
+/// The copies of `step`, if it is a what-if that ends in a hand without a
+/// place, that leave out one of the blocked cells each, with whether the
+/// copy is right: whether the line is still short of the hand when the cell
+/// counts as a place for it.
+fn unblocked(puzzle: &Puzzle, placed: &Grid, step: &Step) -> Vec<(Step, bool)> {
+    let Reason::WhatIf {
+        cell: assumed,
+        chain,
+        contradiction:
+            Contradiction::NoPlace {
+                line,
+                cells,
+                blocked,
+                ..
+            },
+        ..
+    } = &step.reason
+    else {
+        return Vec::new();
+    };
+    // The cells of the line that are still empty when the chain ends.
+    let filled = |cell: Cell| {
+        cell == *assumed
+            || placed.get(cell).is_some()
+            || chain.iter().any(|link| link.action.cell() == cell)
+    };
+    let empty = line.cells(puzzle.size()).filter(|&cell| !filled(cell));
+    let quota = usize::from(puzzle.rules().quota(puzzle.size()));
+    let places = cells.len() + empty.count() - blocked.len();
+    let without = |index: usize| {
+        let mut copy = step.clone();
+        if let Reason::WhatIf {
+            contradiction: Contradiction::NoPlace { blocked, .. },
+            ..
+        } = &mut copy.reason
+        {
+            blocked.remove(index);
+        }
+        (copy, places + 1 < quota)
+    };
+    (0..blocked.len()).map(without).collect()
 }
 
 /// The copies of `step`, a `line-count` or a `hand-fit`, that are wrong in
@@ -330,6 +498,14 @@ fn judge(
             assert_eq!(accepted, right, "{copy:#?}\nmade from {}", context());
             seen.shortened[usize::from(right)] += 1;
         }
+        for (copy, right) in unblocked(puzzle, &board.placed, step) {
+            let accepted = read(&copy).is_ok();
+            assert_eq!(accepted, right, "{copy:#?}\nmade from {}", context());
+            seen.unblocked[usize::from(right)] += 1;
+        }
+        for copy in without_a_move(step) {
+            seen.without_a_move[usize::from(read(&copy).is_ok())] += 1;
+        }
     }
     assert!(!step.actions.is_empty(), "{}", context());
     for action in &step.actions {
@@ -346,13 +522,15 @@ fn judge(
 
 /// Follows the solver from the board `start` of `puzzle` for as long as it
 /// finds a step. On every board on the way, every instance comes before the
-/// judges. Returns the steps and the last board.
+/// judges, and so does the what-if where there is none. One in `stride` of
+/// the what-ifs is compared with the definition, which is slow. Returns the
+/// steps and the last board.
 fn follow(
     solver: &LogicSolver,
     puzzle: &Puzzle,
     solution: &Solution,
     start: &Grid,
-    spoil: bool,
+    (spoil, stride): (bool, usize),
     seen: &mut Seen,
 ) -> (Vec<Step>, Progress) {
     let config = solver.config();
@@ -368,7 +546,19 @@ fn follow(
             judge(solver, puzzle, solution, &board, step, spoil, seen);
         }
         let next = solver.next_step_with_marks(puzzle, placed, marks).unwrap();
-        assert_eq!(next.as_ref(), listed.first(), "{board:?}\nof\n{puzzle}");
+        if listed.is_empty() {
+            if let Some(step) = &next {
+                assert!(matches!(step.reason, Reason::WhatIf { .. }), "{step:?}");
+                judge(solver, puzzle, solution, &board, step, spoil, seen);
+            }
+            seen.asked += 1;
+            if seen.asked % stride == 0 {
+                let defined = first_step_with_marks(puzzle, placed, marks, &config);
+                assert_eq!(next, defined, "{board:?}\nof\n{puzzle}");
+            }
+        } else {
+            assert_eq!(next.as_ref(), listed.first(), "{board:?}\nof\n{puzzle}");
+        }
         let Some(step) = next else {
             return (steps, board);
         };
@@ -379,8 +569,15 @@ fn follow(
 
 /// Checks what the solver makes of `puzzle` from its givens against the
 /// steps that `follow` saw.
-fn check_result(solver: &LogicSolver, puzzle: &Puzzle, solution: &Solution, seen: &mut Seen) {
-    let (steps, last) = follow(solver, puzzle, solution, puzzle.givens(), true, seen);
+fn check_result(
+    solver: &LogicSolver,
+    puzzle: &Puzzle,
+    solution: &Solution,
+    stride: usize,
+    seen: &mut Seen,
+) {
+    let start = puzzle.givens();
+    let (steps, last) = follow(solver, puzzle, solution, start, (true, stride), seen);
     let result = solver.solve_with_difficulty(puzzle).unwrap();
     // The same puzzle gives the same text, run after run.
     let text = |result: &SolveResult| serde_json::to_string(&result.steps).unwrap();
@@ -401,8 +598,9 @@ fn check_result(solver: &LogicSolver, puzzle: &Puzzle, solution: &Solution, seen
 
 /// Follows the solver on minimal puzzles of every style, as many of each
 /// size as `sizes` says for a style, half of them with `differ` signs: from
-/// the givens and from `boards` boards with a part of the solution.
-fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize) -> Seen {
+/// the givens and from `boards` boards with a part of the solution. One in
+/// `stride` of the what-ifs is compared with the definition.
+fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize, stride: usize) -> Seen {
     let solver = LogicSolver::default();
     let mut rng = Lcg::new(seed);
     let mut seen = Seen::default();
@@ -412,7 +610,7 @@ fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize) -> Seen {
                 let solution = full_board(&mut rng, n);
                 let blurred = [0, 40][number % 2];
                 let puzzle = minimal_puzzle(&mut rng, &solution, style, blurred);
-                check_result(&solver, &puzzle, &solution, &mut seen);
+                check_result(&solver, &puzzle, &solution, stride, &mut seen);
                 for _ in 0..boards {
                     let entered = rng.below(30);
                     let mut start = puzzle.givens().clone();
@@ -421,7 +619,8 @@ fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize) -> Seen {
                             start.set(cell, Some(hand));
                         }
                     }
-                    follow(&solver, &puzzle, &solution, &start, false, &mut seen);
+                    let how = (false, stride);
+                    follow(&solver, &puzzle, &solution, &start, how, &mut seen);
                 }
             }
         }
@@ -431,21 +630,24 @@ fn sweep(seed: u64, sizes: &[(u8, usize)], boards: usize) -> Seen {
 
 #[test]
 fn every_step_passes_the_judges_and_no_wrong_copy_does() {
-    let seen = sweep(91, &[(6, 8)], 1);
+    let seen = sweep(91, &[(6, 8)], 1, 12);
     assert_eq!(seen.puzzles, 24);
-    assert!(seen.solved > 5, "{seen:?}");
+    assert!(seen.solved > 12, "{seen:?}");
     assert!(seen.steps.iter().all(|&count| count > 10), "{seen:?}");
     assert!(seen.refused > 10_000, "{seen:?}");
     assert!(seen.shortened.iter().all(|&count| count > 10), "{seen:?}");
+    assert!(seen.unblocked[0] > 10, "{seen:?}");
 }
 
 #[test]
 #[ignore = "slow without optimization: hundreds of puzzles, also of size 12"]
 fn every_step_on_many_puzzles_passes_the_judges() {
-    let seen = sweep(92, &[(6, 160), (9, 16), (12, 1)], 4);
+    let seen = sweep(92, &[(6, 160), (9, 16), (12, 1)], 4, 50);
     assert_eq!(seen.puzzles, 3 * 177);
     assert!(seen.steps.iter().all(|&count| count > 1_000), "{seen:?}");
     println!("{seen:?}");
     assert!(seen.refused > 1_000_000, "{seen:?}");
     assert!(seen.shortened.iter().all(|&count| count > 100), "{seen:?}");
+    // A line is rarely short of a hand by more than one.
+    assert!(seen.unblocked[0] > 100, "{seen:?}");
 }

@@ -21,7 +21,8 @@ use std::ops::ControlFlow;
 
 use guchopa_core::{Hand, Line};
 
-use super::state::State;
+use super::cells::Cells;
+use super::state::{PerHand, State};
 use super::table::{Level, Table};
 use crate::logic::LogicConfig;
 use crate::logic::step::{Action, Reason, Step, Technique};
@@ -56,6 +57,15 @@ pub(crate) const ON_BOARD: [Technique; 10] = [
     Technique::LineCount,
     Technique::HandFit,
     Technique::LineFit,
+];
+
+/// The techniques that a what-if follows, in the order of the ladder.
+pub(crate) const IN_CHAIN: [Technique; 5] = [
+    Technique::Sign,
+    Technique::LastHand,
+    Technique::LastPlace,
+    Technique::LinkedLastHand,
+    Technique::LinkedLastPlace,
 ];
 
 /// How long the lists of a reason may be. A technique leaves out an instance
@@ -181,6 +191,54 @@ impl Instance {
         }
     }
 
+    /// The line of the instance.
+    pub(crate) fn line(&self) -> Line {
+        self.line
+    }
+
+    /// For every hand, the positions that take it from the instance and are
+    /// in `needed` with that hand.
+    pub(crate) fn given_of(&self, needed: &PerHand) -> [u16; 3] {
+        std::array::from_fn(|hand| match self.effect.place[hand] {
+            0 => 0,
+            place => place & needed[hand].line(self.line),
+        })
+    }
+
+    /// For every hand, the cells that take it from the instance.
+    pub(crate) fn filled(&self) -> PerHand {
+        self.effect
+            .place
+            .map(|positions| Cells::at(self.line, positions))
+    }
+
+    /// The placed cells that the instance rests on, if it is one of a
+    /// technique of [`IN_CHAIN`].
+    pub(crate) fn premises(&self, state: &State, table: &Table) -> Cells {
+        let mut cells = Cells::EMPTY;
+        match self.kind {
+            Kind::Sign { from, .. } => cells.insert(self.line.cell(from)),
+            Kind::LastHand { .. } => {
+                let action = self.actions().next().expect("the instance fills a cell");
+                for hand in Hand::ALL {
+                    if hand != action.hand() {
+                        cells |= table.named(state, action.cell(), hand);
+                    }
+                }
+            }
+            Kind::LastPlace { hand, .. } => {
+                let line = Cells::of_line(self.line);
+                cells = line.without(state.empty());
+                let blocked = state.empty().line(self.line) & !self.effect.place[hand.index()];
+                for pos in bits(blocked) {
+                    cells |= table.named(state, self.line.cell(pos), hand);
+                }
+            }
+            Kind::LineCount { .. } | Kind::HandFit { .. } | Kind::LineFit => {}
+        }
+        cells
+    }
+
     /// Iterates over the actions of the instance, in the order of the
     /// positions of their cells and, for one cell, of their hands.
     pub(crate) fn actions(&self) -> impl Iterator<Item = Action> + use<> {
@@ -225,7 +283,7 @@ impl Instance {
     }
 
     /// Why the actions of the instance are right.
-    fn reason(&self, state: &State, table: &Table) -> Reason {
+    pub(crate) fn reason(&self, state: &State, table: &Table) -> Reason {
         match self.kind {
             Kind::Sign { slot, from } => sign::reason(state, self.line, slot, from),
             Kind::LastHand { .. } => {

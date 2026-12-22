@@ -103,6 +103,12 @@ fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, config: LogicConfig, s
     }
     assert_eq!(found, listed, "{}", context());
 
+    // Where the list is empty, a what-if may be the first step. These have
+    // tests of their own.
+    let config = LogicConfig {
+        max_tier: Difficulty::Hard,
+        ..config
+    };
     let solver = LogicSolver::new(config);
     let own = solver.instances_with_marks(puzzle, placed, marks);
     assert_eq!(own.as_ref(), Ok(&listed));

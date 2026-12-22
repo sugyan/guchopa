@@ -451,6 +451,8 @@ the same certificates. An exclusion is not remembered: every board gets a table 
 | 8 | `line-count` | hard | A line needs a hand some times more. A state of a unit is impossible when it holds the hand too often beside the least that the other units of the line hold, or not often enough beside the most that they hold. |
 | 9 | `hand-fit` | hard | The ways to put the missing hands of one kind into a line, the *fits*, are few enough to list. A state of a unit that agrees with none of them is impossible. |
 | 10 | `line-fit` | hard | The completions of a line are few enough to list. A cell that holds the same hand in all of them takes it, and any other loses the hands that it holds in none. |
+| 11 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell loses the hand. |
+| 12 | `what-if-long` | master | The same with a longer chain. |
 
 A place belongs to the first of the three forms that shows it: a cell that is left with one hand
 at reach 0 is a `last-hand` and nothing else. The solver goes through the board line by line for
@@ -481,12 +483,31 @@ every line of six cells that says something new has an instance of one of the te
 none, and of random lines of nine and twelve cells with signs and marks of every kind fewer than
 one in a hundred. Without the limit on the completions there is no such line.
 
-These three techniques can rule a hand out in a cell without filling it. A solution carries the
-eliminations along as *marks*, `logic::Marks`, and `next_step_with_marks` and
-`instances_with_marks` take them next to the placed cells.
+These three techniques can rule a hand out in a cell without filling it, and a what-if does nothing
+else. A solution carries the eliminations along as *marks*, `logic::Marks`, and
+`next_step_with_marks` and `instances_with_marks` take them next to the placed cells.
 
-The ladder ends with the two what-ifs, which `Technique::THREE_HAND_LADDER` lists. The solver does
-not know them in this game yet. Where one of them is needed it stops, and the puzzle is unrated.
+A what-if is defined like the one of the two-hand game, with these differences:
+
+- The assumptions are the hands that the table does not exclude: the empty cells in row-major order,
+  and in each cell rock before paper before scissors.
+- The rounds follow the techniques 1 to 5, so no exclusion inside a what-if looks through more than
+  one sign. Every round makes the table anew from its own board. The marks stay in force.
+- The contradictions are looked for on the board with the assumed hand alone as well, before the
+  first round. There are two more kinds, which come after the conflicts and the broken rules: an
+  empty cell in which all three hands are excluded, and a line that cannot take a hand as often as it
+  has to, because the cells that hold it and the ones in which it is not excluded are too few. They
+  carry the certificates for what is excluded. The first two kinds stand on the board, but these a
+  reader still has to see, so each of them adds one to the length, which `logic::chain_length` gives.
+- An exclusion is no deduction. It is written out where it is used, and what it rests on belongs to
+  the premise of the deduction: the placed cells that its certificate names.
+- The step rules the assumed hand out. The cell is left with two hands or with one.
+
+The search gives an assumption up as soon as its what-if can be no shorter than the best so far. That
+is always safe here: a contradiction of round `r` has at least `r` deductions. It skips the hands of a
+solution as with two hands, as long as the marks are true in it.
+
+A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
 
 The example `step_lines` prints the steps of every puzzle of a file, of either game, as lines of
 JSON. With a second file of such lines, or with `-` for lines on standard input, it compares them

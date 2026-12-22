@@ -75,6 +75,7 @@
 use guchopa_core::{Cell, Edge, Hand, Line, Sign};
 
 use super::cells::{Cells, Side};
+use super::lines::{Lines, Tally};
 use super::state::{PerHand, State, across};
 use crate::logic::step::{Excluded, Exclusion, NEAR_REACH};
 use crate::logic::techniques::cells;
@@ -119,6 +120,22 @@ pub(crate) struct Table {
     full: PerHand,
     /// What the rounds after [`NEAR_REACH`] have found, one entry for each.
     far: Vec<PerHand>,
+    /// What [`Table::places`] has answered for each level.
+    places: [Option<Places>; 3],
+}
+
+/// The lines in which a hand has no place to spare at a level.
+///
+/// A cell has a place for a hand when it holds the hand, or when it is empty
+/// and has the hand as a candidate. A full line holds every hand `q` times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Places {
+    /// For every hand, the lines with exactly `q` places for it, some of
+    /// which are empty: it goes into all of them.
+    pub(crate) tight: [Lines; 3],
+    /// For every hand, the lines with fewer than `q` places for it: the board
+    /// has no solution.
+    pub(crate) short: [Lines; 3],
 }
 
 impl Table {
@@ -126,17 +143,22 @@ impl Table {
     pub(crate) fn clear(&mut self) {
         self.level = None;
         self.far.clear();
+        self.places = [None; 3];
     }
 
     /// Makes the rounds of the levels up to `level` that are still missing,
     /// on the state that the table was started on.
     pub(crate) fn raise(&mut self, state: &State, level: Level) {
+        if self.level >= Some(level) {
+            return;
+        }
+        let around = Around::of(state);
         if self.level.is_none() {
-            self.direct = direct(state);
+            self.direct = direct(state, &around);
             self.level = Some(Level::Direct);
         }
         if level >= Level::Near && self.level < Some(Level::Near) {
-            let pairs = pairs(state);
+            let pairs = pairs(state, &around);
             let linked = linked(state, &self.direct);
             self.near = std::array::from_fn(|hand| {
                 self.direct[hand] | ((pairs[hand] | linked[hand]) & state.empty())
@@ -173,6 +195,30 @@ impl Table {
             Level::Near => &self.near,
             Level::Full => &self.full,
         }
+    }
+
+    /// The lines in which a hand has no place to spare at `level`.
+    ///
+    /// The table has to be made for that level, on `state`.
+    pub(crate) fn places(&mut self, state: &State, level: Level) -> Places {
+        if let Some(places) = self.places[level as usize] {
+            return places;
+        }
+        let excluded = self.excluded(level);
+        let mut places = Places {
+            tight: [Lines::default(); 3],
+            short: [Lines::default(); 3],
+        };
+        for hand in Hand::ALL {
+            let index = hand.index();
+            let free = state.empty().without(excluded[index]);
+            let tally = Tally::of(state.held(hand) | free);
+            // A line that has its quota has no empty place left.
+            places.tight[index] = tally.exactly(state.quota()).without(state.full(hand));
+            places.short[index] = tally.fewer_than(state.quota()) & Lines::all(state.size());
+        }
+        self.places[level as usize] = Some(places);
+        places
     }
 
     /// What the round `reach` has found.
@@ -235,6 +281,28 @@ impl Table {
         }
     }
 
+    /// The placed cells that the certificate for `hand` in `cell` names. The
+    /// table has to exclude the hand there.
+    pub(crate) fn named(&self, state: &State, cell: Cell, hand: Hand) -> Cells {
+        let holders = |line: Line| state.held(hand) & Cells::of_line(line);
+        let mut cells = Cells::EMPTY;
+        match self.derivation(state, cell, hand) {
+            Derivation::Noted => {}
+            Derivation::Quota { line } => cells = holders(line),
+            Derivation::Triple {
+                cells: [one, other],
+            } => {
+                cells.insert(one);
+                cells.insert(other);
+            }
+            Derivation::Differ { edge } => cells.insert(across(edge, cell)),
+            Derivation::PairQuota { edge } => cells = holders(edge.line()),
+            Derivation::PairCapped { cap, .. } => cells.insert(cap),
+            Derivation::Linked { via, hand, .. } => cells = self.named(state, via, hand),
+        }
+        cells
+    }
+
     /// The first derivation of the exclusion of `hand` in `cell` among
     /// those of its reach, in the order of the definition.
     fn derivation(&self, state: &State, cell: Cell, hand: Hand) -> Derivation {
@@ -271,44 +339,66 @@ enum Derivation {
     Linked { edge: Edge, via: Cell, hand: Hand },
 }
 
+/// Where the placed cells lie around every cell.
+struct Around {
+    /// For every hand and every side, the cells whose neighbour on that side
+    /// holds the hand.
+    next: [[Cells; 4]; 3],
+    /// The same for the cell behind that neighbour.
+    behind: [[Cells; 4]; 3],
+}
+
+impl Around {
+    fn of(state: &State) -> Around {
+        let further = |cells: [Cells; 4]| {
+            let beside = |side: Side| cells[side as usize].beside(side);
+            Side::ALL.map(beside)
+        };
+        let next = Hand::ALL.map(|hand| further([state.held(hand); 4]));
+        Around {
+            next,
+            behind: next.map(further),
+        }
+    }
+}
+
 /// For every hand, the empty cells in which it is excluded with reach 0.
-fn direct(state: &State) -> PerHand {
+fn direct(state: &State, around: &Around) -> PerHand {
     Hand::ALL.map(|hand| {
-        let held = state.held(hand);
-        let [left, right, up, down] = Side::ALL.map(|side| held.beside(side));
-        let triple = left.beside(Side::Left) & left
+        let [left, right, up, down] = around.next[hand.index()];
+        let behind = around.behind[hand.index()];
+        let triple = behind[Side::Left as usize] & left
             | left & right
-            | right & right.beside(Side::Right)
-            | up.beside(Side::Up) & up
+            | right & behind[Side::Right as usize]
+            | behind[Side::Up as usize] & up
             | up & down
-            | down & down.beside(Side::Down);
+            | down & behind[Side::Down as usize];
         let differ = state.differ(Side::Left) & left
             | state.differ(Side::Right) & right
             | state.differ(Side::Up) & up
             | state.differ(Side::Down) & down;
-        let [rows, cols] = lines_with(state, hand, |count| count >= state.quota());
-        let quota = Cells::of_rows(rows) | Cells::of_cols(cols);
+        let full = state.full(hand);
+        let quota = full.rows() | full.cols();
         (state.marked(hand) | quota | triple | differ) & state.empty()
     })
 }
 
 /// For every hand, the cells in which `pair-quota` or `pair-capped` excludes
 /// it, whether or not something of reach 0 does as well.
-fn pairs(state: &State) -> PerHand {
-    let empty = state.empty();
+fn pairs(state: &State, around: &Around) -> PerHand {
+    // The pair is the cell and its empty neighbour on the side.
+    let pairs = Side::ALL.map(|side| state.links(side, 0) & state.empty().beside(side));
     Hand::ALL.map(|hand| {
-        let held = state.held(hand);
-        let [rows, cols] = lines_with(state, hand, |count| count + 1 == state.quota());
-        let (rows, cols) = (Cells::of_rows(rows), Cells::of_cols(cols));
+        let lacking = state.lacking(hand);
+        let (rows, cols) = (lacking.rows(), lacking.cols());
+        let (next, behind) = (&around.next[hand.index()], &around.behind[hand.index()]);
         let mut found = Cells::EMPTY;
         for side in Side::ALL {
-            // The pair is the cell and its neighbour on the side. The cells
-            // next to the two are the one across the cell and the one two
-            // steps away on the side.
-            let pair = state.links(side, 0) & empty.beside(side);
+            // The cells next to the two are the one across the cell and the
+            // one two steps away on the side.
             let lacking = if side.is_in_row() { rows } else { cols };
-            let capped = held.beside(side.opposite()) | held.beside(side).beside(side);
-            found |= pair & (lacking | capped);
+            let capped = next[side.opposite() as usize] | behind[side as usize];
+            found |= pairs[side as usize] & (lacking | capped);
         }
         found
     })
@@ -331,17 +421,6 @@ fn linked(state: &State, round: &PerHand) -> PerHand {
     found
 }
 
-/// The rows and the columns, each as a set of numbers, that hold `hand` as
-/// often as `asked` wants.
-fn lines_with(state: &State, hand: Hand, asked: impl Fn(u8) -> bool) -> [u16; 2] {
-    let numbers = |line: fn(u8) -> Line| {
-        (0..state.size())
-            .filter(|&number| asked(state.count(line(number), hand)))
-            .fold(0, |set, number| set | 1 << number)
-    };
-    [numbers(Line::Row), numbers(Line::Col)]
-}
-
 /// The first derivation of reach 0 for `hand` in the empty cell `cell`.
 fn direct_derivation(state: &State, cell: Cell, hand: Hand) -> Option<Derivation> {
     if state.marked(hand).contains(cell) {
@@ -349,8 +428,8 @@ fn direct_derivation(state: &State, cell: Cell, hand: Hand) -> Option<Derivation
     }
     let holds = |cell: Cell| state.held(hand).contains(cell);
     let lines = cell.lines();
-    let full = |line: &Line| state.count(*line, hand) >= state.quota();
-    if let Some(line) = lines.into_iter().find(full) {
+    let full = state.full(hand);
+    if let Some(line) = lines.into_iter().find(|&line| full.contains(line)) {
         return Some(Derivation::Quota { line });
     }
     for line in lines {
@@ -382,8 +461,9 @@ fn pair_derivation(state: &State, cell: Cell, hand: Hand) -> Option<Derivation> 
     let pairs = cell.edges(state.size()).filter(|&edge| {
         state.sign(edge) == Some(Sign::Same) && state.empty().contains(across(edge, cell))
     });
-    let lacking = |edge: &Edge| state.count(edge.line(), hand) + 1 == state.quota();
-    if let Some(edge) = pairs.clone().find(lacking) {
+    let lacking = state.lacking(hand);
+    let has_room_for_one = |edge: &Edge| lacking.contains(edge.line());
+    if let Some(edge) = pairs.clone().find(has_room_for_one) {
         return Some(Derivation::PairQuota { edge });
     }
     pairs.into_iter().find_map(|edge| {

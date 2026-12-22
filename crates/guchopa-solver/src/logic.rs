@@ -48,11 +48,14 @@
 //! eliminations along as [`Marks`]. Two of these techniques speak of the
 //! [`Unit`]s of a line, the empty cells that signs tie together.
 //!
-//! The solver knows the first ten techniques of
-//! [`Technique::THREE_HAND_LADDER`] so far and not the two what-ifs. A
-//! puzzle that needs one is left unsolved and has no rating. Hints and the
-//! comfort condition do not know this game yet and refuse it with
-//! [`Unsupported`].
+//! A what-if of this game rules the assumed hand out and leaves the cell
+//! with the others. It follows the techniques of the easy and the medium
+//! tier, and it can also end in a cell without a hand or in a line without
+//! enough places for a hand; what is excluded then is written out in its
+//! [`Contradiction`].
+//!
+//! Hints and the comfort condition do not know this game yet and refuse it
+//! with [`Unsupported`].
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -82,7 +85,7 @@ pub use step::{
 use chain::{Refutation, Search};
 use state::{State, other};
 use techniques::Instance;
-use three::Sheet;
+use three::{Driver, Sheet};
 
 /// What a [`LogicSolver`] is allowed to do.
 ///
@@ -128,6 +131,36 @@ impl Default for LogicConfig {
             long_chain: step::LONG_CHAIN,
             max_completions: step::MAX_COMPLETIONS,
             max_fits: step::MAX_FITS,
+        }
+    }
+}
+
+impl LogicConfig {
+    /// Whether the configuration allows `technique`.
+    fn allows(&self, technique: Technique) -> bool {
+        technique.difficulty() <= self.max_tier
+    }
+
+    /// The longest chain of a what-if that the configuration allows, or
+    /// `None` when it allows no what-if at all.
+    fn longest_chain(&self) -> Option<usize> {
+        let short = usize::from(self.short_chain);
+        let long = usize::from(self.long_chain);
+        if self.allows(Technique::WhatIfLong) {
+            Some(short.max(long))
+        } else if self.allows(Technique::WhatIfShort) {
+            Some(short)
+        } else {
+            None
+        }
+    }
+
+    /// The technique of a what-if of the length `length`.
+    fn what_if(&self, length: usize) -> Technique {
+        if length <= usize::from(self.short_chain) {
+            Technique::WhatIfShort
+        } else {
+            Technique::WhatIfLong
         }
     }
 }
@@ -186,10 +219,6 @@ impl LogicSolver {
     /// never gets that far, and one without a solution ends on a board
     /// that breaks a rule or where no technique applies.
     ///
-    /// A puzzle of the three-hand game that needs a what-if, which the
-    /// solver does not know in that game yet, ends in the same way, on the
-    /// board where the what-if is needed.
-    ///
     /// # Errors
     ///
     /// Does not fail: the solver knows techniques of both games. The error
@@ -200,8 +229,8 @@ impl LogicSolver {
             Hands::Two => self.run(puzzle, |found, state, search| {
                 steps.push(self.step(found, state, search));
             }),
-            Hands::Three => three::run(puzzle, &self.config, |sheet, instance| {
-                steps.push(sheet.step(instance));
+            Hands::Three => Driver::new(puzzle, self.config).run(|driver, sheet, found| {
+                steps.push(driver.step(sheet, found));
             }),
         };
         let difficulty = solution.as_ref().map(|_| {
@@ -229,7 +258,7 @@ impl LogicSolver {
     pub fn solvable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
         let solution = match puzzle.rules().hands {
             Hands::Two => self.run(puzzle, |_, _, _| ()),
-            Hands::Three => three::run(puzzle, &self.config, |_, _| ()),
+            Hands::Three => Driver::new(puzzle, self.config).run(|_, _, _| ()),
         };
         Ok(solution.is_some())
     }
@@ -289,8 +318,9 @@ impl LogicSolver {
             Hands::Two => self.step_on(puzzle, placed, false),
             Hands::Three => {
                 let mut sheet = Sheet::new(puzzle, placed, marks);
-                let first = sheet.first(&self.config);
-                first.map(|instance| sheet.step(&instance))
+                let mut driver = Driver::new(puzzle, self.config);
+                let first = driver.first(&mut sheet);
+                first.map(|found| driver.step(&sheet, &found))
             }
         })
     }
@@ -376,8 +406,7 @@ impl LogicSolver {
         let found = match self.first(&state, &mut search) {
             Some(found) => found,
             None => {
-                let allowed = Technique::WhatIfLong.difficulty() <= self.config.max_tier;
-                if !(any_chain && allowed) {
+                if !(any_chain && self.config.allows(Technique::WhatIfLong)) {
                     return None;
                 }
                 // Longer than every chain that `first` looked for, so the
@@ -432,23 +461,8 @@ impl LogicSolver {
         if let Some(instance) = first {
             return Some(Found::Line(instance));
         }
-        let refutation = search.shortest(state, self.longest_chain()?)?;
+        let refutation = search.shortest(state, self.config.longest_chain()?)?;
         Some(Found::WhatIf(refutation))
-    }
-
-    /// The longest chain of a what-if that the configuration allows, or
-    /// `None` when it allows no what-if at all.
-    fn longest_chain(&self) -> Option<usize> {
-        let allows = |technique: Technique| technique.difficulty() <= self.config.max_tier;
-        let short = usize::from(self.config.short_chain);
-        let long = usize::from(self.config.long_chain);
-        if allows(Technique::WhatIfLong) {
-            Some(short.max(long))
-        } else if allows(Technique::WhatIfShort) {
-            Some(short)
-        } else {
-            None
-        }
     }
 
     /// The step that `found` makes on the board of `state`, where the
@@ -456,21 +470,14 @@ impl LogicSolver {
     fn step(&self, found: &Found, state: &State, search: &mut Search<'_>) -> Step {
         match found {
             Found::Line(instance) => instance.step(),
-            Found::WhatIf(refutation) => {
-                let short = refutation.length <= usize::from(self.config.short_chain);
-                Step {
-                    technique: if short {
-                        Technique::WhatIfShort
-                    } else {
-                        Technique::WhatIfLong
-                    },
-                    actions: vec![Action::Place {
-                        cell: refutation.cell,
-                        hand: other(refutation.assumed),
-                    }],
-                    reason: search.reason(state, refutation),
-                }
-            }
+            Found::WhatIf(refutation) => Step {
+                technique: self.config.what_if(refutation.length),
+                actions: vec![Action::Place {
+                    cell: refutation.cell,
+                    hand: other(refutation.assumed),
+                }],
+                reason: search.reason(state, refutation),
+            },
         }
     }
 }

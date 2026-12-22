@@ -24,10 +24,13 @@ pub(super) fn scan(state: &State, visit: Visit<'_>) -> ControlFlow<()> {
     });
     for line in Line::all(state.size()) {
         let half_placed = match line {
-            Line::Row(_) => rows.line(line),
-            Line::Col(_) => cols.line(line),
+            Line::Row(_) => rows,
+            Line::Col(_) => cols,
         };
-        for slot in bits(half_placed) {
+        if half_placed.is_empty() {
+            continue;
+        }
+        for slot in bits(half_placed.line(line)) {
             for (from, to) in [(slot, slot + 1), (slot + 1, slot)] {
                 let cell = line.cell(from);
                 if let Some(hand) = state.get(cell) {

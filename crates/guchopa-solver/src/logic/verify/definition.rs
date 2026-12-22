@@ -72,8 +72,7 @@ pub fn first_step(puzzle: &Puzzle, placed: &Grid, config: &LogicConfig) -> Optio
 /// The step of [`first_step`] on a board on which earlier steps have ruled
 /// out the hands of `marks`.
 ///
-/// The two-hand game has no marks, and none are read there. For the
-/// three-hand game this follows the techniques that the solver knows.
+/// The two-hand game has no marks, and none are read there.
 ///
 /// # Panics
 ///
@@ -86,8 +85,8 @@ pub fn first_step_with_marks(
     config: &LogicConfig,
 ) -> Option<Step> {
     if puzzle.rules().hands == Hands::Three {
-        let mut steps = instances_with_marks(puzzle, placed, marks, config);
-        return (!steps.is_empty()).then(|| steps.swap_remove(0));
+        let known = Known::new(puzzle, placed, marks).unwrap_or_else(|error| panic!("{error}"));
+        return three::definition::first_step(known, config);
     }
     assert_eq!(
         placed.size(),

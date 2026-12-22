@@ -15,13 +15,13 @@ use crate::logic::techniques::bits;
 /// The number of bits of a word that one row takes. A row of the largest
 /// board has fewer cells, so the last bits of every row stay free and a
 /// shift by a column cannot carry a cell into another row unseen.
-const ROW_BITS: usize = 16;
+pub(super) const ROW_BITS: usize = 16;
 
 /// The number of rows that share a word.
-const ROWS: usize = 4;
+pub(super) const ROWS: usize = 4;
 
 /// The number of words of a set.
-const WORDS: usize = 3;
+pub(super) const WORDS: usize = 3;
 
 /// The size of the largest board that a set has room for.
 pub(crate) const MAX_SIZE: u8 = (ROWS * WORDS) as u8;
@@ -40,7 +40,16 @@ const _: () = {
 };
 
 /// The first bit of every row of a word.
-const FIRST_COL: u64 = 0x0001_0001_0001_0001;
+pub(super) const FIRST_COL: u64 = 0x0001_0001_0001_0001;
+
+/// The first bits of the four rows of a word, side by side. No other bit of
+/// `word` may be set.
+pub(super) fn gathered(word: u64) -> u16 {
+    // The product brings the four bits, which stand 16 apart, into the bits
+    // 48 to 51, and no two of its other terms meet, so nothing is carried
+    // into these.
+    (word.wrapping_mul(0x0001_0002_0004_0008) >> 48) as u16 & 0xf
+}
 
 /// A side of a cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +131,24 @@ impl Cells {
         Cells(std::array::from_fn(|word| self.0[word] & !other.0[word]))
     }
 
+    /// The words of the set.
+    pub(super) fn words(self) -> [u64; WORDS] {
+        self.0
+    }
+
+    /// The cells at `positions` in `line`.
+    pub(crate) fn at(line: Line, positions: u16) -> Cells {
+        match line {
+            Line::Row(row) => {
+                let row = usize::from(row);
+                let mut cells = Cells::EMPTY;
+                cells.0[row / ROWS] = u64::from(positions) << (ROW_BITS * (row % ROWS));
+                cells
+            }
+            Line::Col(col) => Cells::of_rows(positions) & Cells::of_cols(1 << col),
+        }
+    }
+
     /// The positions in `line` of the cells of the set.
     pub(crate) fn line(self, line: Line) -> u16 {
         match line {
@@ -130,15 +157,8 @@ impl Cells {
                 (self.0[row / ROWS] >> (ROW_BITS * (row % ROWS))) as u16
             }
             Line::Col(col) => {
-                // The bits of the column stand 16 apart in a word. The
-                // product brings the four of them side by side, into the
-                // bits 48 to 51, and no two of its other terms meet, so
-                // nothing is carried into these.
-                let gathered = |word: u64| {
-                    let column = word >> col & FIRST_COL;
-                    (column.wrapping_mul(0x0001_0002_0004_0008) >> 48) as u16 & 0xf
-                };
-                let [top, middle, bottom] = self.0.map(gathered);
+                let part = |word: u64| gathered(word >> col & FIRST_COL);
+                let [top, middle, bottom] = self.0.map(part);
                 top | middle << ROWS | bottom << (2 * ROWS)
             }
         }
@@ -159,6 +179,15 @@ impl Cells {
     /// to the last row that a set has room for.
     pub(crate) fn of_cols(cols: u16) -> Cells {
         Cells([u64::from(cols) * FIRST_COL; WORDS])
+    }
+
+    /// Every cell of `line`, up to the last position that a set has room
+    /// for.
+    pub(crate) fn of_line(line: Line) -> Cells {
+        match line {
+            Line::Row(row) => Cells::of_rows(1 << row),
+            Line::Col(col) => Cells::of_cols(1 << col),
+        }
     }
 
     /// The cells whose neighbour on `side` is in the set.
@@ -194,15 +223,20 @@ impl Cells {
 
     /// Iterates over the cells of the set in row-major order.
     pub(crate) fn iter(self) -> impl Iterator<Item = Cell> {
-        self.0.into_iter().enumerate().flat_map(|(word, mut rest)| {
-            std::iter::from_fn(move || {
-                (rest != 0).then(|| {
-                    let bit = rest.trailing_zeros() as usize;
-                    rest &= rest - 1;
-                    let row = ROWS * word + bit / ROW_BITS;
-                    Cell::new(row as u8, (bit % ROW_BITS) as u8)
-                })
-            })
+        let mut rest = self.0;
+        let mut index = 0;
+        std::iter::from_fn(move || {
+            while index < WORDS {
+                let word = &mut rest[index];
+                if *word != 0 {
+                    let bit = word.trailing_zeros() as usize;
+                    *word &= *word - 1;
+                    let row = ROWS * index + bit / ROW_BITS;
+                    return Some(Cell::new(row as u8, (bit % ROW_BITS) as u8));
+                }
+                index += 1;
+            }
+            None
         })
     }
 }
@@ -305,6 +339,9 @@ mod tests {
             for _ in 0..40 {
                 let (cells, listed) = drawn(&mut rng, n);
                 for line in Line::all(n) {
+                    // The way there and back, and the whole line at once.
+                    let part = Cells::at(line, cells.line(line));
+                    assert_eq!(part, cells & Cells::of_line(line), "{line:?}");
                     let expected = (0..n)
                         .filter(|&pos| listed.contains(&line.cell(pos)))
                         .fold(0, |set, pos| set | 1 << pos);

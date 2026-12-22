@@ -24,8 +24,8 @@ Two games share the engine:
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
   for "this side wins". The core types support this game from the start, and the logic solver
-  knows a part of its techniques; a component that does not implement it yet must reject it with
-  an explicit error and never answer wrongly.
+  solves and rates it; a component that does not implement it yet must reject it with an explicit
+  error and never answer wrongly.
 
 ## Architecture
 
@@ -233,7 +233,18 @@ caller comes in as a callback, so the crate needs no random number generator.
   as it is, `scan`, which goes through the whole board for one technique, and `Instance`, a
   small value whose reason is written out from the state and the table that it was found on. An
   instance puts hands into cells and rules hands out; `actions` lists both in their order.
-  `three.rs` itself has the `Sheet`, a state with its table, and the driver.
+  `lines.rs` has `Lines`, a set of lines, and `Tally`, which counts the cells of a set in all
+  lines at once; `Table::places` answers with it in which lines a hand has no place to spare.
+  `three.rs` itself has the `Sheet`, a state with its table, and the `Driver`.
+- `logic/three/what_if.rs`: the what-if of the three-hand game. As in `logic/chain.rs`, the module
+  documentation is the definition of the search, and behind it stands why each shortcut keeps the
+  result: the hands of a solution are skipped, an assumption is given up when it can no longer
+  beat the best what-if, and a board without a `sign` need not be checked for a rule that the
+  assumed hand breaks by itself. A round is a state with its table made for one look through a
+  sign, and nothing else is carried from round to round. An `Instance` tells its premises, and
+  `Table::named` the placed cells that a certificate names. A change to one of the first five
+  techniques, to their premises or to the length has to keep the arguments true.
+  `what_if/tests.rs` has a board for each point of the definition.
 - `logic/three/techniques/*.rs`: `sign`, the two families `last_hand` and `last_place`, and the
   techniques of a whole line. `units.rs` has the units of a line with the states that are left
   for them and the rule that turns refuted states into actions, which `line_count.rs` and
@@ -271,7 +282,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   states that a count or the fits refute, the fits and the completions, all by trying out one
   possibility after the other. The definition makes the exclusion table cell by cell and hand by
   hand, and its tests hold the table of the solver with every certificate, and every instance in
-  its order, to it. All of this has to stay free of the code of `logic/three/`.
+  its order, to it. `verify/three/chain.rs` replays a what-if, and `definition/what_if.rs` follows
+  every assumption to its end, with every round written down; its tests hold the search to it for
+  every assumption, on the boards of a solver, on parts of a solution with right and wrong marks
+  and on boards that make no sense. All of this has to stay free of the code of `logic/three/`.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact
   solver judge every step; `examples.rs` holds the example puzzles of the documentation and
   `ratings.rs` two puzzles of every tier with their rating and their steps. `certificates.rs`
@@ -285,10 +299,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   wrong entries and with notes as well. `comfort.rs` is described with the module above. The
   generator is a dev-dependency for these tests; it depends on this crate itself, which a
   dev-dependency may do. `three.rs` and `three/` test the three-hand game: `three/examples.txt`
-  has a board for every technique of the ladder with its first step as JSON, also for the
-  what-ifs, which the solver does not know yet, and `three/certificates.rs` brings every
-  instance of every board on the way through a puzzle before the solution, the reader and the
-  definition, and copies of it that are wrong in one detail before the reader. `common.rs`
+  has a board for every technique of the ladder and for every kind of contradiction with its first
+  step as JSON, `three/ratings.rs` has puzzles of every tier with their steps, `three/driver.rs`
+  compares the solver with the definition under every cap and other limits on a what-if, and
+  `three/certificates.rs` brings every instance and every what-if of every board on the way
+  through a puzzle before the solution, the reader and the definition, and copies of it that are
+  wrong in one detail before the reader. `common.rs`
   makes the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`,
   and not with `generate`: they are minimal for the uniqueness alone, so some of them are
   beyond the techniques, which the tests need and which `generate` never returns.
@@ -300,10 +316,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   compares them with such lines of another implementation. After a change to the three-hand
   solver, compare it on many puzzles.
 
-The solver applies all fourteen techniques of the two-hand game and the first ten of the twelve
-of the three-hand game, all but the two what-ifs. The limits of `LogicConfig` are a short chain of
-at most 4 deductions, a long chain of at most 12, at most 3 completions in a `line-enumeration`
-or a `line-fit` and at most 3 fits in a `hand-fit`.
+The solver applies all fourteen techniques of the two-hand game and all twelve of the three-hand
+game. The limits of `LogicConfig` are a short chain of at most 4 deductions, a long chain of at
+most 12, at most 3 completions in a `line-enumeration` or a `line-fit` and at most 3 fits in a
+`hand-fit`. `chain_length` in `logic/step.rs` is the length that the limits are about: the
+deductions of a chain, and one more for a what-if with three hands that ends in a cell without a
+hand or in a line without enough places.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
 `testing`, so `cargo test` and `cargo clippy --all-targets` always cover the JSON shapes and the

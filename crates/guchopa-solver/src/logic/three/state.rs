@@ -1,9 +1,12 @@
 //! The state of a solution of the three-hand game: the placed cells and the
 //! marks, with the signs of the puzzle.
 
+use std::rc::Rc;
+
 use guchopa_core::{Cell, Dir, Edge, Grid, Hand, Hands, Line, Puzzle, Sign};
 
 use super::cells::{Cells, MAX_SIZE, Side};
+use super::lines::Lines;
 use crate::logic::Marks;
 
 /// The largest number of lines of a board.
@@ -94,7 +97,8 @@ impl SignSets {
 ///
 /// Everything else that the techniques look at follows from it, which is
 /// the business of the [`Table`](super::table::Table). A state is a few
-/// hundred bytes without a pointer, so copying it allocates nothing.
+/// hundred bytes, and its copies share the signs, so copying it allocates
+/// nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct State {
     n: u8,
@@ -109,7 +113,14 @@ pub(crate) struct State {
     marked: PerHand,
     /// How often every line holds each hand, in the order of [`Line::all`].
     counts: [[u8; 3]; MAX_LINES],
-    signs: SignSets,
+    /// For every hand, the lines that hold it as often as a full line does
+    /// or more often.
+    full: [Lines; 3],
+    /// For every hand, the lines that need it exactly once more.
+    lacking: [Lines; 3],
+    /// Whether some line holds a hand more often than a full line does.
+    overfull: bool,
+    signs: Rc<SignSets>,
 }
 
 impl State {
@@ -138,7 +149,10 @@ impl State {
             empty: Cells::of_rows(within) & Cells::of_cols(within),
             marked: [Cells::EMPTY; 3],
             counts: [[0; 3]; MAX_LINES],
-            signs: SignSets::new(puzzle),
+            full: [Lines::default(); 3],
+            lacking: [Lines::default(); 3],
+            overfull: false,
+            signs: Rc::new(SignSets::new(puzzle)),
         };
         for (cell, hand) in placed.filled() {
             state.place(cell, hand);
@@ -182,6 +196,17 @@ impl State {
     /// How often `line` holds `hand` so far.
     pub(crate) fn count(&self, line: Line, hand: Hand) -> u8 {
         self.counts[line.index(self.n)][hand.index()]
+    }
+
+    /// The lines that hold `hand` as often as a full line does, or more
+    /// often.
+    pub(crate) fn full(&self, hand: Hand) -> Lines {
+        self.full[hand.index()]
+    }
+
+    /// The lines that need `hand` exactly once more.
+    pub(crate) fn lacking(&self, hand: Hand) -> Lines {
+        self.lacking[hand.index()]
     }
 
     /// How many times more `line` needs `hand` to be full. A line that holds
@@ -253,14 +278,51 @@ impl State {
         Some(turned(hand, steps))
     }
 
+    /// Whether the placed cells break a rule: three equal hands in a row, a
+    /// hand too many in a line, or a broken sign.
+    pub(crate) fn breaks_a_rule(&self) -> bool {
+        if self.overfull {
+            return true;
+        }
+        let placed = self.held[0] | self.held[1] | self.held[2];
+        let mut broken = Cells::EMPTY;
+        for side in [Side::Right, Side::Down] {
+            // For every hand, the cells whose neighbour on the side holds it.
+            let beside = self.held.map(|held| held.beside(side));
+            for (held, beside) in self.held.into_iter().zip(beside) {
+                let pair = held & beside;
+                broken |= pair & pair.beside(side) | pair & self.differ(side);
+            }
+            let both = placed & (beside[0] | beside[1] | beside[2]);
+            for steps in 0..3 {
+                let kept = |hand: usize| self.held[hand] & beside[(hand + steps) % 3];
+                let kept = kept(0) | kept(1) | kept(2);
+                broken |= (self.links(side, steps) & both).without(kept);
+            }
+        }
+        !broken.is_empty()
+    }
+
     /// Puts `hand` into `cell`, which has to be empty.
     pub(crate) fn place(&mut self, cell: Cell, hand: Hand) {
         debug_assert!(cell.is_inside(self.n), "the cell is outside the board");
         debug_assert!(self.empty.contains(cell), "the cell is placed already");
         self.held[hand.index()].insert(cell);
         self.empty.remove(cell);
+        let hand = hand.index();
         for line in cell.lines() {
-            self.counts[line.index(self.n)][hand.index()] += 1;
+            let count = &mut self.counts[line.index(self.n)][hand];
+            *count += 1;
+            // The quota is 2 at least, so a line without the hand is in
+            // neither of the two sets.
+            if *count + 1 == self.quota {
+                self.lacking[hand].insert(line);
+            } else if *count == self.quota {
+                self.lacking[hand].remove(line);
+                self.full[hand].insert(line);
+            } else if *count > self.quota {
+                self.overfull = true;
+            }
         }
     }
 
@@ -285,7 +347,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
-    use guchopa_core::Signs;
+    use guchopa_core::{Signs, Violation, violations};
 
     use super::*;
     use crate::testing::{Lcg, THREE, scattered};
@@ -312,7 +374,11 @@ mod tests {
                 for line in Line::all(n) {
                     for hand in Hand::ALL {
                         let holding = givens.line(line).filter(|&held| held == Some(hand));
-                        assert_eq!(usize::from(state.count(line, hand)), holding.count());
+                        let count = holding.count();
+                        assert_eq!(usize::from(state.count(line, hand)), count);
+                        let quota = usize::from(n / 3);
+                        assert_eq!(state.full(hand).contains(line), count >= quota);
+                        assert_eq!(state.lacking(hand).contains(line), count + 1 == quota);
                     }
                 }
                 for edge in Edge::all(n) {
@@ -382,6 +448,55 @@ mod tests {
         let puzzle = Puzzle::new(THREE, Grid::new(6), Signs::new(6)).unwrap();
         let state = State::new(&puzzle, &Grid::new(6), &Marks::new(6));
         assert_eq!(state.forced(edges[0], edges[0].first(), R), None);
+    }
+
+    #[test]
+    fn a_board_breaks_a_rule_when_the_core_says_so() {
+        let mut rng = Lcg(6);
+        // The boards that break no rule, and those that break one kind of
+        // rule and no other: three in a row, a quota, a sign.
+        let mut seen = [0; 4];
+        for n in [6, 9, 12] {
+            for _ in 0..400 {
+                let puzzle = scattered(&mut rng, n, 25, 10);
+                let state = State::new(&puzzle, puzzle.givens(), &Marks::new(n));
+                let broken = violations(&puzzle, puzzle.givens());
+                assert_eq!(state.breaks_a_rule(), !broken.is_empty(), "{puzzle}");
+                let kind = |violation: &Violation| match violation {
+                    Violation::Triple { .. } => 1,
+                    Violation::Quota { .. } => 2,
+                    Violation::Sign { .. } => 3,
+                };
+                let first = broken.first().map_or(0, kind);
+                if broken.iter().all(|violation| kind(violation) == first) {
+                    seen[first] += 1;
+                }
+            }
+        }
+        assert!(seen.iter().all(|&count| count > 10), "{seen:?}");
+
+        // Every sign breaks for the pairs of hands that it does not allow,
+        // whichever way it lies.
+        for edge in [
+            Edge::new(Cell::new(2, 3), Dir::Right),
+            Edge::new(Cell::new(3, 5), Dir::Down),
+        ] {
+            for sign in Sign::ALL {
+                for (first, second) in Hand::ALL
+                    .into_iter()
+                    .flat_map(|a| Hand::ALL.map(|b| (a, b)))
+                {
+                    let mut puzzle = Puzzle::new(THREE, Grid::new(6), Signs::new(6)).unwrap();
+                    puzzle.set_sign(edge, Some(sign)).unwrap();
+                    let mut state = State::new(&puzzle, &Grid::new(6), &Marks::new(6));
+                    state.place(edge.first(), first);
+                    assert!(!state.breaks_a_rule());
+                    state.place(edge.second(), second);
+                    let kept = sign.allows(first, second, Hands::Three);
+                    assert_eq!(state.breaks_a_rule(), !kept, "{first} {sign} {second}");
+                }
+            }
+        }
     }
 
     #[test]

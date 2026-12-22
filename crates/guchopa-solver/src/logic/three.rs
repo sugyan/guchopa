@@ -13,6 +13,7 @@
 //!
 //! - [`cells`]: sets of cells of a board, on which everything below works,
 //!   and the four sides of a cell.
+//! - [`lines`]: sets of lines, and how many cells of a set every line has.
 //! - [`state`]: the [`State`], which is what the solver carries from step
 //!   to step: the placed cells and the marks, which are the eliminations of
 //!   the earlier steps.
@@ -21,9 +22,11 @@
 //!   anew for every state, as far as a technique looks.
 //! - [`techniques`]: the scan of every technique, which reports its
 //!   instances in the order of the solver, and the [`Instance`].
+//! - [`what_if`]: the search for the what-if of a board, which the solver
+//!   asks for where no technique has an instance.
 //! - this module: the [`Sheet`], a state together with its table, and the
-//!   driver, which takes the first instance of the cheapest technique,
-//!   applies it and starts over.
+//!   [`Driver`], which takes the first instance of the cheapest technique,
+//!   or else the shortest what-if, applies it and starts over.
 //!
 //! # The order of the instances
 //!
@@ -32,15 +35,8 @@
 //! `sign` by line, the rows before the columns, and position; the
 //! `last-hand` forms by cell in row-major order; the `last-place` forms,
 //! `line-count` and `hand-fit` by line and then by hand; `line-fit` by line.
-//! The step of the solver is the first instance in this order.
-//!
-//! # What is missing
-//!
-//! The solver knows the first ten techniques of
-//! [`Technique::THREE_HAND_LADDER`](super::Technique::THREE_HAND_LADDER),
-//! which conclude from the board as it is, and not the two what-ifs. On a
-//! board where only these have something to say it stops, as it does under a
-//! cap that leaves them out, and the puzzle has no rating.
+//! The step of the solver is the first instance in this order. The what-ifs
+//! have an order of their own.
 
 use std::ops::ControlFlow;
 
@@ -48,9 +44,10 @@ use guchopa_core::{Grid, Puzzle, Solution};
 
 use super::LogicConfig;
 use super::marks::Marks;
-use super::step::Step;
+use super::step::{Action, Step};
 
 pub(super) mod cells;
+pub(super) mod lines;
 #[cfg(test)]
 mod oracle;
 pub(super) mod state;
@@ -58,12 +55,12 @@ pub(super) mod table;
 pub(super) mod techniques;
 #[cfg(test)]
 pub(super) mod testing;
-
-pub(super) use techniques::Instance;
+pub(super) mod what_if;
 
 use state::State;
 use table::Table;
-use techniques::{Limits, ON_BOARD, Visit};
+use techniques::{Instance, Limits, ON_BOARD, Visit};
+use what_if::{Refutation, Search};
 
 /// A state with its exclusion table: what a player has on the sheet of
 /// paper in front of them.
@@ -129,30 +126,89 @@ impl Sheet {
         instance.step(&self.state, &self.table)
     }
 
-    /// Does what an instance of this sheet says.
-    fn apply(&mut self, instance: &Instance) {
-        instance.apply(&mut self.state);
+    /// Does what was found on this sheet.
+    fn apply(&mut self, found: &Found) {
+        match found {
+            Found::OnBoard(instance) => instance.apply(&mut self.state),
+            Found::WhatIf(refutation) => self.state.mark(refutation.cell, refutation.assumed),
+        }
         self.table.clear();
     }
 }
 
-/// Applies one step after the other to the givens of `puzzle`, each time
-/// the first one that the solver finds within `config`, and calls `record`
-/// with each and with the sheet that it was found on. Returns the solution
-/// when the board is full and solves the puzzle.
-pub(super) fn run(
-    puzzle: &Puzzle,
-    config: &LogicConfig,
-    mut record: impl FnMut(&Sheet, &Instance),
-) -> Option<Solution> {
-    let mut sheet = Sheet::new(puzzle, puzzle.givens(), &Marks::new(puzzle.size()));
-    while !sheet.state.is_full() {
-        let instance = sheet.first(config)?;
-        record(&sheet, &instance);
-        // An instance fills an empty cell or takes away one of the hands
-        // that an empty cell has left, so this ends.
-        sheet.apply(&instance);
+/// What the solver finds to do on a board.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Found {
+    /// An instance of a technique that concludes from the board as it is.
+    OnBoard(Instance),
+    /// A hand that a cell cannot hold, because it leads to a
+    /// contradiction.
+    WhatIf(Refutation),
+}
+
+/// The solver on its way through the boards of one puzzle.
+#[derive(Debug)]
+pub(super) struct Driver<'a> {
+    puzzle: &'a Puzzle,
+    config: LogicConfig,
+    search: Search<'a>,
+}
+
+impl<'a> Driver<'a> {
+    /// The solver with the configuration `config` on boards of `puzzle`.
+    pub(super) fn new(puzzle: &'a Puzzle, config: LogicConfig) -> Driver<'a> {
+        Driver {
+            puzzle,
+            config,
+            search: Search::new(puzzle),
+        }
     }
-    let solution = Solution::new(puzzle.rules(), &sheet.state.to_grid()).ok();
-    solution.filter(|solution| solution.satisfies(puzzle))
+
+    /// What the solver does first on the board, among the techniques that
+    /// the configuration allows: the first instance in the driver order, or
+    /// else the shortest what-if.
+    pub(super) fn first(&mut self, sheet: &mut Sheet) -> Option<Found> {
+        if let Some(instance) = sheet.first(&self.config) {
+            return Some(Found::OnBoard(instance));
+        }
+        let limit = self.config.longest_chain()?;
+        self.search.shortest(sheet, limit).map(Found::WhatIf)
+    }
+
+    /// The step that `found` makes on the board of `sheet`, where the solver
+    /// found it.
+    pub(super) fn step(&mut self, sheet: &Sheet, found: &Found) -> Step {
+        match found {
+            Found::OnBoard(instance) => sheet.step(instance),
+            Found::WhatIf(refutation) => Step {
+                technique: self.config.what_if(refutation.length),
+                actions: vec![Action::Eliminate {
+                    cell: refutation.cell,
+                    hand: refutation.assumed,
+                }],
+                reason: self.search.reason(sheet, refutation),
+            },
+        }
+    }
+
+    /// Applies one step after the other to the givens of the puzzle, each
+    /// time the first one that the solver finds, and calls `record` with
+    /// each and with the sheet that it was found on. Returns the solution
+    /// when the board is full and solves the puzzle.
+    pub(super) fn run(
+        &mut self,
+        mut record: impl FnMut(&mut Driver<'a>, &Sheet, &Found),
+    ) -> Option<Solution> {
+        let puzzle = self.puzzle;
+        let mut sheet = Sheet::new(puzzle, puzzle.givens(), &Marks::new(puzzle.size()));
+        while !sheet.state.is_full() {
+            let found = self.first(&mut sheet)?;
+            record(self, &sheet, &found);
+            // A step fills an empty cell or takes away one of the hands
+            // that an empty cell has left, so this ends.
+            sheet.apply(&found);
+        }
+        let solution = Solution::new(puzzle.rules(), &sheet.state.to_grid()).ok();
+        solution.filter(|solution| solution.satisfies(puzzle))
+    }
 }

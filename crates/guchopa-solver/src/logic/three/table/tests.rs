@@ -6,7 +6,9 @@
 use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
 
 use super::*;
+use crate::logic::Marks;
 use crate::logic::three::testing::{cell, down, linked, quota, right, state};
+use crate::testing::{Lcg, scattered};
 
 /// The exclusion table of a board.
 struct Drawn {
@@ -546,4 +548,97 @@ fn a_level_counts_the_exclusions_up_to_its_reach() {
     assert_eq!(Level::Full.below(), Some(Level::Near));
     assert_eq!(Level::Near.below(), Some(Level::Direct));
     assert_eq!(Level::Direct.below(), None);
+}
+
+#[test]
+fn a_certificate_names_the_placed_cells_that_it_rests_on() {
+    /// The cells that `why`, a certificate against a hand in `cell`, names.
+    fn told(cell: Cell, why: &Exclusion) -> Vec<Cell> {
+        match why {
+            Exclusion::Noted => vec![],
+            Exclusion::Quota { cells, .. } | Exclusion::PairQuota { cells, .. } => cells.clone(),
+            Exclusion::Triple { cells } => cells.to_vec(),
+            Exclusion::Differ { edge } => vec![across(*edge, cell)],
+            Exclusion::PairCapped { cap, .. } => vec![*cap],
+            Exclusion::Linked { via, why, .. } => told(*via, why),
+        }
+    }
+    let mut rng = Lcg(7);
+    let mut kinds = [0; 7];
+    for n in [6, 9, 12] {
+        for board in 0..60 {
+            let puzzle = scattered(&mut rng, n, 25, 50);
+            let mut marks = Marks::new(n);
+            for cell in Cell::all(n) {
+                if board % 2 == 0 && rng.chance(10) {
+                    marks.insert(cell, Hand::ALL[rng.below(3)]);
+                }
+            }
+            let state = State::new(&puzzle, puzzle.givens(), &marks);
+            let mut table = Table::default();
+            table.raise(&state, Level::Full);
+            for hand in Hand::ALL {
+                for cell in table.excluded(Level::Full)[hand.index()].iter() {
+                    let why = table.entry(&state, cell, hand).why;
+                    let mut cells = told(cell, &why);
+                    cells.sort();
+                    let named = table.named(&state, cell, hand);
+                    assert!(named.iter().eq(cells), "{why:?}");
+                    let kind = match why {
+                        Exclusion::Noted => 0,
+                        Exclusion::Quota { .. } => 1,
+                        Exclusion::Triple { .. } => 2,
+                        Exclusion::Differ { .. } => 3,
+                        Exclusion::PairQuota { .. } => 4,
+                        Exclusion::PairCapped { .. } => 5,
+                        Exclusion::Linked { .. } => 6,
+                    };
+                    kinds[kind] += 1;
+                }
+            }
+        }
+    }
+    assert!(kinds.iter().all(|&count| count > 20), "{kinds:?}");
+}
+
+#[test]
+fn a_line_has_as_many_places_for_a_hand_as_cells_that_hold_or_can_take_it() {
+    let mut rng = Lcg(8);
+    let (mut tight, mut short) = (0, 0);
+    for n in [6, 9, 12] {
+        for _ in 0..60 {
+            let puzzle = scattered(&mut rng, n, 30, 40);
+            let state = State::new(&puzzle, puzzle.givens(), &Marks::new(n));
+            let mut table = Table::default();
+            table.raise(&state, Level::Full);
+            for level in [Level::Direct, Level::Near, Level::Full] {
+                let places = table.places(&state, level);
+                for line in Line::all(n) {
+                    for hand in Hand::ALL {
+                        let excluded = table.excluded(level)[hand.index()];
+                        let free = state.empty().without(excluded).line(line).count_ones();
+                        let need = u32::from(state.need(line, hand));
+                        let context = format!("{hand} in {line:?} at {level:?}\n{puzzle}");
+                        let is_tight = need > 0 && free == need;
+                        assert_eq!(
+                            places.tight[hand.index()].contains(line),
+                            is_tight,
+                            "{context}"
+                        );
+                        let is_short = free < need;
+                        assert_eq!(
+                            places.short[hand.index()].contains(line),
+                            is_short,
+                            "{context}"
+                        );
+                        tight += usize::from(is_tight);
+                        short += usize::from(is_short);
+                    }
+                }
+                // The second answer is the first one.
+                assert_eq!(table.places(&state, level), places);
+            }
+        }
+    }
+    assert!(tight > 400 && short > 400, "{tight} {short}");
 }

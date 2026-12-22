@@ -1,5 +1,6 @@
-//! The table and the techniques before the exact solver: on boards with one
-//! solution or with many, whatever they say holds in all of them.
+//! The table, the techniques and the what-if before the exact solver: on
+//! boards with one solution or with many, whatever they say holds in all of
+//! them.
 //!
 //! The tests of [`techniques`](super::techniques) do this for a line with
 //! nothing around it. Here the signs lead across the lines, as on the board
@@ -9,9 +10,11 @@ use std::ops::ControlFlow;
 
 use guchopa_core::{Cell, Hand, HandSet, Puzzle, Solution};
 
+use super::Sheet;
 use super::state::State;
 use super::table::{Level, Table};
 use super::techniques::{Limits, ON_BOARD, scan};
+use super::what_if::Search;
 use crate::logic::step::Action;
 use crate::logic::{LogicConfig, Marks};
 use crate::testing::{Lcg, THREE, blur, cut, full_board_of};
@@ -30,6 +33,8 @@ struct Tally {
     exclusions: usize,
     /// The instances by the technique, in the order of [`ON_BOARD`].
     instances: [usize; ON_BOARD.len()],
+    /// The assumptions that a what-if refutes.
+    refuted: usize,
 }
 
 impl Tally {
@@ -73,6 +78,21 @@ impl Tally {
                 *count += 1;
                 ControlFlow::Continue(())
             });
+        }
+
+        let sheet = Sheet::new(puzzle, puzzle.givens(), marks);
+        let mut search = Search::new(puzzle);
+        for cell in state.empty().iter() {
+            for hand in Hand::ALL {
+                if search.explain(&sheet, cell, hand).is_some() {
+                    assert!(
+                        !there(cell).contains(hand),
+                        "{hand} in {cell:?}\n{}",
+                        context()
+                    );
+                    self.refuted += 1;
+                }
+            }
         }
     }
 }
@@ -118,6 +138,7 @@ fn what_is_said_about_a_board_holds_in_all_its_solutions() {
     let small = sweep(&mut rng, 6, 200);
     assert!(small.single > 20 && small.several > 100, "{small:?}");
     assert!(small.exclusions > 5_000, "{small:?}");
+    assert!(small.refuted > 5_000, "{small:?}");
     assert!(small.instances.iter().all(|&count| count > 10), "{small:?}");
     let large = sweep(&mut rng, 9, 20);
     assert!(large.single + large.several > 10, "{large:?}");
@@ -130,6 +151,7 @@ fn what_is_said_about_many_boards_holds_in_all_their_solutions() {
     for (n, boards) in [(6, 20_000), (9, 2_000), (12, 400)] {
         let tally = sweep(&mut rng, n, boards);
         assert!(tally.several > boards / 10, "{n}: {tally:?}");
+        assert!(tally.refuted > 10 * boards, "{n}: {tally:?}");
         assert!(
             tally.instances.iter().all(|&count| count > 0),
             "{n}: {tally:?}"

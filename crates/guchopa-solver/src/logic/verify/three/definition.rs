@@ -6,7 +6,7 @@
 //! with the solver and exists to be compared with. What an instance
 //! concludes is what the reader of the certificates says that follows from
 //! its reason, and every reason that is written down here has to pass that
-//! reader.
+//! reader. The what-ifs are in a module of their own, [`what_if`].
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,9 @@ use guchopa_core::{Cell, Dir, Edge, Hand, Line, Sign};
 use super::units::{self, PerState, Run};
 use super::{Known, View};
 use crate::logic::LogicConfig;
-use crate::logic::step::{Excluded, Exclusion, Reason, Step, Technique, Unit, UnitStatus};
+use crate::logic::step::{Action, Excluded, Exclusion, Reason, Step, Technique, Unit, UnitStatus};
+
+pub(in crate::logic) mod what_if;
 
 /// The techniques that conclude from the board as it is, in the order of
 /// the ladder. The two families of three are told apart by the largest
@@ -101,15 +103,7 @@ pub(in crate::logic::verify) fn instances(known: Known<'_>, config: &LogicConfig
         if technique.difficulty() > config.max_tier {
             continue;
         }
-        let reasons = match scan {
-            Scan::Sign => known.signs(),
-            Scan::LastHand(level) => known.last_hands(&table, level),
-            Scan::LastPlace(level) => known.last_places(&table, level),
-            Scan::LineCount => known.line_counts(&table),
-            Scan::HandFit => known.hand_fits(&table, usize::from(config.max_fits)),
-            Scan::LineFit => known.line_fits(&table, usize::from(config.max_completions)),
-        };
-        for reason in reasons {
+        for reason in known.reasons(&table, scan, config) {
             let conclusion = known
                 .conclude(&reason)
                 .unwrap_or_else(|error| panic!("{reason:?} is no certificate: {error}"));
@@ -123,7 +117,53 @@ pub(in crate::logic::verify) fn instances(known: Known<'_>, config: &LogicConfig
     steps
 }
 
+/// The step that comes first on the board, or `None` when no technique that
+/// `config` allows applies: the first instance, or else the shortest
+/// what-if, if it is short enough.
+pub(in crate::logic::verify) fn first_step(known: Known<'_>, config: &LogicConfig) -> Option<Step> {
+    let mut steps = instances(known, config);
+    if !steps.is_empty() {
+        return Some(steps.swap_remove(0));
+    }
+    if Technique::WhatIfShort.difficulty() > config.max_tier {
+        return None;
+    }
+    // Of several with the same length the first is kept.
+    let shortest = known
+        .refuted()
+        .into_iter()
+        .min_by_key(|what_if| what_if.length)?;
+    let technique = if shortest.length <= usize::from(config.short_chain) {
+        Technique::WhatIfShort
+    } else if shortest.length <= usize::from(config.long_chain) {
+        Technique::WhatIfLong
+    } else {
+        return None;
+    };
+    (technique.difficulty() <= config.max_tier).then(|| Step {
+        technique,
+        actions: vec![Action::Eliminate {
+            cell: shortest.cell,
+            hand: shortest.assumed,
+        }],
+        reason: shortest.reason,
+    })
+}
+
 impl Known<'_> {
+    /// The reason of every instance of the technique `scan`, in the order of
+    /// its scan.
+    fn reasons(&self, table: &Table, scan: Scan, config: &LogicConfig) -> Vec<Reason> {
+        match scan {
+            Scan::Sign => self.signs(),
+            Scan::LastHand(level) => self.last_hands(table, level),
+            Scan::LastPlace(level) => self.last_places(table, level),
+            Scan::LineCount => self.line_counts(table),
+            Scan::HandFit => self.hand_fits(table, usize::from(config.max_fits)),
+            Scan::LineFit => self.line_fits(table, usize::from(config.max_completions)),
+        }
+    }
+
     /// The table, made in rounds. What a round finds is added at its end,
     /// and the first round that finds nothing is the last.
     fn table(&self) -> Table {
