@@ -2,13 +2,17 @@
 //!
 //! A seed, its parameters and the version of the generator name a puzzle
 //! for good, on every platform. These tests notice a change to the stream
-//! of random numbers, to the order of the line table, to the sampler, to
-//! the removal, to the attempts at a difficulty, to an answer of the exact
-//! solver to the question whether a puzzle has one solution, or to an
-//! answer of the logic solver to the questions whether it solves a puzzle
-//! within a tier, whether the puzzle is comfortable and how it rates it. A
-//! change that is meant to give other puzzles raises `GENERATOR_VERSION`
-//! and replaces the texts below.
+//! of random numbers, to the order of the line table, to the sampler of
+//! the boards up to 8x8, to the removal, to the attempts at a difficulty,
+//! to an answer of the exact solver to the question whether a puzzle has
+//! one solution, or to an answer of the logic solver to the questions
+//! whether it solves a puzzle within a tier, whether the puzzle is
+//! comfortable and how it rates it. A change that is meant to give other
+//! puzzles raises `GENERATOR_VERSION` and replaces the texts below.
+//!
+//! No puzzle here is larger than 8x8, because the generator offers none.
+//! The tests of the sampler pin full boards of the larger sizes, which are
+//! drawn in another way.
 //!
 //! The order in which the exact solver searches is not among these: the
 //! generator only asks it for that answer, which does not depend on the
