@@ -853,12 +853,12 @@ rule is its reason:
 The share keeps a request from running out of attempts, of which there are 300: at 5 %, fewer than
 one request in a million does. The time keeps a player from waiting.
 
-Two entries show why the rule has two parts. A master puzzle of 4x4 is quick to try for, but only
-1.0 % of the attempts with many signs give one, and 0.1 % with mixed clues. The share alone keeps it
-out. An expert puzzle of 8x8 without signs is reached by 7.6 % of the attempts, which is enough. But
-every attempt at 8x8 has to draw a full board first, which takes most of its time, and a puzzle
-needs more than a dozen of them. In the table of times it is far beyond the margin. The time keeps
-it out.
+Two entries show why the rule has two parts. A master puzzle of 4x4 with many signs is quick to
+find: in the table of times it stays well below the margin. But only 1.0 % of the attempts give one.
+The share alone keeps it out. (With mixed clues it is 0.1 %, and the time is too long as well.) An
+expert puzzle of 8x8 without signs is reached by 7.6 % of the attempts, which is enough. But every
+attempt at 8x8 has to draw a full board first, which takes most of its time, and a puzzle needs more
+than a dozen of them. In the table of times it is far beyond the margin. The time keeps it out.
 
 **A measurement does not change the table.** A test of the analysis program holds the table to the
 share, which is the same on every machine, and names the 8x8 puzzle as the one exception. The part
