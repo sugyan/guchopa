@@ -933,8 +933,9 @@ a line or the what-if inside a what-if would do. These four were decided by argu
   points, and one near 35 % on 1,000 attempts one of 1.5 points. The lines of a table are not
   independent either: the same seed starts with the same full board under every cap.
 - **Generated puzzles are shaped by their cap.** The removal goes as far as the cap allows, so the
-  puzzles pile up near it. What is natural shows in the lines for *any* difficulty and in the
-  minimal puzzles, not in those of a single tier.
+  puzzles pile up near it. That is so for the lines for *any* difficulty as well: these puzzles are
+  made under the cap master, with chains of up to 12 deductions. What no cap has shaped shows in the
+  minimal puzzles alone.
 - **The times are those of one machine on one day.** They were taken natively, on one thread, on a
   machine that other programs used as well. They say nothing about a browser. The README of
   [`guchopa-wasm`](../crates/guchopa-wasm/README.md) has the times of the WebAssembly module.
