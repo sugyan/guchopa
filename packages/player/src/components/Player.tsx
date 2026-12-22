@@ -21,7 +21,7 @@ import type {
   Step,
 } from "../engine/types.js";
 import type { HintFrame } from "../hint/frame.js";
-import { hasHints, hintFrames, stuckFrame } from "../hint/frames.js";
+import { hintFrames, stuckFrame } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { cellKey, handAt, type Grid } from "../state/geometry.js";
 import { shownNotes } from "../state/notes.js";
@@ -434,11 +434,6 @@ function Game({
 
   const requestHint = () => {
     if (engine === undefined || !canHint) return;
-    // A game that the hints do not cover gets no answer rather than half of one.
-    if (!hasHints(state.puzzle.rules)) {
-      announce(messages.hints.unsupported);
-      return;
-    }
     const asked = state;
     const id = (request.current += 1);
     setSearching(true);

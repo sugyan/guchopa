@@ -1,7 +1,6 @@
 import { useId, useRef } from "react";
 import type { Rules } from "../engine/types.js";
 import { helpRules } from "../help/rules.js";
-import { hasHints } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { handsInPlay } from "../state/rules.js";
 import { handSymbols } from "../symbols/hands.js";
@@ -15,7 +14,7 @@ import { classNames, Root, type Theme } from "./root.js";
 export interface HowToPlayProps {
   /** The game to explain. */
   rules: Rules;
-  /** Whether the Hint button is explained, for a game that has hints. Default: `true`. */
+  /** Whether the Hint button is explained. Default: `true`. */
   hints?: boolean | undefined;
   /**
    * Whether the text says that rule violations are marked while the board is
@@ -105,7 +104,12 @@ export function HowToPlay({
           <h3 className="guchopa-help-heading">{help.assistTitle}</h3>
           {liveFeedback && <p>{help.liveFeedback}</p>}
           <p>{help.check}</p>
-          {hints && hasHints(rules) && <p>{help.hint}</p>}
+          {hints && (
+            <p>
+              {help.hint}
+              {threeHands && ` ${help.hintNotes}`}
+            </p>
+          )}
         </div>
         <div className="guchopa-dialog-actions guchopa-help-actions">
           <Button

@@ -8,6 +8,7 @@ import { defaultMessages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
 import { letterSymbols } from "../symbols/letters.js";
 import { sampleSteps, type SampleStep } from "../testing/steps.js";
+import { threeHandSampleSteps } from "../testing/three-hand-samples.js";
 import { HintPanel, type HintPanelHandle, type HintPanelProps } from "./HintPanel.js";
 
 function framesOf({ fixture, cells, step }: SampleStep): HintFrame[] {
@@ -198,6 +199,58 @@ describe("HintPanel", () => {
     expect(container.querySelector(".guchopa-hint-completions")).toHaveStyle({
       "--guchopa-n": "8",
     });
+  });
+
+  it("draws the ways to place a hand, with the cells that stay open", () => {
+    setup(threeHandSampleSteps.threeHandFitThree, { index: 2, symbols: letterSymbols });
+    const rows = screen.getAllByRole("img");
+    expect(rows.map((item) => item.getAttribute("aria-label"))).toEqual([
+      "rock in rows 3, 4 and 9",
+      "rock in rows 3, 5 and 9",
+      "rock in rows 4, 5 and 9",
+    ]);
+    const [first] = rows;
+    expect(first).toHaveTextContent("SPRRSSPR");
+    const slots = [...(first?.children ?? [])];
+    expect(slots).toHaveLength(9);
+    // The fifth cell of the column holds no rock this way.
+    expect(slots[4]).toBeEmptyDOMElement();
+    expect(slots.flatMap((slot, at) => (slot.hasAttribute("data-placed") ? [at] : []))).toEqual([
+      0, 1, 5, 6, 7,
+    ]);
+  });
+
+  it("draws the groups of a line with their ways, the counts and what became of each", () => {
+    const { container } = setup(threeHandSampleSteps.threeLineCountPlaces, {
+      index: 4,
+      symbols: letterSymbols,
+    });
+    const groups = screen.getAllByRole("group");
+    expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
+      "Column 1",
+      "Columns 3–4",
+      "Column 5",
+      "Column 6",
+    ]);
+    const [, pair] = groups;
+    if (pair === undefined) throw new Error("there is no second group");
+    const ways = within(pair).getAllByRole("img");
+    expect(ways.map((way) => [way.getAttribute("data-status"), way.textContent])).toEqual([
+      ["refuted", "RR0"],
+      ["out", "PP0"],
+      ["possible", "SS2"],
+    ]);
+    // Whoever hears the panel is told the same.
+    expect(ways.map((way) => way.getAttribute("aria-label"))).toEqual([
+      "rock, rock: 0 scissors, ruled out",
+      "paper, paper: 0 scissors, out from the start",
+      "scissors, scissors: 2 scissors, possible",
+    ]);
+    // The hand that is counted stands out from the others.
+    const slots = [...container.querySelectorAll(".guchopa-hint-way > .guchopa-hint-slot")];
+    for (const slot of slots) {
+      expect(slot.hasAttribute("data-placed")).toBe(slot.textContent !== "S");
+    }
   });
 
   it("tells the kind of every frame of a what-if", async () => {

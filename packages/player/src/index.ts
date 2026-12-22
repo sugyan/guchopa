@@ -26,25 +26,34 @@ export type {
   CellPair,
   HandCount,
   HandWin,
+  HintBar,
   HintCappedPair,
+  HintExclusion,
   HintFlaw,
+  HintLink,
   HintSign,
+  HintWay,
+  HintWays,
   HelpMessages,
   HintMessages,
   HintPlacement,
   Messages,
   PaletteMessages,
   SignRelation,
+  ThreeHandHintMessages,
 } from "./messages.js";
 
 // Hints: a step of the engine as frames for staged disclosure.
-export { hasHints, hintFrames, stuckFrame } from "./hint/frames.js";
+export { hintFrames, stuckFrame } from "./hint/frames.js";
 export type {
   HintCompletion,
   HintContext,
+  HintFit,
   HintFrame,
   HintFrameKind,
   HintPiece,
+  HintUnit,
+  HintUnitWay,
 } from "./hint/frame.js";
 
 // The game state, for hosts that build their own player around the board.

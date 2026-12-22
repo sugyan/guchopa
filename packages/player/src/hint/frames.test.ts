@@ -24,7 +24,7 @@ import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.j
 import { parseGrid } from "../testing/text.js";
 import { verifyImplication } from "../testing/verify-step.js";
 import type { HintFrame, HintPiece } from "./frame.js";
-import { hasHints, hintFrames, stuckFrame } from "./frames.js";
+import { hintFrames, stuckFrame } from "./frames.js";
 
 function framesOf(sample: SampleStep, step: Step = sample.step): HintFrame[] {
   return hintFrames(step, {
@@ -45,7 +45,10 @@ function texts(frame: HintFrame): string[] {
       case "list":
         return piece.items;
       case "completions":
+      case "fits":
         return piece.rows.map((row) => row.label);
+      case "units":
+        return piece.units.flatMap(({ ways }) => ways.map((way) => way.label));
     }
   });
 }
@@ -1206,24 +1209,6 @@ describe("names and limits", () => {
     ]);
   });
 
-  test("hasHints tells which games are covered", () => {
-    expect(hasHints({ hands: 2 })).toBe(true);
-    expect(hasHints({ hands: 3 })).toBe(false);
-  });
-
-  test("the three-hand game has no hints", () => {
-    const { puzzle } = fixtures.threeHands6;
-    const { step } = sampleSteps.pair;
-    expect(() =>
-      hintFrames(step, {
-        puzzle,
-        cells: puzzle.givens,
-        symbols: handSymbols,
-        messages: defaultMessages,
-      }),
-    ).toThrow("guchopa: hints do not cover the three-hand game");
-  });
-
   test("eliminations and win signs are rejected, not explained wrongly", () => {
     const { pair, sign } = sampleSteps;
     const eliminating: Step = {
@@ -1277,9 +1262,19 @@ describe("names and limits", () => {
     });
 
     test("a technique without a name in the messages", () => {
-      expect(() => framesOf(pair, { ...pair.step, technique: "line-count" })).toThrow(
-        "guchopa: hints do not cover the technique line-count",
-      );
+      const named: Partial<typeof defaultMessages.hints.technique> = {
+        ...defaultMessages.hints.technique,
+      };
+      delete named.pair;
+      const technique = named as typeof defaultMessages.hints.technique;
+      expect(() =>
+        hintFrames(pair.step, {
+          puzzle: pair.fixture.puzzle,
+          cells: pair.cells,
+          symbols: handSymbols,
+          messages: { ...defaultMessages, hints: { ...defaultMessages.hints, technique } },
+        }),
+      ).toThrow("guchopa: hints do not cover the technique pair");
     });
   });
 });

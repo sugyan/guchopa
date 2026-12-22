@@ -179,14 +179,20 @@ describe("the three-hand game", () => {
     expect(text).toContain("N turns Notes on and off");
   });
 
-  it("does not speak of hints, which the game does not have yet", () => {
-    setup({ rules, hints: true });
-    expect(dialog()).not.toHaveTextContent("Hint explains");
+  it("says what a hint does that rules a hand out", () => {
+    setup({ rules });
+    expect(dialog()).toHaveTextContent("Hint explains");
+    expect(dialog()).toHaveTextContent("writes the hands that are left as a note");
+  });
+
+  it("does not speak of hints without them", () => {
+    setup({ rules, hints: false });
+    expect(dialog()).not.toHaveTextContent(/Hint explains|as a note/);
     expect(dialog()).toHaveTextContent("Check marks every entry");
   });
 
   it("leaves the palette out of the description of the two-hand game", () => {
     setup();
-    expect(dialog()).not.toHaveTextContent(/Notes|candidates|under the board/);
+    expect(dialog()).not.toHaveTextContent(/Notes|as a note|candidates|under the board/);
   });
 });

@@ -1,12 +1,8 @@
-import type { Cell, Rules, Step } from "../engine/types.js";
+import type { Cell, Step } from "../engine/types.js";
 import type { Messages } from "../messages.js";
-import { unsupported, withoutRepeats, type HintContext, type HintFrame } from "./frame.js";
+import { withoutRepeats, type HintContext, type HintFrame } from "./frame.js";
+import { threeHandFrames } from "./three-hands.js";
 import { twoHandFrames } from "./two-hands.js";
-
-/** Whether `hintFrames` can explain the steps of a game. So far it covers the two-hand game. */
-export function hasHints(rules: Rules): boolean {
-  return rules.hands === 2;
-}
 
 /**
  * Turns a hint step into the frames that the hint panel walks through, so
@@ -16,8 +12,8 @@ export function hasHints(rules: Rules): boolean {
  *   look, without the answer;
  * - a simple step goes on with its explanation, in one frame or in several
  *   where the argument has stages. The premise is highlighted, and the last
- *   frame has the conclusion, with what the step does as ghost hands on the
- *   board;
+ *   frame has the conclusion, with what the step does as a preview on the
+ *   board: ghost hands for placements, crossed out hands for eliminations;
  * - a what-if shows its assumption, the forced moves in the order of the
  *   chain, the contradiction and the conclusion. Moves of one round that
  *   have the same reason are told together. The ghost hands accumulate along
@@ -31,20 +27,26 @@ export function hasHints(rules: Rules): boolean {
  *   from; the contradiction comes next. The assumed cell wears a mark of its
  *   own in every one of these frames.
  *
- * The module of the game describes how each kind of reason is told. The texts
- * name cells in the order of their line, whatever the order of the lists in the
- * step.
+ * In the three-hand game most reasons are about the hands that a cell can
+ * still take. A frame that speaks of them draws them in the cell, those that
+ * are out crossed out, so that a hint can be read without a note on the
+ * board. A hand that is out because of what it would force behind a sign has
+ * a frame of its own, which follows the signs from the cell to where that
+ * goes wrong.
+ *
+ * The modules of the two games describe how each kind of reason is told. The
+ * texts name cells in the order of their line, whatever the order of the lists
+ * in the step.
  *
  * The last frame is the one to offer the step for applying. The function is
- * pure.
- *
- * Hints exist for the two-hand game only: a puzzle with three hands, an
- * elimination or a win sign makes the function throw. `hasHints` tells
- * beforehand whether a game is covered.
+ * pure. It throws for a step that it does not understand, such as a reason of
+ * the other game, and never explains one halfway.
  */
 export function hintFrames(step: Step, context: HintContext): HintFrame[] {
-  if (!hasHints(context.puzzle.rules)) unsupported("the three-hand game");
-  const frames = twoHandFrames(step, context);
+  const frames =
+    context.puzzle.rules.hands === 3
+      ? threeHandFrames(step, context)
+      : twoHandFrames(step, context);
   return frames.map((frame) => ({ ...frame, highlight: withoutRepeats(frame.highlight) }));
 }
 

@@ -173,7 +173,7 @@
    * is a border, which forced colours keep.
    */
   .guchopa-player .guchopa-hand[data-struck] .guchopa-glyph {
-    opacity: 0.5;
+    opacity: 0.65;
   }
 
   .guchopa-player .guchopa-hand[data-struck]::after {

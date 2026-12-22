@@ -23,7 +23,6 @@ import {
   findMistakes,
   gameReducer,
   handSymbols,
-  hasHints,
   hintFrames,
   MAX_SEED,
   toBoard,
@@ -67,9 +66,12 @@ function seeds(count: number): string[] {
   return [MAX_SEED, ...Array.from({ length: count - 1 }, (_, index) => String(index))];
 }
 
-/** Everything that `generate` offers for the games with hints: with every difficulty and without one. */
+/**
+ * Everything that `generate` offers for the two-hand game, the one that the
+ * module has hints for: with every difficulty and without one.
+ */
 const kinds = info.games
-  .filter(({ rules }) => hasHints(rules))
+  .filter(({ rules }) => rules.hands === 2)
   .flatMap(({ rules, sizes }) =>
     sizes
       .filter(({ size }) => size <= MAX_SIZE)
@@ -274,13 +276,19 @@ function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string)
     checkGroups(game, frame, at);
     const texts = [
       frame.title,
-      ...frame.pieces.flatMap((piece) =>
-        piece.kind === "list"
-          ? piece.items
-          : piece.kind === "completions"
-            ? piece.rows.map((row) => row.label)
-            : [piece.text],
-      ),
+      ...frame.pieces.flatMap((piece) => {
+        switch (piece.kind) {
+          case "list":
+            return piece.items;
+          case "completions":
+          case "fits":
+            return piece.rows.map((row) => row.label);
+          case "units":
+            return piece.units.flatMap(({ name, ways }) => [name, ...ways.map((way) => way.label)]);
+          default:
+            return [piece.text];
+        }
+      }),
     ];
     for (const text of texts) {
       expect(text, at).not.toBe("");
@@ -406,7 +414,7 @@ describe("a puzzle that is made without a difficulty", () => {
     // take the rating for a member of the list. The search stays on the
     // smallest board, where a seed costs least.
     const found: { where: string; result: GenerateResult }[] = [];
-    for (const { rules, sizes } of info.games.filter((game) => hasHints(game.rules))) {
+    for (const { rules, sizes } of info.games.filter((game) => game.rules.hands === 2)) {
       const [smallest] = sizes.toSorted((a, b) => a.size - b.size);
       if (smallest === undefined) continue;
       const { size, styles } = smallest;

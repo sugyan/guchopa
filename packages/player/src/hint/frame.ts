@@ -3,17 +3,7 @@
  * helpers that build one.
  */
 import type { BoardHighlight } from "../components/Board.js";
-import type {
-  Action,
-  Cell,
-  Edge,
-  Hand,
-  Line,
-  Puzzle,
-  Reason,
-  Technique,
-  TwoHandTechnique,
-} from "../engine/types.js";
+import type { Action, Cell, Edge, Hand, Line, Puzzle, Reason, Technique } from "../engine/types.js";
 import type { Messages } from "../messages.js";
 import { cellKey, edgeKey, type Grid } from "../state/geometry.js";
 import type { ViolationMarks } from "../state/rules.js";
@@ -24,7 +14,8 @@ import type { SymbolSet } from "../symbols/types.js";
  * has one `explanation`, or several where its argument has stages, as that
  * of a `last-pair` and of a `group-count` has; a what-if goes on with its
  * `assumption`, an `implication` for every deduction of its chain, the
- * `contradiction` and the `conclusion`.
+ * `contradiction` and the `conclusion`. In the three-hand game nearly every
+ * argument has stages, also that of a deduction and of a contradiction.
  * `stuck` is the single frame of a board without a hint.
  */
 export type HintFrameKind =
@@ -36,6 +27,32 @@ export interface HintCompletion {
   hands: Hand[];
   /** The accessible name of the row of hands. */
   label: string;
+}
+
+/** One way to place the missing hands of a line, for a frame that lists them. */
+export interface HintFit {
+  /** What the line then holds; `null` for a cell that the way leaves open. */
+  hands: (Hand | null)[];
+  /** The accessible name of the row. */
+  label: string;
+}
+
+/** One of the ways to fill a group of empty cells that signs join. */
+export interface HintUnitWay {
+  /** The hands of the cells, in the order of the line. */
+  hands: Hand[];
+  /** How many of them are the hand that the frame counts. */
+  count: number;
+  /** Whether the way is still possible, was out before, or is ruled out by this step. */
+  status: "possible" | "out" | "refuted";
+  /** The accessible name of the way. */
+  label: string;
+}
+
+/** A group of empty cells with the ways to fill it. */
+export interface HintUnit {
+  name: string;
+  ways: HintUnitWay[];
 }
 
 /** A piece of the text of a frame, in reading order. */
@@ -51,7 +68,11 @@ export type HintPiece =
    * that the board fills already and `agreeing` the empty positions that
    * hold the same hand in every row.
    */
-  | { kind: "completions"; rows: HintCompletion[]; placed: number[]; agreeing: number[] };
+  | { kind: "completions"; rows: HintCompletion[]; placed: number[]; agreeing: number[] }
+  /** Every way to place one hand in a line. `placed` are the positions that the board fills already. */
+  | { kind: "fits"; rows: HintFit[]; placed: number[] }
+  /** The groups of a line with their ways, and in each the number of cells that hold `hand`. */
+  | { kind: "units"; hand: Hand; units: HintUnit[] };
 
 /** One stage of a hint: what the panel says and what the board shows with it. */
 export interface HintFrame {
@@ -96,7 +117,7 @@ export function described(
   { hints }: Messages,
 ): { name: string; description: string } {
   return Object.hasOwn(hints.technique, technique)
-    ? hints.technique[technique as TwoHandTechnique]
+    ? hints.technique[technique]
     : unsupported(`the technique ${technique}`);
 }
 
