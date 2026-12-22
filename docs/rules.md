@@ -204,7 +204,7 @@ asked for, so you can send somebody the address and both of you play the same pu
 
 If you tell somebody the seed in words, tell them your choice of difficulty as well, and not the
 difficulty that the app shows. *Any* is a choice of its own. A puzzle that you got with it may turn
-out easy, but whoever asks for an *easy* one with the same seed gets another puzzle, as a rule.
+out easy, but whoever asks for an *easy* one with the same seed can get another puzzle.
 
 There is one condition: both sides need the same version of the generator, the part of the program
 that makes the puzzles. When it is improved, a seed can start to give another puzzle, and the
