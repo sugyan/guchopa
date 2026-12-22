@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
-import type { HintFrame, HintPiece } from "../hint/frames.js";
+import type { HintFrame, HintPiece } from "../hint/frame.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";

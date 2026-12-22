@@ -23,7 +23,8 @@ import { reordered } from "../testing/reorder.js";
 import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.js";
 import { parseGrid } from "../testing/text.js";
 import { verifyImplication } from "../testing/verify-step.js";
-import { hasHints, hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
+import type { HintFrame, HintPiece } from "./frame.js";
+import { hasHints, hintFrames, stuckFrame } from "./frames.js";
 
 function framesOf(sample: SampleStep, step: Step = sample.step): HintFrame[] {
   return hintFrames(step, {

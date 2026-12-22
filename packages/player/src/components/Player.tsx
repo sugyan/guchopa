@@ -20,7 +20,8 @@ import type {
   Puzzle,
   Step,
 } from "../engine/types.js";
-import { hasHints, hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
+import type { HintFrame } from "../hint/frame.js";
+import { hasHints, hintFrames, stuckFrame } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { cellKey, handAt, type Grid } from "../state/geometry.js";
 import { shownNotes } from "../state/notes.js";

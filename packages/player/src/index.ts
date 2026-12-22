@@ -45,7 +45,7 @@ export type {
   HintFrame,
   HintFrameKind,
   HintPiece,
-} from "./hint/frames.js";
+} from "./hint/frame.js";
 
 // The game state, for hosts that build their own player around the board.
 export {
