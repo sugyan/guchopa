@@ -180,7 +180,7 @@ fn the_quick_report_has_every_table() {
     let followed = Technique::LADDER.into_iter();
     let followed = followed.filter(|technique| technique.is_followed()).count();
     let long = usize::from(LogicConfig::default().long_chain);
-    assert_eq!(rows(what_ifs), [hard, hard, long, followed]);
+    assert_eq!(rows(what_ifs), [hard, hard, hard, long, followed]);
     let low = 2 * listed(&|difficulty| difficulty <= Difficulty::Medium);
     // The third table is about the easy and the medium puzzles that were
     // made without a difficulty.

@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 
 use guchopa_core::{Cell, Grid, Puzzle};
-use guchopa_solver::logic::{Difficulty, LogicSolver, Reason, Step, Technique, deductions};
+use guchopa_solver::logic::{
+    Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
+};
 
 use crate::making::capped;
 
@@ -39,6 +41,10 @@ pub struct Chain {
     pub deductions: Vec<Technique>,
     /// The number of cells that the deductions fill.
     pub cells: u64,
+    /// Whether a single line of the board forces a cell all the same. The
+    /// line then has more completions than a `line-enumeration` lists, or
+    /// the solver would not have come to a what-if.
+    pub line_decides: bool,
 }
 
 impl Chain {
@@ -85,6 +91,13 @@ impl Profile {
                 .comfortable(puzzle)
                 .expect("a puzzle of the two-hand game"),
         };
+        // The techniques of a line with the largest limit there is.
+        let any_number = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Hard,
+            max_completions: u8::MAX,
+            ..LogicConfig::default()
+        });
+        let mut placed = puzzle.givens().clone();
         for step in &result.steps {
             // The ladder is in the order of the declaration.
             profile.steps[step.technique as usize] += 1;
@@ -94,8 +107,10 @@ impl Profile {
                         .map(|deduction| technique_of(&deduction[0].reason))
                         .collect(),
                     cells: chain.len() as u64,
+                    line_decides: !instances(&any_number, puzzle, &placed).is_empty(),
                 });
             }
+            apply(&mut placed, step);
         }
         profile
     }
@@ -205,10 +220,10 @@ pub fn width(places: &BTreeSet<BTreeSet<Cell>>) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use guchopa_generator::Style;
+    use guchopa_generator::{GeneratorParams, Style};
 
     use super::*;
-    use crate::making::attempt;
+    use crate::making::{TWO, attempt, generated};
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")
@@ -259,6 +274,9 @@ mod tests {
                         assert!(chain.cells >= chain.length(), "{context}");
                         let mut techniques = chain.deductions.iter();
                         assert!(techniques.all(|technique| technique.is_followed()));
+                        // The limit on the completions leaves nothing to a
+                        // what-if on the boards of these two sizes.
+                        assert!(!chain.line_decides, "{context}");
                     }
                     assert!(profile.steps_of_the_tier() >= 1, "{context}");
 
@@ -273,6 +291,21 @@ mod tests {
             }
         }
         assert!(chains > 10, "{chains} what-if steps");
+    }
+
+    #[test]
+    fn a_line_with_many_completions_is_left_to_a_what_if() {
+        // An expert puzzle of 8x8 whose only what-if stands on a board
+        // where a row forces a cell in each of its more than three
+        // completions.
+        let params = GeneratorParams {
+            difficulty: Some(Difficulty::Expert),
+            ..GeneratorParams::new(TWO, 8)
+        };
+        let made = generated(9, &params).expect("the request is offered");
+        let chains = Profile::of(&made.puzzle).chains;
+        assert_eq!(chains.len(), 1);
+        assert!(chains[0].line_decides);
     }
 
     #[test]

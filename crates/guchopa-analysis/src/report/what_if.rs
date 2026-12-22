@@ -36,7 +36,10 @@ pub fn part(samples: &Samples<'_>) -> String {
         names
             .clone()
             .into_iter()
-            .chain([(String::from("Steps"), Align::Right)])
+            .chain([
+                (String::from("Steps"), Align::Right),
+                (format!("Above {}", limits.short_chain), Align::Right),
+            ])
             .chain(
                 lengths
                     .clone()
@@ -54,6 +57,8 @@ pub fn part(samples: &Samples<'_>) -> String {
         let all = || chains_of(made);
         let mut row = request_cells(&made.request);
         row.push(all().count().to_string());
+        let long = all().filter(|chain| chain.length() > u64::from(limits.short_chain));
+        row.push(percent(long.count() as u64, all().count() as u64));
         row.extend(lengths.clone().map(|length| {
             let count = all().filter(|chain| chain.length() == length).count();
             count.to_string()
@@ -82,11 +87,14 @@ pub fn part(samples: &Samples<'_>) -> String {
 
     let text = wrapped(&format!(
         "The what-if steps of the solver on the puzzles of `generate`, by the number of \
-         deductions in their chains. The lines for *any* difficulty are about puzzles that were \
-         made without one, and show which lengths turn up when nobody asks for them. The other \
-         lines are shaped by the ratings: no chain of an expert puzzle has more than {} \
-         deductions, and a master puzzle has at least one longer chain. The sample has {} for \
-         every line. {}",
+         deductions in their chains, and the share of the steps with a chain of more than {} \
+         deductions. The lines for *any* difficulty are about puzzles that were made without \
+         one: nobody asked for a rating, but the removal still allows every chain of up to {} \
+         deductions and none beyond. The other lines are shaped by the ratings as well: no chain \
+         of an expert puzzle has more than {} deductions, and a master puzzle has at least one \
+         longer chain. The sample has {} for every line. {}",
+        limits.short_chain,
+        limits.long_chain,
         limits.short_chain,
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
@@ -102,9 +110,51 @@ pub fn part(samples: &Samples<'_>) -> String {
         shown(&numbers)
     );
     if !requests.is_empty() {
+        part += &format!("\n{}", beside_a_line(&requests, limits.max_completions));
         part += &format!("\n{}", inside(&requests, limits.long_chain));
     }
     part
+}
+
+/// The what-if steps on boards where a single line forces a cell, but has
+/// more completions than a `line-enumeration` lists.
+fn beside_a_line(requests: &[&Generated], max_completions: u8) -> String {
+    let mut table = Table::new([
+        ("Size", Align::Left),
+        ("Style", Align::Left),
+        ("Difficulty", Align::Left),
+        ("Steps", Align::Right),
+        ("A line decides", Align::Right),
+        ("Share", Align::Right),
+        ("Puzzles", Align::Right),
+        ("In every step", Align::Right),
+    ]);
+    for &made in requests {
+        let steps = chains_of(made).count() as u64;
+        let beside = chains_of(made).filter(|chain| chain.line_decides).count() as u64;
+        let puzzles = made.having(|profile| !profile.chains.is_empty());
+        let every = made.having(|profile| {
+            let mut chains = profile.chains.iter();
+            !profile.chains.is_empty() && chains.all(|chain| chain.line_decides)
+        });
+        let mut row = request_cells(&made.request);
+        row.extend([
+            steps.to_string(),
+            beside.to_string(),
+            percent(beside, steps),
+            puzzles.to_string(),
+            percent(every, puzzles),
+        ]);
+        table.row(row);
+    }
+    let text = wrapped(&format!(
+        "A line with more than {max_completions} completions is left to the what-if, also where \
+         all of them agree on a cell. This table counts the what-if steps on such boards: a \
+         single line decides a cell there, but its completions are too many to list. The last \
+         two columns are the number of the puzzles with a what-if, and the share of them in \
+         which every what-if stands on such a board."
+    ));
+    format!("{text}\n{table}")
 }
 
 /// The chains of the what-if steps in the puzzles of a request.
