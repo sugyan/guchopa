@@ -240,7 +240,7 @@ enum AnalysisError {
     Document(String, String),
     /// The input is not a puzzle. The text names the input.
     Parse(String, ParseError),
-    /// The puzzle belongs to a game that the logic solver does not know.
+    /// The puzzle belongs to a game that the program does not measure.
     UnsupportedGame(Hands),
     /// The puzzle contradicts itself.
     NoSolution,
@@ -306,6 +306,7 @@ fn puzzle(args: &PuzzleArgs) -> Result<(), AnalysisError> {
     let puzzle: Puzzle = text
         .parse()
         .map_err(|error| AnalysisError::Parse(name, error))?;
+    // The program measures one game, whatever the solver knows.
     let hands = puzzle.rules().hands;
     if hands != Hands::Two {
         return Err(AnalysisError::UnsupportedGame(hands));

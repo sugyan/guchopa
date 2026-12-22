@@ -40,6 +40,7 @@ fn told(step: &Step) -> String {
         }
         Reason::LineEnumeration { line, .. } => (*line, None),
         Reason::WhatIf { .. } => panic!("a what-if is no instance of a line"),
+        _ => panic!("the two-hand game has no such reason: {step:?}"),
     };
     let mut text = step.technique.to_string();
     text += &match line {

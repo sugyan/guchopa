@@ -68,8 +68,10 @@ row copies the rock at its left end to the next cell, and two papers complete th
 
 A second game with scissors (`S`) is planned and cannot be played yet: every row and column holds
 each of the three hands equally often, and a sign says either that two neighbours tie or which of
-them wins. The board types, the text format and the exact solver know this game already. The logic
-solver, the generator and everything built on them refuse it with a message that says so.
+them wins. The board types, the text format, the exact solver and the logic solver know this game
+already, and the generator can draw its full boards. The function that makes the puzzles, the
+WebAssembly module, the command-line tool and the analysis program refuse it with a message that
+says so.
 
 ## Repository layout
 
@@ -77,7 +79,7 @@ solver, the generator and everything built on them refuse it with a message that
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
 | [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow and gives hints. |
-| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4, 6x6 and 8x8. *Planned:* puzzles larger than 8x8; it already draws their full boards, up to 16x16, at random but not proven to be uniformly distributed. |
+| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4, 6x6 and 8x8. *Planned:* puzzles larger than 8x8 and puzzles of the three-hand game. It already draws full boards for them, up to 16x16 with two hands and at 6x6, 9x9 and 12x12 with three. Those above 8x8 with two hands and those of 12x12 with three are random but not proven to be uniformly distributed. |
 | [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint`, `info` and `solve`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | [`crates/guchopa-analysis`](crates/guchopa-analysis) | A program for the development of the engine that measures the difficulty tiers: how often each is reached, what the techniques do, and what a puzzle of it is like. It writes the tables of [`docs/logic-solver-analysis.md`](docs/logic-solver-analysis.md), and its tests hold the documents to the engine. |

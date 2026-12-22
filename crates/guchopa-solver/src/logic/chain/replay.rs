@@ -151,6 +151,11 @@ fn named(reason: &Reason, puzzle: &Puzzle, cells: &Grid) -> Named {
         Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
+        | Reason::LastHand { .. }
+        | Reason::LastPlace { .. }
+        | Reason::LineCount { .. }
+        | Reason::HandFit { .. }
+        | Reason::LineFit { .. }
         | Reason::WhatIf { .. } => {
             panic!("no move of a chain has this reason: {reason:?}")
         }
@@ -377,6 +382,9 @@ fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> 
             assert_eq!(conflicts, [], "{}", context());
             cells_of(violation, puzzle, &cells)
         }
+        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
+            panic!("a contradiction of the three-hand game\n{}", context())
+        }
     };
 
     // The chain holds nothing that the contradiction does not rest on:
@@ -446,6 +454,7 @@ fn every_what_if_replays_without_the_techniques_of_whole_lines() {
         short_chain: 4,
         long_chain: 40,
         max_completions: 0,
+        ..LogicConfig::default()
     };
     for (n, puzzles) in [(6, 80), (8, 10)] {
         let lengths = replay_all(&mut rng, n, puzzles, config);

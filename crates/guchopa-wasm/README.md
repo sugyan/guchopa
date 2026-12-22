@@ -111,7 +111,7 @@ The notes of a board are checked like its cells and have no part in the hint.
 }
 ```
 
-`techniques` is the whole ladder of the logic solver, the cheapest technique first, and `games`
+`techniques` is the whole ladder of the two-hand game, the cheapest technique first, and `games`
 is the capability table of the generator: `generate` serves a request if and only if its game,
 its size and its style are listed and its difficulty, if it has one, is among `difficulties`.
 
@@ -242,13 +242,14 @@ assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 ## The contract file
 
 `tests/fixtures/contract.json` holds named calls with their answers: `info`, puzzles of every
-size, style and difficulty, a hint of every kind with a step of every technique and of every
-kind of reason, chains with a move of each of the nine techniques that a what-if follows, the
-solution of a puzzle of every size and of one that the techniques do not solve, and an error of
-every code that a caller can provoke. `tests/contract.rs` makes the calls natively
-and compares the answers with the file. The file is made for both sides of the boundary: a
-test of the web packages can check it against the types of the contract and replay it on the
-built module, which has to give the same results and errors with the same codes.
+size, style and difficulty, a hint of every kind with a step of every technique of the two-hand
+game and of every kind of reason that they have, chains with a move of each of the nine
+techniques that a what-if follows there, the solution of a puzzle of every size and of one that
+the techniques do not solve, and an error of every code that a caller can provoke.
+`tests/contract.rs` makes the calls natively and compares the answers with the file. The file is
+made for both sides of the boundary: a test of the web packages can check it against the types
+of the contract and replay it on the built module, which has to give the same results and errors
+with the same codes.
 
 After a change that is meant to move an answer, write the file anew and review the difference:
 

@@ -67,7 +67,8 @@ assert_eq!(generated.stats.attempts, 3);
 | `GENERATOR_VERSION` | Grows whenever a seed starts to give a different puzzle. |
 | `sample_solution`, `NotSampled` | The first step on its own: a random full board, and the error for a size that is not drawn. |
 | `sampled_sizes`, `exact_sizes` | The sizes at which full boards are drawn, and those among them at which the boards are exactly uniformly distributed. |
-| `SwitchChain`, `diagonal_board`, `chain_proposals` | The chain of random moves that draws the large boards, the board it starts from and the number of its proposals. |
+| `FrequencySquares` | The squares with every hand equally often in every line, counted and drawn exactly uniformly; the full boards of the three-hand game are among them. |
+| `SwitchChain`, `diagonal_board`, `chain_proposals` | The chain of random moves that draws the large boards of both games, the board it starts from and the number of its proposals. |
 | `reduce_within` | The second step on its own: from a full board to a puzzle within a tier. |
 | `reduce` | The removal without a tier: a puzzle that has one solution and may be beyond the techniques. |
 | `GameRng`, `Draw` | The random number generator of a seed, and the two ways in which the crate draws from a generator. |
@@ -88,9 +89,9 @@ Everything else is refused with `GenerateError::Unsupported` before a random num
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.
 
 The steps behind `generate` reach further than the table. `sample_solution` and `reduce` already
-work for the three-hand game, the first at 6x6 and the second on every board; `generate` does
-not offer that game, because the logic solver cannot rate it yet. And `sample_solution` draws
-the boards of the two-hand game from 10x10 to 16x16, for which the table has no line yet.
+work for the three-hand game, both at every size of that game, and the logic solver rates its
+puzzles; `generate` does not serve that game yet. And `sample_solution` draws the boards of the
+two-hand game from 10x10 to 16x16, for which the table has no line yet.
 
 The table is a decision with a rule behind it. A difficulty is listed for a size and a style
 when at least five in a hundred attempts under that cap are rated with it and a puzzle of it
@@ -126,7 +127,7 @@ stopped:
    Every valid board has the same chance in each try, so the boards that come out are exactly
    uniformly distributed. The number of tries grows fast with the board: about 14 at 4x4, 700
    at 6x6 and 144,000 at 8x8 with two hands, and 15,000 at 6x6 with three hands. The boards
-   above 8x8, which `generate` does not offer, are drawn in another way, which
+   above 8x8, which `generate` does not offer, are drawn in other ways, which
    [Full boards](#full-boards) describes.
 2. **Every clue.** The board is given away completely: a hand in every cell and a sign on every
    edge. With three hands a sign says which hand wins, never just that the hands differ.
@@ -260,12 +261,20 @@ longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mi
 |---|---|---|---|
 | two hands | 4, 6, 8 | rows by rejection | exactly uniform |
 | three hands | 6 | rows by rejection | exactly uniform |
+| three hands | 9 | squares by rejection | exactly uniform |
 | two hands | 10, 12, 14, 16 | chain of switch and cycle moves | randomised, not proven uniform |
+| three hands | 12 | chain of switch moves and trades | randomised, not proven uniform |
 
-`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with the exact method. The
-three-hand game has no sampler for 9x9 and 12x12.
+`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with an exact method. No
+puzzle depends on the boards above 8x8 yet, because `generate` offers none of these sizes. Once
+it does, everything that decides which board the random numbers give is part of what a seed means:
+the order of the choices and of the draws for the squares, and the start of a chain, its moves,
+the order of its draws and the number of its proposals. A change to any of them then needs a new
+`GENERATOR_VERSION`.
 
-### The chain of switch and cycle moves
+### Two hands
+
+#### The chain of switch and cycle moves
 
 A `SwitchChain` holds a full board. A *switch move* names two rows and two columns. When the
 four cells at their crossings form a checkerboard, `x y` above `y x` with two different hands,
@@ -284,8 +293,7 @@ t = n (n - 1) (n - 2) / 6 sets of three lines, a switch move then draws `below(p
 of rows and `below(p)` for its pair of columns, and a cycle move `below(t)` for its rows and
 `below(6 t)` for its columns, a set of three in one of its six orders. The pairs (i, j) with
 i < j are numbered in ascending order of j and then of i, the sets (i, j, k) in ascending order
-of k, j and i, and the six orders lexicographically. The start, the order of these draws and the
-number of proposals are part of what a seed means. The start is a fixed board, so a seed means
+of k, j and i, and the six orders lexicographically. The start is a fixed board, so a seed means
 the same whatever the search order of the exact solver is.
 
 A move that is made twice gives the first board again, so the chain is as likely to go from one
@@ -293,7 +301,7 @@ board to another as to come back. A chain like that visits all the boards that i
 equally often in the long run; what has to be measured is which boards it reaches and how long
 the long run is.
 
-### What the measurements say
+#### What the measurements say
 
 The example `sampler_stats` produces the numbers of this section.
 
@@ -346,7 +354,7 @@ The example `sampler_stats` produces the numbers of this section.
 - **Time.** A board takes about 3 ms at 10x10, 7 ms at 12x12, 16 ms at 14x14 and 32 ms at
   16x16 on one core.
 
-### What is not known
+#### What is not known
 
 - Whether the chain reaches every board at 10x10 and above. The boards are too many to list.
   The search above rules out boards without a move up to 12x12 and cannot be run beyond that,
@@ -367,6 +375,234 @@ The example `sampler_stats` produces the numbers of this section.
   sampler itself, which hardly ever draws any given board of this size. Whether 14x14 and
   16x16 have boards without a switch move, and with how few cycle moves, is not known. With 25
   of them such a board would stay about once in 8 times at 14x14 and once in 6 times at 16x16.
+
+### Three hands
+
+#### The squares of 9x9
+
+Without the rule about three equal hands in a row, a board of 9x9 only has to hold every hand
+three times in every row and in every column. Such a square is a *frequency square*, and
+`FrequencySquares` counts and draws them. How a square can go on after some rows depends only on
+how often every column holds every hand, and not on which column that is. So 5,022 cases stand for
+all beginnings of a square, and the squares that go on from a case are counted from those that go
+on from the cases one row later. There are 1,033,025,737,762,847,539,200 squares, and about one in
+71 is a board.
+
+**The boards are uniformly distributed, and this is a theorem.**
+
+1. Every row is drawn with the probability t / s, where s squares begin with the rows so far and t
+   of them have this row next. Over the rows of a square these fractions multiply to one divided
+   by the number of all squares, so every square comes up with the same probability.
+2. A square in which a line holds three equal hands in a row is thrown away as a whole, and the
+   next one starts from nothing. The other squares are the boards, and an attempt gives each of
+   them with the same probability.
+3. So every board comes out with the same probability, however many attempts it takes.
+
+The theorem rests on four things:
+
+- *The counts are exact.* They are whole numbers without rounding. A unit test goes through the
+  whole table and holds every count to the rows that fit and to the counts one row later, which
+  it finds in a way of its own. That covers every case, so the numbers are proved from the last
+  row upwards.
+- *A row is drawn with the probability that the counts give.* A number below s picks how many
+  columns of each kind take which hand, in proportion to the squares that go on, and a shuffle
+  among the columns of a kind makes the rows of this choice equally likely.
+- *A number below a bound has no bias.* `Draw::below` is unbiased. For a bound above 2<sup>32</sup>
+  a number is put together from two of its results, and one that is not below the bound is
+  replaced as a whole.
+- *A rejected square is rejected as a whole.* Nothing of it is used again.
+
+It speaks of random numbers that are independent and uniform, as the statements about the other
+exact sizes do. A seed has 64 bits, which makes about 1.3 seeds for every board of 9x9, so the
+first boards of all seeds are a sample of the boards and cannot hold each of them equally often.
+
+The documentation of `FrequencySquares` says in which order the choices are and the random numbers
+are taken. An attempt ends at the first row with which a line holds three equal hands.
+
+**What was measured is whether the code does what the argument says.** None of this is
+part of the proof; what it can find is a mistake in the code. The numbers come from the tests that
+run with `--include-ignored` and from the sections of `sampler_stats` that are named.
+
+- *Against the exact numbers, at 6x6.* The same code counts and draws the squares of 6x6, and
+  every one of them is a board. There are 35,599,500, as many as the exact solver finds. A test
+  draws 4,000,000 boards and counts how often two of them are equal. This gives a chi-square
+  statistic over all boards at once: 35,595,526, where uniform boards give 35,599,499 on average
+  with a standard deviation of 8,438. In 200,000 boards, the 16,347 classes of boards under the
+  symmetries of the diagonal board, the patterns of the lines, the places in which neighbouring
+  lines agree and the other numbers of the table below fit their exact frequencies as well
+  (`compare3`).
+- *Against the rows, at 6x6.* 20,000 boards from the squares and 20,000 that are drawn row by row
+  look alike in the patterns of the lines, in the places in which neighbouring lines agree, in
+  the equal neighbours and in the accepted switch moves.
+- *Against the chain, at 9x9.* The chain of the next section has nothing in common with the
+  squares, and the boards of the two methods look alike (`compare9`, with its table below).
+
+**What it costs.** Of 200,000 boards of 9x9, a board took 70.6 squares on average and 862 at most
+(`count3`). A board takes about 0.04 milliseconds natively and 0.07 in WebAssembly on one core,
+where the chain would take about 2 and 4.4. The first board of this size in a process has to wait
+for the counts, which take about 0.08 seconds natively and 0.12 to 0.14 in WebAssembly (`speed`
+has the native times). The table then stays for the rest of the process: 5,022 cases and 373,955
+choices, 12 bytes for each choice and about 4.6 MB in all. The memory of a WebAssembly module
+grows by about 8.8 MB while the table is built.
+
+#### The chain of switch moves and trades
+
+At 12x12 the squares would not do. A square has 24 lines there that must keep the rule about three
+equal hands, and only 21,084 of the 34,650 patterns of a line do, so nearly every square would be
+thrown away. The boards of 12x12 come from a chain of random moves, as those of the large boards
+with two hands do. The chain works at 6x6 and at 9x9 as well. The sampler does not use it there,
+but these are the sizes at which it can be compared with boards that are known to be uniform.
+
+With three hands, a switch move is the same: two rows hold `x y` and `y x` in two columns, and the
+move exchanges the two hands in both rows. The other move is a *trade*. It names two rows and three
+columns in which one row holds all three hands, `x y z`, and the other the same hands moved on by
+one place, `y z x` or `z x y`; the two rows exchange these three cells. A trade of two columns in
+three rows is the same move with rows and columns exchanged. Every line keeps how often it holds
+each hand. Either move is refused, and the board stays as it is, when one of its lines would then
+hold three equal hands in a row.
+
+These two are the smallest exchanges between two lines. Take two rows and another way to fill
+them that keeps the hands of each row and of each column. In a column that changes, the two rows
+exchange an `x` and a `y`. Since each row keeps its hands, such a column needs another one that
+gives the `x` back, directly from `y` or through the third hand `z`: that is a switch move or a
+trade, and the rest of the changes splits up in the same way. The switch moves alone would not do.
+The board where the chain starts, the `diagonal_board`, has the hand (row + column) mod 3 in every
+cell, and no switch move at all.
+
+A sample is the board after `chain_proposals(n)` = n<sup>5</sup> proposals from the diagonal
+board, which is 248,832 at 12x12 and would be 59,049 at 9x9. A proposal draws three numbers
+whatever the board holds. The first, `below(8)`, is the kind of the move: zero is a trade of two
+rows, one a trade of two columns and every other number a switch move. A switch move then draws
+`below(p)` for its rows and `below(p)` for its columns, and a trade `below(p)` for the two lines
+that make the exchange and `below(t)` for the three lines that cross them, with p, t and the
+numbers of the pairs and of the sets as above.
+
+#### What is proved about the chain
+
+By an argument, or by a computation that goes through every case. The sections `graph3`,
+`mixing3` and `stuck3` of the example `sampler_stats` repeat the computations.
+
+- **What the chain does in the long run.** A move that is made twice gives the first board again,
+  and a proposal is drawn whatever the board holds. So the chain is as likely to go from one board
+  to another as to come back, and visits all the boards that it can reach equally often in the
+  long run.
+- **Reach at 6x6.** The chain reaches every one of the 35,599,500 boards, and the trades alone
+  do: no board is more than 8 trades away from the diagonal board. The computation takes the
+  images of a board under the 2,304 symmetries of the diagonal board as one class. It reaches
+  16,347 classes, and their boards add up to the number that the exact solver counts. Without
+  trades, 2,700 boards could be neither reached nor left. No line of 6x6 can hold three equal
+  hands, so this size does not show how refused moves limit the reach of the chain on a larger
+  board.
+- **The distribution at 6x6.** From the diagonal board, the total variation distance to the
+  uniform distribution falls below 0.01 after 264 proposals, below 0.001 after 370 and below
+  0.000001 after 689. The n<sup>5</sup> proposals are 7,776, which is 21 times what 0.001 takes.
+  These numbers come from the probabilities of all classes, computed step by step, and not from a
+  sample. That they describe the chain that runs was measured: the boards of 1,600,000 chains of
+  36 proposals fit them (chi-square 7,784 with 7,893 degrees of freedom).
+- **No board of 9x9 is cut off by itself.** A search through all boards, row by row, looks for
+  one in which no switch move and no trade of two rows is accepted, and turns back as soon as the
+  placed rows have a move that is accepted whatever the rows below hold. A move of the last two
+  placed rows counts only if the rows below cannot complete three equal hands with what it puts
+  there. From 115 first rows, which stand for all 1,314 because renaming the hands and mirroring
+  a board keep its moves, the search places 6,965,986,979 beginnings of boards. It finds no board
+  without a move and never places an eighth row. This rules out single boards, not groups of
+  boards that lead to each other only. A unit test of the example holds the rule by which the
+  search turns back to the chain itself: on random boards, the chain accepts every move that the
+  rule calls certain while only the first rows are known, and it accepts no move that the rule
+  does not find once all rows are known.
+- **How many proposals are enough.** Let N be the number of boards, and let nothing about the
+  chain decay more slowly than exp(-t / tau). Then after ln(500 &radic;N) times tau proposals, from
+  any first board, the distance to the uniform distribution is below 0.001. This is the usual
+  bound for a chain with a symmetric matrix that has no negative eigenvalue. This one has none,
+  because no board accepts half of the proposals: two lines have at most (n / 3)<sup>2</sup> switch
+  moves and (n / 3)<sup>3</sup> trades, so at most three proposals in ten are accepted. When the
+  chain cannot reach all boards, the bound holds for the boards that it can reach. What is not
+  proved is how large tau is.
+
+#### What was measured about the chain
+
+With fixed seeds, by the sections of the example that are named.
+
+- **How many boards there are** (`count3`). About 1.46 &middot; 10<sup>19</sup> at 9x9 and about
+  1.2 &middot; 10<sup>37</sup> at 12x12, with standard errors of 0.2 and of 12 per cent. With
+  these numbers the bound above is 28 tau at 9x9 and 49 tau at 12x12.
+- **How fast the chain forgets** (`decay3`). In 100,000 runs per size, the example follows the
+  cells that agree with the start, the cells and the pairs of neighbouring cells that agree with a
+  late board of a long chain, and the number of equal neighbours. The slowest decay is that of the
+  agreement with the start:
+
+  | Size | slowest tau | n<sup>5</sup> in units of it | proposals that are enough for it | n<sup>5</sup> in units of these |
+  |---|---|---|---|---|
+  | 6x6 | 47 | 167 | 694 | 11.2 |
+  | 9x9 | 363 | 163 | 10,253 | 5.8 |
+  | 12x12 | 1,100 | 226 | 53,789 | 4.6 |
+
+  At 6x6 the exact value is 46.2, the largest over all functions that treat the lines i and i + 3
+  alike (`mixing3`). So the n<sup>5</sup> proposals would still bring the distance below 0.001 if
+  something at 9x9 decayed 5.8 times as slowly as the slowest thing that was found, and at 12x12
+  4.6 times.
+- **The chain against the uniform boards of 9x9** (`compare9`). The example draws a million boards
+  with the sampler, from the squares, and compares 200,000 boards of the chain with them. Each
+  number is a chi-square statistic on the scale of a standard normal variable: for the patterns
+  of a line, for the number of places in which a line and the next one agree (of both, the
+  largest over all lines), for the number of equal neighbours, for the number of cells that agree
+  with the start, and for the number of accepted switch moves:
+
+  | Proposals | patterns | next line | equal neighbours | agreement | switch moves |
+  |---|---|---|---|---|---|
+  | 250 | 389.4 | 43.7 | 138.8 | 339.5 | 53.8 |
+  | 500 | 215.1 | 10.5 | 26.9 | 239.4 | 11.2 |
+  | 1,000 | 44.0 | 2.3 | -0.7 | 82.9 | 0.1 |
+  | 1,500 | 5.5 | 1.7 | -1.0 | 25.3 | -1.3 |
+  | 2,000 | 2.1 | 1.9 | -0.8 | 5.9 | 1.7 |
+  | 3,000 | 2.4 | 2.8 | -1.9 | 0.3 | 0.3 |
+  | 4,000 | 1.2 | 2.7 | -2.0 | 1.0 | 0.0 |
+  | 59,049 | 1.7 | 0.9 | 0.4 | 0.3 | 0.6 |
+  | uniform boards, mean of five | 2.2 | 1.6 | -0.3 | 0.3 | 0.6 |
+  | uniform boards, largest of five | 3.1 | 2.2 | 1.1 | 0.9 | 1.8 |
+
+  From 3,000 proposals on, the boards of the chain fit about as well as the last two rows, which
+  are five times 200,000 other boards of the sampler against the same million. The boards of the
+  sampler have 28.043 pairs of equal neighbours on average and those of the chain 28.045, with
+  standard errors of 0.004 and 0.009.
+  The same comparison at 6x6, where the distance is known, shows what it can see (`compare3`): with
+  200,000 boards, the agreement with the start sees a distance of 0.005 and misses one of 0.0005,
+  and the patterns of the lines see one of 0.013.
+- **Reach at 9x9** (`reach3`). A million boards of the sampler, which are uniform, were led to the
+  diagonal board by accepted moves, and every one of them arrived. The moves back are the same, so
+  the chain can reach all of them. If more than three boards in a million could not be reached,
+  such a sample would have shown one with a probability above 95 %.
+- **12x12.** There are no exactly uniform boards of this size to compare with. Ten thousand boards
+  that the exact solver finds in a random order, which are not uniform, all led to the diagonal
+  board (`reach3`). Chains that start on such boards and chains that start on the diagonal board
+  give boards that differ clearly after a 64th of the n<sup>5</sup> proposals, in the number of
+  cells that agree with the diagonal board, and no longer after a 32nd, in 20,000 boards of each
+  (`diagnostics12`). From a 32nd on, the boards also agree with the diagonal board in a third of
+  their cells on average, as uniform boards do.
+- **Boards that are hard to leave** (`moves3`). None were seen. In the long run the chain accepts
+  5.0 % of its proposals at 9x9 and 3.0 % at 12x12. Of 100,000 uniform boards of 9x9, the one with
+  the fewest switch moves has 40 and the one with the fewest trades 54, and each accepts at least
+  one proposal in 32. Of 10,000 boards of the chain at 12x12, each accepts at least one in 46.
+- **The share of trades** (`shares3`). With one proposal in two a trade, 6x6 needs 345 proposals
+  for a distance of 0.001 instead of 370, and the late decays are slower, 341 instead of 309 at
+  9x9 and 1,155 instead of 989 at 12x12. With one in sixteen it is the other way round: 505, 287
+  and 864. One in four lies between the two and is no sharp optimum.
+- **Time** (`speed`). A board of 12x12 takes about 8 ms on one core.
+
+#### What is not known
+
+This is about 12x12 only, because the boards of 6x6 and of 9x9 come from exact methods. At 12x12
+the sampler relies on two things about the chain that nothing above proves.
+
+- That the chain reaches every board. No board of 9x9 is cut off by itself, and at most three
+  boards of 9x9 in a million are out of reach, at a confidence of 95 %. At 12x12 there is no such
+  number, because the boards that were led to the start there are not uniform. The sampler never
+  returns a board that the chain cannot reach.
+- That nothing decays much more slowly than what was followed. The number of proposals rests on
+  tau, and tau is the slowest decay that was found, not the slowest that there is. So the distance
+  of the boards of 12x12 from the uniform distribution is not known, and there is nothing to
+  compare them with. At 9x9, where there is, the comparison above sees no distance after
+  n<sup>5</sup> proposals, and it would miss a few thousandths.
 
 ## Reproducibility
 
@@ -406,7 +642,7 @@ cargo run --release -p guchopa-analysis -- report --times
 cargo run --release -p guchopa-analysis -- report yield comfort texture
 ```
 
-The example `sampler_stats` measures the chain that draws the large boards. Without an argument
+The example `sampler_stats` measures how the large boards are drawn. Without an argument
 it prints every section that takes at most a few minutes; the name of a section runs that section
 alone:
 
@@ -427,4 +663,15 @@ cargo run --release -p guchopa-generator --example sampler_stats -- mixing8
 | `stuck` | A search for the boards with the fewest switch moves at 6x6, 8x8 and 10x10. |
 | `stuck12` | The boards of 12x12 without a switch move and their cycle moves. Only when asked for: it takes more than an hour. |
 | `stay` | How often a chain that starts on a board of 12x12 without a switch move is still there after the proposals of the sampler. |
-| `speed` | The time of `sample_solution` per board. |
+| `graph3` | Three hands: the boards of 6x6 and the moves between them: which boards the moves reach, and the moves per board. |
+| `mixing3` | Three hands: the exact distribution of the chain after t proposals at 6x6, the second eigenvalue, and a check of the computation against the chain itself. |
+| `shares3` | Three hands: how fast the chain would be with more or fewer trades. |
+| `compare3` | Three hands: boards of the chain at 6x6 against the exact frequencies, for several numbers of proposals, and boards from the squares and from the rows. |
+| `count3` | Three hands: how many boards there are at 9x9 and at 12x12, and how many squares a board of 9x9 takes. |
+| `compare9` | Three hands: boards of the chain at 9x9 against those of the sampler, which are uniform, for several numbers of proposals. |
+| `decay3` | Three hands: how fast a chain forgets an earlier board at every size, and how many proposals are enough for the slowest decay. |
+| `stuck3` | Three hands: a search through all boards of 9x9 for one without a move. Only when asked for: it takes a quarter of an hour. |
+| `moves3` | Three hands: how many moves random boards of 9x9 and 12x12 have. |
+| `reach3` | Three hands: random boards of 9x9 and 12x12 that are led to the start by accepted moves. |
+| `diagnostics12` | Three hands: boards of 12x12 from two kinds of first boards against each other. |
+| `speed` | Both games: the time of `sample_solution` per board, and the time to count the squares of 9x9. |

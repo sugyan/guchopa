@@ -26,16 +26,19 @@
 //! Reading is strict. It uses the public constructors only, so data that
 //! does not make a valid value is rejected with the message of the
 //! constructor. A type with named fields is read from a map of exactly
-//! these fields and from nothing else, see [`from_map`], and a [`Dir`] or
-//! a [`Sign`] is read from its name and from nothing else, see
-//! [`from_name`]. An optional field is left out or holds its value: `null`
-//! is not read in its place.
+//! these fields and from nothing else, see [`from_map`], and a [`Dir`], a
+//! [`Sign`] or the kind of a [`Violation`] is read from its name and from
+//! nothing else, see [`from_name`] and [`Entries`]. An optional field is
+//! left out or holds its value: `null` is not read in its place.
 
 use std::fmt;
 use std::marker::PhantomData;
 
 use serde::de::value::MapAccessDeserializer;
-use serde::de::{self, Deserialize, Deserializer, MapAccess, Unexpected, Visitor};
+use serde::de::{
+    self, Deserialize, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Unexpected,
+    Visitor,
+};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 use crate::board::Board;
@@ -58,7 +61,8 @@ use crate::solution::Solution;
 /// does. And a format may hand over the declared fields only, so that the
 /// derived code never sees a field that it should reject as unknown;
 /// `serde-wasm-bindgen` does. Asking for a map leaves no choice: the format
-/// refuses everything else, and the derived code is shown every entry.
+/// refuses everything else, and the derived code is shown every entry, of
+/// which [`Entries`] checks the kind.
 fn from_map<'de, D, T>(deserializer: D, what: &'static str) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
@@ -77,7 +81,8 @@ where
         }
 
         fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
-            T::deserialize(MapAccessDeserializer::new(map))
+            let at_kind = false;
+            T::deserialize(MapAccessDeserializer::new(Entries { map, at_kind }))
         }
     }
 
@@ -85,6 +90,43 @@ where
         what,
         value: PhantomData,
     })
+}
+
+/// The entries of a map, whose field `kind` has to hold a string.
+///
+/// The field names the kind of a value that has several. The derived code
+/// also takes the number of a kind there, from a value that it has put aside
+/// while it looked for the kind of the value around it.
+struct Entries<A> {
+    map: A,
+    /// Whether the value that comes next is the one of `kind`.
+    at_kind: bool,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Entries<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, A::Error>
+    where
+        K: DeserializeSeed<'de>,
+    {
+        let Some(name) = self.map.next_key::<String>()? else {
+            return Ok(None);
+        };
+        self.at_kind = name == "kind";
+        seed.deserialize(name.into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, A::Error>
+    where
+        V: DeserializeSeed<'de>,
+    {
+        if self.at_kind {
+            let kind: String = self.map.next_value()?;
+            return seed.deserialize(kind.into_deserializer());
+        }
+        self.map.next_value_seed(seed)
+    }
 }
 
 /// Reads one of `names` and returns the entry of `values` in its place.
@@ -1138,6 +1180,37 @@ mod tests {
         refused::<Violation>(json!({ "kind": "sign", "edge": [1, 2, "down"] }));
         refused::<Vec<Cell>>(json!([{ "row": 0, "col": 0 }, [0, 1]]));
         refused::<Option<Rules>>(json!([3]));
+    }
+
+    #[test]
+    fn a_kind_is_not_read_from_a_number() {
+        /// A value with a violation inside, whose own kind can come last. The
+        /// violation is put aside until the kind is known.
+        #[derive(Debug, serde::Deserialize)]
+        #[serde(tag = "kind", rename_all = "kebab-case")]
+        enum Outer {
+            Rule { violation: Violation },
+        }
+
+        let line = json!({ "row": 1 });
+        let edge = json!({ "row": 1, "col": 2, "dir": "down" });
+        for (number, mut violation) in [
+            json!({ "kind": "triple", "line": line, "start": 1, "hand": 0 }),
+            json!({ "kind": "quota", "line": line, "hand": 0, "count": 4 }),
+            json!({ "kind": "sign", "edge": edge }),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let inside = json!({ "violation": violation, "kind": "rule" });
+            let Outer::Rule { violation: read } = from_value(inside).unwrap();
+            assert_eq!(to_value(read).unwrap(), violation);
+            violation["kind"] = json!(number);
+            let expected = format!("invalid type: integer `{number}`, expected a string");
+            assert_eq!(refused::<Violation>(violation.clone()), expected);
+            let inside = json!({ "violation": violation, "kind": "rule" });
+            assert_eq!(refused::<Outer>(inside), expected);
+        }
     }
 
     #[test]

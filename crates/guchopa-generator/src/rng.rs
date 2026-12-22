@@ -133,6 +133,41 @@ impl<R: Rng + ?Sized> Draw for R {
     }
 }
 
+/// A number below `n`, each with the same probability, for a bound that may
+/// be too large for [`Draw::below`].
+///
+/// A bound below 2^32 is a call of `below(n)`. For a larger one the number
+/// has two parts, which are drawn in this order: an upper part below `h`,
+/// where `h` is `n / 2^31` rounded up, and a lower part below 2^31. A number
+/// that is not below `n` is replaced by a new one with new parts.
+///
+/// The parts are independent and each is uniform, so all the `h * 2^31`
+/// numbers that they can form have the same probability. The numbers below
+/// `n` are among them, and drawing again until one of them comes up keeps
+/// their probabilities equal. Fewer than 2^31 of the numbers are too large,
+/// so one is replaced with a probability below `1 / h`, which is at most one
+/// half.
+///
+/// The upper part comes from this function as well. It is a single call of
+/// `below` unless `n` is above `(2^32 - 1) * 2^31`.
+///
+/// # Panics
+///
+/// Panics if `n` is zero.
+pub(crate) fn below_wide<R: Rng + ?Sized>(rng: &mut R, n: u64) -> u64 {
+    const LOWER: u32 = 1 << 31;
+    if let Ok(n) = u32::try_from(n) {
+        return rng.below(n).into();
+    }
+    loop {
+        let upper = below_wide(rng, n.div_ceil(LOWER.into()));
+        let number = upper * u64::from(LOWER) + u64::from(rng.below(LOWER));
+        if number < n {
+            return number;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +350,78 @@ mod tests {
     #[should_panic(expected = "there is no number below zero")]
     fn below_zero_panics() {
         GameRng::new(0).below(0);
+    }
+
+    #[test]
+    fn a_wide_bound_that_fits_is_a_single_draw() {
+        for n in [1, 6, 1 << 31, u32::MAX] {
+            let mut rng = GameRng::new(12);
+            let mut same = rng.clone();
+            for _ in 0..20 {
+                assert_eq!(below_wide(&mut rng, n.into()), u64::from(same.below(n)));
+            }
+            assert_eq!(rng, same);
+        }
+    }
+
+    #[test]
+    fn a_wide_number_has_an_upper_and_a_lower_part() {
+        // The bound is 5 * 2^31 - 3, so the upper part is below 5 and the
+        // lower one is the upper 31 bits of a random number. The words
+        // 0x3333_3334 and 0xcccc_cccd are the first that give 1 and 4.
+        let n = (5 << 31) - 3;
+        let mut rng = Scripted::new([0x3333_3334, 0x0000_000f]);
+        assert_eq!(below_wide(&mut rng, n), (1 << 31) + 7);
+        assert_eq!(rng.taken(), 2);
+        // The largest number below the bound, and the one after it, which
+        // is replaced in both parts.
+        let mut rng = Scripted::new([0xcccc_cccd, 0xffff_fff8]);
+        assert_eq!(below_wide(&mut rng, n), n - 1);
+        let mut rng = Scripted::new([0xcccc_cccd, 0xffff_fffa, 0x3333_3334, 0x0000_0002]);
+        assert_eq!(below_wide(&mut rng, n), (1 << 31) + 1);
+        assert_eq!(rng.taken(), 4);
+    }
+
+    #[test]
+    fn a_wide_number_can_be_as_large_as_64_bits() {
+        // The upper part is below 2^33 here and has two parts itself.
+        let mut rng = Scripted::new([0xffff_ffff, 0xffff_ffff, 0xffff_fffc]);
+        assert_eq!(below_wide(&mut rng, u64::MAX), u64::MAX - 1);
+        let mut rng = Scripted::new([u32::MAX, u32::MAX, u32::MAX, 0, 0, 0x0000_0002]);
+        assert_eq!(below_wide(&mut rng, u64::MAX), 1);
+        assert_eq!(rng.taken(), 6);
+        assert_eq!(below_wide(&mut Scripted::new([0, 0]), 1 << 32), 0);
+    }
+
+    #[test]
+    fn every_wide_number_comes_up_equally_often_on_a_small_scale() {
+        // The same with a lower part below 8 instead of 2^31 can be checked
+        // in full: every number below the bound is formed by one pair of
+        // parts, and more than half of the pairs form one.
+        for n in 9_u32..=200 {
+            let upper = 0..n.div_ceil(8);
+            let pairs = upper.flat_map(|upper| (0..8).map(move |lower| upper * 8 + lower));
+            let kept: Vec<u32> = pairs.clone().filter(|&number| number < n).collect();
+            assert!(kept.iter().copied().eq(0..n));
+            assert!(2 * kept.len() > pairs.count());
+        }
+    }
+
+    #[test]
+    fn wide_numbers_are_uniform_in_a_chi_square_test() {
+        // 65,000 numbers below 13 * 2^30, sorted by the thirteen ranges of
+        // 2^30 numbers. The bound is 6.5 * 2^31, so one number in fourteen
+        // is replaced. With 12 degrees of freedom, a chi-square
+        // above 32.9 has a probability of one in a thousand.
+        let mut rng = GameRng::new(13);
+        let draws = 65_000;
+        let mut counts = [0_i64; 13];
+        for _ in 0..draws {
+            counts[(below_wide(&mut rng, 13 << 30) >> 30) as usize] += 1;
+        }
+        let expected = draws / 13;
+        let squares: i64 = counts.iter().map(|count| (count - expected).pow(2)).sum();
+        assert!(squares * 10 <= 329 * expected, "{counts:?}");
     }
 
     #[test]
