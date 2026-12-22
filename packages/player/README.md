@@ -396,10 +396,11 @@ an empty end. The three types are exported.
 
 `guchopa-player/testing` has support for tests and demos:
 
-- `fixtures`, a handful of puzzles with their solutions, each with the difficulty that the engine
-  of the project rates it with. Three of them carry the sample steps that the others have no board
-  for: `lastPair6` and `groupCount8` those of `last-pair` and `group-count`, and `master6` those
-  that are answers of the engine;
+- `fixtures`, a handful of puzzles with their solutions, each two-hand puzzle with the difficulty
+  that the engine of the project rates it with. The three-hand puzzle has none, because the engine
+  does not rate that game yet; it is there to be drawn. Three of the two-hand puzzles carry the
+  sample steps that the others have no board for: `lastPair6` and `groupCount8` those of
+  `last-pair` and `group-count`, and `master6` those that are answers of the engine;
 - `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `info` lists the
   fourteen techniques with their tiers. Its `hint` reports
   wrong entries, answers with a sample step on a board it has one for, and otherwise finds no

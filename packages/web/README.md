@@ -39,8 +39,8 @@ says what is on show.
 
 A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
 be a rating that cannot be asked for with the size and style of the link: the engine lists the
-difficulties that it can aim at, and now and then a seed gives a puzzle above or below all of
-them. The badge and the title of the page show the rating; the address stays without one.
+difficulties that it can aim at, and now and then a seed gives a puzzle that is harder than all
+of them. The badge and the title of the page show the rating; the address stays without one.
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
