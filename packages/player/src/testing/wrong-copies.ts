@@ -44,6 +44,32 @@ function asNoted(excluded: Excluded): Excluded[] {
   return excluded.why.kind === "noted" ? [] : [{ ...excluded, why: noted }];
 }
 
+/**
+ * The exclusion with a third cell in the `triple` that it rests on, one of
+ * the two once more: a list that a set of cells would not tell from the right
+ * one.
+ */
+function withThirdCell(excluded: Excluded): Excluded[] {
+  const { why } = excluded;
+  if (why.kind === "linked") {
+    return withThirdCell({ cell: why.via, hand: why.hand, why: why.why }).map((inner) => ({
+      ...excluded,
+      why: { ...why, why: inner.why },
+    }));
+  }
+  if (why.kind !== "triple") return [];
+  return why.cells.map((cell) => ({
+    ...excluded,
+    why: { ...why, cells: [...why.cells, cell] as unknown as typeof why.cells },
+  }));
+}
+
+/** What can be wrong about a single exclusion, and the copies that are wrong in this way. */
+const WRONG_EXCLUSIONS: readonly [string, (excluded: Excluded) => Excluded[]][] = [
+  ["an exclusion that claims to be noted", asNoted],
+  ["a third cell in a triple", withThirdCell],
+];
+
 /** The copies of units with one state changed. */
 function withState(units: readonly Unit[], change: (state: UnitState) => UnitState[]): Unit[][] {
   return replacing(units, (unit) =>
@@ -84,12 +110,14 @@ function wrongReasons(reason: Exclude<Reason, { kind: "what-if" }>): [string, Re
                 },
               ],
         ),
-        ...named(
-          "an exclusion that claims to be noted",
-          replacing(reason.excluded, asNoted).map((excluded) => ({
-            ...reason,
-            excluded: excluded as Pair,
-          })),
+        ...WRONG_EXCLUSIONS.flatMap(([change, wrong]) =>
+          named(
+            change,
+            replacing(reason.excluded, wrong).map((excluded) => ({
+              ...reason,
+              excluded: excluded as Pair,
+            })),
+          ),
         ),
       ];
     }
@@ -103,9 +131,11 @@ function wrongReasons(reason: Exclude<Reason, { kind: "what-if" }>): [string, Re
           "a counted cell left out",
           without(reason.cells).map((cells) => ({ ...reason, cells })),
         ),
-        ...named(
-          "an exclusion that claims to be noted",
-          replacing(reason.blocked, asNoted).map((blocked) => ({ ...reason, blocked })),
+        ...WRONG_EXCLUSIONS.flatMap(([change, wrong]) =>
+          named(
+            change,
+            replacing(reason.blocked, wrong).map((blocked) => ({ ...reason, blocked })),
+          ),
         ),
       ];
     case "line-count":
@@ -133,11 +163,13 @@ function wrongReasons(reason: Exclude<Reason, { kind: "what-if" }>): [string, Re
               : [{ ...state, status: state.status === "kept" ? "refuted" : "kept" }],
           ).map((units) => ({ ...reason, units })),
         ),
-        ...named(
-          "an exclusion that claims to be noted",
-          withState(reason.units, (state) =>
-            state.status === "dead" ? asNoted(state.dead).map((dead) => ({ ...state, dead })) : [],
-          ).map((units) => ({ ...reason, units })),
+        ...WRONG_EXCLUSIONS.flatMap(([change, wrong]) =>
+          named(
+            change,
+            withState(reason.units, (state) =>
+              state.status === "dead" ? wrong(state.dead).map((dead) => ({ ...state, dead })) : [],
+            ).map((units) => ({ ...reason, units })),
+          ),
         ),
         ...(reason.kind === "hand-fit"
           ? named(
@@ -160,9 +192,11 @@ function wrongReasons(reason: Exclude<Reason, { kind: "what-if" }>): [string, Re
           "another total",
           [-1, 1].map((step) => ({ ...reason, total: reason.total + step })),
         ),
-        ...named(
-          "an exclusion that claims to be noted",
-          replacing(reason.excluded, asNoted).map((excluded) => ({ ...reason, excluded })),
+        ...WRONG_EXCLUSIONS.flatMap(([change, wrong]) =>
+          named(
+            change,
+            replacing(reason.excluded, wrong).map((excluded) => ({ ...reason, excluded })),
+          ),
         ),
       ];
     default:
@@ -201,13 +235,15 @@ function wrongWhatIfs(reason: WhatIf): [string, Reason][] {
     );
   }
   if (contradiction.kind === "no-hand") {
-    ending(
-      "an exclusion that claims to be noted",
-      replacing(contradiction.excluded, asNoted).map((excluded) => ({
-        ...contradiction,
-        excluded: excluded as typeof contradiction.excluded,
-      })),
-    );
+    for (const [change, wrong] of WRONG_EXCLUSIONS) {
+      ending(
+        change,
+        replacing(contradiction.excluded, wrong).map((excluded) => ({
+          ...contradiction,
+          excluded: excluded as typeof contradiction.excluded,
+        })),
+      );
+    }
   }
   if (contradiction.kind === "no-place") {
     ending(

@@ -357,6 +357,12 @@ describe("the reader of the three-hand game", () => {
       expect(check(sample, withWhy(sample, index, { ...why, cells: [first, first] }))).toThrow(
         "a triple is not in a row",
       );
+      // A third cell that repeats one of the two leaves the set of cells as it was.
+      const placed: readonly Cell[] = why.cells;
+      for (const cells of [[...placed, first], [...placed, second], [first]]) {
+        const step = withWhy(sample, index, { ...why, cells } as unknown as Exclusion);
+        expect(check(sample, step)).toThrow("a triple does not name two cells");
+      }
     });
 
     test("a cross that is none, or whose other end holds another hand", () => {
@@ -464,6 +470,22 @@ describe("the reader of the three-hand game", () => {
     expect(check(sample, changed(sample, { chain: chain.toReversed() }))).toThrow(
       "the rounds of the chain do not follow each other",
     );
+  });
+
+  test("asks that the implications of one deduction stand together, whatever its place in the round", () => {
+    const { threeWhatIfNoPlace: sample } = threeHandSampleSteps;
+    const { chain } = reasonOf(sample, "what-if");
+    const [first, second, other] = chain;
+    if (first === undefined || second === undefined || other === undefined) {
+      throw new Error("the chain is too short");
+    }
+    // One deduction gives two cells, and another one of the same round follows.
+    expect(deductionsOf(chain).map(({ length }) => length)).toEqual([2, 1]);
+    expect(new Set(chain.map(({ round }) => round)).size).toBe(1);
+    expect(check(sample, changed(sample, { chain: [first, other, second] }))).toThrow(
+      "the implications of one deduction do not follow each other",
+    );
+    expect(check(sample, changed(sample, { chain: [other, first, second] }))).not.toThrow();
   });
 });
 

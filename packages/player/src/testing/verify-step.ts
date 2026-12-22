@@ -550,10 +550,14 @@ export function verifyImplication(
  * of a pair, the cells that hold a hand, blocked and free cells, the
  * completions and the actions of a step are accepted in any order. The lists
  * of a three-hand step have to be in the order of the contract. A chain has
- * to be sorted by round in both.
+ * to be sorted by round in both. In the three-hand game the implications of
+ * one deduction have to follow each other as well, because the length of the
+ * chain counts them as one. In which order the deductions of a round come is
+ * left out: that takes a comparison with the answer of the engine.
  *
  * The check shares no code with a solver, and none with the frames that tell
- * a step to the player.
+ * a step to the player. What it has in common with them are the plain helpers
+ * for the cells, the signs and the rules of a board.
  *
  * Throws an error that names the first flaw it finds.
  */

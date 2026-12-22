@@ -14,7 +14,6 @@ import type {
   Unit,
   UnitState,
 } from "../engine/types.js";
-import { chainLength } from "../engine/deductions.js";
 import { sameValue } from "../engine/equal.js";
 import { cellKey, edgeEnds, handAt, lineCells, sameCell, type Grid } from "../state/geometry.js";
 import { quota, signAllows, signAt, violations } from "../state/rules.js";
@@ -159,7 +158,10 @@ function reading(puzzle: Puzzle, grid: Grid, notes: Board["notes"]) {
         demand(holders(why.line, hand, why.cells) >= each, "a line has room left");
         return 0;
       case "triple": {
-        const three = [cell, ...why.cells];
+        // The type says two, but a step can come from an engine as plain data.
+        const placed: readonly Cell[] = why.cells;
+        demand(placed.length === 2, "a triple does not name two cells");
+        const three = [cell, ...placed];
         demand(
           why.cells.every((item) => heldIn(item) === hand),
           "the two cells of a triple do not hold the hand",
@@ -514,6 +516,8 @@ function reading(puzzle: Puzzle, grid: Grid, notes: Board["notes"]) {
     );
 
     let conflicts = new Set<string>();
+    /** The deductions of the chain: in every round the implications that have one reason. */
+    let deductions = 0;
     for (let round = 1; round <= (chain.at(-1)?.round ?? 0); round++) {
       demand(conflicts.size === 0, "the chain goes on after a conflict");
       const before = reading(
@@ -522,13 +526,22 @@ function reading(puzzle: Puzzle, grid: Grid, notes: Board["notes"]) {
         notes,
       );
       const hands = new Map<string, Action[]>();
+      const reasons: Reason[] = [];
       for (const implication of chain.filter((item) => item.round === round)) {
-        const { action } = implication;
+        const { action, reason: why } = implication;
         before.implied(implication);
+        if (!sameValue(reasons.at(-1), why)) {
+          demand(
+            !reasons.some((item) => sameValue(item, why)),
+            "the implications of one deduction do not follow each other",
+          );
+          reasons.push(why);
+        }
         const known = hands.get(cellKey(action.cell)) ?? [];
         demand(!known.some((item) => sameValue(item, action)), "an implication is listed twice");
         hands.set(cellKey(action.cell), [...known, action]);
       }
+      deductions += reasons.length;
       conflicts = new Set([...hands].filter(([, { length }]) => length > 1).map(([key]) => key));
       for (const [action, clash] of hands.values()) {
         if (action !== undefined && clash === undefined) put(action.cell, action.hand);
@@ -583,8 +596,10 @@ function reading(puzzle: Puzzle, grid: Grid, notes: Board["notes"]) {
         break;
       }
     }
+    // To see that nothing is left for a cell or a hand counts like a deduction.
+    const worked = contradiction.kind === "no-hand" || contradiction.kind === "no-place" ? 1 : 0;
     demand(
-      chainLength(reason) <= SHORT_CHAIN === (step.technique === "what-if-short"),
+      deductions + worked <= SHORT_CHAIN === (step.technique === "what-if-short"),
       "the technique does not go with the length of the chain",
     );
     return [{ kind: "eliminate", cell, hand: assumed }];

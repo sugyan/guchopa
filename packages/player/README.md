@@ -541,7 +541,9 @@ line, so that a text need not repeat it.
   was asked with as a last argument, because a reason can rest on a hand that they show to be out.
   Every exclusion is checked by its own fields down to the one that it rests on, the technique by
   how far they reach, and the groups, the arrangements and the completions of a line are found
-  anew. The lists of such a step have to be in the order of the contract;
+  anew. The lists of such a step have to be in the order of the contract, and the implications of
+  one deduction have to stand together; in which order the deductions of a round come is left to a
+  comparison with the engine;
 - `deductionsOf`, which splits the chain of a what-if into its deductions, with the type
   `Deduction`, and `chainLength`, the length of a what-if as the solver counts it: its deductions,
   and one more for a contradiction that has to be worked out;

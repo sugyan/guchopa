@@ -504,7 +504,8 @@ An npm workspace with two packages; both have a README.
   engine that serves both without WebAssembly, `verifyStep` and `verifyImplication`, which check a
   hint as a certificate, `deductionsOf`, which splits a chain into the deductions that its length
   counts, and `chainLength`. The two readers, `verify-step.ts` and `verify-three-hands.ts`, are the
-  second opinion on a step: they share no code with `src/hint/` and have to stay that way.
+  second opinion on a step: all they have in common with `src/hint/` are the helpers for the cells,
+  the signs and the rules of a board (not `deductionsOf`), and it has to stay that way.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
   player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
   module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
