@@ -1,0 +1,470 @@
+# guchopa-player
+
+> This is the built package, as the branch `player-dist` of the guchopa repository holds it. It is
+> assembled from `packages/player` of that repository. Where this text speaks of the workspace, of
+> scripts or of the sources, as at the start of "Installing" and under "Development", it describes
+> the repository and not this package.
+
+React components for playing guchopa puzzles: a board with pointer, touch and
+keyboard input, undo and redo, live rule feedback, a check against the solution, hints that explain
+the next step, a description of the rules, and a completion banner. `PuzzleApp` puts a form for
+new puzzles around the player. The package also holds the engine contract, the JSON shapes and the
+`Engine` interface that a puzzle generator implements, so a host can connect any engine to the
+player.
+
+## Installing
+
+Inside this repository the package is a member of the npm workspace: a package of the workspace
+lists `"guchopa-player": "*"` among its dependencies, and `npm install` at the root links it.
+`npm run build -w guchopa-player` builds it into `dist/`, which is what the entry points of the
+package name.
+
+Another project installs the built package from the branch `player-dist` of the repository, which
+holds the ES modules, their type declarations and one style sheet, and needs no build step of its
+own:
+
+```bash
+npm install github:<owner>/<repository>#player-dist
+```
+
+The branch is rebuilt by every change to the player on `main` and holds a single commit, the
+latest build. The lock file of the project records the commit that it installed, and
+`npm update guchopa-player` moves the project to the latest build.
+
+Every build also has a tag that never moves: `player-dist-` followed by the first eight characters
+of the commit of `main` that it was built from. The tag keeps a build in the repository after the
+branch has gone on, so `npm ci` still finds the commit of a lock file, and a project that wants to
+stay on one build names the tag in place of the branch:
+
+```bash
+npm install github:<owner>/<repository>#player-dist-<commit>
+```
+
+A build has no version number of its own; its tag names it. The modules are not minified and come
+without source maps. `scripts/build-player-dist.sh` assembles the same package locally.
+
+The host provides:
+
+- React 19 and React DOM 19, the peer dependencies; the package bundles neither;
+- an `Engine`, the asynchronous interface exported by the package that generates puzzles and
+  answers hints. The package ships no engine for real play; `createFixtureEngine` of
+  `guchopa-player/testing` serves a few fixed puzzles, which is enough to try the components;
+- a bundler that resolves the imports of ES modules and takes a CSS file as an import, such as
+  Vite.
+
+The components keep state and use the hooks of React, and no module of the package is marked
+`"use client"`. An application with React Server Components, such as the App Router of Next.js,
+imports the package in a module of its own that starts with `"use client"`, creates the engine
+there and lets its server components render what that module exports; the import fails in a server
+component itself. Rendering on the server and hydrating in the browser need nothing else.
+
+The package works with the TypeScript module resolutions `bundler` and `node16`. From version 6
+on, TypeScript checks the import of the style sheet by default; the declaration for CSS files that
+a bundler brings along, such as the types `vite/client`, satisfies it. A minimal host:
+
+```tsx
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { PuzzleApp, type Engine } from "guchopa-player";
+import { createFixtureEngine } from "guchopa-player/testing";
+import "guchopa-player/styles.css";
+
+// Any implementation of Engine will do; this one serves the fixture puzzles.
+const engine: Engine = createFixtureEngine();
+
+const root = document.getElementById("root");
+if (root === null) throw new Error("The page has no #root element.");
+
+createRoot(root).render(
+  <StrictMode>
+    <PuzzleApp engine={engine} initialRequest={{ rules: { hands: 2 }, size: 6, seed: "0" }} />
+  </StrictMode>,
+);
+```
+
+Every style of the sheet lies in the cascade layer `guchopa` and under the class `guchopa-player`
+of the outer element of the components, so the sheet leaves the rest of the page alone.
+
+## Usage
+
+There are two ways in: `PuzzleApp` is the whole app around an engine, and `Player` plays one puzzle
+that the host provides.
+
+### The whole app
+
+```tsx
+import { PuzzleApp, type Engine } from "guchopa-player";
+import "guchopa-player/styles.css";
+
+function Game({ engine }: { engine: Engine }) {
+  return <PuzzleApp engine={engine} onGenerated={(request) => console.log(request.seed)} />;
+}
+```
+
+`PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
+board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
+for the chosen size and style, and the choice of the game appears when the engine lists more than
+one. The difficulties of that list are those that can be asked for. A puzzle that is asked for
+without one, with the choice "Any", has whatever rating came up, and that can be a rating that
+the list does not hold: the badge above the board then shows it, and the form stays as it was.
+"Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
+"New puzzle" returns to the form with the settings kept and the seed field empty, so the next
+puzzle is another one. When the engine turns a request down, the form says why, in the place of
+the help text under the seed field, so the button that sends the form stays where it is.
+
+While the engine works on a request, the button of the form is busy and a Cancel button stands
+next to it; the rest of the form stays usable. Cancel withdraws the request, and so does any
+change to the settings or the seed, because the form then asks for another puzzle. The engine is
+not interrupted: the answer to a withdrawn request is dropped when it arrives.
+
+While the engine has not said what it offers, the app shows a notice in place of the form. When
+the engine fails to say it, or has not said it after six seconds, the notice offers to try again;
+`onRetry` tells the host, whose engine may need a new start before the app asks again. The
+notice for an initial request offers to cancel once the wait has lasted half a second: most
+waits are shorter, and a button that appears where another one was just pressed must not catch
+the second press of a double click.
+
+The app is a group with a name for assistive technology: the puzzle on show with its settings
+and its seed, or else a general one. It takes the focus when a press of a button replaces the
+view under that button, for example when a puzzle arrives, so the puzzle is announced and the
+keyboard stays where the next step is. A request that is cancelled from the form leaves the
+focus on the button that sends the form, and the form announces that a puzzle is being generated
+when that takes more than a moment.
+
+| Property         | Type                              | Meaning                                                                                                                                                                    |
+| ---------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                                          |
+| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                                      |
+| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.                |
+| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                                   |
+| `onRetry`        | `() => void`                      | Optional. "Try again" was pressed: the engine could not say what it offers, or took too long. The app asks again right after the call; a host starts its engine anew here. |
+| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                                    |
+| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                                 |
+| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                                        |
+| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                                 |
+| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                                       |
+
+An initial request is generated as soon as the engine has said what it offers, and it is held to
+that list like the form: where the engine does not offer its game, its size, its style or its
+difficulty, the nearest request that the engine offers is generated in its place, with the same
+seed. The nearest size is taken, mixed clues or else the first style in place of a style that the
+size does not have, and any difficulty in place of one that the size and style do not offer.
+`onGenerated` reports the request that was generated.
+
+The app keeps nothing outside itself: it never reads or writes the address bar or the storage of
+the browser. A host that wants links to puzzles passes the request of a link as `initialRequest`
+and writes the request it gets from `onGenerated` into the address, as the web app of this
+repository does. To show another request later, give the app a new `key`.
+
+### One puzzle
+
+```tsx
+import { Player, type Engine, type GenerateResult } from "guchopa-player";
+import "guchopa-player/styles.css";
+
+interface GameProps {
+  engine: Engine;
+  result: GenerateResult;
+  onNewPuzzle: () => void;
+}
+
+function Game({ engine, result, onNewPuzzle }: GameProps) {
+  return (
+    <Player
+      puzzle={result.puzzle}
+      solution={result.solution}
+      difficulty={result.difficulty}
+      engine={engine}
+      onNewPuzzle={onNewPuzzle}
+      onSolved={({ assists }) => console.log("solved", assists)}
+    />
+  );
+}
+```
+
+`result` is what `Engine.generate` resolves to. React 19 is a peer dependency. The style sheet is
+imported once by the host; the components themselves import no CSS.
+
+A new `puzzle` or `solution` object starts a new game, so keep both stable while a game is in
+progress.
+
+The completion banner appears under the controls, in the place of the line that reports a check,
+so the board and the buttons stay where they are when the last cell is filled.
+
+### Properties of `Player`
+
+| Property        | Type                              | Meaning                                                                                                                                                              |
+| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `puzzle`        | `Puzzle`                          | The puzzle to play.                                                                                                                                                  |
+| `solution`      | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
+| `difficulty`    | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
+| `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
+| `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
+| `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
+| `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
+| `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
+| `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
+| `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
+| `ruleFeedback`  | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
+| `theme`         | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                  |
+| `className`     | `string`                          | Optional. An additional class for the outer element.                                                                                                                 |
+
+### Input
+
+A tap or click selects a cell and advances it to its next hand: empty, rock, paper (scissors with
+three hands) and empty again. Givens can be selected but never change.
+
+The keyboard works while the focus is inside the player, so several players can share a page.
+
+| Key                                 | Action                                                        |
+| ----------------------------------- | ------------------------------------------------------------- |
+| Arrow keys                          | Move the selection.                                           |
+| `1` or `R`, `2` or `P`, `3` or `S`  | Place rock, paper, scissors (scissors only with three hands). |
+| `0`, Backspace, Delete              | Empty the cell.                                               |
+| Space, Enter                        | Advance the cell like a tap.                                  |
+| Ctrl+Z or Cmd+Z                     | Undo.                                                         |
+| Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                         |
+| `H`                                 | Ask for a hint, when the player has an engine.                |
+| Escape                              | Close an open hint; otherwise remove the selection.           |
+
+### How to play
+
+A "?" button above the board opens a description of the game in a dialog: the rules, each with a
+small board as its picture, the two signs, how to enter hands by tap and by keyboard, and what the
+check and the hints do. It mentions the hints only when the player has an engine, and the live
+marks only with `ruleFeedback="live"`. The button comes before the board in the order of the Tab
+key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
+
+The description covers the two-hand game. A three-hand puzzle has no button, because there is no
+text for that game yet.
+
+### Hints
+
+With an `engine`, the player has a Hint button. It asks `engine.hint` about the current board and
+acts on the answer:
+
+- A step opens the hint panel under the board and is disclosed in stages: the first frame names
+  the technique and points at the row, column or cell to look at, the frames after it explain the
+  step, and the last one offers to apply it, which is one move for undo.
+- Wrong entries are flagged as by a check, and no hint is given until they are corrected.
+- When the engine is stuck, the player offers to reveal one cell from the solution: the
+  selected cell if it is empty, otherwise the first empty one. An engine is stuck when no
+  technique applies and no what-if of any length refutes a hand, which has not been seen on a
+  generated puzzle but is not ruled out.
+- When the engine fails, the player says so and the game goes on.
+
+A frame marks on the board what its text speaks of, and draws the hands that follow small. The
+texts name cells by row and column, so the empty cells of the row or column that a frame marks
+carry their number in a corner. Most steps have one frame of explanation. These have more to
+show:
+
+- **A pair that is tried out** (`last-pair`), where a line needs two more of a hand and has two
+  empty cells under an `=`. One frame shows what the line needs and the pair. The next one tries
+  the hand in both cells, with the other hand in every other empty cell of the line, and marks the
+  three in a row or the sign that this filling breaks. The last one concludes.
+- **A count of groups** (`group-count`), with a frame for every kind of group in the line, two
+  cells under an `x`, two cells next to a cell with the other hand, or three empty cells in a row,
+  and a last frame that counts them against what the line may hold. The board draws an outline
+  around every group, so that two groups side by side are seen as two. Pairs under an `x`
+  (`cross-pair-count`) and blocks of four around an `=` (`balanced-block`) are counted in one
+  frame, with the same outlines.
+- **A list of all ways to complete a line** (`line-enumeration`), which shows the ways as rows of
+  hands and names what they have to respect: how many cells each hand still needs, the signs with
+  an empty end, which are marked, and the rule against three equal hands in a row.
+- **A what-if**, which goes through its assumption, every move that the assumption forces, the
+  contradiction and the conclusion, while the board collects the hands. A move is one deduction,
+  a use of one technique, and has one frame for all the cells that it fills. A puzzle is rated
+  with chains of 12 deductions at most, but the hint for a board that right entries have brought
+  about can have a longer one, and the panel has a frame for each of them.
+
+The frames of a what-if are true of the board that they are shown with. Moves that follow from
+the same board are told one after the other; where one of them fills a cell that the next one
+reasons about as empty, the board of the next one shows that cell empty again and the text says
+so. Where the next one fills that very cell, which is a contradiction in the making, its frame
+shows its own hand there and says that the cell is still empty for it. A move that rests on the
+last missing hand of a line is told with what stops that hand in the cells that the move fills;
+where no cell at all can take the hand, the frame shows what stops it in every empty cell of the
+line and adds that the line cannot be completed. A move by an empty pair under an `=` is argued
+for both cells of the pair; where the chain needs only one of them, the board outlines the pair
+and the frame says that the other cell takes the same hand, unless a move of the chain fills it.
+
+Any change of the board closes an open hint, and an answer that arrives for a board that has
+changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
+board however often the hint is opened, and the cells that were revealed.
+
+The panel lies under the board, and the page scrolls just far enough to keep both in view. The
+panel is at most as high as the window leaves under the board, so the cells that a hint marks stay
+visible on a short phone as well; a text that needs more scrolls inside the panel, above its
+buttons. Only a window that is too low for the board and a few lines of text lets the panel grow
+and the page scroll. With
+`hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
+wide, so a large board and its explanation are visible together. Beside the board the panel is
+outside the column of the player, on the side where a line of text ends: a host that asks for it
+keeps 21rem free there.
+
+The hints cover the two-hand game. For a three-hand puzzle the player says that hints are not
+available, without asking the engine; it never explains a step that it does not fully understand.
+
+### Theming
+
+Every rule of the style sheet sits in the cascade layer `guchopa` and under the root class
+`.guchopa-player`; all classes start with `guchopa-`. Nothing leaks into the page, and any
+unlayered rule of the host wins over the player. That includes broad resets such as
+`* { padding: 0 }`: keep those in a layer that is declared before `guchopa`, or scope them.
+
+The look is controlled by custom properties on the root element. Set them in a rule for the class
+you pass as `className`:
+
+| Custom property                                                             | Meaning                                                                        |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `--guchopa-font`                                                            | Font family.                                                                   |
+| `--guchopa-radius`                                                          | Corner radius of cells, buttons and panels.                                    |
+| `--guchopa-cell-max`                                                        | Largest side of a cell.                                                        |
+| `--guchopa-cell-min`                                                        | Smallest side of a cell; a board that does not fit even then scrolls sideways. |
+| `--guchopa-board-max`                                                       | Largest width of the board.                                                    |
+| `--guchopa-gap`                                                             | Space between two cells.                                                       |
+| `--guchopa-color-bg`                                                        | Background of the player.                                                      |
+| `--guchopa-color-surface`                                                   | Background of buttons, the dialog, the banner and the hint panel.              |
+| `--guchopa-color-text`                                                      | Text.                                                                          |
+| `--guchopa-color-muted`                                                     | Secondary text.                                                                |
+| `--guchopa-color-line`                                                      | Borders.                                                                       |
+| `--guchopa-color-cell`                                                      | Background of a cell the player fills.                                         |
+| `--guchopa-color-given`                                                     | Background of a given cell.                                                    |
+| `--guchopa-color-rock`, `--guchopa-color-paper`, `--guchopa-color-scissors` | The hands.                                                                     |
+| `--guchopa-color-sign`                                                      | The signs between cells.                                                       |
+| `--guchopa-color-select`                                                    | Selection and focus rings.                                                     |
+| `--guchopa-color-hint`                                                      | Highlights of a hint and the tint of the hint panel.                           |
+| `--guchopa-color-error`                                                     | Rule violations and wrong entries.                                             |
+| `--guchopa-color-success`                                                   | The completion banner.                                                         |
+
+The colours have a light and a dark palette. The dark one applies when the system prefers a dark
+colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run
+only when the system has no preference for reduced motion.
+
+The board counts its columns from the left on every page, also on one that is written from right
+to left. The text around the board follows the direction of the page.
+
+## Building blocks
+
+The player is assembled from parts that a host can also use on its own.
+
+- `Board` draws a puzzle as an accessible grid and reports taps and focus. It shows what it is
+  given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
+  lines, cells, signs, groups of cells, target cells and small "ghost" hands, for example to
+  illustrate a hint. The empty cells of a highlighted line carry their number along it, and
+  every group has one outline around its cells, so that two groups side by side can be told
+  apart. With `interactive={false}` it is a picture without input, which assistive technology
+  reads as one image with the `label` as its name.
+- `HowToPlay` is the dialog that describes the game, for a host that opens it from a place of its
+  own. `hasHowToPlay` tells whether there is a description for a game; the dialog throws for a
+  game without one.
+- `hintFrames` turns a `Step` of the engine into the frames of a hint: each has a title, pieces
+  of text and the `highlight` that the board shows with it, and some have `marks`, a broken rule
+  that the board shows with them: the contradiction of a what-if and the trial of a `last-pair`.
+  A highlight marks what the text of its frame speaks of, and names nothing twice; the frames
+  that count pairs, blocks or groups of cells list these as `groups` there, and so does a move of
+  a what-if that fills one cell of an `=` pair. A step has a
+  nudge and then one explanation, except a `last-pair`, which has three, and a `group-count`,
+  which has one for every kind of group and one for the count; all of them have the kind
+  `explanation`. It is a pure function that takes its
+  texts from the `messages`, and it throws for a step that it does not cover; `hasHints` tells
+  whether it covers a game. `stuckFrame` is the frame for a board without a step.
+- `HintPanel` shows such frames one at a time, with buttons to step, to apply and to close, and
+  announces every frame to assistive technology.
+- `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, selection,
+  undo and redo, the entries flagged by a check, and how much help was used. The reducer is pure;
+  actions carry their own timestamps. `revealTarget` picks the cell that a reveal fills.
+- `violations` lists the rule breaks among the filled cells of a board in a fixed order, and
+  `violationMarks` turns them into the cells and signs to mark.
+- `handSymbols` and `letterSymbols` are the built-in symbol sets.
+- The engine contract: `Engine`, `Puzzle`, `GenerateRequest`, `GenerateResult`, `Hint`, `Step` and
+  the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
+  `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also
+  fixes the order of every list inside a step, which the documentation of the types states, so
+  an engine gives the same step as the same JSON every time. `Technique` names the fourteen
+  techniques of the ladder, and `Reason` has the premise of each. The length of a what-if is the
+  number of its deductions, the runs of implications of one round that share a reason, and not
+  `chain.length`, which counts filled cells; `deductionsOf` of `guchopa-player/testing` splits a
+  chain into them.
+
+Every string of the user interface is part of `Messages`: those of the hints under `hints`, those
+of the description of the game under `help`, and those of the form of `PuzzleApp` under `app`.
+The texts with variable parts are functions of structured parameters such as lines, cells and the
+names of hands, so a translation can reword them freely.
+
+`hints.technique` holds the name and the description of every technique, and most reasons are told
+by one further member of `hints`. Three of them have more to say. `lastPair`, `lastPairTrial` and
+`lastPairRefuted` are the stages of a `last-pair`; the trial is given what breaks as a `HintFlaw`,
+three equal hands in a row or a sign. `cappedPairs` and `emptyTriples` introduce the groups of a
+`group-count` that have no sign, the first with a `HintCappedPair` for every pair and the filled
+cell next to it, `crossPairs` tells the pairs under an `x`, there as in the other counts, and
+`groupCount` counts all of them against the quota of the line. `lineEnumeration` is given what
+limits the completions, how many cells each hand still needs and a `HintSign` for every sign with
+an empty end, and in how many cells they agree. The three types are exported. `pairRest` follows a
+move of a what-if that fills one cell of an `=` pair, and tells of the other one.
+
+`guchopa-player/testing` has support for tests and demos:
+
+- `fixtures`, a handful of puzzles with their solutions, each two-hand puzzle with the difficulty
+  that the engine of the project rates it with. The three-hand puzzle has none, because the engine
+  does not rate that game yet; it is there to be drawn. Three of the two-hand puzzles carry the
+  sample steps that the others have no board for: `lastPair6` and `groupCount8` those of
+  `last-pair` and `group-count`, and `master6` those that are answers of the engine;
+- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `info` lists the
+  fourteen techniques with their tiers. Its `hint` reports
+  wrong entries, answers with a sample step on a board it has one for, and otherwise finds no
+  step; it rejects a three-hand puzzle as unsupported. The options `steps` and `hint` script it;
+- `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
+  and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
+  first step a solver would find on their board. A `last-pair` has three samples, in a row, in
+  a column and with a sign that its trial breaks; a `group-count` has four, among them one with
+  a triple, one with two pairs next to the same filled cell and one, on a board of ten by ten
+  cells, with two pairs side by side; and one what-if has a
+  `last-pair` that fills two cells as its first deduction. Two what-ifs on the fixture `master6`
+  are answers of the engine, kept because no hand-built board shows the same: a chain of thirteen
+  deductions, more than a rating follows, and a chain that ends in a column whose last missing
+  hand fits no cell;
+- `verifyStep`, which checks that a step follows from a board by its own reason, without a
+  solver. It judges what a step says: it accepts the lists of a step in any order, except that
+  the moves of a what-if have to come round by round. `verifyImplication` checks one move of a
+  what-if on the board that it starts from. A `last-pair` is checked by filling its line as
+  its trial does and finding the break that it names; a `group-count` by its groups, which have
+  to be disjoint and of the kinds it says, and by its count. A `group-count` as a move of a
+  what-if is refused, because a chain never uses one, and so is a `line-enumeration` with more
+  than three completions;
+- `deductionsOf`, which splits the chain of a what-if into its deductions, and the type
+  `Deduction`;
+- `parsePuzzle` and `parseSolution`, which read the text format of the project.
+
+## Development
+
+Run these from the root of the repository:
+
+```bash
+npm install
+npm run check:player            # lint, formatting, types and unit tests of this package
+npm run build -w guchopa-player # the library in packages/player/dist
+```
+
+The package itself never needs WebAssembly: its tests and its build run on the fixture engine.
+The scripts that include the web app do, because the app runs the real engine. They need the
+module that `npm run build:wasm` builds, as the README of the web app
+describes:
+
+```bash
+npm run build:wasm   # the WebAssembly engine for the web app
+npm run check        # lint, formatting, types and unit tests of every package
+npm run build        # the library, then the web app
+npm run e2e          # browser tests of the web app, against the production build
+npm run dev          # development server of the web app; /gallery.html shows the player in many states
+```
+
+The tests of the web app also hold this package to the real engine: they compile the answers that
+the Rust side pins against the types of the contract, and they play whole games on the
+WebAssembly module with `verifyStep`, `hintFrames` and the reducer as judges. A change to the
+contract, to the frames of a hint or to the fixtures of `guchopa-player/testing` is therefore
+checked with `npm run check`, not with `check:player` alone.
+
+The sources are in `src/`: `engine/` (contract), `state/` (game state and rules), `hint/` (the
+frames of a hint), `help/` (the rules of the game with their pictures), `app/` (what a form can
+offer), `symbols/`, `components/`, `styles/` and `testing/`.
