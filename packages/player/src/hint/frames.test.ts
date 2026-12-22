@@ -1342,43 +1342,65 @@ describe("a last-pair", () => {
     ]);
   });
 
-  test("as a move of a what-if is shown without the hands of its round in its line", () => {
-    // The two moves of the second round, told before the pair and as moves of its round.
+  describe("as a move of a what-if after another one of its round in its line", () => {
     const { fixture, cells, step } = sampleSteps.whatIfLastPair;
-    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
-    const [first, second] = step.reason.chain;
-    if (first === undefined || second === undefined) throw new Error("the chain is too short");
-    const early: Step = structuredClone({
-      ...step,
-      reason: {
-        ...step.reason,
-        chain: [
-          {
-            round: 1,
-            action: { kind: "place", cell: at(3, 0), hand: 0 },
-            reason: { kind: "pair", line: { col: 0 }, cells: [at(1, 0), at(2, 0)], hand: 1 },
-          },
-          first,
-          second,
-        ],
-      },
+
+    /** The frame of the last-pair in column 1 after a move of its round that fills `cell`. */
+    function after(cell: Cell, hand: Hand): HintFrame {
+      const early = structuredClone(step);
+      if (early.reason.kind !== "what-if") throw new Error("not a what-if");
+      const pair = early.reason.chain.slice(0, 2);
+      early.reason.chain = [
+        {
+          round: 1,
+          action: { kind: "place", cell, hand },
+          // Whatever gives the hand: the frame of the last-pair does not read it.
+          reason: { kind: "pair", line: { col: 0 }, cells: [at(1, 0), at(2, 0)], hand: 1 },
+        },
+        ...pair,
+      ];
+      const frames = hintFrames(early, {
+        puzzle: fixture.puzzle,
+        cells,
+        symbols: handSymbols,
+        messages: defaultMessages,
+      });
+      return defined(frames[3]);
+    }
+    const ghosts = (frame: HintFrame) =>
+      frame.highlight.ghosts?.map((ghost) => cellKey(ghost.cell));
+
+    test("keeps a hand that its trial puts there as well, and counts the cells around it", () => {
+      const frame = after(at(3, 0), 0);
+      expect(ghosts(frame)).toEqual(["0,0", "3,0", "4,0", "5,0"]);
+      expect(texts(frame)).toEqual([
+        "Column 1 may hold paper in 3 cells and holds it in 1, so it needs exactly two more. " +
+          "An =\u00a0sign joins the empty cells in rows 5 and 6: they hold the same hand.",
+        "If both were paper, the column would have all its paper: the other empty cell would " +
+          "be rock, and rows 2 to 4 would hold rock three times in a row.",
+        "So the cells in rows 5 and 6 must be rock.",
+      ]);
+      // The pair still follows on the board that the frame shows.
+      const board = cells.map((row) => [...row]);
+      defined(board[0])[0] = 1;
+      defined(board[3])[0] = 0;
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      for (const implication of step.reason.chain.slice(0, 2)) {
+        expect(() => {
+          verifyImplication(fixture.puzzle, board, implication);
+        }).not.toThrow();
+      }
     });
-    const frames = hintFrames(early, {
-      puzzle: fixture.puzzle,
-      cells,
-      symbols: handSymbols,
-      messages: defaultMessages,
+
+    test("leaves out one more of the hand that it counts", () => {
+      const frame = after(at(3, 0), 1);
+      expect(ghosts(frame)).toEqual(["0,0", "4,0", "5,0"]);
+      expect(texts(frame)[0]).toBe(
+        "The cell in row 4 is shown empty again: this step follows from the same board as the " +
+          "step that filled it.",
+      );
+      expect(texts(frame)[2]).toMatch(/every other empty cell would be rock/);
     });
-    const move = defined(frames[3]);
-    expect(texts(move)[0]).toBe(
-      "The cell in row 4 is shown empty again: this step follows from the same board as the " +
-        "step that filled it.",
-    );
-    expect(move.highlight.ghosts?.map((ghost) => cellKey(ghost.cell))).toEqual([
-      "0,0",
-      "4,0",
-      "5,0",
-    ]);
   });
 });
 

@@ -286,7 +286,9 @@ function premise(
  * line although the reason was found without it. That is so when the hand
  * lies in a cell that the reason calls empty, or when it is one more of the
  * hand that the reason counts. A reason about filled cells and the cells
- * that it fills itself reads the same with any other hand in the line.
+ * that it fills itself reads the same with any other hand in the line, and
+ * so does a `last-pair` with the other hand in a cell outside its pair:
+ * its trial puts that hand there as well.
  */
 function disturbs(reason: SimpleReason, action: Action): boolean {
   const key = cellKey(action.cell);
@@ -301,12 +303,12 @@ function disturbs(reason: SimpleReason, action: Action): boolean {
     case "equal-pair-capped":
       return onEdge(reason.edge);
     case "equal-pair-quota":
+    case "last-pair":
       return action.hand === reason.hand || onEdge(reason.edge);
     case "cross-pair-count":
       return action.hand === reason.hand || reason.pairs.some(onEdge);
     // These speak about every empty cell of the line.
     case "last-one":
-    case "last-pair":
     case "group-count":
     case "balanced-block":
     case "line-enumeration":
@@ -908,12 +910,18 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
           ? [hints.sameCell({ line, cells: refilled.cells, steps: refilled.steps })]
           : []),
       ];
+      // The board that the frame shows, without the cells that it fills.
+      const left = (cell: Cell) => !hidden.keys.has(cellKey(cell)) && !own.has(cellKey(cell));
+      const shown = withHands(
+        before,
+        found.flatMap(({ action }) => (left(action.cell) ? [action] : [])),
+      );
       frames.push({
         kind: "implication",
         title: hints.implicationTitle(index + 1, moves.length),
         pieces: [
           ...leadIns.map((text): HintPiece => ({ kind: "text", text })),
-          ...explain(why, actions, before),
+          ...explain(why, actions, shown),
         ],
         highlight: {
           lines: [line],
