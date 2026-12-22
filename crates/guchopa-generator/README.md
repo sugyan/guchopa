@@ -485,10 +485,10 @@ With fixed seeds, by the sections of the example that are named.
   cells that agree with the diagonal board, and no longer after a 32nd, in 20,000 boards of each
   (`diagnostics12`). From a 32nd on, the boards also agree with the diagonal board in a third of
   their cells on average, as uniform boards do.
-- **Boards that are hard to leave** (`stuck3`). None were seen. Of 100,000 uniform boards of 9x9,
-  the one with the fewest switch moves has 37 and the one with the fewest trades 53, and each
-  accepts at least one proposal in 35. Of 10,000 boards of the chain at 12x12, each accepts at
-  least one in 46.
+- **Boards that are hard to leave** (`stuck3`). None were seen. In the long run the chain accepts
+  5.0 % of its proposals at 9x9 and 3.0 % at 12x12. Of 100,000 uniform boards of 9x9, the one with
+  the fewest switch moves has 37 and the one with the fewest trades 53, and each accepts at least
+  one proposal in 35. Of 10,000 boards of the chain at 12x12, each accepts at least one in 46.
 - **The share of trades** (`shares3`). With one proposal in two a trade, 6x6 needs 345 proposals
   for a distance of 0.001 instead of 370, and the late decays are slower, 341 instead of 309 at
   9x9 and 1,155 instead of 989 at 12x12. With one in sixteen it is the other way round: 505, 287
