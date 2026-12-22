@@ -83,8 +83,9 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-On four cores, which other work shared, the full report took about four minutes and the times,
-which are taken on one thread, another two. The quick report takes one or two seconds.
+The full report takes about ten minutes of processor time, which the threads share: on four cores
+that other work used as well, it was there after four to eight minutes. The times are taken on
+one thread and add two or three. The quick report takes one or two seconds.
 
 ## `guchopa-analysis puzzle`
 
