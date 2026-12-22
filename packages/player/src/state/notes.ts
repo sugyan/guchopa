@@ -24,10 +24,12 @@
  * The page rules out a hand for three reasons only (`ruledOut`): its row or
  * its column has all it may of the hand, it would be the third equal hand in
  * a row, or a neighbour behind a "differ" sign holds it. It never looks
- * through a sign to an empty cell, however plain the conclusion is. The
- * engine relies on this limit: it takes a hand that is missing from a note
- * for one that the player has struck out, and what the filled cells rule out
- * by themselves is never the subject of a hint, while everything beyond is.
+ * through an = or a win sign, neither to an empty cell nor to a filled one,
+ * however plain the conclusion is. The engine relies on this limit: it takes
+ * a hand that is missing from a note for one that the player knows to be out.
+ * No hint is ever about a hand that these three reasons rule out, but one can
+ * be about any other, and it would be passed over if the page had already
+ * left that hand out.
  *
  * A mask is a set of hands as a bit mask: bit `h` stands for hand `h`.
  */
