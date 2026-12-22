@@ -161,6 +161,144 @@ fn a_deduction_counts_once_for_all_its_cells() {
 }
 
 #[test]
+fn a_cell_that_takes_all_three_hands_needs_the_two_lowest() {
+    // Scissors in the second row lead to a cell of the fifth row that takes
+    // rock, paper and scissors in one round. Rock and paper make a chain of
+    // six deductions, paper and scissors one of seven, which is more than
+    // the what-if of the next cell has.
+    let board = drawn(
+        "+-------------+
+         | P<S R=R>S P |
+         | ^       ^   |
+         | S . . . R . |
+         |       ^ ^   |
+         | R<P . . P . |
+         |           ^ |
+         | . . . . . . |
+         |     ^ ^     |
+         | .>. .=. . . |
+         | ^           |
+         | . .>. .<. . |
+         +-------------+",
+        &[
+            (cell(1, 2), S),
+            (cell(3, 0), S),
+            (cell(3, 2), R),
+            (cell(4, 1), S),
+            (cell(4, 4), S),
+            (cell(5, 3), S),
+        ],
+    );
+    let full = cell(4, 3);
+    let mut search = Search::new(&board.puzzle);
+    let reason = search.explain(&board.sheet(), cell(1, 1), S);
+    assert!(reason.is_some());
+    let last = search.rounds.last().unwrap();
+    assert!(last.derived.iter().all(|cells| cells.contains(full)));
+
+    let (chain, contradiction) = board.explain(1, 1, S).unwrap();
+    assert_eq!(contradiction, Contradiction::Conflict { cell: full });
+    let given = chain.iter().filter(|link| link.action.cell() == full);
+    let given: Vec<Hand> = given.map(|link| link.action.hand()).collect();
+    assert_eq!(given, [R, P]);
+    assert_eq!(board.measure(1, 1, S), Some((6, 3)));
+    assert_eq!(board.measure(1, 2, R), Some((6, 3)));
+    assert_eq!(board.shortest(usize::MAX), Some((cell(1, 1), S, 6)));
+}
+
+#[test]
+fn a_cell_that_takes_several_hands_is_not_one_without_a_hand() {
+    // Rock in the third row leads to a cell of the first row that takes two
+    // hands in the third round. It stays empty, and the round leaves it no
+    // hand. That would make a what-if of length 4, but the contradiction of
+    // the cell is that it takes two hands, and the shortest chain of this
+    // assumption belongs to a line of the same round.
+    let board = drawn(
+        "+-------------+
+         | . S .=. . S |
+         |       ^ v   |
+         | . . . . .<. |
+         | v         v |
+         | . R . . P . |
+         |             |
+         | . . . . . . |
+         |             |
+         | S R . . . R |
+         | ^   v       |
+         | R<P . . . . |
+         +-------------+",
+        &[
+            (cell(0, 0), S),
+            (cell(0, 2), S),
+            (cell(0, 4), S),
+            (cell(2, 0), R),
+            (cell(3, 0), S),
+            (cell(3, 4), P),
+            (cell(3, 5), R),
+            (cell(5, 3), R),
+            (cell(5, 5), R),
+        ],
+    );
+    let disputed = cell(0, 4);
+    let mut search = Search::new(&board.puzzle);
+    let reason = search.explain(&board.sheet(), cell(2, 2), R);
+    assert!(reason.is_some());
+    let last = search.rounds.last().unwrap();
+    let hands = last.derived.iter().filter(|cells| cells.contains(disputed));
+    assert_eq!(hands.count(), 2);
+    assert!(without_a_hand(&last.table).contains(disputed));
+
+    let (chain, contradiction) = board.explain(2, 2, R).unwrap();
+    let Contradiction::NoPlace { line, hand, .. } = contradiction else {
+        panic!("a line without enough places: {contradiction:?}");
+    };
+    assert_eq!((line, hand), (Line::Row(0), P));
+    assert_eq!(chain_length(&chain, &contradiction), 5);
+    assert_eq!(board.shortest(usize::MAX), Some((cell(5, 4), R, 4)));
+}
+
+#[test]
+fn a_hand_too_many_needs_every_cell_that_holds_it() {
+    // Paper in the fifth row leads to four rocks in the second row, three of
+    // them side by side. Three rocks are one too many already and take eight
+    // deductions, but whoever counts the rocks of the row finds four. So the
+    // three in a row, which take ten, are the contradiction.
+    let board = drawn(
+        "+-------------+
+         | . . P . . . |
+         |   v     ^   |
+         | . .<. . . . |
+         |       =   ^ |
+         | . . . . .>. |
+         |       v     |
+         | R . . . P . |
+         | =           |
+         | R . . . . . |
+         |     =     ^ |
+         | .<. . . .>. |
+         +-------------+",
+        &[(cell(1, 3), P), (cell(4, 5), R), (cell(5, 3), S)],
+    );
+    let row = Line::Row(1);
+    let mut search = Search::new(&board.puzzle);
+    let reason = search.explain(&board.sheet(), cell(4, 4), P);
+    assert!(reason.is_some());
+    let last = search.rounds.last().unwrap();
+    let rocks = cells(row, last.state.held(R).line(row));
+    assert_eq!(rocks.len(), 4);
+
+    let (chain, contradiction) = board.explain(4, 4, P).unwrap();
+    let violation = Violation::Triple {
+        line: row,
+        start: 3,
+        hand: R,
+    };
+    assert_eq!(contradiction, Contradiction::Rule { violation });
+    assert_eq!(chain_length(&chain, &contradiction), 10);
+    assert_eq!(board.shortest(usize::MAX), Some((cell(4, 4), P, 10)));
+}
+
+#[test]
 fn an_assumption_that_breaks_a_rule_by_itself_has_the_length_0() {
     // The sign between two scissors of the first row has one placed end, so
     // the solver would take a `sign` here and ask for no what-if.
