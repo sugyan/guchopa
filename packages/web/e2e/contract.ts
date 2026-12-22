@@ -17,6 +17,7 @@ import type {
   Puzzle,
   SizeInfo,
   Style,
+  Technique,
 } from "../../player/src/engine/types.js";
 import { defaultMessages, type SignRelation } from "../../player/src/messages.js";
 
@@ -126,6 +127,29 @@ const FOUND = {
     deductions: 13,
     placed: { cell: { row: 0, col: 0 }, hand: 1 },
   },
+  /**
+   * Puzzles whose hints from the givens come to a technique that is
+   * explained in stages. Found by following the hints of the seeds from 0
+   * on: a `last-pair` is rare among the medium puzzles of 6x6, one in the
+   * first 60 seeds, while 26 of the first 40 hard puzzles of 8x8 have a
+   * `group-count`.
+   */
+  staged: {
+    "last-pair": {
+      rules: { hands: 2 },
+      size: 6,
+      difficulty: "medium",
+      style: "mixed",
+      seed: "13",
+    },
+    "group-count": {
+      rules: { hands: 2 },
+      size: 8,
+      difficulty: "hard",
+      style: "mixed",
+      seed: "1",
+    },
+  },
 } as const satisfies {
   generatorVersion: number;
   unlisted: readonly { request: GenerateRequest; rating: Difficulty }[];
@@ -135,6 +159,7 @@ const FOUND = {
     deductions: number;
     placed: { cell: Cell; hand: Hand };
   };
+  staged: Record<Extract<Technique, "last-pair" | "group-count">, GenerateRequest>;
 };
 
 /** The puzzles that the tests know by their seeds, for the generator that they were found with. */

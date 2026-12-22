@@ -5,8 +5,9 @@
  * a page whose engine cannot be loaded says so and recovers, and a solved
  * board moves nothing on the page.
  */
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { Difficulty, Style } from "../../player/src/engine/types.js";
+import { defaultMessages } from "../../player/src/messages.js";
 import {
   allGenerated,
   boardNames,
@@ -73,32 +74,76 @@ test.describe("a puzzle of the contract file", () => {
   }
 });
 
-/** The kinds of the frames of the hint on show, stepping through all of them to the last. */
-async function stepThrough(page: Page): Promise<string[]> {
-  const panel = page.getByRole("region", { name: "Hint" });
-  const frame = panel.locator(".guchopa-hint-frame");
+/** A frame of a hint as the panel shows it. */
+interface ShownFrame {
+  kind: string;
+  title: string;
+}
+
+/** The panel with the hint on show. */
+function hintPanel(page: Page): Locator {
+  return page.getByRole("region", { name: "Hint" });
+}
+
+/** What the board marks while a frame of a hint is on show, in numbers. */
+async function boardMarks(page: Page) {
+  const count = (selector: string) => page.locator(selector).count();
+  return {
+    /** The hands of the frame that are not on the board yet. */
+    ghosts: await count(".guchopa-hand[data-ghost]"),
+    /** The cells that the frame is about to fill. */
+    targets: await count(".guchopa-cell[data-highlight='target']"),
+    /** The cells that break a rule. */
+    broken: await count(".guchopa-cell[data-conflict]"),
+    /** The outlines around groups of cells. */
+    groups: await count(".guchopa-group"),
+  };
+}
+
+/**
+ * The frames of the hint on show, stepping through all of them to the last.
+ * `look` sees the page with every frame.
+ */
+async function stepThrough(
+  page: Page,
+  look?: (frame: ShownFrame, at: number) => Promise<void>,
+): Promise<ShownFrame[]> {
+  const panel = hintPanel(page);
+  const shown = panel.locator(".guchopa-hint-frame");
   const progress = await panel.getByText(/^Step 1 of \d+$/).innerText();
-  const frames = Number(progress.replace("Step 1 of ", ""));
-  const kinds: string[] = [];
-  for (let at = 1; at <= frames; at += 1) {
-    await expect(panel).toContainText(`Step ${at} of ${frames}`);
-    kinds.push((await frame.getAttribute("data-kind")) ?? "");
-    await expect(frame.locator(".guchopa-hint-title")).not.toBeEmpty();
+  const count = Number(progress.replace("Step 1 of ", ""));
+  const frames: ShownFrame[] = [];
+  for (let at = 1; at <= count; at += 1) {
+    await expect(panel).toContainText(`Step ${at} of ${count}`);
+    await expect(shown.locator(".guchopa-hint-title")).not.toBeEmpty();
+    const frame = {
+      kind: (await shown.getAttribute("data-kind")) ?? "",
+      title: await shown.locator(".guchopa-hint-title").innerText(),
+    };
+    frames.push(frame);
+    await look?.(frame, at);
     // Only the last frame offers the step.
-    await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(at === frames ? 1 : 0);
-    if (at < frames) await panel.getByRole("button", { name: "Next" }).click();
+    await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(at === count ? 1 : 0);
+    if (at < count) await panel.getByRole("button", { name: "Next" }).click();
   }
-  return kinds;
+  return frames;
+}
+
+function kindsOf(frames: readonly ShownFrame[]): string[] {
+  return frames.map(({ kind }) => kind);
 }
 
 /**
  * Solves the puzzle on show with nothing but its hints: Hint, through all
- * frames, Apply, until the board is solved. Returns the kinds of the frames
- * of every hint.
+ * frames, Apply, until the board is solved. Returns the frames of every
+ * hint.
  */
-async function followHints(page: Page): Promise<string[][]> {
-  const panel = page.getByRole("region", { name: "Hint" });
-  const hints: string[][] = [];
+async function followHints(
+  page: Page,
+  look?: (frame: ShownFrame, at: number) => Promise<void>,
+): Promise<ShownFrame[][]> {
+  const panel = hintPanel(page);
+  const hints: ShownFrame[][] = [];
   // Every hint fills a cell, so there are no more hints than empty cells.
   const most = await page.getByRole("gridcell", { name: /, empty/ }).count();
   while (!(await page.getByText("Solved!").isVisible())) {
@@ -106,9 +151,9 @@ async function followHints(page: Page): Promise<string[][]> {
     const before = await page.getByRole("gridcell", { name: /, empty/ }).count();
     await page.getByRole("button", { name: "Hint" }).click();
     await expect(panel).toBeVisible();
-    hints.push(await stepThrough(page));
+    hints.push(await stepThrough(page, look));
     // The last frame shows what the step places; applying it fills those cells.
-    const ghosts = await page.locator(".guchopa-hand[data-ghost]").count();
+    const { ghosts } = await boardMarks(page);
     expect(ghosts).toBeGreaterThan(0);
     await panel.getByRole("button", { name: "Apply" }).click();
     await expect(panel).toBeHidden();
@@ -130,7 +175,9 @@ test.describe("the hints of the engine", () => {
 
     const hints = await followHints(page);
     // An easy step points at its line and then explains it.
-    expect(new Set(hints.map((kinds) => kinds.join(" ")))).toEqual(new Set(["nudge explanation"]));
+    expect(new Set(hints.map((frames) => kindsOf(frames).join(" ")))).toEqual(
+      new Set(["nudge explanation"]),
+    );
 
     expect(await shownNames(page)).toEqual(solvedNames(easy.puzzle, easy.solution));
     await expect(page.getByText(new RegExp(`^With ${hints.length} hints?\\.$`))).toBeVisible();
@@ -146,7 +193,7 @@ test.describe("the hints of the engine", () => {
 
     const hints = await followHints(page);
     // A what-if assumes a hand, follows what it forces and ends in a contradiction.
-    const whatIfs = hints.filter((kinds) => kinds.includes("assumption"));
+    const whatIfs = hints.map(kindsOf).filter((kinds) => kinds.includes("assumption"));
     expect(whatIfs.length).toBeGreaterThan(0);
     for (const kinds of whatIfs) {
       expect(kinds.slice(0, 2)).toEqual(["nudge", "assumption"]);
@@ -170,11 +217,67 @@ test.describe("the hints of the engine", () => {
       await page.goto(puzzle.link);
       await expect(page.getByRole("grid")).toBeVisible();
       const hints = await followHints(page);
-      expect(hints.some((kinds) => kinds.includes("contradiction"))).toBe(true);
+      expect(hints.some((frames) => kindsOf(frames).includes("contradiction"))).toBe(true);
       expect(await shownNames(page)).toEqual(solvedNames(puzzle.puzzle, puzzle.solution));
     }
     expect(problems).toEqual([]);
   });
+
+  for (const technique of ["last-pair", "group-count"] as const) {
+    test(`explain a ${technique} in stages, in a game that they solve`, async ({ page }) => {
+      const request = foundPuzzles().staged[technique];
+      const problems = consoleProblems(page);
+      await page.goto(`./${queryOf(request)}`);
+      await expect(page.getByRole("grid")).toBeVisible();
+
+      const { name } = defaultMessages.hints.technique[technique];
+      const seen: Awaited<ReturnType<typeof boardMarks>>[][] = [];
+      const hints = await followHints(page, async ({ title }, at) => {
+        if (title !== name) return;
+        if (at === 1) seen.push([]);
+        seen.at(-1)?.push(await boardMarks(page));
+      });
+
+      const staged = hints.filter(([nudge]) => nudge?.title === name);
+      expect(staged.length).toBeGreaterThan(0);
+      expect(seen).toHaveLength(staged.length);
+      for (const [index, frames] of staged.entries()) {
+        // The nudge, and then explanations that share its title: three for a
+        // last-pair, and one per kind of group and the count for a group-count.
+        const [first, ...stages] = kindsOf(frames);
+        expect(first).toBe("nudge");
+        expect(new Set(stages)).toEqual(new Set(["explanation"]));
+        expect(new Set(frames.map(({ title }) => title))).toEqual(new Set([name]));
+        const [nudge, ...boards] = seen[index] ?? [];
+        expect(nudge).toEqual({ ghosts: 0, targets: 0, broken: 0, groups: 0 });
+        const last = boards.at(-1);
+        expect(last?.ghosts).toBe(last?.targets);
+        expect(last?.broken).toBe(0);
+        if (technique === "last-pair") {
+          expect(stages).toHaveLength(3);
+          const [need, trial, end] = boards;
+          expect(need).toEqual({ ghosts: 0, targets: 2, broken: 0, groups: 0 });
+          // The trial fills the whole line and marks the three in a row or the sign that it breaks.
+          expect(trial?.targets).toBe(2);
+          expect(trial?.ghosts).toBeGreaterThanOrEqual(2);
+          expect(trial?.broken).toBeGreaterThanOrEqual(2);
+          expect(end).toEqual({ ghosts: 2, targets: 2, broken: 0, groups: 0 });
+        } else {
+          expect(stages.length).toBeGreaterThanOrEqual(2);
+          // Every kind of group has a frame with its groups; the count has all of them.
+          const kinds = boards.slice(0, -1);
+          for (const board of kinds) {
+            expect(board.groups).toBeGreaterThan(0);
+            expect(board.ghosts).toBe(0);
+          }
+          expect(last?.groups).toBe(kinds.reduce((sum, { groups }) => sum + groups, 0));
+        }
+      }
+
+      await expect(page.getByText(new RegExp(`^With ${hints.length} hints\\.$`))).toBeVisible();
+      expect(problems).toEqual([]);
+    });
+  }
 
   test("tell a chain that no rating follows deduction by deduction, and lead on to the end", async ({
     page,
@@ -193,7 +296,7 @@ test.describe("the hints of the engine", () => {
     );
 
     await page.getByRole("button", { name: "Hint" }).click();
-    const panel = page.getByRole("region", { name: "Hint" });
+    const panel = hintPanel(page);
     const title = panel.locator(".guchopa-hint-title");
     await expect(title).toHaveText("What if? Long chain");
     expect(deductions).toBeGreaterThan(12);
@@ -211,7 +314,7 @@ test.describe("the hints of the engine", () => {
       // Every deduction shows the cells that it fills, one at least, and the
       // hands before it stay on the board.
       await expect(page.locator(".guchopa-cell[data-highlight='target']").first()).toBeVisible();
-      expect(await page.locator(".guchopa-hand[data-ghost]").count()).toBeGreaterThan(told / 2);
+      expect((await boardMarks(page)).ghosts).toBeGreaterThan(told / 2);
     }
     await panel.getByRole("button", { name: "Next" }).click();
     await expect(title).toHaveText("Contradiction");
@@ -546,7 +649,7 @@ test.describe("an engine whose module breaks down", () => {
     expect(scripts.served).toBe(1);
 
     const hint = page.getByRole("button", { name: "Hint" });
-    const panel = page.getByRole("region", { name: "Hint" });
+    const panel = hintPanel(page);
     const failure = "The hint could not be worked out. You can keep playing and try again.";
     await hint.click();
     await expect(page.getByRole("status")).toHaveText(failure);
