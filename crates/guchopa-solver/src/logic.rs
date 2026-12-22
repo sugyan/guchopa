@@ -54,8 +54,10 @@
 //! enough places for a hand; what is excluded then is written out in its
 //! [`Contradiction`].
 //!
-//! Hints and the comfort condition do not know this game yet and refuse it
-//! with [`Unsupported`].
+//! A hint reads the notes of a player in this game, because these are where
+//! the eliminations of earlier steps can be seen; [`LogicSolver::hint`] says
+//! how. The comfort condition does not know this game yet and refuses it with
+//! [`Unsupported`].
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -508,8 +510,8 @@ pub struct SolveResult {
 }
 
 /// The error of a [`LogicSolver`] that is asked for something that it does
-/// not have for the game of the puzzle: so far [`LogicSolver::hint`] and
-/// [`LogicSolver::comfortable`] know the two-hand game only.
+/// not have for the game of the puzzle: so far
+/// [`LogicSolver::comfortable`] knows the two-hand game only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Unsupported {
     /// The rules of the puzzle that the solver refused.
@@ -592,7 +594,7 @@ mod tests {
         +---------+";
 
     #[test]
-    fn three_hands_have_no_comfort_and_no_hint_yet() {
+    fn three_hands_have_no_comfort_yet() {
         let rules = Rules {
             hands: Hands::Three,
         };
@@ -601,9 +603,6 @@ mod tests {
         let refused = Unsupported { rules };
 
         assert_eq!(solver.comfortable(&puzzle), Err(refused));
-        let board = guchopa_core::Board::new(Grid::new(6));
-        let error = HintError::Unsupported(refused);
-        assert_eq!(solver.hint(&puzzle, &board), Err(error));
         assert_eq!(
             refused.to_string(),
             "the logic solver does not support the game with 3 hands"

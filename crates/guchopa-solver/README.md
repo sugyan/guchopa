@@ -213,9 +213,8 @@ The solver answers six questions:
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
 whether a puzzle is at most that hard. The configuration also holds the two limits on the length
 of a chain, the largest number of completions that a step lists and, for three hands, the largest
-number of fits. The first four questions are answered for both games. A puzzle of the three-hand
-game has no comfort condition and no hint yet; both are refused with the error
-`logic::Unsupported`.
+number of fits. All questions but one are answered for both games. A puzzle of the three-hand game
+has no comfort condition yet; it is refused with the error `logic::Unsupported`.
 
 The example `logic_stats` builds puzzles from which no clue can be removed, 200 at 6x6 and 40 at
 8x8, and prints how the solver rates them, how often each technique makes a step, how long the
@@ -402,10 +401,10 @@ did, and none at 4x4. `Hint::Stuck` was not seen on any board of that sample, bu
 it out: a what-if could also stop leading to a contradiction. A caller should keep an answer for
 it, such as revealing a cell.
 
-The notes of the board are not read: they tell what the player thinks, and nothing is concluded
-from them. A board of another size, or one that does not hold every given of the puzzle, is
-refused with `HintError::InvalidBoard`, and a puzzle of the three-hand game with
-`HintError::Unsupported`. Both are checked before the puzzle is solved.
+The notes of the board tell what the player thinks, and nothing is concluded from them. In the
+two-hand game they are not read at all; what they do with three hands is described
+[below](#hints-and-notes-with-three-hands). A board of another size, or one that does not hold every
+given of the puzzle, is refused with `HintError::InvalidBoard` before the puzzle is solved.
 
 The hints of a game that starts at the givens and follows every hint are the steps of
 `solve_with_difficulty`, for as long as the solver has a step. On a puzzle that it does not
@@ -509,6 +508,71 @@ solution as with two hands, as long as the marks are true in it.
 
 A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
 
+#### Hints and notes with three hands
+
+A step of this game can rule a hand out without filling the cell, and the filled cells of a board do
+not tell whether the player knows it already. The notes do. A note is the set of hands that the player
+still holds possible in an empty cell. It *shows* the elimination of every hand that it does not hold,
+and an empty note shows nothing.
+
+`hint` concludes nothing from a note, and a note is never a mistake. The solver finds its eliminations
+itself, and the notes only decide which of them the player has:
+
+1. The solver goes through the puzzle from its givens, as for a rating. The eliminations of these steps
+   that the notes show are in force from the start. They are marks like those of a solution.
+2. On the board with these marks the solver looks for its first step, or failing that for the shortest
+   what-if of any length. When all actions of the step are eliminations that the notes show, it is
+   applied and not returned, and the solver looks again. Every other step is the hint, also when the
+   notes show a part of it.
+
+```rust
+use guchopa_core::{Board, Cell, Hand, HandSet, Puzzle};
+use guchopa_solver::logic::{Action, Hint, LogicSolver};
+
+let puzzle: Puzzle = "hands=3
+    +-------------+
+    | . . . S=S . |
+    |             |
+    | . . P . . . |
+    |             |
+    | . . . . . . |
+    |   v     ^   |
+    | . . . . .<. |
+    |     ^ ^ ^ v |
+    | .=. . . . . |
+    | v           |
+    | . . . . R=R |
+    +-------------+"
+    .parse()
+    .expect("the text is a puzzle");
+let solver = LogicSolver::default();
+let mut board = Board::new(puzzle.givens().clone());
+let actions = |board: &Board| match solver.hint(&puzzle, board) {
+    Ok(Hint::Step(step)) => step.actions,
+    other => panic!("the board has a step: {other:?}"),
+};
+
+// The fifth column has one more rock to come, and three of its cells that
+// signs tie together hold it, whichever of them it is.
+let cell = Cell::new(1, 4);
+assert_eq!(actions(&board), [Action::Eliminate { cell, hand: Hand::Rock }]);
+
+// Once the note of the cell says so, the next step follows from it.
+board.set_note(cell, HandSet::from_iter([Hand::Paper, Hand::Scissors]));
+assert_eq!(actions(&board), [Action::Place { cell, hand: Hand::Paper }]);
+```
+
+So a certificate `noted` in a hint speaks of a hand that the note of its cell does not hold, and a
+reader checks it there. A program that shows hints takes the hand of an elimination out of the note of
+the cell when the player accepts it, and sets a note that is empty, or would become empty, to the two
+other hands. In a game with hints alone the hints are then the steps of `solve_with_difficulty` one by
+one, and none is harder than the rating. This also holds when the notes are candidates that the program
+keeps itself, as long as these leave out only what the filled cells rule out. After entries of the
+player that the solver would have made later, a hint can be harder than the rating, for the reason that
+[Hints](#hints) gives.
+
+#### Comparing two implementations
+
 The example `step_lines` prints the steps of every puzzle of a file, of either game, as lines of
 JSON. With a second file of such lines, or with `-` for lines on standard input, it compares them
 with the steps of the solver instead, as text and as JSON values, and reports the puzzles that
@@ -517,6 +581,16 @@ differ. This is how the solver is held against another implementation of the sam
 ```bash
 cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt
 other-solver puzzles.txt | cargo run --release -p guchopa-solver --example step_lines -- puzzles.txt -
+```
+
+With `--hints` it does the same for hints. A further file has a line for every board: the number of
+the puzzle, the rows of the board as letters, and the notes, such as
+`0 ...SS./..P.../....../....../....../....RR 1,4:PS`. The documentation of the example describes both
+kinds of lines.
+
+```bash
+cargo run --release -p guchopa-solver --example step_lines -- --hints puzzles.txt boards.txt
+cargo run --release -p guchopa-solver --example step_lines -- --hints puzzles.txt boards.txt answers.txt
 ```
 
 ### JSON

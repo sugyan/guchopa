@@ -3,10 +3,10 @@
 
 use std::fmt;
 
-use guchopa_core::{Board, Cell, Puzzle};
+use guchopa_core::{Board, Cell, Hands, Puzzle};
 
 use super::step::Step;
-use super::{LogicSolver, Unsupported, check_rules};
+use super::{LogicSolver, Unsupported, three};
 use crate::exact::{ExactSolver, Uniqueness};
 
 /// What [`LogicSolver::hint`] tells a player about a board.
@@ -25,6 +25,10 @@ pub enum Hint {
     /// this is the what-if with the shortest chain as a step of
     /// [`Technique::WhatIfLong`](super::Technique::WhatIfLong): a hint
     /// that is long to read helps more than none.
+    ///
+    /// In the three-hand game a step can rule hands out without filling a
+    /// cell. A step that does nothing else and that the notes of the board
+    /// show already is not repeated.
     Step(Step),
     /// Every cell is filled and the board is the solution.
     Solved,
@@ -43,15 +47,15 @@ pub enum Hint {
 /// Why [`LogicSolver::hint`] has no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HintError {
-    /// The puzzle belongs to a game that the solver gives no hints for: so
-    /// far the three-hand game.
+    /// The puzzle belongs to a game that the solver gives no hints for. It
+    /// gives hints for both games of today.
     Unsupported(Unsupported),
     /// The board is not a board of the puzzle.
     InvalidBoard(InvalidBoard),
     /// The puzzle contradicts itself: no board solves it.
     NoSolution,
     /// The puzzle has more than one solution, so that a cell may be right
-    /// with either hand.
+    /// with more than one hand.
     NotUnique,
 }
 
@@ -153,19 +157,44 @@ impl LogicSolver {
     ///    later.
     /// 6. Otherwise the hint is [`Hint::Stuck`].
     ///
-    /// The step is found on the filled cells alone: the notes of the board
-    /// tell what the player thinks, and nothing is concluded from them.
+    /// Nothing is ever concluded from the notes of the board, and they are
+    /// never a mistake: they tell what the player thinks. With two hands
+    /// they are not read at all, and the step is found on the filled cells
+    /// alone.
+    ///
+    /// # Notes with three hands
+    ///
+    /// In the three-hand game a step can rule a hand out without filling the
+    /// cell, and the filled cells do not tell whether the player knows that
+    /// already. The notes do. A note is the set of hands that the player still
+    /// holds possible in an empty cell, and it *shows* the elimination of
+    /// every hand that it does not hold; an empty note shows nothing. The
+    /// solver finds its eliminations itself, and the notes only decide which
+    /// of them the player has:
+    ///
+    /// - Those of [`LogicSolver::solve_with_difficulty`] on the way from the
+    ///   givens that the notes show are in force from the start.
+    /// - A step all of whose actions are eliminations that the notes show is
+    ///   applied and not returned, and the solver looks for the next one. A
+    ///   step of which the notes show only a part is returned as a whole.
+    ///
+    /// So an [`Exclusion::Noted`](super::Exclusion::Noted) in a hint speaks of
+    /// a hand that the note of its cell does not hold. In a game in which
+    /// the player follows every hint, and takes the hand of an elimination
+    /// out of the note of the cell, the hints are the steps of
+    /// [`LogicSolver::solve_with_difficulty`] one by one, and none is harder
+    /// than the rating. An empty note, or one that would become empty, then
+    /// has to be set to the two other hands. After entries of the player that
+    /// the solver would have made later, a hint can be harder than the rating.
     ///
     /// # Errors
     ///
-    /// Returns [`HintError::Unsupported`] for a puzzle of the three-hand
-    /// game, [`HintError::InvalidBoard`] for a board of another size or
+    /// Returns [`HintError::InvalidBoard`] for a board of another size or
     /// one that does not hold every given of the puzzle, and
     /// [`HintError::NoSolution`] or [`HintError::NotUnique`] for a puzzle
     /// that does not have exactly one solution. They are checked in this
     /// order.
     pub fn hint(&self, puzzle: &Puzzle, board: &Board) -> Result<Hint, HintError> {
-        check_rules(puzzle)?;
         check_board(puzzle, board)?;
         let solution = match ExactSolver::new().uniqueness(puzzle) {
             Uniqueness::Unique(solution) => solution,
@@ -185,10 +214,11 @@ impl LogicSolver {
         }
         // Every filled cell holds a hand of the solution, so none of them
         // is a hand that is not in play.
-        Ok(match self.step_on(puzzle, cells, true) {
-            Some(step) => Hint::Step(step),
-            None => Hint::Stuck,
-        })
+        let step = match puzzle.rules().hands {
+            Hands::Two => self.step_on(puzzle, cells, true),
+            Hands::Three => three::hint::step(puzzle, board, &self.config),
+        };
+        Ok(step.map_or(Hint::Stuck, Hint::Step))
     }
 }
 
@@ -656,22 +686,7 @@ mod tests {
     #[test]
     fn the_errors_are_checked_in_a_fixed_order() {
         let solver = LogicSolver::default();
-        let rules = Rules {
-            hands: Hands::Three,
-        };
-        let unsupported = Unsupported { rules };
-
-        // Three hands come before a board of another size.
-        let three = Puzzle::new(rules, Grid::new(6), Signs::new(6)).unwrap();
         let small = Board::new(Grid::new(4));
-        assert_eq!(
-            solver.hint(&three, &small),
-            Err(HintError::Unsupported(unsupported))
-        );
-        assert_eq!(
-            solver.hint(&three, &start(&three)),
-            Err(HintError::Unsupported(unsupported))
-        );
 
         // A wrong board comes before a puzzle without a solution.
         let impossible = puzzle(

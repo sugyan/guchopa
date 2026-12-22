@@ -5,13 +5,14 @@
 use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Sign, Signs, Solution};
 use guchopa_generator::{GameRng, Style, sample_solution};
 use guchopa_solver::ExactSolver;
-use guchopa_solver::logic::{Action, Marks, Step, Technique};
+use guchopa_solver::logic::{Action, Difficulty, LogicConfig, LogicSolver, Marks, Step, Technique};
 
 use crate::common::{Clue, Lcg, shuffle, take_back};
 
 mod certificates;
 mod driver;
 mod examples;
+mod hints;
 mod ratings;
 
 /// The rules of the three-hand game.
@@ -63,21 +64,9 @@ fn full_board(rng: &mut Lcg, n: u8) -> Solution {
     boards.pop().expect("a board without clues has a solution")
 }
 
-/// A puzzle with the one solution `solution` from which no clue can be
-/// removed, made in the way of the generator: every hand and every sign of
-/// the board, of which about `blurred` in a hundred of the win signs become
-/// a `differ`, and then one clue after the other taken back in the order of
-/// `style`.
-fn minimal_puzzle(rng: &mut Lcg, solution: &Solution, style: Style, blurred: usize) -> Puzzle {
-    let n = solution.size();
-    let mut puzzle = Puzzle::from_solution(solution);
-    for edge in Edge::all(n) {
-        if style == Style::Classic {
-            puzzle.remove_sign(edge);
-        } else if puzzle.signs().get(edge) != Some(Sign::Same) && rng.chance(blurred) {
-            puzzle.set_sign(edge, Some(Sign::Differ)).unwrap();
-        }
-    }
+/// The clues of a board of size `n` in the order in which the removal of a
+/// generator tries them for `style`.
+fn clues(rng: &mut Lcg, n: u8, style: Style) -> Vec<Clue> {
     let mut hands: Vec<Clue> = Cell::all(n).map(Clue::Given).collect();
     let mut signs: Vec<Clue> = Edge::all(n).map(Clue::Sign).collect();
     match style {
@@ -93,6 +82,62 @@ fn minimal_puzzle(rng: &mut Lcg, solution: &Solution, style: Style, blurred: usi
         }
         Style::Classic => shuffle(rng, &mut hands),
     }
-    take_back(&mut puzzle, &hands);
+    hands
+}
+
+/// A puzzle with the one solution `solution` from which no clue can be
+/// removed, made in the way of the generator: every hand and every sign of
+/// the board, of which about `blurred` in a hundred of the win signs become
+/// a `differ`, and then one clue after the other taken back in the order of
+/// `style`.
+fn minimal_puzzle(rng: &mut Lcg, solution: &Solution, style: Style, blurred: usize) -> Puzzle {
+    let n = solution.size();
+    let mut puzzle = Puzzle::from_solution(solution);
+    for edge in Edge::all(n) {
+        if style == Style::Classic {
+            puzzle.remove_sign(edge);
+        } else if puzzle.signs().get(edge) != Some(Sign::Same) && rng.chance(blurred) {
+            puzzle.set_sign(edge, Some(Sign::Differ)).unwrap();
+        }
+    }
+    let clues = clues(rng, n, style);
+    take_back(&mut puzzle, &clues);
     puzzle
+}
+
+/// A puzzle with the one solution `solution` that the solver solves with the
+/// techniques up to the tier `cap`, made in the way of the generator: every
+/// clue is taken back in the order of `style` as long as one solution is left
+/// that the solver still finds within the cap, until none goes any more.
+fn puzzle_within(rng: &mut Lcg, solution: &Solution, style: Style, cap: Difficulty) -> Puzzle {
+    let exact = ExactSolver::new();
+    let within = LogicSolver::new(LogicConfig {
+        max_tier: cap,
+        ..LogicConfig::default()
+    });
+    let mut puzzle = Puzzle::from_solution(solution);
+    if style == Style::Classic {
+        for edge in Edge::all(solution.size()) {
+            puzzle.remove_sign(edge);
+        }
+    }
+    let clues = clues(rng, solution.size(), style);
+    loop {
+        let before = puzzle.clone();
+        for &clue in &clues {
+            let kept = puzzle.clone();
+            match clue {
+                Clue::Given(cell) => drop(puzzle.remove_given(cell)),
+                Clue::Sign(edge) => drop(puzzle.remove_sign(edge)),
+            }
+            let fine = puzzle == kept
+                || exact.count(&puzzle, 2) == 1 && within.solvable(&puzzle) == Ok(true);
+            if !fine {
+                puzzle = kept;
+            }
+        }
+        if puzzle == before {
+            return puzzle;
+        }
+    }
 }

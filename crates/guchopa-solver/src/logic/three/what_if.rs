@@ -166,6 +166,16 @@ pub(crate) struct Refutation {
     pub(crate) length: usize,
 }
 
+impl Refutation {
+    /// What follows for the cell.
+    pub(crate) fn action(&self) -> Action {
+        Action::Eliminate {
+            cell: self.cell,
+            hand: self.assumed,
+        }
+    }
+}
+
 /// A round of the propagation of an assumption, at its end.
 #[derive(Debug)]
 struct Round {

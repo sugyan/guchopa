@@ -24,6 +24,7 @@
 //!   instances in the order of the solver, and the [`Instance`].
 //! - [`what_if`]: the search for the what-if of a board, which the solver
 //!   asks for where no technique has an instance.
+//! - [`hint`]: the step that a player with notes sees next.
 //! - this module: the [`Sheet`], a state together with its table, and the
 //!   [`Driver`], which takes the first instance of the cheapest technique,
 //!   or else the shortest what-if, applies it and starts over.
@@ -44,9 +45,10 @@ use guchopa_core::{Grid, Puzzle, Solution};
 
 use super::LogicConfig;
 use super::marks::Marks;
-use super::step::{Action, Step};
+use super::step::{Action, Step, Technique};
 
 pub(super) mod cells;
+pub(super) mod hint;
 pub(super) mod lines;
 #[cfg(test)]
 mod oracle;
@@ -146,6 +148,18 @@ pub(super) enum Found {
     WhatIf(Refutation),
 }
 
+impl Found {
+    /// Iterates over the actions of the step that it makes, in their order.
+    fn actions(&self) -> impl Iterator<Item = Action> + use<> {
+        let (instance, refutation) = match *self {
+            Found::OnBoard(instance) => (Some(instance), None),
+            Found::WhatIf(refutation) => (None, Some(refutation)),
+        };
+        let on_board = instance.into_iter().flat_map(|instance| instance.actions());
+        on_board.chain(refutation.map(|refutation| refutation.action()))
+    }
+}
+
 /// The solver on its way through the boards of one puzzle.
 #[derive(Debug)]
 pub(super) struct Driver<'a> {
@@ -175,6 +189,19 @@ impl<'a> Driver<'a> {
         self.search.shortest(sheet, limit).map(Found::WhatIf)
     }
 
+    /// What a hint shows on the board: what the solver does first there, or,
+    /// where that is nothing, the shortest what-if however long it is, if the
+    /// configuration allows [`Technique::WhatIfLong`].
+    fn first_for_a_hint(&mut self, sheet: &mut Sheet) -> Option<Found> {
+        let found = self.first(sheet);
+        if found.is_some() || !self.config.allows(Technique::WhatIfLong) {
+            return found;
+        }
+        // Longer than every what-if that `first` looked for, so the step is a
+        // long one.
+        self.search.shortest(sheet, usize::MAX).map(Found::WhatIf)
+    }
+
     /// The step that `found` makes on the board of `sheet`, where the solver
     /// found it.
     pub(super) fn step(&mut self, sheet: &Sheet, found: &Found) -> Step {
@@ -182,10 +209,7 @@ impl<'a> Driver<'a> {
             Found::OnBoard(instance) => sheet.step(instance),
             Found::WhatIf(refutation) => Step {
                 technique: self.config.what_if(refutation.length),
-                actions: vec![Action::Eliminate {
-                    cell: refutation.cell,
-                    hand: refutation.assumed,
-                }],
+                actions: vec![refutation.action()],
                 reason: self.search.reason(sheet, refutation),
             },
         }

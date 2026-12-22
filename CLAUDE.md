@@ -137,7 +137,7 @@ caller comes in as a callback, so the crate needs no random number generator.
   `logic/three.rs`. The other modules of `logic/` belong to the two-hand game, except for those
   that are described below as shared. `next_step_with_marks` and `instances_with_marks` take
   the eliminations of earlier steps as well, which only the three-hand game has. `comfortable`
-  and `hint` still refuse that game with the error `Unsupported`.
+  still refuses that game with the error `Unsupported`.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
   on easy and medium puzzles, for the techniques of a line up to the tier of the solver. A
   *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
@@ -159,8 +159,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   is longer than `long_chain`, which right entries of a player can bring about on a rated
   puzzle, the hint is the shortest what-if of any length as a `what-if-long`
   (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
-  a given of the puzzle is an error, checked before anything that would panic on it. The
-  notes of a board are never read.
+  a given of the puzzle is an error, checked before anything that would panic on it. Nothing is
+  concluded from the notes of a board. With two hands they are not read; with three,
+  `logic/three/hint.rs` finds the step.
 - `logic/step.rs`, shared by the two games: `Difficulty`, `Technique` with its name, its tier,
   `LADDER` for two hands, `THREE_HAND_LADDER` and `ALL`, `Action`, `Step` and `Reason` with its
   parts (`Blocked`, `CappedPair`, `Witness`, `Implication`, `Contradiction`, and for three hands
@@ -245,6 +246,12 @@ caller comes in as a callback, so the crate needs no random number generator.
   `Table::named` the placed cells that a certificate names. A change to one of the first five
   techniques, to their premises or to the length has to keep the arguments true.
   `what_if/tests.rs` has a board for each point of the definition.
+- `logic/three/hint.rs`: which step a player of the three-hand game sees, who has written the
+  eliminations of earlier hints into the notes. A note *shows* the elimination of every hand that
+  it does not hold. The eliminations of the rating that the notes show are marks from the start,
+  and a step whose actions are all shown is applied and not returned. This keeps the hints of a
+  game with hints alone equal to the steps of the rating, which a page relies on; the module
+  documentation tells why the filled cells alone would not do.
 - `logic/three/techniques/*.rs`: `sign`, the two families `last_hand` and `last_place`, and the
   techniques of a whole line. `units.rs` has the units of a line with the states that are left
   for them and the rule that turns refuted states into actions, which `line_count.rs` and
@@ -301,7 +308,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   dev-dependency may do. `three.rs` and `three/` test the three-hand game: `three/examples.txt`
   has a board for every technique of the ladder and for every kind of contradiction with its first
   step as JSON, `three/ratings.rs` has puzzles of every tier with their steps, `three/driver.rs`
-  compares the solver with the definition under every cap and other limits on a what-if, and
+  compares the solver with the definition under every cap and other limits on a what-if,
+  `three/hints.txt` has boards with notes and their hints, which `three/hints.rs` checks before
+  it plays games with hints alone and with entries and notes of the player, and
   `three/certificates.rs` brings every instance and every what-if of every board on the way
   through a puzzle before the solution, the reader and the definition, and copies of it that are
   wrong in one detail before the reader. `common.rs`
@@ -312,9 +321,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   makes a step, how long the chains of the what-if steps are, and the time per puzzle by
   rating. Run it in release mode before and after a change to the search or to a limit.
 
-- `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or
-  compares them with such lines of another implementation. After a change to the three-hand
-  solver, compare it on many puzzles.
+- `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or its
+  hints for the boards of another file, or compares them with such lines of another
+  implementation. After a change to the three-hand solver, compare it on many puzzles.
 
 The solver applies all fourteen techniques of the two-hand game and all twelve of the three-hand
 game. The limits of `LogicConfig` are a short chain of at most 4 deductions, a long chain of at
