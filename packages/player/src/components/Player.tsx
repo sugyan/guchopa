@@ -127,6 +127,8 @@ interface Notice {
   /** Distinguishes two notices with the same text, so both are announced. */
   id: number;
   text: string;
+  /** It says why a hand cannot be entered, which is true of the selected cell alone. */
+  refusal: boolean;
 }
 
 /** The hint in the panel. */
@@ -337,15 +339,28 @@ function Game({
   useEffect(() => {
     if (!searching) return;
     const timer = setTimeout(() => {
-      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text: messages.hints.searching }));
+      setNotice((shown) => ({
+        id: (shown?.id ?? 0) + 1,
+        text: messages.hints.searching,
+        refusal: false,
+      }));
     }, SEARCH_NOTICE_MS);
     return () => {
       clearTimeout(timer);
     };
   }, [searching, messages]);
 
-  const announce = (text: string) => {
-    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text }));
+  const announce = (text: string, refusal = false) => {
+    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal }));
+  };
+
+  const refuse = (reason: string) => {
+    announce(reason, true);
+  };
+
+  /** Takes back why a hand was refused, once that may no longer be so. */
+  const withdrawRefusal = () => {
+    setNotice((shown) => (shown?.refusal === true ? null : shown));
   };
 
   const closeHint = () => {
@@ -371,6 +386,8 @@ function Game({
       if (hint !== null) closeHint();
       request.current += 1;
       setSearching(false);
+    } else if (!sameValue(next.selected, state.selected)) {
+      withdrawRefusal();
     }
     return next;
   };
@@ -528,7 +545,7 @@ function Game({
     if (toggles && sameBoard(next, state)) {
       const reason = entryRefusal(next, action.hand, noting);
       if (reason !== null) {
-        announce(messages.palette.refused({ reason, hand: symbols.hands[action.hand].label }));
+        refuse(messages.palette.refused({ reason, hand: symbols.hands[action.hand].label }));
       }
     }
   };
@@ -646,8 +663,11 @@ function Game({
           onErase={() => {
             run({ type: "clear" });
           }}
-          onRefused={announce}
-          onNotingChange={setNoting}
+          onRefused={refuse}
+          onNotingChange={(on) => {
+            setNoting(on);
+            withdrawRefusal();
+          }}
           onAutoCandidatesChange={(on) => {
             run({ type: "setAutoCandidates", on });
             onAutoCandidatesChange?.(on);

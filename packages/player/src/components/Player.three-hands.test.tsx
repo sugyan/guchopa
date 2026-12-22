@@ -96,6 +96,38 @@ describe("the palette", () => {
     }
   });
 
+  it("takes back why it refused a hand when that no longer holds, and nothing else", async () => {
+    const { user } = setup();
+    await user.click(button("Rock"));
+    expect(status()).toHaveTextContent("Select a cell first.");
+    await user.click(cellAt(0, 1));
+    expect(palette()).toEqual(["Rock", "Paper", "Scissors", "Erase disabled"]);
+    expect(status()).toBeEmptyDOMElement();
+
+    // The keys refuse a given in the same way, and the arrows leave it.
+    await user.click(cellAt(4, 1));
+    await user.keyboard("2");
+    expect(status()).toHaveTextContent("This hand is given and cannot be changed.");
+    await user.click(cellAt(4, 1));
+    expect(status()).toHaveTextContent("This hand is given and cannot be changed.");
+    await user.keyboard("{ArrowRight}");
+    expect(status()).toBeEmptyDOMElement();
+
+    // A filled cell takes no note, but it takes a hand once the notes are off.
+    await user.keyboard("1");
+    await user.click(toggle("Notes"));
+    await user.click(button("Note paper"));
+    expect(status()).not.toBeEmptyDOMElement();
+    await user.click(toggle("Notes"));
+    expect(status()).toBeEmptyDOMElement();
+
+    // The result of a check is about the board and not about a cell.
+    await user.click(button("Check"));
+    expect(status()).not.toBeEmptyDOMElement();
+    await user.click(cellAt(0, 1));
+    expect(status()).not.toBeEmptyDOMElement();
+  });
+
   it("is disabled without an entry cell and says why, also when it is pressed", async () => {
     const { user } = setup();
     const all = ["Rock disabled", "Paper disabled", "Scissors disabled", "Erase disabled"];
