@@ -403,14 +403,16 @@ never add `rand` or `getrandom` to it.
   test of the uniqueness, and repeats its passes over the clues until one removes nothing.
   Under the caps `easy` and `medium` it asks for a comfortable puzzle as well
   (`LogicSolver::comfortable`); such a puzzle with one solution is solved by the solver, so
-  the test under these caps is one solution and comfort. Comfort draws no random number and
-  changes nothing about the order or the passes. The repetition is needed for a result that
+  the test under these caps is one solution and comfort. Under the cap `expert` of the
+  three-hand game the path of the solver may have at most `MAX_WHAT_IF_STEPS` steps of
+  `what-if-short` (`LogicSolver::count_steps_up_to`). Neither condition draws a random number or
+  changes anything about the order or the passes. The repetition is needed for a result that
   is minimal under the cap: a what-if counts the deductions up to the first contradiction, so
   one clue more can make a puzzle harder for the solver, and one clue more can take a place to
   look away; a clue that could not go at first can therefore go later, rarely under the caps
-  above `medium` and often under the two with comfort. Both functions share `Removal`; a
-  further condition on a removal belongs into the test that `reduce_within` hands to it.
-  `reduce_within` refuses the three-hand game itself, whatever the logic solver knows of it.
+  above `medium` and often under the two with comfort. Both functions share `Removal` and serve
+  both games at every size; the test of `reduce_within` is the function `acceptable`, which the
+  unit tests hold to its definition, and a further condition on a removal belongs there.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
   every game, size and style. The table is a decision, and a rule is its reason: enough
   attempts have to reach a difficulty, and a puzzle of it must not take too long to find.

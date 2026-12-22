@@ -42,14 +42,27 @@ pub const GENERATOR_VERSION: u32 = 3;
 /// request in a million does.
 pub const MAX_ATTEMPTS: u32 = 300;
 
+/// The largest number of steps of the technique
+/// [`WhatIfShort`](guchopa_solver::logic::Technique::WhatIfShort) that the
+/// logic solver may take on its way through a puzzle of the three-hand game
+/// that is made under the cap expert.
+///
+/// A what-if of that game only rules one hand out, so an expert puzzle can
+/// need many of them, one after the other. [`reduce_within`] keeps the clues
+/// that it takes to get along with this number. The limit is no part of the
+/// rating: a puzzle from elsewhere that needs more of these steps, and
+/// nothing harder, is an expert puzzle as well. The two-hand game has no such
+/// limit.
+pub const MAX_WHAT_IF_STEPS: u32 = 3;
+
 /// The board sizes that [`generate`] offers for `rules` in at least one
 /// style, in ascending order: the sizes of the [capability
 /// table](capabilities).
 ///
 /// These are 4, 6 and 8 for the two-hand game. The list is empty for the
 /// three-hand game, which [`generate`] does not offer yet;
-/// [`sample_solution`] and [`reduce`] already work for it, and
-/// [`sample_solution`] also draws larger boards of the two-hand game.
+/// [`sample_solution`], [`reduce`] and [`reduce_within`] already work for it
+/// and for larger boards of the two-hand game.
 pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
         Hands::Two => &[4, 6, 8],

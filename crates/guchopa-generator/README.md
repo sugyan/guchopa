@@ -64,6 +64,7 @@ assert_eq!(generated.stats.attempts, 3);
 | `capabilities`, `Capability` | What `generate` offers: the difficulties for every game, board size and style. |
 | `supported_sizes` | The board sizes that `generate` offers for a rule set. |
 | `MAX_ATTEMPTS` | How many puzzles `generate` makes at most for one request. |
+| `MAX_WHAT_IF_STEPS` | How many what-ifs the solver may need at most for an expert puzzle of the three-hand game. |
 | `GENERATOR_VERSION` | Grows whenever a seed starts to give a different puzzle. |
 | `sample_solution`, `NotSampled` | The first step on its own: a random full board, and the error for a size that is not drawn. |
 | `sampled_sizes`, `exact_sizes` | The sizes at which full boards are drawn, and those among them at which the boards are exactly uniformly distributed. |
@@ -88,9 +89,9 @@ a line:
 Everything else is refused with `GenerateError::Unsupported` before a random number is drawn.
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.
 
-The steps behind `generate` reach further than the table. `sample_solution` and `reduce` already
-work for the three-hand game, both at every size of that game, and the logic solver rates its
-puzzles; `generate` does not serve that game yet. And `sample_solution` draws the boards of the
+The steps behind `generate` reach further than the table. `sample_solution`, `reduce` and
+`reduce_within` already work for the three-hand game, at every size of that game, and the logic
+solver rates its puzzles; `generate` does not serve that game yet. And `sample_solution` draws the boards of the
 two-hand game from 10x10 to 16x16, for which the table has no line yet.
 
 The table is a decision with a rule behind it. A difficulty is listed for a size and a style
@@ -142,7 +143,11 @@ stopped:
    - under the caps `easy` and `medium` only: it is comfortable for that solver
      (`LogicSolver::comfortable`), which the next section describes. A comfortable puzzle with
      one solution is solved by the solver, so under these caps this test answers the one
-     before it as well.
+     before it as well;
+   - under the cap `expert` of the three-hand game only: the solver takes at most
+     `MAX_WHAT_IF_STEPS` steps of `what-if-short`, which is 3, on its way
+     (`LogicSolver::count_steps_up_to`). A what-if of that game only rules one hand out, so
+     without this test an expert puzzle can ask for many of them.
 
    The clues that are left are then tried again in the same order, pass after pass, until a
    pass takes none. At least one given hand always remains: without one, renaming the hands
