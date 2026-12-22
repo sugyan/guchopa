@@ -197,10 +197,14 @@ then it is one that this table does not have. When you want an easy or a medium 
 Every puzzle is made from a number, its seed. It can be any whole number from 0 to
 18446744073709551615. If you name none, one is drawn for you.
 
-The same seed with the same size, the same kind of clues and the same difficulty always gives the
-same puzzle, on every device. The puzzle on this page, for example, is the easy 4x4 puzzle with
-mixed clues and the seed 13. In the web app, the address of a puzzle holds all four, so you can
-send somebody the address and both of you play the same puzzle.
+The same seed with the same size, the same kind of clues and the same choice of difficulty always
+gives the same puzzle, on every device. The puzzle on this page, for example, is the easy 4x4 puzzle
+with mixed clues and the seed 13. In the web app, the address of a puzzle holds everything that was
+asked for, so you can send somebody the address and both of you play the same puzzle.
+
+If you tell somebody the seed in words, tell them your choice of difficulty as well, and not the
+difficulty that the app shows. *Any* is a choice of its own. A puzzle that you got with it may turn
+out easy, but whoever asks for an *easy* one with the same seed gets another puzzle, as a rule.
 
 There is one condition: both sides need the same version of the generator, the part of the program
 that makes the puzzles. When it is improved, a seed can start to give another puzzle, and the

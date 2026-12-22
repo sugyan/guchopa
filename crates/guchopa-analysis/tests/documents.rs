@@ -254,6 +254,24 @@ fn the_puzzle_of_the_rules_is_solved_as_the_page_tells() {
 }
 
 #[test]
+fn an_easy_puzzle_of_any_difficulty_is_not_the_easy_puzzle_of_its_seed() {
+    let document = document("rules.md");
+    assert!(document.contains("*Any* is a choice of its own."));
+    let any = GeneratorParams::new(TWO, 6);
+    let easy = GeneratorParams {
+        difficulty: Some(Difficulty::Easy),
+        ..any
+    };
+    let [any, easy] = [any, easy].map(|params| {
+        let made = generate_seeded(2, &params);
+        made.expect("the request is offered")
+    });
+    assert_eq!(any.difficulty, Difficulty::Easy);
+    assert_eq!(easy.difficulty, Difficulty::Easy);
+    assert_ne!(any.puzzle, easy.puzzle);
+}
+
+#[test]
 fn the_rules_list_what_the_generator_offers() {
     let document = document("rules.md");
     let mut listed = Vec::new();
