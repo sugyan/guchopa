@@ -5,8 +5,10 @@
     gap: 0.5rem;
   }
 
+  /* The hands stand from the left as they do in a cell, also on a page that is written from right to left. */
   .guchopa-player .guchopa-palette-hands {
     display: grid;
+    direction: ltr;
     grid-template-columns: repeat(4, minmax(2.75rem, 4.5rem));
     justify-content: center;
     gap: 0.5rem;
@@ -40,7 +42,11 @@
     font-size: 0.875rem;
   }
 
-  /* The knob of a switch lies at the start while it is off and at the end while it is on. */
+  /*
+   * The knob of a switch lies at the start while it is off and at the end
+   * while it is on. A border fills it as well as its background, because that
+   * stays visible where the system replaces the colours of the page.
+   */
   .guchopa-player .guchopa-switch-track {
     position: relative;
     flex: none;
@@ -56,6 +62,7 @@
     inset-block: 0.125rem;
     inset-inline-start: 0.125rem;
     aspect-ratio: 1;
+    border: 0.28125rem solid currentColor;
     border-radius: 50%;
     background: currentColor;
   }
@@ -66,6 +73,7 @@
 
   .guchopa-player [aria-checked="true"] .guchopa-switch-track::before {
     inset-inline: auto 0.125rem;
+    border-color: var(--guchopa-color-surface);
     background: var(--guchopa-color-surface);
   }
 }
