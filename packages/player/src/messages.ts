@@ -108,6 +108,12 @@ export interface HintMessages {
   equalPairCapped(parts: { line: Line; pair: CellPair; cap: Cell; hand: string }): string;
   /** An empty = pair in a line that has room for only one more `hand`. */
   equalPairQuota(parts: HandCount & { pair: CellPair }): string;
+  /**
+   * Follows a move of a what-if that fills one cell of an = pair: `cell`,
+   * the other one, takes `hand` for the same reason, but the frames leave it
+   * empty, because no move of the chain rests on it.
+   */
+  pairRest(parts: { line: Line; cell: Cell; hand: string }): string;
   /** Each empty x pair holds `hand` exactly once. */
   crossPairs(parts: { line: Line; pairs: readonly CellPair[]; hand: string }): string;
   /**
@@ -610,6 +616,8 @@ const hints: HintMessages = {
     `In ${lineName(line)}, an =\u00a0sign joins the empty cells in ${placesIn(line, pair)}: ` +
     `${SIGN_MEANINGS.same}. The ${lineNoun(line)} may hold ${hand} in ${quota} cells and ` +
     `already does in ${count}, so there is no room for two more.`,
+  pairRest: ({ line, cell, hand }) =>
+    `${capitalised(cellsIn(line, [cell]))} takes ${hand} as well, but the chain does not need it.`,
   crossPairs: ({ line, pairs, hand }) =>
     pairs.length === 1
       ? `In ${lineName(line)}, a ×\u00a0sign joins the empty cells in ` +

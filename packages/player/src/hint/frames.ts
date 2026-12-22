@@ -213,10 +213,43 @@ function shownBlocked(reason: ReasonOf<"last-one">, actions: readonly Action[]):
 }
 
 /**
- * The filled cells and the signs that the explanation of a reason speaks
- * of, for the step that fills the cells of `actions`.
+ * The placement in an = pair that follows from a reason but is not among
+ * `actions`, which fill the other cell of the pair. The argument is about
+ * both cells, while a move of a what-if fills only those that its chain
+ * needs. `null` where both are filled and for a reason that is not about an
+ * empty = pair.
+ */
+function leftOut(reason: SimpleReason, actions: readonly Action[]): Action | null {
+  switch (reason.kind) {
+    case "equal-pair-capped":
+    case "equal-pair-quota":
+    case "last-pair": {
+      const filled = new Set(actions.map((action) => cellKey(action.cell)));
+      const cell = edgeEnds(reason.edge).find((end) => !filled.has(cellKey(end)));
+      return cell === undefined ? null : { kind: "place", cell, hand: other(reason.hand) };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * What the explanation of a reason speaks of, for the step that fills the
+ * cells of `actions`: the filled cells, the signs and the groups of empty
+ * cells. An = pair of which the step fills only one cell is such a group,
+ * so that the other cell is seen to belong to the argument.
  */
 function premise(
+  reason: SimpleReason,
+  actions: readonly Action[],
+): Pick<BoardHighlight, "cells" | "edges" | "groups"> {
+  const named = namedBy(reason, actions);
+  if (leftOut(reason, actions) === null || !("edge" in reason)) return named;
+  return { ...named, groups: [[...edgeEnds(reason.edge)]] };
+}
+
+/** The part of `premise` that the fields of a reason name. */
+function namedBy(
   reason: SimpleReason,
   actions: readonly Action[],
 ): Pick<BoardHighlight, "cells" | "edges" | "groups"> {
@@ -868,6 +901,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       return { round, reason: why, actions: implications.map(({ action }) => action) };
     });
 
+    /** The cells that the chain fills. */
+    const chained = new Set(chain.map(({ action }) => cellKey(action.cell)));
+
     // The moves of one round all start from the board at the end of the
     // round before, and the reason of a move is true of that board: a cell
     // that it calls empty may be filled by an earlier move of its round. A
@@ -922,12 +958,25 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
         before,
         found.flatMap(({ action }) => (left(action.cell) ? [action] : [])),
       );
+      // The other cell of an = pair stays empty on the board, unless a
+      // move of the chain fills it, so the frame says what becomes of it.
+      const rest = leftOut(why, actions);
+      const remarks: HintPiece[] =
+        rest === null || chained.has(cellKey(rest.cell))
+          ? []
+          : [
+              {
+                kind: "text",
+                text: hints.pairRest({ line, cell: rest.cell, hand: name(rest.hand) }),
+              },
+            ];
       frames.push({
         kind: "implication",
         title: hints.implicationTitle(index + 1, moves.length),
         pieces: [
           ...leadIns.map((text): HintPiece => ({ kind: "text", text })),
           ...explain(why, actions, shown),
+          ...remarks,
         ],
         highlight: {
           lines: [line],
@@ -1025,6 +1074,9 @@ export function hasHints(rules: Rules): boolean {
  *   board that the move follows from; the contradiction comes next.
  *   A `last-pair` in a chain is told in one frame, which names what its
  *   trial breaks and marks those cells or that sign.
+ *   Where a chain needs only one cell of an = pair, the frame marks the pair
+ *   as a group, because its argument is about both cells, and says that the
+ *   other cell takes the same hand, unless a move of the chain fills it.
  *   A move that follows from the last missing hand of a line is told with
  *   what stops that hand in the cells that the move fills; when the hand
  *   fits no cell at all, the frame shows that for every empty cell of the

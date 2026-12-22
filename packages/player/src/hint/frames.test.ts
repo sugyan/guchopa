@@ -462,13 +462,15 @@ describe("what-if steps", () => {
         expect(frame.highlight.targets).toEqual(actions.map((action) => action.cell));
         expect(frame.highlight.lines).toHaveLength(1);
         // The conclusion closes the frame; only the remark on a line that
-        // is beyond help comes after it.
+        // is beyond help or on the other cell of an = pair comes after it.
         const closing = frame.pieces.map((piece) => piece.kind).lastIndexOf("conclusion");
         expect(closing).toBeGreaterThan(0);
         const after = frame.pieces.slice(closing + 1);
         expect(after.length).toBeLessThanOrEqual(1);
         for (const piece of after) {
-          expect(piece.kind === "text" && piece.text).toContain("cannot be completed at all");
+          expect(piece.kind === "text" && piece.text).toMatch(
+            /cannot be completed at all|the chain does not need it/,
+          );
         }
 
         // The ghost hands accumulate along the chain: the assumed hand, the
@@ -842,8 +844,93 @@ describe("what-if steps", () => {
       "If both were paper, the row would have all its paper: every other empty cell would be " +
         "rock, and columns 3 to 5 would hold rock three times in a row.",
       "So the cell in column 1 must be rock.",
+      "The cell in column 2 takes rock as well, but the chain does not need it.",
     ]);
     expect(frame.highlight.targets).toEqual([at(1, 0)]);
+    expect(frame.highlight.groups).toEqual([[at(1, 0), at(1, 1)]]);
+  });
+
+  describe("an = pair of which a move fills one cell", () => {
+    /** The frame of a capped = pair, the first move of the sample, that fills `rows`. */
+    function capped(...rows: number[]): HintFrame {
+      const step = structuredClone(sampleSteps.whatIfLastOne.step);
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      step.reason.chain = step.reason.chain.filter(
+        ({ action, reason }) =>
+          reason.kind !== "equal-pair-capped" || rows.includes(action.cell.row),
+      );
+      return defined(framesOf(sampleSteps.whatIfLastOne, step)[2]);
+    }
+    const argument =
+      "In column 5, an =\u00a0sign joins the empty cells in rows 5 and 6: they hold the same " +
+      "hand. Next to them, the cell in row 4 holds rock, so rock in both would make three in a row.";
+
+    test("is marked as a whole, and the frame says what becomes of the other cell", () => {
+      const first = capped(4);
+      expect(texts(first)).toEqual([
+        argument,
+        "So the cell in row 5 must be paper.",
+        "The cell in row 6 takes paper as well, but the chain does not need it.",
+      ]);
+      const second = capped(5);
+      expect(texts(second)).toEqual([
+        argument,
+        "So the cell in row 6 must be paper.",
+        "The cell in row 5 takes paper as well, but the chain does not need it.",
+      ]);
+      for (const frame of [first, second]) {
+        expect(frame.highlight.groups).toEqual([[at(4, 4), at(5, 4)]]);
+        expect(frame.highlight.cells).toEqual([at(3, 4)]);
+        expect(frame.highlight.targets).toHaveLength(1);
+      }
+    });
+
+    test("needs neither when the move fills both", () => {
+      const frame = capped(4, 5);
+      expect(texts(frame)).toEqual([argument, "So the cells in rows 5 and 6 must be paper."]);
+      expect(frame.highlight.groups).toBeUndefined();
+    });
+
+    test("is marked, and nothing is said, when another move fills the other cell", () => {
+      // The pair of the same round fills column 2 of row 1, which the frame shows empty again.
+      const frame = defined(framesOf(sampleSteps.whatIfQuota)[3]);
+      expect(frame.highlight.groups).toEqual([[at(0, 0), at(0, 1)]]);
+      expect(texts(frame)[0]).toContain("The cell in column 2 is shown empty again");
+      expect(texts(frame).join(" ")).not.toContain("does not need it");
+    });
+
+    test("is told the same way where the line has no room for two more of a hand", () => {
+      const { fixture, cells, step } = sampleSteps.equalPairQuota;
+      const [, second] = step.actions;
+      const chained: Step = {
+        technique: "what-if-short",
+        actions: [{ kind: "place", cell: at(0, 0), hand: 0 }],
+        reason: {
+          kind: "what-if",
+          cell: at(0, 0),
+          assumed: 1,
+          // Only the frame of the move is read: the chain around it proves nothing.
+          chain: [{ round: 1, action: defined(second), reason: step.reason }],
+          contradiction: {
+            kind: "rule",
+            violation: { kind: "quota", line: { row: 0 }, hand: 1, count: 5 },
+          },
+        },
+      };
+      const frame = defined(
+        hintFrames(chained, {
+          puzzle: fixture.puzzle,
+          cells,
+          symbols: handSymbols,
+          messages: defaultMessages,
+        })[2],
+      );
+      expect(texts(frame).slice(1)).toEqual([
+        "So the cell in row 4 must be rock.",
+        "The cell in row 3 takes rock as well, but the chain does not need it.",
+      ]);
+      expect(frame.highlight.groups).toEqual([[at(2, 1), at(3, 1)]]);
+    });
   });
 
   test("a line whose last hand fits no cell is said to be beyond help", () => {

@@ -279,7 +279,9 @@ so. Where the next one fills that very cell, which is a contradiction in the mak
 shows its own hand there and says that the cell is still empty for it. A move that rests on the
 last missing hand of a line is told with what stops that hand in the cells that the move fills;
 where no cell at all can take the hand, the frame shows what stops it in every empty cell of the
-line and adds that the line cannot be completed.
+line and adds that the line cannot be completed. A move by an empty pair under an `=` is argued
+for both cells of the pair; where the chain needs only one of them, the board outlines the pair
+and the frame says that the other cell takes the same hand, unless a move of the chain fills it.
 
 Any change of the board closes an open hint, and an answer that arrives for a board that has
 changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
@@ -355,7 +357,8 @@ The player is assembled from parts that a host can also use on its own.
   of text and the `highlight` that the board shows with it, and some have `marks`, a broken rule
   that the board shows with them: the contradiction of a what-if and the trial of a `last-pair`.
   A highlight marks what the text of its frame speaks of, and names nothing twice; the frames
-  that count pairs, blocks or groups of cells list these as `groups` there. A step has a
+  that count pairs, blocks or groups of cells list these as `groups` there, and so does a move of
+  a what-if that fills one cell of an `=` pair. A step has a
   nudge and then one explanation, except a `last-pair`, which has three, and a `group-count`,
   which has one for every kind of group and one for the count; all of them have the kind
   `explanation`. It is a pure function that takes its
@@ -392,7 +395,8 @@ three equal hands in a row or a sign. `cappedPairs` and `emptyTriples` introduce
 cell next to it, `crossPairs` tells the pairs under an `x`, there as in the other counts, and
 `groupCount` counts all of them against the quota of the line. `lineEnumeration` is given what
 limits the completions, how many cells each hand still needs and a `HintSign` for every sign with
-an empty end, and in how many cells they agree. The three types are exported.
+an empty end, and in how many cells they agree. The three types are exported. `pairRest` follows a
+move of a what-if that fills one cell of an `=` pair, and tells of the other one.
 
 `guchopa-player/testing` has support for tests and demos:
 

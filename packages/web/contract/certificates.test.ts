@@ -29,6 +29,7 @@ import {
   toBoard,
   type Cell,
   type Difficulty,
+  type Edge,
   type GameState,
   type GenerateRequest,
   type GenerateResult,
@@ -181,6 +182,27 @@ function checkChainFrames(
       expect(said, at).toBe(beyondHelp);
       if (beyondHelp) expect(listed, at).toHaveLength(reason.blocked.length);
     }
+    // The argument of an = pair names both of its cells. Where the move
+    // fills one of them, the frame outlines the pair, and it says what
+    // becomes of the other cell unless a move of the chain fills that one.
+    const [reason] = moves.map((move) => move.reason);
+    const ends =
+      reason?.kind === "equal-pair-capped" ||
+      reason?.kind === "equal-pair-quota" ||
+      reason?.kind === "last-pair"
+        ? endsOf(reason.edge)
+        : [];
+    const open = ends.filter((cell) => !targets.has(key(cell)));
+    if (ends.length > 0) {
+      expect(frame.highlight.groups ?? [], at).toEqual(open.length > 0 ? [ends] : []);
+    }
+    const unfilled = open.filter(
+      (cell) => !chain.some(({ action }) => key(action.cell) === key(cell)),
+    );
+    const remarked = frame.pieces.some(
+      (piece) => piece.kind === "text" && piece.text.includes("the chain does not need it"),
+    );
+    expect(remarked, at).toBe(unfilled.length > 0);
     const before = chain.filter(({ round }) => round < (moves[0]?.round ?? 0));
     for (const { action } of before) {
       expect(shown.get(key(action.cell))?.hand, at).toBe(action.hand);
@@ -189,13 +211,19 @@ function checkChainFrames(
   expect(told, where).toBe(chain.length);
 }
 
+/** The two cells that a sign joins. */
+function endsOf({ row, col, dir }: Edge): [Cell, Cell] {
+  return [{ row, col }, dir === "right" ? { row, col: col + 1 } : { row: row + 1, col }];
+}
+
 /**
  * The groups that a frame outlines: each is a few empty cells side by side
  * in the line of the frame, and no cell belongs to two of them: two cells of
  * a pair, three in a row or the four of a block. The hands that the frame is
- * about to place lie outside.
+ * about to place lie outside, except in a move of a what-if that fills one
+ * cell of an = pair: its argument is about both cells.
  */
-function checkGroups(game: GameState, { highlight }: HintFrame, at: string): void {
+function checkGroups(game: GameState, { kind, highlight }: HintFrame, at: string): void {
   const cells = (highlight.groups ?? []).flat();
   if (cells.length === 0) return;
   const [line] = highlight.lines ?? [];
@@ -210,8 +238,16 @@ function checkGroups(game: GameState, { highlight }: HintFrame, at: string): voi
       expect(handAt(game.cells, cell), at).toBeNull();
     }
   }
-  const taken = [...cells, ...(highlight.targets ?? [])].map(place);
-  expect(new Set(taken).size, at).toBe(taken.length);
+  expect(new Set(cells.map(place)).size, at).toBe(cells.length);
+  const targets = new Set((highlight.targets ?? []).map(place));
+  for (const group of highlight.groups ?? []) {
+    const filled = group.filter((cell) => targets.has(place(cell))).length;
+    if (filled === 0) continue;
+    const [first] = group;
+    const dir = "row" in line ? "right" : "down";
+    expect([kind, group.length, filled], at).toEqual(["implication", 2, 1]);
+    expect(first && game.puzzle.signs[dir][first.row]?.[first.col], at).toBe("same");
+  }
 }
 
 /** What a step shows in the hint panel, checked as far as it concerns the board. */

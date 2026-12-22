@@ -330,6 +330,15 @@ describe("hint texts", () => {
     ).toMatch(/^Column 6 holds no rock yet, and each of these groups holds at least one: rows 1 /);
   });
 
+  it("says what becomes of the cell of an = pair that a chain leaves empty", () => {
+    expect(hints.pairRest({ line: row, cell: at(0, 3), hand: "rock" })).toBe(
+      "The cell in column 4 takes rock as well, but the chain does not need it.",
+    );
+    expect(hints.pairRest({ line: col, cell: at(3, 5), hand: "paper" })).toBe(
+      "The cell in row 4 takes paper as well, but the chain does not need it.",
+    );
+  });
+
   it("counts the completions of a line", () => {
     const needs = [
       { hand: "rock", count: 2 },
