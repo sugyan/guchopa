@@ -1,10 +1,11 @@
 //! Helpers for the tests of the words: puzzles from text, and the words
 //! for a step line by line.
 
-use guchopa_core::{Board, Cell, Hand, Puzzle};
+use guchopa_core::{Board, Cell, Hand, Hands, Puzzle};
 use guchopa_solver::logic::{Action, Hint, LogicSolver, Marks, Step, Technique};
 
 use super::hint_text;
+use super::reader::Reader;
 
 pub(super) fn puzzle(text: &str) -> Puzzle {
     text.parse().expect("the text draws a puzzle")
@@ -72,9 +73,15 @@ pub(super) fn told_of(text: &str, step: Step) -> Vec<String> {
     told_on(&puzzle, &board, step)
 }
 
-/// The words for `step` as a hint for `board`, line by line.
+/// The words for `step` as a hint for `board`, line by line. What they say
+/// about a board of the three-hand game is held to it.
 fn told_on(puzzle: &Puzzle, board: &Board, step: Step) -> Vec<String> {
-    let told = hint_text(puzzle, board, &Hint::Step(step));
+    let hint = Hint::Step(step.clone());
+    let told = hint_text(puzzle, board, &hint);
+    if puzzle.rules().hands == Hands::Three {
+        let read = Reader::default().read(puzzle, board, None, &step, &told);
+        read.unwrap_or_else(|error| panic!("{error}"));
+    }
     told.lines().map(String::from).collect()
 }
 

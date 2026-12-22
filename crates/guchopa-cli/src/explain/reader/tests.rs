@@ -1,0 +1,292 @@
+//! The words for the steps along whole puzzles, read again.
+
+use guchopa_core::{Grid, Rules, Signs};
+use guchopa_generator::{Draw, GameRng, Style, reduce, sample_solution};
+use guchopa_solver::logic::{Hint, LogicSolver};
+use guchopa_solver::{ExactSolver, Uniqueness};
+
+use super::*;
+use crate::explain::hint_text;
+use crate::explain::testing::shown;
+
+/// Reads the hints of puzzle after puzzle.
+#[derive(Default)]
+struct Walk {
+    reader: Reader,
+    puzzles: usize,
+    steps: usize,
+}
+
+impl Walk {
+    /// Reads the words for `step` on `board`.
+    fn read(
+        &mut self,
+        puzzle: &Puzzle,
+        board: &Board,
+        solution: Option<&Solution>,
+        step: Step,
+    ) -> Reading {
+        self.steps += 1;
+        let hint = Hint::Step(step);
+        let text = hint_text(puzzle, board, &hint);
+        let Hint::Step(step) = hint else {
+            unreachable!("the hint was made of a step")
+        };
+        let read = self.reader.read(puzzle, board, solution, &step, &text);
+        read.unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// Reads the words for every step that a technique of a line or a cell
+    /// has on `board`.
+    fn read_instances(&mut self, puzzle: &Puzzle, board: &Board, solution: Option<&Solution>) {
+        let marks = shown(board);
+        let steps = LogicSolver::default().instances_with_marks(puzzle, board.cells(), &marks);
+        for step in steps.expect("the solver knows the game") {
+            self.read(puzzle, board, solution, step);
+        }
+    }
+
+    /// Goes through the puzzle with the steps of the solver, doing what their
+    /// words say, and reads every other step on the way as well.
+    fn follow(&mut self, puzzle: &Puzzle, solution: &Solution) {
+        self.puzzles += 1;
+        let result = LogicSolver::default().solve_with_difficulty(puzzle);
+        let mut board = Board::new(puzzle.givens().clone());
+        for step in result.expect("the solver knows the game").steps {
+            self.read_instances(puzzle, &board, Some(solution));
+            let Reading { actions, notes } = self.read(puzzle, &board, Some(solution), step);
+            for action in actions {
+                if let Action::Place { cell, hand } = action {
+                    board.set(cell, Some(hand));
+                }
+            }
+            for (cell, note) in notes {
+                board.set_note(cell, note);
+            }
+        }
+    }
+
+    /// Follows the hints of a puzzle with one solution, and reads the steps
+    /// on any other board.
+    fn visit(&mut self, puzzle: &Puzzle) {
+        match ExactSolver::new().uniqueness(puzzle) {
+            Uniqueness::Unique(solution) => self.follow(puzzle, &solution),
+            _ => self.read_instances(puzzle, &Board::new(puzzle.givens().clone()), None),
+        }
+    }
+}
+
+/// The puzzles of the three-hand game that `text` draws, with or without the
+/// line that names the game, between lines of any kind.
+fn drawings(text: &str) -> Vec<Puzzle> {
+    let is_frame = |line: &str| line.starts_with("+-") && line.ends_with("-+");
+    let mut puzzles = Vec::new();
+    let mut lines = text
+        .lines()
+        .map(|line| line.trim().trim_end_matches(['"', ',', ';']));
+    while let Some(line) = lines.next() {
+        if !is_frame(line) {
+            continue;
+        }
+        let mut drawn = format!("hands=3\n{line}\n");
+        for line in lines.by_ref() {
+            drawn += line;
+            drawn += "\n";
+            if is_frame(line) {
+                break;
+            }
+        }
+        puzzles.push(
+            drawn
+                .parse()
+                .unwrap_or_else(|error| panic!("{error}: {drawn}")),
+        );
+    }
+    puzzles
+}
+
+#[test]
+fn the_steps_of_the_puzzles_of_the_solver_are_told_truly() {
+    let texts = [
+        include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt"),
+        include_str!("../../../../guchopa-solver/tests/logic/three/hints.txt"),
+        include_str!("../../../../guchopa-solver/tests/logic/three/ratings.rs"),
+    ];
+    let mut walk = Walk::default();
+    for puzzle in texts.into_iter().flat_map(drawings) {
+        walk.visit(&puzzle);
+    }
+    // Enough was read for the test to mean something.
+    assert!(walk.puzzles >= 40, "{}", walk.puzzles);
+    assert!(walk.steps >= 20_000, "{}", walk.steps);
+    assert!(
+        walk.reader.claims >= 10 * walk.steps,
+        "{}",
+        walk.reader.claims
+    );
+}
+
+/// Every copy of `text` with one of its words exchanged or one of its
+/// sentences left out.
+fn wrong_copies(text: &str) -> Vec<String> {
+    let mut copies = Vec::new();
+    let mut exchange = |at: usize, old: &str, new: &str| {
+        let (before, after) = text.split_at(at);
+        let after = after.strip_prefix(old).expect("the word stands there");
+        copies.push(format!("{before}{new}{after}"));
+    };
+    let sets: [&[&str]; 8] = [
+        &["rock", "paper", "scissors"],
+        &["row", "column"],
+        &["Row", "Column"],
+        &[" = ", " x ", " > ", " < ", " v ", " ^ "],
+        &["next to", "between"],
+        &["as many as", "more than"],
+        &["beats", "loses to"],
+        &[" is ", " are ", " cannot be "],
+    ];
+    for set in sets {
+        for old in set {
+            for (at, _) in text.match_indices(old) {
+                for new in set.iter().filter(|new| *new != old) {
+                    exchange(at, old, new);
+                }
+            }
+        }
+    }
+    for (at, digit) in text.match_indices(|c: char| c.is_ascii_digit()) {
+        let number: u32 = digit.parse().expect("a digit");
+        for other in [number.wrapping_sub(1), number + 1] {
+            if other < 10 {
+                exchange(at, digit, &other.to_string());
+            }
+        }
+    }
+    for (line, whole) in text.lines().enumerate() {
+        let sentences: Vec<&str> = whole.split_inclusive(". ").collect();
+        for out in 0..sentences.len() {
+            let mut left = sentences.clone();
+            left.remove(out);
+            let mut lines: Vec<String> = text.lines().map(String::from).collect();
+            lines[line] = left.concat().trim_end().to_owned();
+            copies.push(lines.join("\n"));
+        }
+    }
+    copies
+}
+
+#[test]
+fn a_text_with_one_wrong_word_is_refused() {
+    let text = include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt");
+    let solver = LogicSolver::default();
+    let mut refused = 0;
+    for puzzle in drawings(text) {
+        let board = Board::new(puzzle.givens().clone());
+        let mut steps = solver.instances(&puzzle, board.cells()).unwrap();
+        steps.extend(solver.next_step(&puzzle, board.cells()).unwrap());
+        for step in steps {
+            let text = hint_text(&puzzle, &board, &Hint::Step(step.clone()));
+            // What a reason in short says cannot be read closely enough, but
+            // its end can.
+            let in_short = step.technique >= Technique::LineCount;
+            let kept = text.lines().take(if in_short { 2 } else { 0 });
+            let kept = kept.map(|line| line.len() + 1).sum();
+            for copy in wrong_copies(&text) {
+                if copy.get(..kept) != text.get(..kept) {
+                    continue;
+                }
+                let read = Reader::default().read(&puzzle, &board, None, &step, &copy);
+                assert!(read.is_err(), "{copy}\n\nis read as true, like\n\n{text}");
+                refused += 1;
+            }
+        }
+    }
+    assert!(refused > 5000, "{refused}");
+}
+
+/// The rules of the three-hand game.
+const THREE: Rules = Rules {
+    hands: Hands::Three,
+};
+
+/// A full board of size `n`. The generator draws those of size 6; the exact
+/// solver finds the others with random choices.
+fn full_board(rng: &mut GameRng, n: u8) -> Solution {
+    if let Ok(solution) = sample_solution(rng, THREE, n) {
+        return solution;
+    }
+    let blank = Puzzle::new(THREE, Grid::new(n), Signs::new(n)).unwrap();
+    let choose = |hands: usize| rng.below(hands as u32) as usize;
+    let boards = ExactSolver::new().solve_with(&blank, 1, choose);
+    boards
+        .into_iter()
+        .next()
+        .expect("a blank board has a solution")
+}
+
+/// A puzzle with the one solution `solution` in which some signs only say
+/// that two hands differ: every clue of the board, with a third of the win
+/// signs blurred to an `x`, taken back one by one in a random order for as
+/// long as one solution is left.
+fn blurred_puzzle(rng: &mut GameRng, solution: &Solution) -> Puzzle {
+    let n = solution.size();
+    let mut puzzle = Puzzle::from_solution(solution);
+    for edge in Edge::all(n) {
+        if puzzle.signs().get(edge) != Some(Sign::Same) && rng.below(3) == 0 {
+            puzzle.set_sign(edge, Some(Sign::Differ)).unwrap();
+        }
+    }
+    let mut clues: Vec<usize> = (0..Cell::count(n) + Edge::count(n)).collect();
+    rng.shuffle(&mut clues);
+    for clue in clues {
+        let before = puzzle.clone();
+        match clue.checked_sub(Cell::count(n)) {
+            None => drop(puzzle.remove_given(Cell::from_index(clue, n))),
+            Some(edge) => drop(puzzle.remove_sign(Edge::from_index(edge, n))),
+        }
+        if ExactSolver::new().count(&puzzle, 2) != 1 {
+            puzzle = before;
+        }
+    }
+    puzzle
+}
+
+/// Forms that no puzzle of the default run needs, or only a few: each has
+/// to occur among many.
+const RARE: [&str; 6] = [
+    "in {line}, {cells} both hold {hand}, \
+     and a third {hand} next to them would make three in a row",
+    "in {line}, {cells} both hold {hand}, \
+     and a third {hand} between them would make three in a row",
+    "in {line}, {span} would then hold {hand} three times in a row, \
+     because the cell in {places} holds it already",
+    "the {mark} sign to {cell} asks for different hands, \
+     and that cell already holds {hand}",
+    "the {mark} sign from there to {cell} asks for different hands, \
+     and that cell already holds {hand}",
+    "the note of that cell leaves {hand} out",
+];
+
+#[test]
+#[ignore = "goes through more than a million steps"]
+fn the_steps_of_many_puzzles_are_told_truly() {
+    let mut walk = Walk::default();
+    for (n, seeds) in [(6, 600), (9, 150)] {
+        for seed in 0..seeds {
+            let mut rng = GameRng::new(seed);
+            let solution = full_board(&mut rng, n);
+            for style in Style::ALL {
+                walk.follow(&reduce(&mut rng, &solution, style), &solution);
+            }
+            walk.follow(&blurred_puzzle(&mut rng, &solution), &solution);
+        }
+    }
+    println!(
+        "{} puzzles, {} steps, {} claims",
+        walk.puzzles, walk.steps, walk.reader.claims
+    );
+    for form in RARE {
+        let read = walk.reader.forms.get(form).copied().unwrap_or(0);
+        assert!(read >= 100, "{form}: {read}");
+    }
+}

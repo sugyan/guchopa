@@ -513,6 +513,14 @@ status 1; the program does not panic on bad input.
 - `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
   certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
   where the hand that a sign asks for is stopped.
+- `src/explain/reader.rs` and `src/explain/reader/` (tests): a reader who takes the words of a
+  three-hand step apart again and holds every number, cell, hand and sign in them to the board. It
+  knows each sentence by its form, so a sentence that it does not know fails the test: a new wording
+  goes in there together with what it claims. It uses nothing of the modules that write the words
+  and has to stay that way. The tests read every step on the way through the puzzles of the solver
+  crate and every pinned text, an ignored test reads those of many more puzzles, and a further one
+  asks that a text with one wrong word is refused. Of the reasons that are told in short the reader
+  can check the numbers and the end only.
 - `tests/cli.rs` runs the built program.
 
 ### Analysis (`guchopa-analysis`)

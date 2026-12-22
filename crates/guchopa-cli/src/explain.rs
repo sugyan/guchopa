@@ -17,6 +17,8 @@
 //! - [`what_if`]: the frame of a what-if, in which a game tells its
 //!   deductions and its contradictions.
 //! - [`words`]: the names of cells and lines, and the small words.
+//! - `reader`, for the tests: a reader who holds the words for a step of the
+//!   three-hand game to its board.
 
 use guchopa_core::{Board, Cell, Hands, Line, Puzzle};
 use guchopa_solver::logic::{Action, Hint, Reason, Step, Technique, chain_length};
@@ -26,6 +28,8 @@ mod two_hands;
 mod what_if;
 mod words;
 
+#[cfg(test)]
+mod reader;
 #[cfg(test)]
 mod testing;
 
