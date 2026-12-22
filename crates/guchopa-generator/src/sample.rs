@@ -1003,7 +1003,9 @@ mod tests {
     fn the_squares_and_the_chain_give_the_same_boards_at_size_9() {
         // The boards from the squares are uniformly distributed, and those
         // of the chain are as far as can be measured. The two methods have
-        // nothing in common, so a mistake in one of them would show here.
+        // nothing in common, so a mistake in one of them shows here when it
+        // moves one of the four numbers far enough. Drawing a row again when
+        // it does not fit, instead of the whole square, is such a mistake.
         let fits = compared(
             9,
             10_000,
