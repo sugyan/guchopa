@@ -132,6 +132,13 @@
     height: 1.375rem;
   }
 
+  /*
+   * The buttons share one row for as long as their labels fit into it,
+   * whatever the font of the system makes of them. A button with a label is
+   * as wide as the label and the space beside it. Where the row is too
+   * narrow for all of them, that space gives way, by the same amount on
+   * every button and down to the padding, and only then does the row break.
+   */
   .guchopa-player .guchopa-controls {
     display: flex;
     flex-wrap: wrap;
@@ -139,14 +146,26 @@
     gap: 0.5rem;
   }
 
-  /* On the narrowest phones the buttons move together, so that all five share one row. */
+  .guchopa-player .guchopa-controls .guchopa-button:not([data-icon]) {
+    display: grid;
+    flex: 1 0 min-content;
+    grid-template-columns: minmax(0, 0.55rem) auto minmax(0, 0.55rem);
+    gap: 0;
+    max-width: max-content;
+    padding: 0 0.25rem;
+    white-space: nowrap;
+  }
+
+  /* The space on either side of the label: the first and the last column. */
+  .guchopa-player .guchopa-controls .guchopa-button:not([data-icon])::before,
+  .guchopa-player .guchopa-controls .guchopa-button:not([data-icon])::after {
+    content: "";
+  }
+
+  /* On the narrowest phones the buttons move together as well. */
   @media (max-width: 22.4rem) {
     .guchopa-player .guchopa-controls {
       gap: 0.25rem;
-    }
-
-    .guchopa-player .guchopa-controls .guchopa-button {
-      padding-inline: 0.5rem;
     }
   }
 

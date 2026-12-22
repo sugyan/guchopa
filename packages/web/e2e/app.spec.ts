@@ -19,6 +19,7 @@ import {
   signMarks,
   startSettings,
 } from "./contract.js";
+import { expectOneRow, LAYOUT, overflow } from "./layout.js";
 
 // Puzzles that the contract file pins, each with the link that leads to it.
 const small = generated("generate-with-defaults");
@@ -57,13 +58,7 @@ function holding(cell: Cell, hand: Hand | null): RegExp {
   return new RegExp(`^Row ${cell.row + 1}, column ${cell.col + 1}, ${held}`);
 }
 
-function overflow(page: Page): Promise<number> {
-  return page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-}
-
-test.describe("the page before its script has run", () => {
+test.describe("the page before its script has run", { tag: LAYOUT }, () => {
   test("shows the header and a line that waits, and has an icon", async ({ page }) => {
     // The script of the page is held back, as on a slow connection.
     const held: Route[] = [];
@@ -177,7 +172,7 @@ test.describe("the start screen", () => {
     expect(new URL(page.url()).search).toBe("");
   });
 
-  test.describe("on a phone", () => {
+  test.describe("on a phone", { tag: LAYOUT }, () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
     test("fits the window and works by touch", async ({ page }) => {
@@ -382,18 +377,14 @@ test.describe("generating", () => {
   });
 });
 
-test.describe("the buttons of a game on the narrowest phone", () => {
+test.describe("the buttons of a game on the narrowest phone", { tag: LAYOUT }, () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
 
   test("share one row under a board that fills the window", async ({ page }) => {
     // The largest board that the engine offers.
     await page.goto(`./?size=${largest}&seed=0`);
-    const buttons = page.getByRole("group", { name: "Game controls" }).getByRole("button");
-    await expect(buttons).toHaveCount(5);
-    const tops = await buttons.evaluateAll((all) =>
-      all.map((button) => Math.round(button.getBoundingClientRect().top)),
-    );
-    expect(new Set(tops).size).toBe(1);
+    await expect(page.getByRole("grid")).toBeVisible();
+    await expectOneRow(page);
     expect(await overflow(page)).toBe(0);
   });
 });
@@ -505,7 +496,7 @@ test.describe("the rules of the game", () => {
     await expect(cellAt(page, place)).toHaveAccessibleName(holding(place, 0));
   });
 
-  test.describe("on a phone", () => {
+  test.describe("on a phone", { tag: LAYOUT }, () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
     test("fit the window, with the button that closes them in view", async ({ page }) => {
@@ -610,7 +601,7 @@ test.describe("a hint", () => {
     expect(await shownNames(page)).toEqual(boardNames(puzzle));
   });
 
-  test.describe("that is longer than a short phone leaves room for", () => {
+  test.describe("that is longer than a short phone leaves room for", { tag: LAYOUT }, () => {
     test.use({ viewport: { width: 360, height: 640 }, hasTouch: true });
 
     test("stays in view together with the cells it explains", async ({ page }) => {
@@ -677,19 +668,23 @@ test.describe("a hint", () => {
     });
   });
 
-  test("lies beside the board on a wide window and under it on a phone", async ({ page }) => {
-    await page.goto(easy.link);
-    await page.getByRole("button", { name: "Hint" }).click();
-    const panel = page.getByRole("region", { name: "Hint" });
-    await expect(panel).toBeVisible();
-    const grid = page.getByRole("grid");
-    const wide = { panel: await panel.boundingBox(), grid: await grid.boundingBox() };
-    expect(wide.panel?.x).toBeGreaterThan((wide.grid?.x ?? 0) + (wide.grid?.width ?? 0));
-    expect(await overflow(page)).toBe(0);
+  test(
+    "lies beside the board on a wide window and under it on a phone",
+    { tag: LAYOUT },
+    async ({ page }) => {
+      await page.goto(easy.link);
+      await page.getByRole("button", { name: "Hint" }).click();
+      const panel = page.getByRole("region", { name: "Hint" });
+      await expect(panel).toBeVisible();
+      const grid = page.getByRole("grid");
+      const wide = { panel: await panel.boundingBox(), grid: await grid.boundingBox() };
+      expect(wide.panel?.x).toBeGreaterThan((wide.grid?.x ?? 0) + (wide.grid?.width ?? 0));
+      expect(await overflow(page)).toBe(0);
 
-    await page.setViewportSize({ width: 360, height: 740 });
-    const narrow = { panel: await panel.boundingBox(), grid: await grid.boundingBox() };
-    expect(narrow.panel?.y).toBeGreaterThan((narrow.grid?.y ?? 0) + (narrow.grid?.height ?? 0));
-    expect(await overflow(page)).toBe(0);
-  });
+      await page.setViewportSize({ width: 360, height: 740 });
+      const narrow = { panel: await panel.boundingBox(), grid: await grid.boundingBox() };
+      expect(narrow.panel?.y).toBeGreaterThan((narrow.grid?.y ?? 0) + (narrow.grid?.height ?? 0));
+      expect(await overflow(page)).toBe(0);
+    },
+  );
 });

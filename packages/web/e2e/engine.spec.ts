@@ -29,6 +29,7 @@ import {
   whatIfDifficulties,
   type Generated,
 } from "./contract.js";
+import { expectOneRow, LAYOUT, overflow, shownButtons } from "./layout.js";
 
 const puzzles = allGenerated();
 const small = generated("generate-with-defaults");
@@ -549,7 +550,7 @@ test.describe("an engine that cannot be loaded", () => {
     for (const route of held) await route.abort();
   });
 
-  test.describe("after it had worked, on a phone", () => {
+  test.describe("after it had worked, on a phone", { tag: LAYOUT }, () => {
     test.use({ viewport: { width: 360, height: 740 } });
 
     test("fails one request above a button that stays in view, and serves the next", async ({
@@ -674,7 +675,7 @@ test.describe("an engine whose module breaks down", () => {
   });
 });
 
-test.describe("a solved board", () => {
+test.describe("a solved board", { tag: LAYOUT }, () => {
   const largest = first(
     [...puzzles].sort((a, b) => b.puzzle.size - a.puzzle.size),
     "generated puzzle",
@@ -697,10 +698,15 @@ test.describe("a solved board", () => {
             ),
           );
         const before = await places();
+        await expectOneRow(page);
 
         await typeSolution(page, largest.solution);
         await expect(page.getByText("Solved!")).toBeVisible();
         expect(await places()).toEqual(before);
+        for (const { name, space, hidden } of await shownButtons(page)) {
+          expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
+          expect(hidden, `what ${name} does not show of its label`).toBe(0);
+        }
         // The banner offers the next puzzle, under the controls.
         const next = page.getByRole("button", { name: "New puzzle" }).last();
         await expect(next).toBeInViewport({ ratio: 1 });
@@ -709,6 +715,33 @@ test.describe("a solved board", () => {
           await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
         ).toBe(0);
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      });
+    });
+  }
+
+  for (const [width, height] of [
+    [360, 740],
+    [390, 844],
+  ] as const) {
+    test.describe(`with larger text in a window of ${width} by ${height}`, () => {
+      test.use({ hasTouch: true, viewport: { width, height } });
+
+      test("keeps its controls in one row and within reach", async ({ page }) => {
+        await page.goto(largest.link);
+        await expect(page.getByRole("grid")).toBeVisible();
+        // Everything one eighth larger, as for a visitor who sets a larger
+        // font size: the row has that much room to spare in any font.
+        await page.addStyleTag({ content: "html { font-size: 112.5%; }" });
+        await expectOneRow(page);
+
+        await typeSolution(page, largest.solution);
+        await expect(page.getByText("Solved!")).toBeVisible();
+        await expectOneRow(page);
+        expect(await overflow(page)).toBe(0);
+        // The page can be higher than the window now. Then it scrolls, and nothing covers a button.
+        for (const button of await page.locator(".guchopa-button:not([aria-disabled])").all()) {
+          await button.tap({ trial: true });
+        }
       });
     });
   }
