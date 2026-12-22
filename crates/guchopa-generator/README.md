@@ -99,13 +99,15 @@ has a margin: below 40 milliseconds a difficulty is listed, above 60 it is not, 
 the table decides. The command `report yield --times` of `guchopa-analysis` measures both numbers
 and names every line on which the rule and the table disagree; so far there is none, and a test
 of that crate holds the table to the share of the attempts. A measurement that contradicts the
-table is a reason to look at both, and not by itself a reason to change the table.
+table is a reason to look at both, and not by itself a reason to change the table. The
+[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
+has the rule and the numbers of every line.
 
 That is why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
 some need a what-if, and a long what-if is found by one attempt in a hundred with many signs
 and by fewer otherwise. Without signs few puzzles need a technique above `medium` at all: one
-in seventy at size 6, and at size 8 one in thirteen needs a short what-if, so that an expert
-puzzle takes about 80 milliseconds.
+in seventy at size 6, and at size 8 one in thirteen needs a short what-if, so that finding an
+expert puzzle takes far longer than the rule allows.
 
 The table says what can be asked for, not what a rating can be. A puzzle that is made without
 a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
@@ -236,16 +238,13 @@ two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 ### Time
 
 Nothing in an attempt is approximated or cut short to save time: every removal is tested as
-described, and the measured times leave room. On a desktop machine, an attempt takes a
-millisecond and a half or less at 4x4 and 6x6. At 8x8 it takes 6 to 15 milliseconds on average,
-of which about 5.5 go into drawing the full board; the tests of a removal add less, even under
-the caps `expert` and `master`, where the logic solver searches for a what-if. With the comfort
-condition, an attempt under the caps `easy` and `medium` takes up to two and a half times as
-long at 4x4 and 6x6 as without it, which is still 1.2 milliseconds or less, and up to 3.5
-milliseconds longer at 8x8. A whole call of `generate` takes 26 milliseconds or less on average
-for every request; the slowest are a master and a hard puzzle in the mixed style at 8x8, which
-need three attempts on average. Over the seeds 0 to 29 the longest call took about a tenth of
-a second, for a hard puzzle of that kind.
+described, and the measured times leave room. The
+[table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
+made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
+average there at 4x4 and 6x6. At 8x8 it took 8 to 26 milliseconds, of which 7 went into drawing the
+full board. A whole call of `generate` took less than 50 milliseconds on average for every request.
+The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
+longest call of the sample took 0.22 seconds, for a hard puzzle of 8x8 in the mixed style.
 
 ## Full boards
 

@@ -204,15 +204,15 @@ In row 4, the cells in columns 4 and 5 both hold rock. A third rock next to them
 So in row 4, columns 3 and 6 are paper.
 ```
 
-The first line names the technique and its tier, the lines after it tell what the step rests on
-and what follows. Rows and columns are counted from 1. A what-if is told round by round and
-deduction by deduction. A deduction is one use of a technique, told once with all the cells that
-it fills, and the chain is as long as it has deductions. The deductions of a round follow from
-the assumed hand and from the rounds before it, so within a round none relies on another. Each
-of them speaks of the board before the round, where a cell that the one above it fills is still
-empty; the heading of a round with several of them says that they are made at the same time.
-Where the chain ends with two hands for one cell, neither hand is told as a fact: the last
-statement gives both with what each rests on.
+The first line names the technique and its tier, the lines after it tell what the step rests on and
+what follows; [The techniques](../../docs/techniques.md) explains each with an example. Rows and
+columns are counted from 1. A what-if is told round by round and deduction by deduction. A deduction
+is one use of a technique, told once with all the cells that it fills, and the chain is as long as
+it has deductions. The deductions of a round follow from the assumed hand and from the rounds before
+it, so within a round none relies on another. Each of them speaks of the board before the round,
+where a cell that the one above it fills is still empty; the heading of a round with several of them
+says that they are made at the same time. Where the chain ends with two hands for one cell, neither
+hand is told as a fact: the last statement gives both with what each rests on.
 
 ```text
 $ guchopa hint beyond.txt

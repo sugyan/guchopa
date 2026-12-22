@@ -35,24 +35,15 @@ const fn two(size: u8, style: Style, difficulties: &'static [Difficulty]) -> Cap
 
 /// The table.
 ///
-/// It is a decision of the project, and a rule is its reason: a
-/// difficulty is listed for a size and a style when at least five
-/// attempts in a hundred under that cap are rated with it and a puzzle of
-/// it takes at most 50 milliseconds on average, which is the mean time of
-/// an attempt divided by the share of the attempts that reach the
-/// difficulty. The time depends on the machine, so the rule has
-/// a margin: below 40 milliseconds a difficulty is listed, above 60 it is
-/// not, and between the two this table decides. The command
-/// `report yield --times` of `guchopa-analysis` measures both numbers for
-/// every size, style and tier and says where the rule and the table
-/// disagree. A measurement that contradicts the table is a reason to look
-/// at both, and not by itself a reason to change the table.
-///
-/// Some lists have a gap or stop early. At size 4, no attempt is rated
-/// hard, while some need a what-if, and a long what-if is too rare to ask
-/// for. Without signs, the techniques of the tier hard and the what-if
-/// are needed by too few attempts at 6x6, and at 8x8 by so few that a
-/// puzzle of these difficulties takes too long to find.
+/// It is a decision of the project, and a rule is its reason: enough
+/// attempts have to reach a difficulty, and a puzzle of it must not take
+/// too long to find. The rule is written down in
+/// `docs/logic-solver-analysis.md`, with the numbers for every line and
+/// the reasons why some lists have a gap or stop early. The command
+/// `report yield --times` of `guchopa-analysis` measures both parts of the
+/// rule for every size, style and tier and says where the rule and the
+/// table disagree. A measurement that contradicts the table is a reason to
+/// look at both, and not by itself a reason to change the table.
 const TABLE: [Capability; 9] = [
     two(4, Style::Mixed, &[Easy, Medium, Expert]),
     two(4, Style::SignHeavy, &[Easy, Medium, Expert]),

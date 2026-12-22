@@ -60,8 +60,12 @@ these two lines, which have to be there once each:
 Whatever stands between them is replaced, and the rest of the document stays as it is:
 
 ```bash
-cargo run --release -p guchopa-analysis -- report --times --write <document>
+cargo run --release -p guchopa-analysis -- report --times --write docs/logic-solver-analysis.md
 ```
+
+[`docs/logic-solver-analysis.md`](../../docs/logic-solver-analysis.md) is that document: the record
+of the calibration, with this report in its middle. A test refuses it when its tables are those of
+another version of the generator.
 
 **What is covered.** The sizes are those of the capability table of the generator, so a size that
 the generator offers later is in the tables without a change here. `--sizes` takes any size of
@@ -163,7 +167,9 @@ cargo test --release -p guchopa-analysis -- --include-ignored
 ```
 
 A line on which the rule and the table disagree is something to report and to decide, not
-something to change in the table on the spot.
+something to change in the table on the spot. The
+[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
+gives the reasons for the rule.
 
 ## How the comfort condition is measured
 

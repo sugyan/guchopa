@@ -32,7 +32,7 @@ Two games share the engine:
 
 ```
 guchopa/
-├── .github/workflows/      rust, web (checks), player-dist (publishes the built player)
+├── .github/workflows/      rust, web (checks), player-dist, deploy-web (publish the player, the app)
 ├── Cargo.toml              Cargo workspace: shared package fields, lints, release profile
 ├── rust-toolchain.toml     stable Rust, rustfmt, clippy, wasm32-unknown-unknown
 ├── package.json            npm workspace: scripts and shared development tools
@@ -43,6 +43,7 @@ guchopa/
 │   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info
 │   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve, rate, hint
 │   └── guchopa-analysis/   the program that measures the difficulty tiers, for development only
+├── docs/                   for players: the rules, the techniques; for contributors: the calibration
 ├── packages/
 │   ├── player/             guchopa-player: React player components and the engine contract
 │   └── web/                guchopa-web: web app around the player
@@ -93,7 +94,8 @@ One module per concept; everything public is re-exported from the crate root.
   read with `from_map`, from a map only and with every unknown field rejected, and `Dir` and
   `Sign` are read from their names only. A new type with named fields is read the same way; a
   derived `Deserialize` alone would also accept a list of the field values.
-- `testing.rs`: example puzzles and helpers for the unit tests.
+- `testing.rs`: example puzzles and helpers for the unit tests. `tests/examples.rs` solves the
+  documented example puzzles by trying every hand, with `violations` as the only judge.
 
 The crate lists itself as a dev-dependency with the `serde` feature, so `cargo test` and
 `cargo clippy --all-targets` always cover the JSON shapes. `cargo clippy -p guchopa-core --lib`
@@ -296,12 +298,12 @@ never add `rand` or `getrandom` to it.
   above `medium` and often under the two with comfort. Both functions share `Removal`; a
   further condition on a removal belongs into the test that `reduce_within` hands to it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
-  every game, size and style. The table is a decision, and a rule is its reason: a difficulty
-  is listed where at least five in a hundred attempts under that cap are rated with it and a
-  puzzle of it takes at most 50 milliseconds on average, with a margin from 40 to 60
-  milliseconds within which the table decides. `guchopa-analysis report yield --times` measures
-  both numbers. Nobody changes the table on the strength of a measurement alone: a line on
-  which the rule and the table disagree is reported and decided first.
+  every game, size and style. The table is a decision, and a rule is its reason: enough
+  attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
+  `docs/logic-solver-analysis.md` has the rule with its numbers, and
+  `guchopa-analysis report yield --times` measures both. Nobody changes the table on the
+  strength of a measurement alone: a line on which the rule and the table disagree is reported
+  and decided first.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
   the table does not list is refused before a random number is drawn
@@ -395,8 +397,9 @@ game. A failure is a message on standard error that starts with `guchopa:` and t
   headed with the number of its deductions and told round by round, each deduction once with
   all the cells that it fills; a deduction is told with what it rests on itself
   (`link_premise`), and a round with several deductions is headed as made at the same time,
-  because each of them speaks of the board before the round. Two hands for one cell are one
-  statement with the reason of each hand. `step_line` is the short form of a step for
+  because each of them speaks of the board before the round. Where the chain fills only one
+  cell of an `=` pair, the text says what becomes of the other (`pair_rest`). Two hands for one
+  cell are one statement with the reason of each hand. `step_line` is the short form of a step for
   `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
   every kind of reason.
 - `tests/cli.rs` runs the built program.
@@ -440,6 +443,30 @@ itself.
 - `src/case.rs`: the text of `puzzle`.
 - `tests/program.rs` runs the built program: the tables of the quick report, the same bytes on one
   thread and on four, the document, and the refusals.
+- `tests/documents.rs` holds the documents to the engine; the next section describes it.
+
+### Documents (`docs/`)
+
+Three documents, each for one reader. What they say about the engine is checked by a test or comes
+from the report, and a new claim needs one of the two.
+
+- `rules.md` is for somebody who has never seen the puzzle and will not read code: short
+  sentences, one worked example, and nothing about the implementation.
+- `techniques.md` is read next to a board. It explains the fourteen techniques in the order of the
+  ladder, under the names that the hints of the player show. Below every board of an example
+  stands the step that the solver takes first there, and below every what-if its chain.
+- `logic-solver-analysis.md` is the record of the calibration, for somebody who wants to change a
+  tier, a limit or the capability table: every decision with the table that carries it, what was
+  not adopted, and how far the method reaches. The text between its two markers is generated by
+  `guchopa-analysis report --times --write docs/logic-solver-analysis.md` and never edited by
+  hand; the numbers in the text around it are taken from there by hand.
+
+`crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
+out of the Markdown files and compares them with the solver and the generator, refuses the record
+when it was made with another `GENERATOR_VERSION` or another ladder, and follows every relative
+link of the documents and the READMEs. A test of the player holds the names of the techniques to
+its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the record
+anew, and the text around them has to be read again.
 
 ### Web packages (`packages/`)
 
@@ -480,7 +507,10 @@ An npm workspace with two packages; both have a README.
   engine anew; the comments there say how.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
-`player-dist` publishes on the branch of that name, from which other projects install it.
+`player-dist` publishes on the branch of that name, from which other projects install it. The
+workflow `deploy-web` builds the module and the app from `main`, checks them and publishes the app
+on GitHub Pages; where the repository has no site that is built by a workflow, it ends with a
+notice and is no failure.
 
 The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
 (feature `serde`), and hints in those of `guchopa-solver`, so a change to one side has to be

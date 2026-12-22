@@ -153,6 +153,9 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell holds the other hand. |
 | 14 | `what-if-long` | master | The same with a longer chain. |
 
+The document [The techniques](../../docs/techniques.md) explains them in plain words, each with a
+board to follow.
+
 The techniques 1 to 12 look at a single row or column. A `line-enumeration` is a step only
 while the line has at most `max_completions` completions, 3 unless the configuration says
 otherwise, and its reason lists them all. The two what-if techniques have a section of their
@@ -211,8 +214,10 @@ game are refused with the error `logic::Unsupported`.
 
 The program `guchopa-analysis` measures the solver: how it rates puzzles from which no clue can
 be removed, how often each technique makes a step, how long the chains of the what-if steps are
-and how long a call takes. Its command `report minimal` gives these ratings for puzzles with
-hands and signs that were made without asking the solver, 3,000 at 6x6 and 1,000 at 8x8:
+and how long a call takes. Its tables are in the
+[record of the calibration](../../docs/logic-solver-analysis.md), which also has the reasons for
+the tiers and the limits. The command `report minimal` gives these ratings for puzzles with hands
+and signs that were made without asking the solver, 3,000 at 6x6 and 1,000 at 8x8:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
