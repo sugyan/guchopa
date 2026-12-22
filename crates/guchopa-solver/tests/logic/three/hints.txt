@@ -377,3 +377,41 @@ hands=3
 board: RSP.../S...../P...SR/RPSPRS/S..R../PS....
 notes: 1,5:RP;2,2:PS;2,3:RS;4,4:PS;4,5:PS
 {"kind":"step","step":{"technique":"chained-last-place","actions":[{"kind":"place","cell":{"row":1,"col":2},"hand":0},{"kind":"place","cell":{"row":4,"col":2},"hand":0}],"reason":{"kind":"last-place","line":{"col":2},"hand":0,"cells":[],"blocked":[{"cell":{"row":2,"col":2},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":5,"col":2},"hand":0,"why":{"kind":"linked","edge":{"row":4,"col":2,"dir":"down"},"via":{"row":4,"col":2},"hand":1,"why":{"kind":"linked","edge":{"row":4,"col":1,"dir":"right"},"via":{"row":4,"col":1},"hand":2,"why":{"kind":"quota","line":{"col":1},"cells":[{"row":0,"col":1},{"row":5,"col":1}]}}}}]}}}
+
+# two steps that the notes show, one after the other, are both skipped
+hands=3
++-------------+
+| R . .=. . . |
+|     =       |
+| .>. . . . . |
+|       v   v |
+| .>. . . .=. |
+|           ^ |
+| .=. . . . . |
+|   = = ^     |
+| . . . . . . |
+|             |
+| . . .=.>. . |
++-------------+
+board: R...../....../....../....../....../......
+notes: 2,2:RP;2,4:S;5,0:PS;5,2:P
+{"kind":"step","step":{"technique":"line-fit","actions":[{"kind":"eliminate","cell":{"row":2,"col":0},"hand":0},{"kind":"eliminate","cell":{"row":2,"col":1},"hand":2}],"reason":{"kind":"line-fit","line":{"row":2},"total":3,"completions":[[1,0,0,1,2,2],[1,0,1,0,2,2],[2,1,1,2,0,0]],"excluded":[{"cell":{"row":2,"col":2},"hand":2,"why":{"kind":"noted"}},{"cell":{"row":2,"col":4},"hand":1,"why":{"kind":"noted"}},{"cell":{"row":2,"col":5},"hand":1,"why":{"kind":"linked","edge":{"row":2,"col":4,"dir":"right"},"via":{"row":2,"col":4},"hand":1,"why":{"kind":"noted"}}}]}}}
+
+# where the rating gives up, a what-if of any length
+hands=3
++-------------+
+| . . . . .>. |
+|             |
+| . . . . . . |
+| = ^         |
+| . . . R .<. |
+|       =   = |
+| .>.<. . . . |
+|             |
+| S . . . . . |
+|     ^       |
+| . . .>.>. . |
++-------------+
+board: ....../....../...R../...R../S...../......
+notes: 1,5:PS;2,1:PS;2,2:PS;2,4:PS;3,0:PS;3,1:RP;3,2:PS;3,4:PS;4,1:RP;4,4:RP
+{"kind":"step","step":{"technique":"what-if-long","actions":[{"kind":"eliminate","cell":{"row":0,"col":4},"hand":1}],"reason":{"kind":"what-if","cell":{"row":0,"col":4},"assumed":1,"chain":[{"round":1,"action":{"kind":"place","cell":{"row":0,"col":5},"hand":0},"reason":{"kind":"sign","edge":{"row":0,"col":4,"dir":"right"},"sign":"first-wins","from":{"row":0,"col":4},"hand":1}},{"round":2,"action":{"kind":"place","cell":{"row":2,"col":5},"hand":2},"reason":{"kind":"last-hand","cell":{"row":2,"col":5},"hand":2,"excluded":[{"cell":{"row":2,"col":5},"hand":0,"why":{"kind":"pair-quota","edge":{"row":2,"col":5,"dir":"down"},"line":{"col":5},"cells":[{"row":0,"col":5}]}},{"cell":{"row":2,"col":5},"hand":1,"why":{"kind":"linked","edge":{"row":2,"col":4,"dir":"right"},"via":{"row":2,"col":4},"hand":0,"why":{"kind":"noted"}}}]}},{"round":2,"action":{"kind":"place","cell":{"row":2,"col":0},"hand":0},"reason":{"kind":"last-place","line":{"row":2},"hand":0,"cells":[{"row":2,"col":3}],"blocked":[{"cell":{"row":2,"col":1},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":2,"col":2},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":2,"col":4},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":2,"col":5},"hand":0,"why":{"kind":"pair-quota","edge":{"row":2,"col":5,"dir":"down"},"line":{"col":5},"cells":[{"row":0,"col":5}]}}]}},{"round":2,"action":{"kind":"place","cell":{"row":3,"col":1},"hand":0},"reason":{"kind":"last-place","line":{"row":3},"hand":0,"cells":[{"row":3,"col":3}],"blocked":[{"cell":{"row":3,"col":0},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":3,"col":2},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":3,"col":4},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":3,"col":5},"hand":0,"why":{"kind":"pair-quota","edge":{"row":2,"col":5,"dir":"down"},"line":{"col":5},"cells":[{"row":0,"col":5}]}}]}},{"round":3,"action":{"kind":"place","cell":{"row":2,"col":4},"hand":1},"reason":{"kind":"sign","edge":{"row":2,"col":4,"dir":"right"},"sign":"second-wins","from":{"row":2,"col":5},"hand":2}},{"round":3,"action":{"kind":"place","cell":{"row":3,"col":2},"hand":1},"reason":{"kind":"sign","edge":{"row":3,"col":1,"dir":"right"},"sign":"second-wins","from":{"row":3,"col":1},"hand":0}},{"round":3,"action":{"kind":"place","cell":{"row":1,"col":0},"hand":0},"reason":{"kind":"sign","edge":{"row":1,"col":0,"dir":"down"},"sign":"same","from":{"row":2,"col":0},"hand":0}},{"round":4,"action":{"kind":"place","cell":{"row":5,"col":3},"hand":1},"reason":{"kind":"last-hand","cell":{"row":5,"col":3},"hand":1,"excluded":[{"cell":{"row":5,"col":3},"hand":0,"why":{"kind":"quota","line":{"col":3},"cells":[{"row":2,"col":3},{"row":3,"col":3}]}},{"cell":{"row":5,"col":3},"hand":2,"why":{"kind":"linked","edge":{"row":5,"col":3,"dir":"right"},"via":{"row":5,"col":4},"hand":1,"why":{"kind":"quota","line":{"col":4},"cells":[{"row":0,"col":4},{"row":2,"col":4}]}}}]}},{"round":5,"action":{"kind":"place","cell":{"row":5,"col":2},"hand":2},"reason":{"kind":"sign","edge":{"row":5,"col":2,"dir":"right"},"sign":"first-wins","from":{"row":5,"col":3},"hand":1}},{"round":6,"action":{"kind":"place","cell":{"row":4,"col":2},"hand":1},"reason":{"kind":"sign","edge":{"row":4,"col":2,"dir":"down"},"sign":"second-wins","from":{"row":5,"col":2},"hand":2}},{"round":7,"action":{"kind":"place","cell":{"row":2,"col":1},"hand":1},"reason":{"kind":"last-place","line":{"row":2},"hand":1,"cells":[{"row":2,"col":4}],"blocked":[{"cell":{"row":2,"col":2},"hand":1,"why":{"kind":"quota","line":{"col":2},"cells":[{"row":3,"col":2},{"row":4,"col":2}]}}]}},{"round":7,"action":{"kind":"place","cell":{"row":1,"col":2},"hand":0},"reason":{"kind":"last-place","line":{"col":2},"hand":0,"cells":[],"blocked":[{"cell":{"row":2,"col":2},"hand":0,"why":{"kind":"noted"}}]}},{"round":8,"action":{"kind":"place","cell":{"row":1,"col":1},"hand":0},"reason":{"kind":"sign","edge":{"row":1,"col":1,"dir":"down"},"sign":"second-wins","from":{"row":2,"col":1},"hand":1}}],"contradiction":{"kind":"rule","violation":{"kind":"triple","line":{"row":1},"start":0,"hand":0}}}}}

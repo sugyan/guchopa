@@ -103,7 +103,7 @@ fn every_request_has_the_answer_that_is_written_down_for_it() {
         assert_eq!(found, request.answer, "{}", request.name);
         seen += 1;
     }
-    assert_eq!(seen, 20);
+    assert_eq!(seen, 22);
 }
 
 #[test]
@@ -211,6 +211,8 @@ fn with_candidates(board: &Board) -> Board {
 #[derive(Debug, Default)]
 struct Seen {
     games: usize,
+    /// The games on a page with automatic candidates.
+    automatic: usize,
     /// The games that ended with a hint that finds nothing.
     stuck: usize,
     /// The games on puzzles with a rating, by the rating.
@@ -295,6 +297,13 @@ fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, 
             }
             Hint::Stuck => {
                 assert_eq!(result.difficulty, None, "{puzzle}");
+                // Not even a what-if without a limit is left.
+                let patient = LogicSolver::new(LogicConfig {
+                    long_chain: u8::MAX,
+                    ..LogicConfig::default()
+                });
+                let step = patient.next_step_with_marks(puzzle, board.cells(), &shown(&board));
+                assert_eq!(step, Ok(None), "{board:?}\nof\n{puzzle}");
                 seen.stuck += 1;
                 break;
             }
@@ -303,6 +312,7 @@ fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, 
     }
     assert!(path.next().is_none(), "{puzzle}");
     seen.games += 1;
+    seen.automatic += usize::from(automatic);
     if let Some(rating) = result.difficulty {
         seen.rated[rating as usize] += 1;
     }
@@ -311,6 +321,7 @@ fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, 
 /// Plays puzzles with hints alone, for every size as many of every style and
 /// kind as `sizes` says: puzzles from which no clue can be removed, half of
 /// them with `differ` signs, and puzzles that the solver solves within a cap.
+/// A third of the games are played with automatic candidates.
 fn games_with_hints_alone(seed: u64, sizes: &[(u8, usize)]) -> Seen {
     let mut rng = Lcg::new(seed);
     let mut seen = Seen::default();
@@ -323,7 +334,8 @@ fn games_with_hints_alone(seed: u64, sizes: &[(u8, usize)]) -> Seen {
                 for cap in Difficulty::ALL {
                     let solution = full_board(&mut rng, n);
                     let puzzle = puzzle_within(&mut rng, &solution, style, cap);
-                    play_with_hints_alone(&puzzle, &solution, number % 3 == 1, &mut seen);
+                    let automatic = (number + cap as usize) % 3 == 2;
+                    play_with_hints_alone(&puzzle, &solution, automatic, &mut seen);
                 }
             }
         }
@@ -334,7 +346,7 @@ fn games_with_hints_alone(seed: u64, sizes: &[(u8, usize)]) -> Seen {
 #[test]
 fn a_game_with_hints_alone_takes_the_steps_of_the_rating() {
     let seen = games_with_hints_alone(95, &[(6, 1)]);
-    assert_eq!(seen.games, 3 * 6);
+    assert_eq!((seen.games, seen.automatic), (3 * 6, 3));
     assert!(seen.rated.iter().all(|&count| count > 0), "{seen:?}");
     // At most the puzzles that are minimal for one solution are unrated.
     assert!(
@@ -348,7 +360,7 @@ fn a_game_with_hints_alone_takes_the_steps_of_the_rating() {
 fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
     let seen = games_with_hints_alone(96, &[(6, 60), (9, 12), (12, 1)]);
     println!("{seen:?}");
-    assert_eq!(seen.games, 3 * 6 * 73);
+    assert_eq!((seen.games, seen.automatic), (3 * 6 * 73, 3 * 145));
     assert!(seen.rated.iter().all(|&count| count > 100), "{seen:?}");
     assert!(seen.stuck > 0 && seen.beyond > 0, "{seen:?}");
 }
