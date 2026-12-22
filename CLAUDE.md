@@ -403,12 +403,18 @@ An npm workspace with two packages; both have a README.
   state as a pure reducer. `Player` combines the board, the controls, the hint panel and the
   dialog that describes the rules (`HowToPlay`); `PuzzleApp` puts the form that asks an engine
   for a new puzzle around it. `hintFrames` (`src/hint/frames.ts`) turns a step of the engine
-  into the frames that the hint panel walks through, and `src/messages.ts` holds every text of
-  the user interface and of the hints, so that a host can replace them. The package also
-  defines the engine contract: the JSON shapes and the asynchronous `Engine` interface that a
-  puzzle generator implements. `guchopa-player/testing` has fixture puzzles, an engine that
-  serves them without WebAssembly, and `verifyStep` and `verifyImplication`, which check a
-  hint as a certificate.
+  into the frames that the hint panel walks through: a nudge and an explanation, several
+  explanations for a `last-pair` and a `group-count`, and one frame per deduction for a
+  what-if. What a frame says has to be true of the board that it is shown with, and it marks
+  what it speaks of. `src/messages.ts` holds every text of the user interface and of the hints,
+  so that a host can replace them; the command-line tool tells the same hints in texts of its
+  own (`explain.rs`), so a change to one side is a reason to look at the other. The package
+  also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
+  that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles with the
+  rating of the engine, a sample step for every kind of reason, an engine that serves both
+  without WebAssembly, `verifyStep` and `verifyImplication`, which check a hint as a
+  certificate, and `deductionsOf`, which splits a chain into the deductions that its length
+  counts.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
   player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
   module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
@@ -417,6 +423,12 @@ An npm workspace with two packages; both have a README.
   with the next call. `contract/` replays the contract file on the built module and checks the
   hints of the engine against the player; `scripts/require-wasm.js` stops a script when the
   module is missing or stale. Its browser tests are in `e2e/`.
+- A change to the solver or to the generator also moves data of these packages that is no part
+  of the contract file: the two sample steps that are answers of the engine and the ratings of
+  the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
+  the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
+  `GENERATOR_VERSION`. The tests in `contract/` and `e2e/` fail until they are taken from the
+  engine anew; the comments there say how.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it.
