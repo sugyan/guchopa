@@ -438,6 +438,15 @@ function listed(items: readonly (string | number)[]): string {
   return `${items.slice(0, -1).join(", ")} and ${String(items.at(-1))}`;
 }
 
+/**
+ * The same with a comma before the last item, for items that have an "and"
+ * in them already: "in rows 1 and 2, and in rows 4 and 5".
+ */
+function listedApart(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")}, and ${String(items.at(-1))}`;
+}
+
 /** "a", "a or b" or "a, b or c". */
 function alternatives(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
@@ -603,8 +612,8 @@ const hints: HintMessages = {
     pairs.length === 1
       ? `In ${lineName(line)}, a ×\u00a0sign joins the empty cells in ` +
         `${placesIn(line, pairs[0] ?? [])}: exactly one of them is ${hand}.`
-      : `In ${lineName(line)}, ×\u00a0signs join the empty cells in ` +
-        `${listed(pairs.map((pair) => placesIn(line, pair)))}: ` +
+      : `In ${lineName(line)}, ×\u00a0signs join the empty cells ` +
+        `${listedApart(pairs.map((pair) => `in ${placesIn(line, pair)}`))}: ` +
         `each pair holds ${hand} exactly once.`,
   blocks: ({ line, blocks: groups, hand }) => {
     const spans = listed(groups.map((cells) => spanIn(line, cells)));
@@ -710,7 +719,7 @@ const hints: HintMessages = {
     const limits =
       joined.length === 0
         ? "Without three equal hands in a row"
-        : `With ${listed(joined)}, and without three equal hands in a row`;
+        : `With ${listedApart([...joined, "without three equal hands in a row"])}`;
     const ways =
       total === 1
         ? "it can be completed in one way only."

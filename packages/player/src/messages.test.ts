@@ -176,7 +176,7 @@ describe("hint texts", () => {
       "In row 1, a ×\u00a0sign joins the empty cells in columns 1 and 2: exactly one of them is rock.",
     );
     expect(hints.crossPairs({ line: row, pairs: [first, second], hand: "rock" })).toBe(
-      "In row 1, ×\u00a0signs join the empty cells in columns 1 and 2 and columns 4 and 5: " +
+      "In row 1, ×\u00a0signs join the empty cells in columns 1 and 2, and in columns 4 and 5: " +
         "each pair holds rock exactly once.",
     );
     const block = (start: number) => [0, 1, 2, 3].map((offset) => at(start + offset, 5));
@@ -347,8 +347,8 @@ describe("hint texts", () => {
         "They agree in the marked cells.",
     );
     expect(hints.lineEnumeration({ line: row, total: 2, needs, signs: [equal, different] })).toBe(
-      "Row 1 needs 2 more rock and 1 more paper. With the =\u00a0sign between columns 1 and 2 " +
-        "and the ×\u00a0sign between columns 4 and 5, and without three equal hands in a row, " +
+      "Row 1 needs 2 more rock and 1 more paper. With the =\u00a0sign between columns 1 and 2, " +
+        "the ×\u00a0sign between columns 4 and 5, and without three equal hands in a row, " +
         "it can be completed in 2 ways only. They agree in the marked cells.",
     );
     expect(hints.completion(["rock", "paper", "paper", "rock"])).toBe("rock, paper, paper, rock");
