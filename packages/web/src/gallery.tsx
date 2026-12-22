@@ -257,6 +257,17 @@ function Gallery() {
             { row: 2, col: 5 },
           ],
           edges: [{ row: 1, col: 3, dir: "down" }],
+          groups: [
+            [
+              { row: 2, col: 0 },
+              { row: 2, col: 1 },
+            ],
+            [
+              { row: 3, col: 5 },
+              { row: 4, col: 5 },
+              { row: 5, col: 5 },
+            ],
+          ],
           ghosts: [
             { kind: "place", cell: { row: 2, col: 2 }, hand: 0 },
             { kind: "place", cell: { row: 2, col: 5 }, hand: 0 },

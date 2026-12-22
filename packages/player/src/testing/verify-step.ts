@@ -25,6 +25,8 @@ const REASON_KINDS: Record<Technique, Reason["kind"]> = {
   "equal-pair-quota": "equal-pair-quota",
   "cross-pair-count": "cross-pair-count",
   "last-one": "last-one",
+  "last-pair": "last-pair",
+  "group-count": "group-count",
   "balanced-block": "balanced-block",
   "line-enumeration": "line-enumeration",
   "what-if-short": "what-if",
@@ -135,7 +137,20 @@ function claim(used: Set<number>, positions: readonly number[]): void {
   }
 }
 
-/** What is wrong with a full line: the starts of its triples and the slots of its broken signs. */
+/** The position of the first of three cells that have to lie side by side in the line. */
+function tripleStart(view: LineView, cells: readonly Cell[], what: string): number {
+  const [start, middle, end] = cells.map((cell) => positionOf(view, cell)).sort((a, b) => a - b);
+  demand(
+    cells.length === 3 && start !== undefined && middle === start + 1 && end === start + 2,
+    `${what} is not three cells in a row`,
+  );
+  return start;
+}
+
+/**
+ * What is wrong with a full line: the starts of its triples and the slots of
+ * its broken signs, each in ascending order.
+ */
 function flaws(view: LineView, hands: readonly Hand[]): { triples: number[]; signs: number[] } {
   const triples: number[] = [];
   const signs: number[] = [];
@@ -170,7 +185,8 @@ function completions(view: LineView): Hand[][] {
 /**
  * Checks a reason against a board and returns the placements that follow
  * from it, in line order. `nested` is set for a reason inside a what-if
- * chain, where only the first eight kinds are allowed.
+ * chain, where only the first nine kinds are allowed: the kinds down to
+ * `last-pair`.
  */
 function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): Action[] {
   switch (reason.kind) {
@@ -310,6 +326,80 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
         ...fill(view, blocked, other(reason.hand)),
         ...(free.length === 1 ? fill(view, free, reason.hand) : []),
       ].sort((a, b) => positionOf(view, a.cell) - positionOf(view, b.cell));
+    }
+    case "last-pair": {
+      const view = viewOf(puzzle, grid, reason.line);
+      demand(
+        counted(view, reason.hand, reason.cells) === view.half - 2,
+        "the line does not need exactly two more of the hand",
+      );
+      const slot = emptyPair(view, reason.edge, "same");
+      // The hand in both ends of the pair and the other hand in every other empty cell.
+      const filled = view.hands.map(
+        (hand, at) => hand ?? (at === slot || at === slot + 1 ? reason.hand : other(reason.hand)),
+      );
+      const { triples, signs } = flaws(view, filled);
+      const { witness } = reason;
+      // Three equal hands come before a broken sign, and the earlier of two comes first.
+      if (witness.kind === "triple") {
+        const start = tripleStart(view, witness.cells, "the witness");
+        demand(
+          triples.includes(start) && filled[start] === witness.hand,
+          "the witness is no flaw of the completion",
+        );
+        demand(triples[0] === start, "the witness is not the first flaw of the completion");
+      } else {
+        const broken = slotOf(view, witness.edge);
+        demand(signs.includes(broken), "the witness is no flaw of the completion");
+        demand(
+          triples.length === 0 && signs[0] === broken,
+          "the witness is not the first flaw of the completion",
+        );
+      }
+      return fill(view, [slot, slot + 1], other(reason.hand));
+    }
+    case "group-count": {
+      demand(!nested, "a what-if chain uses a group count");
+      const view = viewOf(puzzle, grid, reason.line);
+      const placed = counted(view, reason.hand, reason.cells);
+      const used = new Set<number>();
+      for (const edge of reason.pairs) {
+        const slot = emptyPair(view, edge, "differ");
+        claim(used, [slot, slot + 1]);
+      }
+      for (const { cells, cap } of reason.capped) {
+        const [first, second] = positionsOf(view, cells);
+        demand(second === first + 1, "the cells of a capped pair are not adjacent");
+        demand(
+          view.hands[first] === null && view.hands[second] === null,
+          "a capped pair is not empty",
+        );
+        const at = positionOf(view, cap);
+        demand(at === first - 1 || at === second + 1, "a cap is not next to its pair");
+        demand(view.hands[at] !== null, "a cap is empty");
+        demand(view.hands[at] === other(reason.hand), "a cap does not hold the other hand");
+        claim(used, [first, second]);
+      }
+      for (const cells of reason.triples) {
+        const start = tripleStart(view, cells, "a triple");
+        const positions = [start, start + 1, start + 2];
+        demand(
+          positions.every((position) => view.hands[position] === null),
+          "a triple is not empty",
+        );
+        claim(used, positions);
+      }
+      demand(
+        reason.capped.length + reason.triples.length > 0,
+        "there is no capped pair and no triple",
+      );
+      const groups = reason.pairs.length + reason.capped.length + reason.triples.length;
+      demand(placed + groups === view.half, "the groups do not use up the quota");
+      return fill(
+        view,
+        emptyPositions(view).filter((position) => !used.has(position)),
+        other(reason.hand),
+      );
     }
     case "line-enumeration": {
       demand(!nested, "a what-if chain uses a line enumeration");

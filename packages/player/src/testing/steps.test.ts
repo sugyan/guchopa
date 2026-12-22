@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Cell, Hand, Reason, Step } from "../engine/types.js";
+import { deductionsOf } from "../engine/deductions.js";
 import { handAt } from "../state/geometry.js";
 import { violations } from "../state/rules.js";
 import { bruteForceSolutions } from "./brute-force.js";
@@ -74,13 +75,15 @@ describe("sample steps", () => {
         "equal-pair-quota",
         "cross-pair-count",
         "last-one",
+        "last-pair",
+        "group-count",
         "balanced-block",
         "line-enumeration",
         "what-if-short",
         "what-if-long",
       ]),
     );
-    expect(new Set(allSampleSteps.map((sample) => sample.step.reason.kind)).size).toBe(11);
+    expect(new Set(allSampleSteps.map((sample) => sample.step.reason.kind)).size).toBe(13);
   });
 
   test("cover both kinds of witness, with a triple of either hand", () => {
@@ -103,6 +106,91 @@ describe("sample steps", () => {
     );
     expect(reason.free).toHaveLength(1);
     expect(open.free.length).toBeGreaterThan(1);
+  });
+
+  test("hold the three examples of the engine contract for version 2 of the ladder", () => {
+    expect(JSON.stringify(sampleSteps.lastPair.step)).toBe(
+      '{"technique":"last-pair","actions":[{"kind":"place","cell":{"row":4,"col":0},"hand":1},' +
+        '{"kind":"place","cell":{"row":4,"col":1},"hand":1}],"reason":{"kind":"last-pair",' +
+        '"line":{"row":4},"edge":{"row":4,"col":0,"dir":"right"},"hand":0,' +
+        '"cells":[{"row":4,"col":5}],"witness":{"kind":"triple","cells":[{"row":4,"col":2},' +
+        '{"row":4,"col":3},{"row":4,"col":4}],"hand":1}}}',
+    );
+    expect(JSON.stringify(sampleSteps.groupCount.step)).toBe(
+      '{"technique":"group-count","actions":[{"kind":"place","cell":{"row":2,"col":3},"hand":0}],' +
+        '"reason":{"kind":"group-count","line":{"col":3},"hand":1,"cells":[{"row":3,"col":3},' +
+        '{"row":7,"col":3}],"pairs":[{"row":0,"col":3,"dir":"down"}],"capped":[{"cells":' +
+        '[{"row":5,"col":3},{"row":6,"col":3}],"cap":{"row":4,"col":3}}],"triples":[]}}',
+    );
+    expect(JSON.stringify(sampleSteps.groupCountTriple.step)).toBe(
+      '{"technique":"group-count","actions":[{"kind":"place","cell":{"row":1,"col":7},"hand":0}],' +
+        '"reason":{"kind":"group-count","line":{"row":1},"hand":1,"cells":[{"row":1,"col":0},' +
+        '{"row":1,"col":3}],"pairs":[{"row":1,"col":1,"dir":"right"}],"capped":[],"triples":' +
+        '[[{"row":1,"col":4},{"row":1,"col":5},{"row":1,"col":6}]]}}',
+    );
+  });
+
+  test("show a last-pair in a row and in a column, with both kinds of witness", () => {
+    const pairs = [sampleSteps.lastPair, sampleSteps.lastPairColumn, sampleSteps.lastPairSign].map(
+      ({ step }) => {
+        if (step.reason.kind !== "last-pair") throw new Error("not a last-pair");
+        return step.reason;
+      },
+    );
+    expect(pairs.map(({ line }) => Object.keys(line)[0])).toEqual(["row", "col", "row"]);
+    expect(pairs.map(({ witness }) => witness.kind)).toEqual(["triple", "triple", "sign"]);
+    expect(new Set(pairs.map(({ hand }) => hand))).toEqual(new Set([0, 1]));
+  });
+
+  test("show every kind of group of a group-count, and two capped pairs under one cap", () => {
+    const counts = [
+      sampleSteps.groupCount,
+      sampleSteps.groupCountTriple,
+      sampleSteps.groupCountSharedCap,
+    ].map(({ step }) => {
+      if (step.reason.kind !== "group-count") throw new Error("not a group-count");
+      return step.reason;
+    });
+    expect(
+      counts.map(({ pairs, capped, triples }) => [pairs.length, capped.length, triples.length]),
+    ).toEqual([
+      [1, 1, 0],
+      [1, 0, 1],
+      [0, 2, 0],
+    ]);
+    expect(counts[2]?.capped.map(({ cap }) => cap)).toEqual([
+      { row: 4, col: 3 },
+      { row: 4, col: 3 },
+    ]);
+    expect(counts.map(({ line }) => Object.keys(line)[0])).toEqual(["col", "row", "row"]);
+  });
+
+  test("show two groups of a group-count side by side, with no sign and no filled cell between", () => {
+    const { fixture, step } = sampleSteps.groupCountAdjacent;
+    if (step.reason.kind !== "group-count") throw new Error("not a group-count");
+    const { capped, pairs, triples } = step.reason;
+    expect([pairs.length, capped.length, triples.length]).toEqual([0, 2, 0]);
+    // Four empty cells in a row between the two rocks that cap them.
+    expect(capped.map(({ cap }) => cap.col)).toEqual([1, 6]);
+    expect(capped.flatMap(({ cells }) => cells.map((cell) => cell.col))).toEqual([2, 3, 4, 5]);
+    expect(fixture.puzzle.signs.right[0]?.slice(1, 6)).toEqual([null, null, null, null, null]);
+    // Eight cells have no room for that and a cell to fill: six cells and two papers.
+    expect(fixture.puzzle.size).toBe(10);
+  });
+
+  test("one chain has a last-pair that fills two cells, as its first deduction of three", () => {
+    const { step } = sampleSteps.whatIfLastPair;
+    if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+    const deductions = deductionsOf(step.reason.chain);
+    expect(deductions.map(([first]) => [first.round, first.reason.kind])).toEqual([
+      [1, "last-pair"],
+      [2, "sign"],
+      [2, "sign"],
+    ]);
+    // The two cells of the pair are implications of their own, one after the other.
+    expect(deductions.map((implications) => implications.length)).toEqual([2, 1, 1]);
+    expect(step.reason.chain).toHaveLength(4);
+    expect(step.technique).toBe("what-if-short");
   });
 
   test("cover every way a what-if chain can end", () => {

@@ -104,6 +104,31 @@ const master6: Fixture = {
   solution: parseSolution("RPPRPR / PRPRPR / RPRPRP / RPRRPP / PRPPRR / PRRPRP"),
 };
 
+/**
+ * A 6x6 puzzle with three givens. It carries the sample steps of a
+ * `last-pair`, which are written by hand: its rows and columns need two
+ * more of a hand where they hold an empty = pair.
+ */
+const lastPair6: Fixture = {
+  name: "6x6 last pair",
+  puzzle: parsePuzzle(`
+    +-------------+
+    | . . . P . . |
+    |             |
+    | . .=. .x. R |
+    |             |
+    | . . . . . . |
+    |             |
+    | . R . . . . |
+    |             |
+    | .=. . . . . |
+    | =     =     |
+    | .=. . . . . |
+    +-------------+
+  `),
+  solution: parseSolution("RRPPRP / RPPRPR / PRRPRP / RRPPRP / PPRRPR / PPRRPR"),
+};
+
 /** An 8x8 puzzle. */
 const easy8: Fixture = {
   name: "8x8 easy",
@@ -129,6 +154,37 @@ const easy8: Fixture = {
   `),
   solution: parseSolution(
     "PPRRPRRP / PPRPRPRR / RRPPRPPR / RRPRPRPP / PPRPRPRR / RRPRPPRP / PRRPRRPP / RPPRPRPR",
+  ),
+};
+
+/**
+ * An 8x8 puzzle that carries the sample steps of a `group-count`, which are
+ * written by hand: three of its lines hold a pair of empty cells next to a
+ * cell with the other hand, or three empty cells in a row.
+ */
+const groupCount8: Fixture = {
+  name: "8x8 group count",
+  puzzle: parsePuzzle(`
+    +-----------------+
+    | . . . . . . R . |
+    |       x =       |
+    | P .x. . . . . . |
+    |                 |
+    | . . P . . . . P |
+    |                 |
+    | . . R P .x. . . |
+    |                 |
+    | P . . R . . P . |
+    |                 |
+    | P . R . . . R . |
+    |               x |
+    | . . . . R . R . |
+    | =               |
+    | . . . P . . . . |
+    +-----------------+
+  `),
+  solution: parseSolution(
+    "PRPRRPRP / PPRPRRPR / RRPRPRPP / RPRPRPRP / PRPRPRPR / PPRRPPRR / RRPPRPRP / RPRPPRPR",
   ),
 };
 
@@ -188,7 +244,17 @@ const threeHands6: Fixture = {
 };
 
 /** The canned puzzles by name. Every one of them has exactly one solution. */
-export const fixtures = { easy4, easy6, medium6, master6, easy8, easy10, threeHands6 };
+export const fixtures = {
+  easy4,
+  easy6,
+  medium6,
+  master6,
+  lastPair6,
+  easy8,
+  groupCount8,
+  easy10,
+  threeHands6,
+};
 
 /** The canned puzzles as a list, smallest board first. */
 export const allFixtures: readonly Fixture[] = Object.values(fixtures);
