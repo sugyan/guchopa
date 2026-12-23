@@ -665,14 +665,15 @@ from the report, and a new claim needs one of the two.
 `crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
 out of the Markdown files and compares them with the solver and the generator. It solves every board
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
-against the solver and what a step concludes against the solutions of its board, and holds the
-worked examples to the seeds that the page names. It refuses the record when the tables of a game
-were made with another `GENERATOR_VERSION` or another ladder or when the text on a game has a number
-that its tables lack, looks up in the same tables what the READMEs of the generator and of the solver
-take from them, and follows every relative link of the documents and the READMEs. What the prose
-says about a board is not read by any test. A test of the player holds the names of the techniques of
-both games to its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the
-record anew, and the text around them has to be read again.
+against the solver and what a step concludes against the solutions of its board, asks that no clue
+of an example is spare, and holds the worked examples to the seeds that the page names. It refuses
+the record when the tables of a game were made with another `GENERATOR_VERSION` or another ladder or
+when the text on a game has a number that its tables lack, looks up in the same tables what the
+READMEs of the generator and of the solver take from them, and follows every relative link of the
+documents and the READMEs. What the prose says about a board is not read by any test. A test of the
+player holds the names of the techniques of both games to its messages. So a change that raises
+`GENERATOR_VERSION` also makes the tables of the record anew, and the text around them has to be
+read again.
 
 ### Web packages (`packages/`)
 

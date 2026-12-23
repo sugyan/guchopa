@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, violations};
+use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Puzzle, Rules, violations};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
@@ -253,23 +253,18 @@ fn ways(step: &Step) -> Vec<String> {
     lists.into_iter().map(written).collect()
 }
 
-/// Holds a block to the solver that shows a board with one or more steps
-/// below it: they are the first ones that the solver takes there. Returns
-/// the steps.
-fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
+/// The first steps that the solver takes on a puzzle, `count` of them or
+/// fewer where it stops before.
+fn first_steps(puzzle: &Puzzle, count: usize) -> Vec<Step> {
     let solver = LogicSolver::default();
-    let (puzzle, below) = board_and_lines(block);
-    assert!(!below.is_empty(), "{heading}: a board has no step");
     let mut placed = puzzle.givens().clone();
     let mut marks = Marks::new(puzzle.size());
     let mut steps = Vec::new();
-    for line in below {
-        let step = solver
-            .next_step_with_marks(&puzzle, &placed, &marks)
-            .expect("the solver knows the game")
-            .unwrap_or_else(|| panic!("{heading}: the solver has no step"));
-        assert_eq!(*line, step_line(&step), "{heading}");
-        check_soundness(&puzzle, &step);
+    while steps.len() < count {
+        let next = solver.next_step_with_marks(puzzle, &placed, &marks);
+        let Some(step) = next.expect("the solver knows the game") else {
+            break;
+        };
         marks.record(&step);
         for action in &step.actions {
             if let Action::Place { cell, hand } = *action {
@@ -277,6 +272,40 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
             }
         }
         steps.push(step);
+    }
+    steps
+}
+
+/// The puzzles that a puzzle becomes when it loses one of its clues.
+fn with_a_clue_less(puzzle: &Puzzle) -> Vec<Puzzle> {
+    let mut puzzles = Vec::new();
+    for cell in Cell::all(puzzle.size()) {
+        let mut fewer = puzzle.clone();
+        if fewer.remove_given(cell).is_some() {
+            puzzles.push(fewer);
+        }
+    }
+    for edge in Edge::all(puzzle.size()) {
+        let mut fewer = puzzle.clone();
+        if fewer.remove_sign(edge).is_some() {
+            puzzles.push(fewer);
+        }
+    }
+    puzzles
+}
+
+/// Holds a block to the solver that shows a board with one or more steps
+/// below it: they are the first ones that the solver takes there. Returns
+/// the steps.
+fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
+    let solver = LogicSolver::default();
+    let (puzzle, below) = board_and_lines(block);
+    assert!(!below.is_empty(), "{heading}: a board has no step");
+    let steps = first_steps(&puzzle, below.len());
+    let told: Vec<String> = steps.iter().map(step_line).collect();
+    assert_eq!(below, told, "{heading}");
+    for step in &steps {
+        check_soundness(&puzzle, step);
     }
 
     // The board is one that can come up in a game: it can be completed.
@@ -291,6 +320,18 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
         let solved = solver.solve_with_difficulty(&puzzle);
         let rating = solved.expect("the solver knows the game").difficulty;
         assert_eq!(rating, Some(first.technique.difficulty()), "{heading}");
+    }
+
+    // Every clue has a part in the example: without it the solver takes
+    // other steps or has other reasons for them, or the board has several
+    // solutions where it has to have one. Only the row of the `last-pair`
+    // has a hand more: a paper in a cell that would be paper anyway if the
+    // pair were rock.
+    for fewer in with_a_clue_less(&puzzle) {
+        let is_spare = first.technique != Technique::LastPair
+            && first_steps(&fewer, below.len()) == steps
+            && (!is_what_if || ExactSolver::new().count(&fewer, 2) == 1);
+        assert!(!is_spare, "{heading}: the board can do with less:\n{fewer}");
     }
     steps
 }
