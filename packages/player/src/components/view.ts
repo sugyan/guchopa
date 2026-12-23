@@ -66,9 +66,17 @@ function scrolls(box: Element): boolean {
   return (overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight;
 }
 
-/** Whether a box has a fixed place, so that nothing around it scrolls it. */
+/**
+ * Whether a box has a fixed place in the window, so that nothing around it
+ * scrolls it. In an element that has a `transform`, for example, the position
+ * `fixed` means a place in that element, and the box scrolls with it. The
+ * browser names that element as the parent for offsets; of a box with a place
+ * in the window it names none, or the body.
+ */
 function isFixed(box: Element): boolean {
-  return getComputedStyle(box).position === "fixed";
+  if (getComputedStyle(box).position !== "fixed") return false;
+  const { offsetParent } = box as HTMLElement;
+  return offsetParent === null || offsetParent === document.body;
 }
 
 /**

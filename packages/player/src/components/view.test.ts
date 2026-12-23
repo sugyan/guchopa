@@ -32,6 +32,11 @@ afterEach(() => {
   }
 });
 
+/** The tests have no browser that says what a box with a fixed place is placed in, if anything. */
+function placedIn(element: Element, parent: Element | null) {
+  Object.defineProperty(element, "offsetParent", { configurable: true, value: parent });
+}
+
 describe("the view of an element", () => {
   it("is the window where nothing around it scrolls", () => {
     window.innerHeight = 740;
@@ -73,7 +78,14 @@ describe("the view of an element", () => {
     const dialog = box(outer, "position: fixed; overflow-y: auto");
     measures(dialog, 900, 900);
     const inner = box(box(dialog, ""), "");
-    expect(viewOf(inner).scroller).toBe(page);
+    // Some browsers name the body here and not nothing.
+    for (const parent of [null, body]) {
+      placedIn(dialog, parent);
+      expect(viewOf(inner).scroller).toBe(page);
+    }
+    // It has its place in a box that has a `transform`, for example, and scrolls with it.
+    placedIn(dialog, outer);
+    expect(viewOf(inner).scroller).toBe(outer);
     measures(dialog, 700, 900);
     expect(viewOf(inner).scroller).toBe(dialog);
   });
@@ -136,6 +148,7 @@ describe("the reach of an element", () => {
   function inBox(style: string): { element: HTMLElement; around: HTMLElement } {
     const around = box(body, style);
     measures(around, 500, 900);
+    placedIn(around, null);
     vi.spyOn(around, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 328, 500));
     const element = box(around, "");
     vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 300, 328, 160));
@@ -153,8 +166,11 @@ describe("the reach of an element", () => {
   });
 
   it("ends in a box with a fixed place that does not scroll", () => {
-    const { element } = inBox("position: fixed");
+    const { element, around } = inBox("position: fixed");
     expect(inReach(element, 160)).toBe(false);
+    // What is placed in a part of the page scrolls with it.
+    placedIn(around, box(body, ""));
+    expect(inReach(element, 160)).toBe(true);
   });
 
   it("ends where a box cuts off what is too much", () => {
