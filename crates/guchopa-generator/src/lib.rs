@@ -646,6 +646,35 @@ mod tests {
     }
 
     #[test]
+    fn a_line_that_ends_at_easy_asks_for_comfort_without_a_difficulty() {
+        // Classic puzzles of size 6 are offered as easy only, so a request
+        // without a difficulty is made under that cap as well. A cap above
+        // it, which asks for no comfort, nearly always gives the same
+        // puzzle of this kind; these are seeds where it does not.
+        let entry = capability(THREE, 6, Style::Classic).expect("the table has the line");
+        assert_eq!(entry.difficulties, [Difficulty::Easy]);
+        let easy = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Easy,
+            ..LogicConfig::default()
+        });
+        for seed in [834, 1051] {
+            let under = |cap| {
+                let mut rng = GameRng::new(seed);
+                let solution = sample_solution(&mut rng, THREE, entry.size).unwrap();
+                reduce_within(&mut rng, &solution, entry.style, cap).unwrap()
+            };
+            let puzzle = generate_seeded(seed, &asked(entry, None)).unwrap().puzzle;
+            assert_eq!(puzzle, under(Difficulty::Easy), "seed {seed}");
+            assert_eq!(easy.comfortable(&puzzle), Ok(true), "seed {seed}");
+            for cap in [Difficulty::Hard, Difficulty::Expert, Difficulty::Master] {
+                let other = under(cap);
+                assert_ne!(puzzle, other, "{cap}, seed {seed}");
+                assert_eq!(easy.comfortable(&other), Ok(false), "{cap}, seed {seed}");
+            }
+        }
+    }
+
+    #[test]
     fn the_style_changes_the_clues_and_not_the_board() {
         let generated =
             Style::ALL.map(|style| generate_seeded(7, &params(6, style, None)).unwrap());
