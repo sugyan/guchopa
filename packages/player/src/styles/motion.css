@@ -27,7 +27,7 @@
         color 180ms ease-out 320ms;
     }
 
-    .guchopa-player .guchopa-board[data-solved] .guchopa-glyph {
+    .guchopa-player .guchopa-board[data-celebrating] .guchopa-glyph {
       animation: guchopa-cheer 520ms ease-in-out calc(var(--guchopa-wave) * 45ms);
     }
 

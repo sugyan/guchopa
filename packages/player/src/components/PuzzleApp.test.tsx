@@ -646,6 +646,30 @@ describe("generating", () => {
     expect(panel).toHaveTextContent("Pair");
   });
 
+  it("tells the host when the puzzle is solved, and leaves the celebration to it if asked to", async () => {
+    const onSolved = vi.fn<NonNullable<PuzzleAppProps["onSolved"]>>();
+    const { user, container } = setup({ onSolved, celebrate: false });
+    await form();
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    const { puzzle, solution } = fixtures.easy4;
+    for (const [row, hands] of solution.entries()) {
+      for (const [col, hand] of hands.entries()) {
+        if (puzzle.givens[row]?.[col] !== null) continue;
+        expect(onSolved).not.toHaveBeenCalled();
+        const name = new RegExp(`^Row ${row + 1}, column ${col + 1},`);
+        const cell = screen.getByRole("gridcell", { name });
+        // The first click puts rock into the cell and the second one paper.
+        for (let clicks = 0; clicks <= hand; clicks++) await user.click(cell);
+      }
+    }
+    expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
+    const board = container.querySelector(".guchopa-board");
+    expect(board).toHaveAttribute("data-solved");
+    expect(board).not.toHaveAttribute("data-celebrating");
+  });
+
   it("moves the focus to the app when the form gives way to the player", async () => {
     const { user, container } = setup();
     await form();
