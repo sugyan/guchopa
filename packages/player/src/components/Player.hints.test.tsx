@@ -268,7 +268,7 @@ describe("the hint button", () => {
         return Math.max(heightOf(hint), pixels(kept));
       };
       const pageHeight = () =>
-        STAGE + PANEL + panelHeight() + rest + pixels(end.style.paddingBlockEnd);
+        STAGE + PANEL + panelHeight() + rest + pixels(end.style.marginBlockEnd);
       const overhang = () => pageHeight() - WINDOW;
 
       window.innerHeight = WINDOW;
@@ -319,7 +319,7 @@ describe("the hint button", () => {
     };
 
     // A page that is long enough from the start, and one that ends right under the panel.
-    for (const [rest, padding] of [
+    for (const [rest, margin] of [
       [220, ""],
       [100, "92px"],
     ] as const) {
@@ -332,13 +332,13 @@ describe("the hint button", () => {
         const place = STAGE + PANEL + 360 + 8 - WINDOW;
         expect(page.scrolled()).toBe(place);
         expect(page.stage.style.scrollMarginBlockEnd).toBe("");
-        expect(page.end.style.paddingBlockEnd).toBe(padding);
+        expect(page.end.style.marginBlockEnd).toBe(margin);
         for (let frame = 2; frame <= 6; frame += 1) {
           await user.click(button("Next"));
           expect(page.scrolled()).toBe(place);
         }
         await user.click(button("Close"));
-        expect(page.end.style.paddingBlockEnd).toBe("");
+        expect(page.end.style.marginBlockEnd).toBe("");
       });
     }
 
@@ -348,7 +348,7 @@ describe("the hint button", () => {
       await user.click(button("Hint"));
       await panel();
       expect(page.scrolled()).toBe(0);
-      expect(page.end.style.paddingBlockEnd).toBe("");
+      expect(page.end.style.marginBlockEnd).toBe("");
     });
   });
 

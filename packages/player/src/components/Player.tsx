@@ -381,11 +381,11 @@ function Game({
       // grown. It gets what it lacks of that length under the controls.
       const lowest = element.getBoundingClientRect().bottom + growth + STAGE_MARGIN;
       if (end !== null && lowest > window.innerHeight) {
-        end.style.setProperty("padding-block-end", `${growth}px`);
+        end.style.setProperty("margin-block-end", `${growth}px`);
         show(element);
         const { scrollHeight } = document.documentElement;
         const unused = scrollHeight - window.innerHeight - window.scrollY;
-        end.style.setProperty("padding-block-end", `${Math.max(0, growth - unused)}px`);
+        end.style.setProperty("margin-block-end", `${Math.max(0, growth - unused)}px`);
       }
       element.style.removeProperty("scroll-margin-block-end");
     }
@@ -393,7 +393,7 @@ function Game({
     return () => {
       window.removeEventListener("resize", measure);
       element.style.removeProperty("--guchopa-hint-room");
-      end?.style.removeProperty("padding-block-end");
+      end?.style.removeProperty("margin-block-end");
     };
   }, [hintOpen]);
 
