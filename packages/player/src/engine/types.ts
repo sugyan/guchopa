@@ -148,8 +148,9 @@ export interface GenerateResult {
   solution: Hand[][];
   /**
    * The rating of the generated puzzle (always present). For a request
-   * without a difficulty it can be any of the five, also one that
-   * `StyleInfo.difficulties` does not list for the size and style.
+   * without a difficulty it can be one that `StyleInfo.difficulties` does
+   * not list for the size and style: with two hands any of the five, with
+   * three hands any up to the last one of that list.
    */
   difficulty: Difficulty;
   /** Echo of the request. */
@@ -587,9 +588,11 @@ export interface StyleInfo {
   style: Style;
   /**
    * The difficulties that can be asked for with this size and style,
-   * easiest first. A puzzle that is made without a difficulty can have any
-   * of the five ratings: `GenerateResult.difficulty` is not always a member
-   * of this list.
+   * easiest first. `GenerateResult.difficulty` is not always a member of
+   * this list. A two-hand puzzle that is made without a difficulty can have
+   * any of the five ratings. A three-hand puzzle of that kind is never
+   * harder than the last difficulty here, but it can have a rating below
+   * that one which the list leaves out.
    */
   difficulties: Difficulty[];
 }
