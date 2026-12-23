@@ -1082,8 +1082,9 @@ The limit costs attempts, and there are enough of them:
 
 Every column passes the 5 % of the capability table, so the rule does not decide between them. That
 it is three is a judgement like the limits above. The puzzles of 6x6 with mixed clues then need one,
-two and three what-ifs about equally often: 35.9 %, 30.8 % and 33.3 % of them. At 9x9 more than half
-need all three, 51.0 % with mixed clues and 60.9 % with many signs.
+two and three what-ifs about equally often: 35.9 %, 30.8 % and 33.3 % of them. At 9x9 all three are
+needed in about half of the puzzles with mixed clues (51.0 %), in 60.9 % of those with many signs
+and in 34.8 % of those without signs.
 
 ## The three-hand game: the measurements
 
@@ -1854,8 +1855,11 @@ and at 9x9 5.02 instead of 14.79. The medium puzzles gain as much. The price is 
 puzzle of 6x6 with many signs keeps 19.15 signs instead of 16.62, and one of 9x9 with mixed clues
 15.54 hands instead of 14.49. It costs hardly any attempts: the largest loss is that of the medium
 puzzles of 6x6 with mixed clues, where 95.0 % of the first attempts reach the difficulty instead of
-99.0 %. The puzzles of 6x6 without signs hardly need the condition. Their numbers are the same with
-it and without it, and no order of play on them met a board with a single place to look.
+99.0 %. It takes time as well, which no table singles out: the times of the easy and the medium
+puzzles are taken with the condition, and they stay far below the limit of [the
+rule](#the-rule-with-three-hands). The puzzles of 6x6 without signs hardly need the condition. Their
+numbers are the same with it and without it, and no order of play on them met a board with a single
+place to look.
 
 **It is a filter on two orders of play and no promise about any other.** With the condition, 57.0 %
 of the random orders on the easy puzzles of 6x6 with mixed clues still meet such a board, and 75.8 %
@@ -1903,9 +1907,10 @@ game](#the-rule-of-the-capability-table), and other numbers in the second:
 
 **The share alone decides every line.** In the table of times no listed difficulty needs more than
 an eighth of the time that the rule allows. And no share comes near its limit. The lowest one of a
-listed difficulty is 13.2 %, for the expert puzzles of 9x9 without signs, and every difficulty that
-is left out for its share has 0.0 %. The rule and the capability table agree on every line, and a
-test of the analysis program holds the table to the share.
+listed difficulty is 13.2 %, for the expert puzzles of 9x9 without signs. Of what is left out for
+its share, the master puzzles of 9x9 without signs have the highest, with 2.8 %, and all the others
+have 0.0 %. The rule and the capability table agree on every line, and a test of the analysis
+program holds the table to the share.
 
 ### Why no master puzzle is made
 
@@ -1914,12 +1919,15 @@ By the rule, the four lines with signs would list master puzzles. The difficulty
 its limit as well. The game holds these puzzles back all the same, for what they would ask of a
 player.
 
-The last table on [other limits](#ratings-under-other-limits-1) shows it. A master puzzle of 6x6
-needs 8.94 what-ifs on average with mixed clues and 7.93 with many signs, and one of 9x9 more than
-sixteen. About half of them are longer than 4: 4.34 and 4.94 at 6x6, 8.40 and 9.05 at 9x9. Only
-9.0 % and 10.9 % of these puzzles at 6x6, and fewer than one in fifty at 9x9, need no more than the
-three what-ifs that an expert puzzle may ask for. In the two-hand game a master puzzle needs far
-fewer: 3.17 at 6x6 and 5.54 at 8x8 with mixed clues.
+The last table on [other limits](#ratings-under-other-limits-1) shows it for these four lines. A
+master puzzle of 6x6 needs 8.94 what-ifs on average with mixed clues and 7.93 with many signs, and
+one of 9x9 needs 16.66 and 16.36. About half of them are longer than 4: 4.34 and 4.94 at 6x6, 8.40
+and 9.05 at 9x9. Only 9.0 % and 10.9 % of these puzzles at 6x6, and 1.7 % and 0.9 % at 9x9, need no
+more than the three what-ifs that an expert puzzle may ask for. In the two-hand game a master puzzle
+needs far fewer: 3.17 at 6x6 and 5.54 at 8x8 with mixed clues.
+
+Without signs master puzzles are rare, and the rule by itself leaves the difficulty out. The few of
+9x9 that the table has need 12.47 what-ifs on average.
 
 The solver knows the tier all the same. It rates a puzzle that comes from somewhere else, and it
 explains a long what-if when a hint needs one. A removal that allows a master puzzle only a few
@@ -1973,11 +1981,15 @@ show. The first table on [hints](#hints) compares that with what the solver does
 of its own way through the puzzle that the notes show hold from the start.
 
 With the notes, every game with hints alone takes the steps of the rating one by one, in all ten
-lines of the table, and no hint is above the rating. From the filled cells alone the hints soon
-leave that way. In the expert puzzles with many signs only 0.5 % of the games stay on it at 9x9, and
-2.8 % at 6x6. And 11 of the 5,000 games on expert puzzles show a hint that is harder than the
-puzzle. A note is still no premise. The solver finds every elimination itself, and the notes only
-tell which of them the player has.
+lines of the table, and no hint is above the rating. From the filled cells alone the hints of most
+games on puzzles with signs leave that way. The hard puzzles of 6x6 with mixed clues do best, and
+there 30.2 % of the games stay on it. In the expert puzzles with many signs it is 2.8 % at 6x6 and
+0.5 % at 9x9. The hard puzzles without signs have hardly a step that only rules hands out, and there
+88.6 % of the games stay on the way. On the expert puzzles without signs 45.8 % do. And 11 of the
+5,000 games on expert puzzles show a hint that is harder than the puzzle.
+
+A note is still no premise. The solver finds every elimination itself, and the notes only tell which
+of them the player has.
 
 ## The three-hand game: what was tried and not adopted
 
