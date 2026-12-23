@@ -417,10 +417,12 @@ never add `rand` or `getrandom` to it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
   every game, size and style. The table is a decision, and a rule is its reason: enough
   attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
-  `docs/logic-solver-analysis.md` has the rule with its numbers for the two-hand game, and
-  `guchopa-analysis report yield --times` measures both. Nobody changes the table on the
-  strength of a measurement alone: a line on which the rule and the table disagree is reported
-  and decided first. The three-hand game never lists `master` and holds the boards of 12x12 back.
+  `docs/logic-solver-analysis.md` has the rule with its numbers for the two-hand game, and the
+  README of the crate those of the three-hand game, which allows a longer time.
+  `guchopa-analysis report yield --times`, with `--hands 3` for three hands, measures both parts
+  of the rule. Nobody changes the table on the strength of a measurement alone: a line on which
+  the rule and the table disagree is reported and decided first. The three-hand game never lists
+  `master` and holds the boards of 12x12 back.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS`, `MAX_WHAT_IF_STEPS` and
   `GENERATOR_VERSION`. A request that the table does not list is refused before a random number is
@@ -579,9 +581,9 @@ itself.
   document around them. `src/markdown.rs` lays out tables and numbers, and `src/document.rs`
   replaces what stands between the markers.
 - `src/rule.rs`: the rule of the capability table, with the limit on the time for each game
-  (`limit`) and what a game holds back whatever the rule says (`is_held_back`). Its ignored test
-  holds the table of the two-hand game to the part of the rule that does not depend on the machine
-  and names the combinations that are left out for their time alone. When it fails, the
+  (`limit`) and what a game holds back whatever the rule says (`is_held_back`). Its two ignored
+  tests, one for each game, hold the table to the part of the rule that does not depend on the
+  machine and name the combinations that are left out for their time alone. When one fails, the
   disagreement is reported and decided; the table is not changed to make it pass.
 - `src/case.rs`: the text of `puzzle`.
 - `tests/program.rs` runs the built program: the tables of the quick report, the same bytes on one

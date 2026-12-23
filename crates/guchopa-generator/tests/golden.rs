@@ -352,7 +352,7 @@ fn every_style_and_every_difficulty_is_pinned_at_least_once() {
 
 /// The pinned puzzles of the three-hand game, in the order of the capability
 /// table, for each of its lines first the one without a difficulty.
-const THREE_HANDS: [Case; 25] = [
+const THREE_HANDS: [Case; 26] = [
     Case {
         size: 6,
         style: Style::Mixed,
@@ -795,30 +795,30 @@ hands=3
         size: 9,
         style: Style::SignHeavy,
         target: None,
-        seed: 0,
+        seed: 4,
         text: "\
 hands=3
 +-------------------+
-| . .<. . . . . . . |
-|   v   ^   =     v |
-| . . R<. .<. . . . |
-|                 v |
-| . . . . . .<. . . |
-|       v           |
-| . . . . . . .<. . |
-|     v =     v     |
-| . .<. .>.>.>.>. . |
-|     ^             |
-| . . .<. . . .>. . |
-| ^ = v v   ^       |
+| .<. . . . . . . . |
+|             ^     |
+| . . . .<. . . . . |
+| ^ =       ^     ^ |
+| . .=. . . . . .=. |
+|     v = v =     ^ |
 | . . . . . . . . . |
-|       ^       =   |
-| . .=. .>. .>.=. . |
+|     =   =   ^     |
+| . . . . . .<. . . |
 |                   |
-| . . .>. . .<. . . |
+| .=. . .<. . . . . |
+|                   |
+| . .=. . . . . R=. |
+|   =     = ^       |
+| . .<.>. .<. . . . |
+|       v v       v |
+| . . .<.>. .>. . . |
 +-------------------+",
-        rating: Hard,
-        clues: (1, 35),
+        rating: Expert,
+        clues: (1, 34),
         attempts: 1,
     },
     Case {
@@ -910,6 +910,36 @@ hands=3
         rating: Hard,
         clues: (1, 38),
         attempts: 1,
+    },
+    Case {
+        size: 9,
+        style: Style::SignHeavy,
+        target: Some(Expert),
+        seed: 10,
+        text: "\
+hands=3
++-------------------+
+| . . . . .=.>.=. . |
+| =   ^     v       |
+| . . . . . . . . . |
+|     =     v     v |
+| . . . . . .>. . . |
+|         v   ^     |
+| . S<.>. .<.<.<. . |
+|     v         v ^ |
+| . . . . . . . .=. |
+| v           v     |
+| . . . .<.=. .<. . |
+|     ^ ^           |
+| . . . . . .>. . . |
+| =               v |
+| . .=. . . . . .<. |
+| ^   ^           ^ |
+| .<. . . .>. .<. . |
++-------------------+",
+        rating: Expert,
+        clues: (1, 39),
+        attempts: 2,
     },
     Case {
         size: 9,

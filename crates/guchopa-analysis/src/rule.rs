@@ -233,4 +233,10 @@ mod tests {
     fn the_capability_table_of_two_hands_keeps_its_rule() {
         check_the_table(TWO);
     }
+
+    #[test]
+    #[ignore = "makes fifty thousand attempts: one to four minutes in release mode"]
+    fn the_capability_table_of_three_hands_keeps_its_rule() {
+        check_the_table(THREE);
+    }
 }

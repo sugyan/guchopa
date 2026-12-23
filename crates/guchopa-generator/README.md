@@ -86,7 +86,7 @@ request without a difficulty wherever the table has a line:
 | two hands | 6 | easy to master | easy to master | easy, medium |
 | two hands | 8 | easy to master | easy to master | easy, medium |
 | three hands | 6 | easy to expert | easy to expert | easy |
-| three hands | 9 | easy to expert | easy, medium, hard | easy, hard, expert |
+| three hands | 9 | easy to expert | easy to expert | easy, hard, expert |
 
 Everything else is refused with `GenerateError::Unsupported` before a random number is drawn.
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.
@@ -99,22 +99,29 @@ because every technique of that tier looks through one.
 The steps behind `generate` reach further than the table. `sample_solution`, `reduce` and
 `reduce_within` work for every size of the three-hand game and for the two-hand game up to 16x16.
 
-The table is a decision with a rule behind it. A difficulty is listed for a size and a style
-when at least five in a hundred attempts under that cap are rated with it and a puzzle of it
-takes at most 50 milliseconds on average, which is the mean time of an attempt divided by the
-share of the attempts that reach the difficulty. The time depends on the machine, so the rule
-has a margin: below 40 milliseconds a difficulty is listed, above 60 it is not, and in between
-the table decides. The command `report yield --times` of `guchopa-analysis` measures both numbers
-and names every line on which the rule and the table disagree; so far there is none, and a test
-of that crate holds the table to the share of the attempts. A measurement that contradicts the
-table is a reason to look at both, and not by itself a reason to change the table. The
+The table is a decision with a rule behind it. A difficulty is listed for a size and a style when at
+least five in a hundred attempts under that cap are rated with it and a puzzle of it does not take
+too long on average. The time of a puzzle is the mean time of an attempt divided by the share of the
+attempts that reach the difficulty. It depends on the machine, so the limit on it has a margin:
+
+- With two hands a puzzle takes at most 50 milliseconds. Below 40 milliseconds a difficulty is
+  listed, above 60 it is not, and in between the table decides.
+- With three hands it takes at most 400 milliseconds, which is about one second in a browser. Below
+  320 milliseconds a difficulty is listed, above 480 it is not, and in between it is listed when
+  at least ten in a hundred attempts reach it.
+
+The command `report yield --times` of `guchopa-analysis`, with `--hands 3` for the three-hand game,
+measures both numbers and names every line on which the rule and the table disagree; so far there is
+none, and two tests of that crate hold the table to the share of the attempts. A measurement that
+contradicts the table is a reason to look at both, and not by itself a reason to change the table.
+
+### The lists of two hands
+
+The
 [record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
-has the rule and the numbers of every line.
+has the rule and the numbers of every line of the two-hand game.
 
-These are the numbers of the rule for the two-hand game, and the reasons that follow are those of
-its lists.
-
-That is why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
+They are why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
 some need a what-if, and a long what-if is found by one attempt in a hundred with many signs
 and by fewer otherwise. Without signs few puzzles need a technique above `medium` at all: one
 in seventy at size 6, and at size 8 one in thirteen needs a short what-if, so that finding an
@@ -126,8 +133,36 @@ list lacks: about 1 in a hundred sign-heavy puzzles of size 4 and classic puzzle
 about 1 in 600 mixed puzzles of size 4, and about 11 in a hundred classic puzzles of size 8. A
 program that shows the rating of a puzzle must not look it up in the list.
 
-These are puzzles of two hands. A three-hand puzzle that is made without a difficulty is never
-harder than the last difficulty of its list.
+### The lists of three hands
+
+These are the numbers of the rule for the three-hand game: the share of the attempts that reach a
+difficulty under it as the cap, and the time of a puzzle in milliseconds. The shares are those of
+5,000 attempts at size 6 and of 3,000 at size 9 for every cap. The times rest on 200 attempts at
+size 6 and 100 at size 9, on a machine that other programs used as well.
+
+| Size | Style | `easy` | `medium` | `hard` | `expert` |
+|---|---|---|---|---|---|
+| 6 | `mixed` | 100.0 %, 3 ms | 94.6 %, 4 ms | 61.3 %, 5 ms | 45.7 %, 8 ms |
+| 6 | `sign-heavy` | 100.0 %, 3 ms | 99.1 %, 3 ms | 89.7 %, 3 ms | 77.5 %, 7 ms |
+| 6 | `classic` | 100.0 %, 2 ms | 0.0 % | 0.0 % | 0.0 % |
+| 9 | `mixed` | 100.0 %, 7 ms | 99.8 %, 8 ms | 98.1 %, 6 ms | 80.4 %, 14 ms |
+| 9 | `sign-heavy` | 100.0 %, 14 ms | 100.0 %, 14 ms | 99.9 %, 15 ms | 94.0 %, 41 ms |
+| 9 | `classic` | 100.0 %, 2 ms | 0.0 % | 74.7 %, 3 ms | 13.2 %, 16 ms |
+
+No time comes near its limit, so the shares alone decide this table. Without a sign no attempt is
+medium, because every technique of that tier looks through a sign. At size 6 none of these classic
+attempts was harder than easy; such puzzles exist, but they are very rare. The difficulty `master`,
+which the game holds back, would pass the rule in both styles with signs: it was reached by 24.4 %
+of the mixed and by 80.1 % of the sign-heavy attempts at size 6, and by 80.4 % and 98.5 % at size 9.
+Without signs it was 2.8 % at size 9 and none at size 6.
+
+A three-hand puzzle that is made without a difficulty is never harder than the last difficulty of
+its list. This command measures the shares and the times again:
+
+```bash
+cargo run --release -p guchopa-analysis -- report --hands 3 --times \
+    --attempts 5000,1000,3000 --timed 200,100,100
+```
 
 ## How a puzzle is made
 
@@ -266,13 +301,20 @@ two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 ### Time
 
 Nothing in an attempt is approximated or cut short to save time: every removal is tested as
-described, and the measured times, which are those of the two-hand game, leave room. The
+described, and the measured times leave room. For the two-hand game, the
 [table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
 made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
 average there at 4x4 and 6x6. At 8x8 it took 7 to 19 milliseconds, of which 7 went into drawing the
 full board. A whole call of `generate` took less than 50 milliseconds on average for every request.
 The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
 longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mixed style.
+
+With three hands, an attempt under a cap that is offered took 2 to 5 milliseconds on average at 6x6
+and 2 to 39 at 9x9, on a machine that was as busy. The slowest request is the one for an expert
+puzzle of 9x9 with many signs, for which a whole call of `generate` took 38 milliseconds on average.
+The longest call of that sample took 0.11 seconds, for an expert puzzle of 9x9 without signs, which
+takes between seven and eight attempts on average. The first board of 9x9 that a process draws takes
+about 0.08 seconds more, once: the squares of that size are counted then.
 
 ## Full boards
 
@@ -657,16 +699,17 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
 
 ## Measuring
 
-The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches
-each difficulty and the time per puzzle, which are the two numbers of the rule behind the
-capability table, the numbers of clues and the attempts of every request, and what the comfort
-condition does. Run it after a change to the removal, to the ladder of the logic solver or to
-one of its limits. A line on which the rule and the table disagree is something to report and
-to decide, not something to fix in the table on the spot:
+The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches each
+difficulty and the time per puzzle, which are the two numbers of the rule behind the capability
+table, the numbers of clues and the attempts of every request, and what the comfort condition does.
+For the three-hand game it measures the two numbers of the rule. Run it after a change to the
+removal, to the ladder of the logic solver or to one of its limits. A line on which the rule and the
+table disagree is something to report and to decide, not something to fix in the table on the spot:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times
 cargo run --release -p guchopa-analysis -- report yield comfort texture
+cargo run --release -p guchopa-analysis -- report --hands 3 --times
 ```
 
 The example `sampler_stats` measures how the large boards are drawn. Without an argument

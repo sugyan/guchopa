@@ -53,11 +53,12 @@ const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> C
 /// too long to find. The rule is written down in
 /// `docs/logic-solver-analysis.md`, with the numbers for every line of the
 /// two-hand game and the reasons why some lists have a gap or stop early.
-/// The command `report yield --times` of `guchopa-analysis` measures both
-/// parts of the rule for every size, style and tier of that game and says
-/// where the rule and the table disagree. A measurement that contradicts the
-/// table is a reason to look at both, and not by itself a reason to change
-/// the table.
+/// The three-hand game allows a longer time; the README of this crate has
+/// its numbers. The command `report yield --times` of `guchopa-analysis`,
+/// with `--hands 3` for the three-hand game, measures both parts of the rule
+/// for every size, style and tier and says where the rule and the table
+/// disagree. A measurement that contradicts the table is a reason to look at
+/// both, and not by itself a reason to change the table.
 ///
 /// The three-hand game holds back the difficulty master, whatever its share
 /// is, and the boards of 12x12, which come from a chain that is not proven to
@@ -81,7 +82,7 @@ const TABLE: [Capability; 15] = [
     three(6, Style::SignHeavy, &[Easy, Medium, Hard, Expert]),
     three(6, Style::Classic, &[Easy]),
     three(9, Style::Mixed, &[Easy, Medium, Hard, Expert]),
-    three(9, Style::SignHeavy, &[Easy, Medium, Hard]),
+    three(9, Style::SignHeavy, &[Easy, Medium, Hard, Expert]),
     three(9, Style::Classic, &[Easy, Hard, Expert]),
 ];
 
