@@ -23,7 +23,15 @@ import {
   TIER_NAMES,
   TIERS,
 } from "./contract.js";
-import { excess, expectOneRow, LAYOUT, lines, overflow, shownButtons } from "./layout.js";
+import {
+  excess,
+  expectOneRow,
+  expectTouchTargets,
+  LAYOUT,
+  lines,
+  overflow,
+  shownButtons,
+} from "./layout.js";
 
 // Puzzles that the contract file pins, each with the link that leads to it.
 const small = generated("generate-with-defaults");
@@ -182,6 +190,7 @@ test.describe("the start screen", () => {
         await expect(page.getByRole("radio", { name: game })).toBeChecked();
         await expect(page.getByRole("button", { name: "Generate" })).toBeInViewport({ ratio: 1 });
         expect(await excess(page)).toBe(0);
+        await expectTouchTargets(page.getByRole("form").getByRole("radio"));
       }
       const smallest = Math.min(...sizes);
       await page.getByRole("radio", { name: sizeName(smallest) }).tap();
@@ -214,6 +223,7 @@ test.describe("the start screen", () => {
           expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
           expect(hidden, `what ${name} does not show of its label`).toBe(0);
         }
+        await expectTouchTargets(form.getByRole("radio"));
         expect(await overflow(page)).toBe(0);
       });
     });

@@ -76,6 +76,39 @@ export async function expectRow(page: Page, selector: string, count: number) {
   }
 }
 
+/**
+ * Expects every element to be large enough for a finger, and to be what a
+ * finger hits at each of its edges: nothing else lies over it there.
+ */
+export async function expectTouchTargets(elements: Locator) {
+  const targets = await elements.evaluateAll((all) =>
+    all.map((element) => {
+      const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      const edges: [number, number][] = [
+        [left + 1, y],
+        [right - 1, y],
+        [x, top + 1],
+        [x, bottom - 1],
+      ];
+      return {
+        name: element.closest("label")?.textContent ?? "",
+        side: Math.min(width, height),
+        // What lies below the window cannot be hit before the page scrolls.
+        hit: edges.filter(
+          ([across, down]) =>
+            down >= window.innerHeight || document.elementFromPoint(across, down) === element,
+        ).length,
+      };
+    }),
+  );
+  expect(targets.length).toBeGreaterThan(0);
+  for (const { name, side, hit } of targets) {
+    expect(side, `the shorter side of ${name}`).toBeGreaterThanOrEqual(44);
+    expect(hit, `the edges of ${name} that a finger hits`).toBe(4);
+  }
+}
+
 /** Expects the buttons under the board in one row, as `expectRow` does. */
 export async function expectOneRow(page: Page) {
   await expectRow(page, ".guchopa-controls .guchopa-button", 5);
