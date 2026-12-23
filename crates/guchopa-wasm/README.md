@@ -1,8 +1,8 @@
 # guchopa-wasm
 
-The guchopa puzzle engine as a WebAssembly module: the generator and the hints of the logic
-solver behind three functions that take and return plain JavaScript values. The web player calls
-them from a Web Worker.
+The guchopa puzzle engine as a WebAssembly module: the generator, the hints of the logic solver
+and the exact solver behind four functions that take and return plain JavaScript values. The web
+app calls the first three of them, all but `solve`, from a Web Worker.
 
 ```bash
 wasm-pack build crates/guchopa-wasm --target web --release
@@ -19,6 +19,7 @@ natively.
 | `generate(request)` | The puzzle of a seed with its solution and its rating. |
 | `hint({ puzzle, board })` | What a player should do next on a board. |
 | `info()` | The versions, the ladder of techniques and what `generate` offers. |
+| `solve({ puzzle })` | The solution of a puzzle that comes without it. |
 
 The values are those of the engine contract, which the player package `guchopa-player` defines
 as TypeScript types. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
@@ -110,9 +111,9 @@ The notes of a board are checked like its cells and have no part in the hint.
 }
 ```
 
-`techniques` is the whole ladder of the logic solver, the cheapest technique first, and `games`
-is the part of the capability table of the generator that the module serves, which is the two-hand
-game: `generate` serves a request if and only if its game, its size and its style are listed and
+`techniques` is the whole ladder of the two-hand game, the cheapest technique first, and `games`
+is the part of the capability table of the generator that the module serves, which is that game
+alone: `generate` serves a request if and only if its game, its size and its style are listed and
 its difficulty, if it has one, is among `difficulties`.
 
 `difficulties` lists what a request can ask for, which is what the generator reaches often
@@ -123,6 +124,20 @@ medium, and so is about 1 in seventy of size 6; about 1 in a hundred sign-heavy 
 size 4 and about 1 in 600 mixed puzzles of that size are master puzzles. The other lists have
 every rating that their puzzles get. Do not look the `difficulty` of an answer up in the list
 of `info`.
+
+### `solve`
+
+The request holds a puzzle, and the answer is its solution as a list of rows, which is the form
+that `solution` has in the answer of `generate`:
+
+```json
+[[1, 1, 0, 0], [0, 0, 1, 1], [0, 1, 1, 0], [1, 0, 0, 1]]
+```
+
+The player component needs the solution next to the puzzle. This function is for a host that has
+only the puzzle, for example because its server does not send the solution. The player never
+calls it, so it is no part of the engine contract. The answer comes from the exact solver, so a
+puzzle that the techniques do not solve has one too.
 
 ## Errors
 
@@ -135,9 +150,9 @@ A function that fails throws a plain object, not an `Error`:
 | Code | Meaning |
 |---|---|
 | `invalid-request` | The request cannot be read or makes no sense: a field is missing, unknown or of another type, the seed is no number as described above, the game has no boards of the size, or the board is not one of the puzzle. |
-| `unsupported` | The request is well-formed, but `generate` does not offer the game, the size, the style or the difficulty, or `hint` got a puzzle of the three-hand game. |
+| `unsupported` | The request is well-formed, but `generate` does not offer the game, the size, the style or the difficulty, or `hint` or `solve` got a puzzle of the three-hand game. |
 | `target-not-reached` | None of the attempts of the generator gave a puzzle of the difficulty. |
-| `no-solution`, `not-unique` | The puzzle of a hint does not have exactly one solution. |
+| `no-solution`, `not-unique` | The puzzle of a hint, or the puzzle to solve, does not have exactly one solution. |
 | `internal` | The engine failed without a fault of the request. |
 
 The code is for the program and the message for a person. The message of a request that could
@@ -191,13 +206,15 @@ ten and for one in fourteen, and 0.28 and 0.35 seconds for the slowest of these 
 or more for such a seed, and a call cannot be cancelled, so a caller should show that it is
 working. The README of `guchopa-generator` tells where the time goes.
 
+`solve` takes well below a millisecond for a puzzle of `generate`, at every size.
+
 ## Layout
 
-- `src/api.rs`: the requests and the answers as Rust types, the functions `generate`, `hint`
-  and `info` on them, and `serve_generate`, `serve_hint` and `serve_info`, which read a request
-  from any data format of `serde` and write the answer to any. Nothing in it knows WebAssembly,
-  so the tests run natively.
-- `src/bindings.rs`, compiled for WebAssembly only: the three exports and nothing else. They
+- `src/api.rs`: the requests and the answers as Rust types, the functions `generate`, `hint`,
+  `solve` and `info` on them, and `serve_generate`, `serve_hint`, `serve_solve` and
+  `serve_info`, which read a request from any data format of `serde` and write the answer to any.
+  Nothing in it knows WebAssembly, so the tests run natively.
+- `src/bindings.rs`, compiled for WebAssembly only: the four exports and nothing else. They
   check that a request is an object and that it can be read without an exception, pass it to
   the `serve_` functions through `serde-wasm-bindgen`, and set the panic hook that reports a
   defect of the engine on the console.
@@ -226,12 +243,14 @@ assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 ## The contract file
 
 `tests/fixtures/contract.json` holds named calls with their answers: `info`, puzzles of every
-size, style and difficulty, a hint of every kind with a step of every technique and of every
-kind of reason, chains with a move of each of the nine techniques that a what-if follows, and
-an error of every code that a caller can provoke. `tests/contract.rs` makes the calls natively
-and compares the answers with the file. The file is made for both sides of the boundary: a
-test of the web packages can check it against the types of the contract and replay it on the
-built module, which has to give the same results and errors with the same codes.
+size, style and difficulty, a hint of every kind with a step of every technique of the two-hand
+game and of every kind of reason that they have, chains with a move of each of the nine
+techniques that a what-if follows there, the solution of a puzzle of every size and of one that
+the techniques do not solve, and an error of every code that a caller can provoke.
+`tests/contract.rs` makes the calls natively and compares the answers with the file. The file is
+made for both sides of the boundary: a test of the web packages can check it against the types
+of the contract and replay it on the built module, which has to give the same results and errors
+with the same codes.
 
 After a change that is meant to move an answer, write the file anew and review the difference:
 

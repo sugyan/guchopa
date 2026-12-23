@@ -11,6 +11,7 @@ import {
   generated,
   handAt,
   HAND_NAMES,
+  nearestDifficulty,
   offeredDifficulties,
   offeredSizes,
   queryOf,
@@ -18,6 +19,7 @@ import {
   shownSigns,
   signMarks,
   startSettings,
+  TIERS,
 } from "./contract.js";
 import { expectOneRow, LAYOUT, lines, overflow, shownButtons } from "./layout.js";
 
@@ -106,7 +108,8 @@ test.describe("the start screen", () => {
     }
     await expect(form.getByRole("radio", { name: sizeName(start.size) })).toBeChecked();
     await expect(form.getByRole("radio", { name: STYLE_NAMES[start.style] })).toBeChecked();
-    await expect(form.getByRole("radio", { name: "Any" })).toBeChecked();
+    // The easiest puzzles come first; any difficulty is a choice of its own.
+    await expect(form.getByRole("radio", { name: TIER_NAMES[start.difficulty] })).toBeChecked();
     const tiers = start.difficulties.map((tier) => TIER_NAMES[tier]);
     await expect(
       form.getByRole("group", { name: "Difficulty" }).locator(".guchopa-chip"),
@@ -139,7 +142,9 @@ test.describe("the start screen", () => {
     await page.getByRole("radio", { name: sizeName(pair.to) }).check();
     await expect(difficulties).toHaveCount(offeredDifficulties(pair.to, "mixed").length + 1);
     await expect(page.getByRole("radio", { name: TIER_NAMES[pair.tier] })).toHaveCount(0);
-    await expect(page.getByRole("radio", { name: "Any" })).toBeChecked();
+    // The nearest difficulty takes its place.
+    const nearest = nearestDifficulty(offeredDifficulties(pair.to, "mixed"), pair.tier);
+    await expect(page.getByRole("radio", { name: TIER_NAMES[nearest] })).toBeChecked();
   });
 
   test("keeps the keyboard in the form and names the puzzle that arrives", async ({ page }) => {
@@ -149,6 +154,8 @@ test.describe("the start screen", () => {
     await expect(page.getByRole("group", { name: "Puzzles" })).toBeVisible();
     await page.getByRole("textbox", { name: "Seed" }).fill(small.request.seed);
     await page.getByRole("radio", { name: sizeName(small.request.size) }).check();
+    // The puzzle of the contract file is made without a difficulty.
+    await page.getByRole("radio", { name: "Any" }).check();
     await generate.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("grid")).toBeVisible();
@@ -218,9 +225,9 @@ test.describe("the start screen", () => {
 
 test.describe("generating", () => {
   test("shows the puzzle of the form, and the address carries the request", async ({ page }) => {
-    // A difficulty of the settings that the form starts with, not the first if there is another.
-    const { size, style, difficulties } = start;
-    const tier = difficulties[1] ?? first(difficulties, "difficulty for the first settings");
+    // A difficulty of the settings that the form starts with, not the chosen one if there is another.
+    const { size, style, difficulty, difficulties } = start;
+    const tier = difficulties[1] ?? difficulty;
     await page.goto("./");
     await page.getByRole("radio", { name: TIER_NAMES[tier] }).check();
     await page.getByRole("button", { name: "Generate" }).click();
@@ -254,7 +261,9 @@ test.describe("generating", () => {
     await expect(page.getByRole("grid")).toBeVisible();
     const address = page.url();
     expect(new URL(address).search).toMatch(
-      new RegExp(`^\\?size=${start.size}&style=${start.style}&seed=\\d+$`),
+      new RegExp(
+        `^\\?size=${start.size}&difficulty=${start.difficulty}&style=${start.style}&seed=\\d+$`,
+      ),
     );
     const before = await shownNames(page);
     expect(before).toHaveLength(start.size ** 2);
@@ -312,15 +321,15 @@ test.describe("generating", () => {
     expect(new URL(page.url()).search).toBe(corrected);
   });
 
-  test("a link to a difficulty that is not offered leads to a puzzle of any difficulty", async ({
+  test("a link to a difficulty that is not offered leads to a puzzle of the nearest one", async ({
     page,
   }) => {
     // A size, a style and a difficulty that the engine does not offer together.
     const gaps = offeredSizes().flatMap(({ size, styles }) =>
       styles.flatMap(({ style, difficulties }) =>
-        (Object.keys(TIER_NAMES) as Difficulty[])
-          .filter((tier) => difficulties.length > 0 && !difficulties.includes(tier))
-          .map((tier) => ({ size, style, tier })),
+        TIERS.filter((tier) => difficulties.length > 0 && !difficulties.includes(tier)).map(
+          (tier) => ({ size, style, tier, nearest: nearestDifficulty(difficulties, tier) }),
+        ),
       ),
     );
     const [gap] = gaps;
@@ -332,8 +341,13 @@ test.describe("generating", () => {
       `Puzzle board, ${gap.size} by ${gap.size} cells`,
     );
     await expect(page.getByRole("alert")).toHaveCount(0);
-    expect(new URL(page.url()).search).toBe(`?size=${gap.size}&style=${gap.style}&seed=1`);
-    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText("Any difficulty");
+    expect(new URL(page.url()).search).toBe(
+      `?size=${gap.size}&difficulty=${gap.nearest}&style=${gap.style}&seed=1`,
+    );
+    await expect(page.getByText(`Difficulty: ${TIER_NAMES[gap.nearest]}`)).toBeAttached();
+    await expect(page.getByRole("list", { name: "This puzzle" })).toContainText(
+      TIER_NAMES[gap.nearest],
+    );
   });
 
   test("a link without a difficulty can lead to a rating that the form does not offer", async ({
@@ -420,11 +434,12 @@ test.describe("the history", () => {
     await page.getByRole("textbox", { name: "Seed" }).fill("0");
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(page.getByRole("grid")).toBeVisible();
-    const query = `?size=${start.size}&style=${start.style}&seed=0`;
+    const { size, difficulty, style } = start;
+    const query = `?size=${size}&difficulty=${difficulty}&style=${style}&seed=0`;
     expect(new URL(page.url()).search).toBe(query);
     const puzzle = await shownNames(page);
     // The title of the page tells the entries of the history apart.
-    const title = new RegExp(`^${start.size}\\s×\\s${start.size} \\w+, seed 0 · guchopa$`);
+    const title = new RegExp(`^${size}\\s×\\s${size} ${TIER_NAMES[difficulty]}, seed 0 · guchopa$`);
     await expect(page).toHaveTitle(title);
 
     await page.goBack();

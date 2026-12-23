@@ -1,5 +1,7 @@
-import type { Board, Cell, Hand, Puzzle } from "../engine/types.js";
+import type { Action, Board, Cell, Hand, Puzzle } from "../engine/types.js";
 import { handAt, sameCell, type Grid } from "./geometry.js";
+import { handsOf, noteRefusal, shownNotes, struckNote, toggledNote } from "./notes.js";
+import type { NoteRefusal } from "./notes.js";
 import { handsInPlay, violations } from "./rules.js";
 import type { Direction, GameAction, GameState, Snapshot } from "./types.js";
 
@@ -41,9 +43,59 @@ export function findMistakes(state: Pick<GameState, "puzzle" | "solution" | "cel
   return mistakes;
 }
 
-/** Whether the player has put anything on the board. */
+/** Whether the player has put a hand on the board. Notes are no entries; see `hasNotes`. */
 export function hasEntries(state: Pick<GameState, "puzzle" | "cells">): boolean {
   return state.cells.some((row, r) => row.some((hand, c) => hand !== state.puzzle.givens[r]?.[c]));
+}
+
+/** Whether a cell has a note, written by the player or by an accepted hint. */
+export function hasNotes(state: Pick<GameState, "notes">): boolean {
+  return state.notes.some((row) => row.some((note) => note !== 0));
+}
+
+/**
+ * Whether two states of one game show the same board: the same hands and the
+ * same candidates. A hint belongs to the board that it was asked for, so it
+ * is out of date as soon as this is false.
+ */
+export function sameBoard(a: GameState, b: GameState): boolean {
+  return a.cells === b.cells && a.notes === b.notes && a.autoCandidates === b.autoCandidates;
+}
+
+/** Why an entry does nothing to the selected cell. */
+export type EntryRefusal =
+  /** The board is solved, and nothing on it changes until that is undone. */
+  | "solved"
+  | "nothing-selected"
+  /** The puzzle gives the hand of the cell. */
+  | "given"
+  /** The cell holds a hand, and only an empty cell has a note. */
+  | "filled"
+  /** The cell holds neither a hand nor a note. */
+  | "nothing-to-erase"
+  | NoteRefusal;
+
+/**
+ * Why a hand does nothing to the selected cell, or `null` when it can be
+ * entered: with `noting` as a part of the note of the cell (`toggleNote`),
+ * otherwise as its content (`toggleHand`). `null` in place of the hand asks
+ * the same about erasing (`clear`).
+ */
+export function entryRefusal(
+  state: GameState,
+  hand: Hand | null,
+  noting: boolean,
+): EntryRefusal | null {
+  const cell = state.selected;
+  if (state.status === "solved") return "solved";
+  if (cell === null) return "nothing-selected";
+  if (isGiven(state.puzzle, cell)) return "given";
+  const isEmpty = handAt(state.cells, cell) === null;
+  if (hand === null) {
+    return isEmpty && state.notes[cell.row]?.[cell.col] === 0 ? "nothing-to-erase" : null;
+  }
+  if (!noting) return null;
+  return isEmpty ? noteRefusal(state, cell, hand) : "filled";
 }
 
 /**
@@ -63,17 +115,18 @@ export function revealTarget(state: Pick<GameState, "cells" | "selected">): Cell
 }
 
 /**
- * The board in the form the engine expects, for `Engine.hint`. Notes are
- * part of the three-hand game only.
+ * The board in the form the engine expects, for `Engine.hint`. With three
+ * hands the notes are what the cells show (`shownNotes`), with and without
+ * automatic candidates: the engine has to know what the player sees, because
+ * it does not repeat an elimination that the notes show. The two-hand game
+ * has no notes.
  */
-export function toBoard(state: Pick<GameState, "puzzle" | "cells" | "notes">): Board {
+export function toBoard(
+  state: Pick<GameState, "puzzle" | "cells" | "notes" | "autoCandidates">,
+): Board {
   const cells = state.cells.map((row) => [...row]);
   if (state.puzzle.rules.hands === 2) return { cells };
-  const hands = handsInPlay(state.puzzle.rules);
-  const notes = state.notes.map((row) =>
-    row.map((mask) => hands.filter((hand) => (mask & (1 << hand)) !== 0)),
-  );
-  return { cells, notes };
+  return { cells, notes: shownNotes(state).map((row) => row.map(handsOf)) };
 }
 
 function checkShape(puzzle: Puzzle, solution: Hand[][]): void {
@@ -111,15 +164,26 @@ function checkShape(puzzle: Puzzle, solution: Hand[][]): void {
   }
 }
 
+/** How a game can start. */
+export interface GameOptions {
+  /** Whether empty cells show automatic candidates. Default: `false`. The two-hand game has none. */
+  autoCandidates?: boolean | undefined;
+}
+
 /**
- * Starts a game: the board shows the givens of the puzzle and nothing else.
+ * Starts a game: the board shows the givens of the puzzle and nothing else,
+ * unless automatic candidates are asked for.
  *
  * Throws when the puzzle and the solution do not belong together: wrong
  * dimensions, a given that differs from the solution, or a solution that
  * breaks a rule. The engine never produces such a pair; the check protects
  * hosts that build puzzles by hand.
  */
-export function createGame(puzzle: Puzzle, solution: Hand[][]): GameState {
+export function createGame(
+  puzzle: Puzzle,
+  solution: Hand[][],
+  { autoCandidates = false }: GameOptions = {},
+): GameState {
   checkShape(puzzle, solution);
   const cells = puzzle.givens.map((row) => [...row]);
   return {
@@ -127,6 +191,7 @@ export function createGame(puzzle: Puzzle, solution: Hand[][]): GameState {
     solution,
     cells,
     notes: puzzle.givens.map((row) => row.map(() => 0)),
+    autoCandidates: autoCandidates && puzzle.rules.hands === 3,
     selected: null,
     flagged: [],
     status: isSolution(cells, solution) ? "solved" : "playing",
@@ -162,19 +227,9 @@ function moved(state: GameState, direction: Direction): Cell {
   }
 }
 
-interface Change {
-  cell: Cell;
-  hand: Hand | null;
-}
-
-/** Whether a change would alter the board: the cell is an entry cell and does not hold that content yet. */
-function alters(state: GameState, { cell, hand }: Change): boolean {
-  return (
-    isInside(state.puzzle, cell) &&
-    !isGiven(state.puzzle, cell) &&
-    (hand === null || handsInPlay(state.puzzle.rules).includes(hand)) &&
-    handAt(state.cells, cell) !== hand
-  );
+/** Whether a cell can be filled: it lies on the board and is not a given. */
+function isEntry(puzzle: Puzzle, cell: Cell): boolean {
+  return isInside(puzzle, cell) && !isGiven(puzzle, cell);
 }
 
 /** The grid with one cell replaced; rows that do not change are shared. */
@@ -200,22 +255,89 @@ function onBoard(state: GameState, cells: (Hand | null)[][], notes: number[][]):
 }
 
 /**
- * Applies changes to the board as one edit. With `record`, the board before
- * the edit becomes an undo step and the redo stack is dropped; without it,
- * the edit joins the latest undo step.
+ * The board with another content in one cell. A hand clears the note of its
+ * cell. The cells and the notes are those of the given board when nothing
+ * changes: the cell is no entry cell, the hand is not in play, or the cell
+ * has that content already.
  */
-function edited(state: GameState, changes: readonly Change[], record: boolean): GameState {
-  const effective = changes.filter((change) => alters(state, change));
-  if (state.status === "solved" || effective.length === 0) return state;
-  let { cells, notes } = state;
-  for (const { cell, hand } of effective) {
-    cells = replaced(cells, cell, hand);
-    if ((notes[cell.row]?.[cell.col] ?? 0) !== 0) notes = replaced(notes, cell, 0);
-  }
+function withContent(
+  puzzle: Puzzle,
+  { cells, notes }: Snapshot,
+  cell: Cell,
+  hand: Hand | null,
+): Snapshot {
+  const allowed =
+    isEntry(puzzle, cell) && (hand === null || handsInPlay(puzzle.rules).includes(hand));
+  if (!allowed || handAt(cells, cell) === hand) return { cells, notes };
+  return {
+    cells: replaced(cells, cell, hand),
+    notes: (notes[cell.row]?.[cell.col] ?? 0) === 0 ? notes : replaced(notes, cell, 0),
+  };
+}
+
+/** The board with another note in one cell. The notes are the given ones when the cell has that note already. */
+function withNote({ cells, notes }: Snapshot, cell: Cell, note: number): Snapshot {
+  return {
+    cells,
+    notes: notes[cell.row]?.[cell.col] === note ? notes : replaced(notes, cell, note),
+  };
+}
+
+/**
+ * The state after an edit that leads to another board. With `record`, the
+ * board before the edit becomes an undo step and the redo stack is dropped;
+ * without it, the edit joins the latest undo step.
+ */
+function edited(state: GameState, { cells, notes }: Snapshot, record = true): GameState {
+  if (state.status === "solved" || (cells === state.cells && notes === state.notes)) return state;
   const next = onBoard(state, cells, notes);
   if (!record) return next;
   const snapshot: Snapshot = { cells: state.cells, notes: state.notes };
   return { ...next, past: [...state.past, snapshot].slice(-MAX_HISTORY), future: [] };
+}
+
+/** The state after a new content of one cell. */
+function filled(state: GameState, cell: Cell, hand: Hand | null, record = true): GameState {
+  return edited(state, withContent(state.puzzle, state, cell, hand), record);
+}
+
+/** The state after the player has toggled a hand in the note of a cell, which has to be empty. */
+function noted(state: GameState, cell: Cell, hand: Hand): GameState {
+  const possible =
+    state.puzzle.rules.hands === 3 &&
+    isEntry(state.puzzle, cell) &&
+    handAt(state.cells, cell) === null;
+  return possible ? edited(state, withNote(state, cell, toggledNote(state, cell, hand))) : state;
+}
+
+/** The state after `clear`: a filled cell loses its hand and an empty one its note. */
+function cleared(state: GameState, cell: Cell): GameState {
+  if (!isEntry(state.puzzle, cell)) return state;
+  return handAt(state.cells, cell) === null
+    ? edited(state, withNote(state, cell, 0))
+    : filled(state, cell, null);
+}
+
+/**
+ * The state after an accepted hint. The placements come first: an
+ * elimination is to be seen in the note of its cell afterwards, and what the
+ * cell shows depends on the hands on the board.
+ */
+function withHintApplied(state: GameState, actions: readonly Action[]): GameState {
+  const { puzzle } = state;
+  let board: Snapshot = state;
+  for (const { kind, cell, hand } of actions) {
+    if (kind === "place") board = withContent(puzzle, board, cell, hand);
+  }
+  if (puzzle.rules.hands === 3) {
+    for (const { kind, cell, hand } of actions) {
+      if (kind !== "eliminate" || !isEntry(puzzle, cell) || handAt(board.cells, cell) !== null) {
+        continue;
+      }
+      board = withNote(board, cell, struckNote({ ...state, ...board }, cell, hand));
+    }
+  }
+  return edited(state, board);
 }
 
 function withHint(state: GameState): GameState {
@@ -229,7 +351,7 @@ function nextContent(state: GameState, cell: Cell): Hand | null {
 }
 
 function cycled(state: GameState, cell: Cell, at: number): GameState {
-  const change = { cell, hand: nextContent(state, cell) };
+  const hand = nextContent(state, cell);
   const run = state.lastCycle;
   const before = state.past.at(-1);
   const joins =
@@ -238,11 +360,12 @@ function cycled(state: GameState, cell: Cell, at: number): GameState {
     sameCell(run.cell, cell) &&
     at >= run.at &&
     at - run.at <= CYCLE_MERGE_MS;
-  const next = edited(state, [change], !joins);
+  const next = filled(state, cell, hand, !joins);
   if (next === state) return state;
-  if (joins && handAt(before.cells, cell) === change.hand) {
-    // The run has brought the cell back to where it started: nothing to undo.
-    return { ...next, past: state.past.slice(0, -1) };
+  if (joins && handAt(before.cells, cell) === hand) {
+    // The run has brought the cell back to where it started, with the note
+    // that it had then: nothing to undo.
+    return { ...next, notes: before.notes, past: state.past.slice(0, -1) };
   }
   return { ...next, lastCycle: { cell, at } };
 }
@@ -257,6 +380,30 @@ function restored(state: GameState, from: "past" | "future"): GameState {
     : { ...next, past: [...state.past, current], future: state.future.slice(0, -1) };
 }
 
+/** The actions that change one cell: the given one, which they select, or else the selected one. */
+type CellAction = Extract<
+  GameAction,
+  { type: "cycle" | "place" | "toggleHand" | "toggleNote" | "clear" }
+>;
+
+function withCellChanged(before: GameState, action: CellAction): GameState {
+  const state = action.cell === undefined ? before : withSelection(before, action.cell);
+  const cell = action.cell ?? before.selected;
+  if (cell === null) return before;
+  switch (action.type) {
+    case "cycle":
+      return cycled(state, cell, action.at);
+    case "place":
+      return filled(state, cell, action.hand);
+    case "toggleHand":
+      return filled(state, cell, handAt(state.cells, cell) === action.hand ? null : action.hand);
+    case "toggleNote":
+      return noted(state, cell, action.hand);
+    case "clear":
+      return cleared(state, cell);
+  }
+}
+
 /**
  * The pure state transition of a game. An action that changes nothing
  * returns the state it was given, so callers can compare by identity.
@@ -264,9 +411,11 @@ function restored(state: GameState, from: "past" | "future"): GameState {
  * - Givens never change, whatever the action.
  * - A solved board ignores edits, checks, hints and reveals until it is
  *   undone or reset.
- * - Every edit is one undo step, except that quick consecutive cycles of the
- *   same cell share a step (see `CYCLE_MERGE_MS`).
+ * - Every edit of a hand or of a note is one undo step, except that quick
+ *   consecutive cycles of the same cell share a step (see `CYCLE_MERGE_MS`).
  * - Editing a cell removes the flag a check gave it.
+ * - A hand that is put into a cell clears its note, and undo brings it back.
+ *   Notes play no part in a check or in whether the board is solved.
  */
 export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
@@ -276,22 +425,23 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return withSelection(state, moved(state, action.direction));
     case "cycle":
     case "place":
-    case "clear": {
-      const selected = action.cell === undefined ? state : withSelection(state, action.cell);
-      const cell = action.cell ?? state.selected;
-      if (cell === null) return state;
-      if (action.type === "cycle") return cycled(selected, cell, action.at);
-      const hand = action.type === "place" ? action.hand : null;
-      return edited(selected, [{ cell, hand }], true);
-    }
+    case "toggleHand":
+    case "toggleNote":
+    case "clear":
+      return withCellChanged(state, action);
+    case "setAutoCandidates":
+      return state.puzzle.rules.hands === 2 || state.autoCandidates === action.on
+        ? state
+        : { ...state, autoCandidates: action.on };
     case "undo":
       return restored(state, "past");
     case "redo":
       return restored(state, "future");
     case "reset": {
-      if (state.past.length === 0 && state.future.length === 0 && !hasEntries(state)) return state;
-      const fresh = createGame(state.puzzle, state.solution);
-      return { ...fresh, selected: state.selected, assists: state.assists };
+      const fresh = !hasEntries(state) && !hasNotes(state);
+      if (fresh && state.past.length === 0 && state.future.length === 0) return state;
+      const { autoCandidates, selected, assists } = state;
+      return { ...createGame(state.puzzle, state.solution, { autoCandidates }), selected, assists };
     }
     case "check": {
       if (state.status === "solved") return state;
@@ -300,16 +450,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
     case "countHint":
       return state.status === "solved" ? state : withHint(state);
-    case "applyHint": {
-      const changes = action.actions.flatMap((item) =>
-        item.kind === "place" ? [{ cell: item.cell, hand: item.hand }] : [],
-      );
-      return edited(state, changes, true);
-    }
+    case "applyHint":
+      return withHintApplied(state, action.actions);
     case "reveal": {
       const hand = handAt(state.solution, action.cell);
       const selected = withSelection(state, action.cell);
-      const next = edited(selected, [{ cell: action.cell, hand }], true);
+      const next = filled(selected, action.cell, hand);
       // Nothing to reveal: a given, a cell that is right already, a solved board.
       return next === selected ? state : withHint(next);
     }

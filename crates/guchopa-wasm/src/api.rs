@@ -3,12 +3,12 @@
 //!
 //! Nothing here knows WebAssembly. A call has two layers:
 //!
-//! - [`generate`], [`hint`] and [`info`] take a request that was read and
-//!   return an answer as a Rust value;
-//! - [`serve_generate`], [`serve_hint`] and [`serve_info`] read the request
-//!   from any data format of `serde` and write the answer to any, so that
-//!   the bindings and the tests go through the same code. The bindings
-//!   pass JavaScript values, the tests pass JSON.
+//! - [`generate`], [`hint`], [`solve`] and [`info`] take a request that was
+//!   read and return an answer as a Rust value;
+//! - [`serve_generate`], [`serve_hint`], [`serve_solve`] and [`serve_info`]
+//!   read the request from any data format of `serde` and write the answer
+//!   to any, so that the bindings and the tests go through the same code.
+//!   The bindings pass JavaScript values, the tests pass JSON.
 //!
 //! Every failure is an [`EngineError`] with one of the codes of the
 //! contract.
@@ -33,6 +33,7 @@ use guchopa_generator::{
 use guchopa_solver::logic::{
     Difficulty, Hint, HintError, InvalidBoard, LogicSolver, Technique, Unsupported,
 };
+use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, Serializer};
@@ -52,9 +53,10 @@ pub enum ErrorCode {
     Unsupported,
     /// No attempt of the generator gave a puzzle of the difficulty.
     TargetNotReached,
-    /// The puzzle of a hint has no solution.
+    /// The puzzle of a hint or the puzzle to solve has no solution.
     NoSolution,
-    /// The puzzle of a hint has more than one solution.
+    /// The puzzle of a hint or the puzzle to solve has more than one
+    /// solution.
     NotUnique,
     /// The engine failed in a way that is not the fault of the request.
     Internal,
@@ -238,6 +240,27 @@ impl<'de> Deserialize<'de> for HintRequest {
     }
 }
 
+/// The request of [`solve`]: `{ "puzzle": ... }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolveRequest {
+    /// The puzzle.
+    pub puzzle: Puzzle,
+}
+
+/// The fields of a [`SolveRequest`] as they are read.
+#[derive(serde::Deserialize)]
+#[serde(rename = "SolveRequest", deny_unknown_fields)]
+struct SolveRequestRepr {
+    puzzle: Puzzle,
+}
+
+impl<'de> Deserialize<'de> for SolveRequest {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<SolveRequest, D::Error> {
+        let SolveRequestRepr { puzzle } = from_map(deserializer, "a request to solve")?;
+        Ok(SolveRequest { puzzle })
+    }
+}
+
 /// The answer of [`info`]: what the engine is and what it offers.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -246,7 +269,7 @@ pub struct EngineInfo {
     pub engine_version: &'static str,
     /// The version of the generator.
     pub generator_version: u32,
-    /// The ladder of the logic solver: every technique with its tier, the
+    /// The ladder of the two-hand game: every technique with its tier, the
     /// cheapest first.
     pub techniques: Vec<TechniqueInfo>,
     /// What [`generate`] offers, game by game.
@@ -362,7 +385,8 @@ pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError
 pub fn hint(request: &HintRequest) -> Result<Hint, EngineError> {
     let HintRequest { puzzle, board } = request;
     check_board(puzzle, board)?;
-    // The module serves hints for one game, whatever the solver knows.
+    // Until the module serves the three-hand game, it gives hints for one
+    // game, whatever the solver knows.
     let rules = puzzle.rules();
     if rules.hands != Hands::Two {
         return Err(EngineError::new(
@@ -416,13 +440,45 @@ fn check_board(puzzle: &Puzzle, board: &Board) -> Result<(), EngineError> {
     }
 }
 
+/// Finds the solution of the puzzle of a request, for a caller that has a
+/// puzzle without its solution; [`generate`] answers with both.
+///
+/// The exact solver finds it, so a puzzle that no hint leads through to the
+/// end has its answer as well.
+///
+/// # Errors
+///
+/// - `unsupported` for a puzzle of the three-hand game;
+/// - `no-solution` and `not-unique` for a puzzle that does not have exactly
+///   one solution.
+pub fn solve(request: &SolveRequest) -> Result<Solution, EngineError> {
+    let puzzle = &request.puzzle;
+    // Until the module serves the three-hand game, it solves puzzles of one
+    // game, whatever the solver knows.
+    let hands = puzzle.rules().hands;
+    if hands != Hands::Two {
+        return Err(EngineError::new(
+            ErrorCode::Unsupported,
+            format_args!("puzzles with {hands} hands are not solved yet"),
+        ));
+    }
+    match ExactSolver::new().uniqueness(puzzle) {
+        Uniqueness::Unique(solution) => Ok(solution),
+        Uniqueness::NoSolution => Err(EngineError::new(
+            ErrorCode::NoSolution,
+            HintError::NoSolution,
+        )),
+        Uniqueness::Multiple => Err(EngineError::new(ErrorCode::NotUnique, HintError::NotUnique)),
+    }
+}
+
 /// Tells what the engine is and what it offers: its version, the version
-/// of the generator, the ladder of the logic solver and the capability
+/// of the generator, the ladder of the two-hand game and the capability
 /// table of the generator, grouped by game and by board size.
 ///
 /// The table is the one of the two-hand game. The lines of the three-hand
-/// game are left out until the module serves that game: [`generate`] and
-/// [`hint`] refuse it as well.
+/// game are left out until the module serves that game: [`generate`],
+/// [`hint`] and [`solve`] refuse it as well.
 pub fn info() -> EngineInfo {
     let techniques = Technique::LADDER.map(|technique| TechniqueInfo {
         technique,
@@ -498,6 +554,22 @@ where
 {
     let request = HintRequest::deserialize(request).map_err(EngineError::invalid)?;
     write(&hint(&request)?, serializer)
+}
+
+/// [`solve`] between two data formats: reads the request from `request`
+/// and writes the answer to `serializer`.
+///
+/// # Errors
+///
+/// Returns `invalid-request` for a request that cannot be read, the errors
+/// of [`solve`], and `internal` if the answer cannot be written.
+pub fn serve_solve<'de, D, S>(request: D, serializer: S) -> Result<S::Ok, EngineError>
+where
+    D: Deserializer<'de>,
+    S: Serializer,
+{
+    let request = SolveRequest::deserialize(request).map_err(EngineError::invalid)?;
+    write(&solve(&request)?, serializer)
 }
 
 /// [`info`] for a data format: writes the answer to `serializer`.
@@ -832,7 +904,7 @@ mod tests {
                 "{size}"
             );
         }
-        // Sizes that they allow and that the generator does not make.
+        // Sizes that they allow and that the module does not offer.
         for (rules, size) in [(2, 10), (2, 16), (3, 6), (3, 9), (3, 12)] {
             assert_eq!(
                 code(rules, size).unwrap_err(),
@@ -976,13 +1048,21 @@ mod tests {
         assert_eq!(hint(&request), hint_on(&puzzle, puzzle.givens().clone()));
     }
 
+    /// Solves a puzzle.
+    fn solve_puzzle(puzzle: &Puzzle) -> Result<Solution, EngineError> {
+        solve(&SolveRequest {
+            puzzle: puzzle.clone(),
+        })
+    }
+
     #[test]
-    fn hint_says_why_a_puzzle_has_no_hint() {
+    fn hint_and_solve_say_what_is_wrong_with_a_puzzle() {
         let GenerateResult {
             puzzle, solution, ..
         } = example();
         let code = |puzzle: &Puzzle| {
             let result = hint_on(puzzle, puzzle.givens().clone());
+            assert_eq!(result.as_ref().err(), solve_puzzle(puzzle).as_ref().err());
             result.map_err(|error| (error.code, error.message))
         };
 
@@ -1039,6 +1119,55 @@ mod tests {
         cells.set(Cell::new(0, 0), Some(Hand::Scissors));
         let error = hint_on(&puzzle, cells).unwrap_err();
         assert_eq!(error.code, ErrorCode::Unsupported);
+    }
+
+    #[test]
+    fn solve_finds_the_solution_that_the_generator_returns() {
+        for (size, seed) in [(4, "0"), (6, "1"), (8, "2")] {
+            let mut value = with_seed(seed);
+            value["size"] = json!(size);
+            let result = generate(&request(value).unwrap()).unwrap();
+            assert_eq!(solve_puzzle(&result.puzzle), Ok(result.solution));
+        }
+    }
+
+    #[test]
+    fn solve_refuses_the_three_hand_game() {
+        let rules = Rules {
+            hands: Hands::Three,
+        };
+        let puzzle = Puzzle::new(rules, Grid::new(6), guchopa_core::Signs::new(6)).unwrap();
+        let error = solve_puzzle(&puzzle).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Unsupported);
+        assert_eq!(error.message, "puzzles with 3 hands are not solved yet");
+    }
+
+    #[test]
+    fn a_request_to_solve_is_a_map_of_a_puzzle() {
+        let answer = served(with_seed("1")).unwrap();
+        let puzzle = &answer["puzzle"];
+        let served = |value: Value| serve_solve(value, serde_json::value::Serializer);
+        // The solution has the form that it has next to a new puzzle.
+        assert_eq!(
+            served(json!({ "puzzle": puzzle })),
+            Ok(answer["solution"].clone())
+        );
+
+        let cases = [
+            (json!([puzzle]), "expected a map"),
+            (json!({}), "missing field `puzzle`"),
+            // The puzzle itself in the place of the request.
+            (puzzle.clone(), "unknown field `givens`"),
+            (
+                json!({ "puzzle": puzzle, "board": { "cells": puzzle["givens"] } }),
+                "unknown field `board`",
+            ),
+        ];
+        for (value, expected) in cases {
+            let error = served(value.clone()).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidRequest, "{value}");
+            assert!(error.message.contains(expected), "{value}: {error}");
+        }
     }
 
     #[test]

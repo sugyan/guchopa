@@ -48,11 +48,13 @@
     line-height: 1.3;
   }
 
+  /* The rules are numbered, also on a page whose reset takes the markers off its lists. */
   .guchopa-player .guchopa-help-rules {
     display: grid;
     gap: 0.875rem;
     margin: 0;
     padding-inline-start: 1.25rem;
+    list-style: decimal;
   }
 
   .guchopa-player .guchopa-help-rule::marker {
@@ -74,6 +76,11 @@
     --guchopa-cell-max: 2rem;
     --guchopa-gap: 0.1875rem;
     flex: none;
+  }
+
+  /* The boards of the three-hand game have six columns and take the same room with smaller cells. */
+  .guchopa-player .guchopa-help-three .guchopa-help-board {
+    --guchopa-board-max: 9.375rem;
   }
 
   .guchopa-player .guchopa-help-actions {

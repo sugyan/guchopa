@@ -2,15 +2,19 @@ import { describe, expect, test } from "vitest";
 import type { Action, Cell, Hand } from "../engine/types.js";
 import { fixtures } from "../testing/fixtures.js";
 import { parseGrid } from "../testing/text.js";
+import { shownNote } from "./notes.js";
 import {
   createGame,
   CYCLE_MERGE_MS,
+  entryRefusal,
   findMistakes,
   gameReducer,
   hasEntries,
+  hasNotes,
   isGiven,
   MAX_HISTORY,
   revealTarget,
+  sameBoard,
   toBoard,
 } from "./reducer.js";
 import type { GameAction, GameState } from "./types.js";
@@ -73,8 +77,17 @@ describe("createGame", () => {
       future: [],
       assists: { checks: 0, hints: 0 },
       lastCycle: null,
+      autoCandidates: false,
     });
     expect(hasEntries(state)).toBe(false);
+    expect(hasNotes(state)).toBe(false);
+  });
+
+  test("starts with automatic candidates where they are asked for, with three hands only", () => {
+    const options = { autoCandidates: true };
+    const { puzzle, solution } = threeHands6;
+    expect(createGame(puzzle, solution, options).autoCandidates).toBe(true);
+    expect(createGame(easy4.puzzle, easy4.solution, options).autoCandidates).toBe(false);
   });
 
   test("does not share its board with the puzzle", () => {
@@ -386,6 +399,242 @@ describe("place and clear", () => {
   });
 });
 
+describe("toggleHand", () => {
+  test("puts a hand into a cell, replaces another one and takes the same one back", () => {
+    const from = start(threeHands6);
+    const placed = play(from, { type: "toggleHand", cell: A, hand: P });
+    expect(placed.cells[0]?.[0]).toBe(P);
+    expect(placed.selected).toEqual(A);
+    const other = play(placed, { type: "toggleHand", hand: S });
+    expect(other.cells[0]?.[0]).toBe(S);
+    const emptied = play(other, { type: "toggleHand", hand: S });
+    expect(emptied.cells[0]?.[0]).toBeNull();
+    // Each of the three is an undo step.
+    expect(emptied.past).toHaveLength(3);
+  });
+
+  test("leaves givens alone and does nothing without a selection", () => {
+    const state = start(threeHands6);
+    expect(gameReducer(state, { type: "toggleHand", hand: R })).toBe(state);
+    // The first given of the fixture is scissors.
+    const given = play(state, { type: "select", cell: { row: 2, col: 3 } });
+    expect(gameReducer(given, { type: "toggleHand", hand: S })).toBe(given);
+    expect(gameReducer(given, { type: "toggleHand", hand: R })).toBe(given);
+  });
+});
+
+describe("notes", () => {
+  const letters = (state: GameState, cell: Cell) =>
+    [R, P, S].filter((hand) => shownNote(state, cell) & (1 << hand)).map((hand) => "RPS"[hand]);
+  const note = (hand: Hand, cell?: Cell): GameAction =>
+    cell ? { type: "toggleNote", cell, hand } : { type: "toggleNote", hand };
+
+  test("every toggle is one undo step, and redo brings it back", () => {
+    const from = start(threeHands6);
+    const state = play(from, note(R, A), note(S), note(R));
+    expect(letters(state, A)).toEqual(["S"]);
+    expect(state.selected).toEqual(A);
+    expect(state.past).toHaveLength(3);
+    expect(hasNotes(state)).toBe(true);
+    expect(hasEntries(state)).toBe(false);
+    const undone = play(state, { type: "undo" });
+    expect(letters(undone, A)).toEqual(["R", "S"]);
+    const start2 = play(undone, { type: "undo" }, { type: "undo" });
+    expect(hasNotes(start2)).toBe(false);
+    expect(letters(play(start2, { type: "redo" }), A)).toEqual(["R"]);
+  });
+
+  test("belong to empty cells of the three-hand game, and need a selection", () => {
+    const from = start(threeHands6);
+    expect(gameReducer(from, note(R))).toBe(from);
+    const given = play(from, { type: "select", cell: { row: 2, col: 3 } });
+    expect(gameReducer(given, note(R))).toBe(given);
+    const filled = play(from, { type: "place", cell: A, hand: R });
+    expect(gameReducer(filled, note(P))).toBe(filled);
+    const two = play(start(), { type: "select", cell: A });
+    expect(gameReducer(two, note(P))).toBe(two);
+    expect(gameReducer(from, note(P, { row: 9, col: 0 }))).toBe(from);
+  });
+
+  test("a hand clears the note of its cell, and undo brings the note back", () => {
+    const noted = play(start(threeHands6), note(R, A), note(P));
+    for (const enter of [
+      { type: "place", hand: P },
+      { type: "toggleHand", hand: P },
+      { type: "cycle", at: 0 },
+      { type: "reveal", cell: A },
+      { type: "applyHint", actions: [{ kind: "place", cell: A, hand: R }] },
+    ] satisfies GameAction[]) {
+      const filled = play(noted, enter);
+      expect(filled.notes[0]?.[0], enter.type).toBe(0);
+      // Emptying the cell does not bring the note back; undo does.
+      expect(play(filled, { type: "clear" }).notes[0]?.[0], enter.type).toBe(0);
+      expect(letters(play(filled, { type: "undo" }), A), enter.type).toEqual(["R", "P"]);
+    }
+  });
+
+  test("a run of quick cycles that ends where it began leaves the note as it was", () => {
+    const noted = play(start(threeHands6), note(R, A), note(P));
+    const cycles = [0, 100, 200, 300].map((at): GameAction => ({ type: "cycle", at }));
+    const run = play(noted, ...cycles.slice(0, 3));
+    expect(run.cells[0]?.[0]).toBe(S);
+    expect(run.notes[0]?.[0]).toBe(0);
+    const around = play(noted, ...cycles);
+    expect(around.cells[0]?.[0]).toBeNull();
+    expect(letters(around, A)).toEqual(["R", "P"]);
+    expect(around.past).toEqual(noted.past);
+  });
+
+  test("clear removes the note of an empty cell as one step, and nothing where there is none", () => {
+    const noted = play(start(threeHands6), note(R, A), note(P));
+    const cleared = play(noted, { type: "clear" });
+    expect(hasNotes(cleared)).toBe(false);
+    expect(cleared.past).toHaveLength(3);
+    expect(gameReducer(cleared, { type: "clear" })).toBe(cleared);
+    expect(letters(play(cleared, { type: "undo" }), A)).toEqual(["R", "P"]);
+  });
+
+  test("clear brings back every automatic candidate that was struck out", () => {
+    const { puzzle, solution } = threeHands6;
+    const from = freeze(createGame(puzzle, solution, { autoCandidates: true }));
+    const struck = play(from, note(R, A), note(S));
+    expect(letters(struck, A)).toEqual(["P"]);
+    // The last candidate stays.
+    expect(gameReducer(struck, note(P))).toBe(struck);
+    expect(letters(play(struck, { type: "clear" }), A)).toEqual(["R", "P", "S"]);
+  });
+
+  test("a check never flags a note", () => {
+    // The solution has rock in the first cell; the note rules it out.
+    const state = play(start(threeHands6), note(P, A), { type: "check" });
+    expect(state.flagged).toEqual([]);
+    expect(findMistakes(state)).toEqual([]);
+    expect(letters(state, A)).toEqual(["P"]);
+  });
+
+  test("the game ends by its hands, whatever was noted", () => {
+    const from = start(threeHands6);
+    const noted = play(from, note(P, A), note(S, { row: 5, col: 5 }));
+    const solved = play(noted, ...solvingActions(from));
+    expect(solved.status).toBe("solved");
+    expect(hasNotes(solved)).toBe(false);
+    expect(gameReducer(solved, note(P))).toBe(solved);
+  });
+
+  test("reset removes them and forgets the history", () => {
+    const state = play(start(threeHands6), note(P, A), { type: "reset" });
+    expect(hasNotes(state)).toBe(false);
+    expect(state.past).toEqual([]);
+  });
+});
+
+describe("automatic candidates", () => {
+  const on: GameAction = { type: "setAutoCandidates", on: true };
+  const off: GameAction = { type: "setAutoCandidates", on: false };
+
+  test("are turned on and off without an undo step", () => {
+    const from = start(threeHands6);
+    const state = play(from, on);
+    expect(state.autoCandidates).toBe(true);
+    expect(state.past).toEqual([]);
+    expect(state.notes).toBe(from.notes);
+    expect(gameReducer(state, on)).toBe(state);
+    expect(play(state, off)).toEqual(from);
+  });
+
+  test("are left alone by undo, redo and reset", () => {
+    const placed: GameAction = { type: "place", cell: A, hand: R };
+    const state = play(start(threeHands6), placed, on);
+    const undone = play(state, { type: "undo" });
+    expect(undone.autoCandidates).toBe(true);
+    const redone = play(undone, off, { type: "redo" });
+    expect(redone.autoCandidates).toBe(false);
+    expect(play(redone, on, { type: "reset" }).autoCandidates).toBe(true);
+  });
+
+  test("do not exist in the two-hand game", () => {
+    const state = start();
+    expect(gameReducer(state, on)).toBe(state);
+  });
+
+  test("are part of what makes two boards the same", () => {
+    const state = play(start(threeHands6), { type: "select", cell: A });
+    expect(sameBoard(state, play(state, { type: "select", cell: B }, { type: "check" }))).toBe(
+      true,
+    );
+    expect(sameBoard(state, play(state, on))).toBe(false);
+    expect(sameBoard(state, play(state, { type: "toggleNote", hand: P }))).toBe(false);
+    expect(sameBoard(state, play(state, { type: "place", hand: P }))).toBe(false);
+  });
+});
+
+describe("entryRefusal", () => {
+  const { puzzle, solution } = threeHands6;
+  const from = freeze(createGame(puzzle, solution, { autoCandidates: true }));
+  const refusals = (state: GameState) =>
+    [false, true].map((noting) => entryRefusal(state, R, noting));
+
+  test("says why a hand does nothing, as a content and as a part of the note", () => {
+    expect(refusals(from)).toEqual(["nothing-selected", "nothing-selected"]);
+    const given = play(from, { type: "select", cell: { row: 2, col: 3 } });
+    expect(refusals(given)).toEqual(["given", "given"]);
+    const empty = play(from, { type: "select", cell: A });
+    expect(refusals(empty)).toEqual([null, null]);
+    const filled = play(empty, { type: "place", hand: R });
+    expect(refusals(filled)).toEqual([null, "filled"]);
+    const solved = play(from, ...solvingActions(from));
+    expect(refusals(solved)).toEqual(["solved", "solved"]);
+  });
+
+  test("says why there is nothing to erase", () => {
+    const erase = (state: GameState) => entryRefusal(state, null, false);
+    expect(erase(from)).toBe("nothing-selected");
+    expect(erase(play(from, { type: "select", cell: { row: 2, col: 3 } }))).toBe("given");
+    // Automatic candidates alone are nothing that was written down.
+    const empty = play(from, { type: "select", cell: A });
+    expect(erase(empty)).toBe("nothing-to-erase");
+    expect(entryRefusal(empty, null, true)).toBe("nothing-to-erase");
+    expect(erase(play(empty, { type: "place", hand: P }))).toBeNull();
+    expect(erase(play(empty, { type: "toggleNote", hand: P }))).toBeNull();
+    expect(erase(play(from, ...solvingActions(from)))).toBe("solved");
+  });
+
+  test("knows the hands that automatic candidates hold on to or leave out", () => {
+    const only = play(
+      from,
+      { type: "toggleNote", cell: A, hand: P },
+      { type: "toggleNote", hand: S },
+    );
+    expect(refusals(only)).toEqual([null, "last-candidate"]);
+    // Row 5 of the puzzle holds a rock; a second one uses the row up.
+    const full = play(
+      from,
+      { type: "place", cell: { row: 4, col: 4 }, hand: R },
+      { type: "select", cell: { row: 4, col: 3 } },
+    );
+    expect(refusals(full)).toEqual([null, "ruled-out"]);
+    expect(entryRefusal(play(full, { type: "setAutoCandidates", on: false }), R, true)).toBeNull();
+  });
+
+  test("agrees with the reducer: a refused toggle changes nothing, any other one does", () => {
+    let state: GameState = from;
+    let refused = 0;
+    for (let turn = 0; turn < 400; turn++) {
+      const cell = { row: (turn * 5) % 6, col: (turn * 7 + (turn >> 3)) % 6 };
+      const hand = ((turn * 11 + (turn >> 2)) % 3) as Hand;
+      const noting = turn % 4 !== 0;
+      state = play(state, { type: "select", cell });
+      const reason = entryRefusal(state, hand, noting);
+      const next = play(state, { type: noting ? "toggleNote" : "toggleHand", hand });
+      expect(next === state).toBe(reason !== null);
+      if (reason !== null) refused += 1;
+      state = next;
+    }
+    expect(refused).toBeGreaterThan(50);
+    expect(refused).toBeLessThan(350);
+  });
+});
+
 describe("givens", () => {
   test("no action changes a given", () => {
     const actions: GameAction[] = [
@@ -659,6 +908,53 @@ describe("hints", () => {
     expect(state.past).toHaveLength(1);
     expect(state.assists).toEqual({ checks: 0, hints: 0 });
     expect(rows(play(state, { type: "undo" }))).toEqual(["....", ".R..", "....", "P..."]);
+  });
+
+  test("applyHint fills cells and strikes hands out in one undo step with three hands", () => {
+    const from = start(threeHands6);
+    const step: Action[] = [
+      { kind: "eliminate", cell: { row: 0, col: 1 }, hand: R },
+      { kind: "place", cell: { row: 0, col: 0 }, hand: R },
+      { kind: "eliminate", cell: { row: 0, col: 2 }, hand: P },
+    ];
+    const state = play(from, { type: "applyHint", actions: step });
+    expect(state.cells[0]?.[0]).toBe(R);
+    expect(toBoard(state).notes?.[0]).toEqual([[], [P, S], [R, S], [], [], []]);
+    expect(state.past).toHaveLength(1);
+    const undone = play(state, { type: "undo" });
+    expect(hasNotes(undone)).toBe(false);
+    expect(hasEntries(undone)).toBe(false);
+  });
+
+  test("applyHint ignores an elimination in a cell that is filled", () => {
+    const from = play(start(threeHands6), { type: "place", cell: A, hand: P });
+    const step: Action[] = [
+      { kind: "eliminate", cell: A, hand: P },
+      { kind: "eliminate", cell: { row: 2, col: 3 }, hand: R },
+    ];
+    expect(gameReducer(from, { type: "applyHint", actions: step })).toBe(from);
+  });
+
+  test("applyHint places first, so an elimination shows on the board that is left", () => {
+    // The first cell of row 5 is scissors, which the player has struck out by mistake: it shows
+    // rock and paper. The step puts the second rock into the row and eliminates paper. On the
+    // board that is left, the mistake hides the only candidate, so it gives way.
+    const { puzzle, solution } = threeHands6;
+    const cell = { row: 4, col: 0 };
+    expect(solution[4]?.[0]).toBe(S);
+    const from = play(createGame(puzzle, solution, { autoCandidates: true }), {
+      type: "toggleNote",
+      cell,
+      hand: S,
+    });
+    const state = play(from, {
+      type: "applyHint",
+      actions: [
+        { kind: "eliminate", cell, hand: P },
+        { kind: "place", cell: { row: 4, col: 3 }, hand: R },
+      ],
+    });
+    expect(toBoard(state).notes?.[4]?.[0]).toEqual([S]);
   });
 
   test("applyHint leaves eliminations to the three-hand game", () => {

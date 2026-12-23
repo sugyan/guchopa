@@ -23,11 +23,12 @@ Two games share the engine:
   joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
-  for "this side wins". The core types support this game from the start, the logic solver
-  solves and rates it, the generator makes puzzles of it, and the analysis measures what the
-  generator can offer; a component that does not implement it yet, which are the WebAssembly
-  module, the command-line tool, the other parts of the analysis and everything under
-  `packages/`, must reject it with an explicit error and never answer wrongly.
+  for "this side wins". The core types support this game from the start, the logic solver solves
+  and rates it, the generator makes puzzles of it, the command-line tool solves and rates them and
+  gives hints, the components of the player can play it and explain its hints, and the analysis
+  measures what the generator can offer. A component that does not implement it yet must reject it
+  with an explicit error and never answer wrongly: these are the WebAssembly module, the command
+  `generate` of the command-line tool and the other parts of the analysis.
 
 ## Architecture
 
@@ -43,7 +44,7 @@ guchopa/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
 │   ├── guchopa-solver/     line tables, exact solver, logic solver, hints
 │   ├── guchopa-generator/  seeded generator: full boards, removal of clues, difficulty
-│   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info
+│   ├── guchopa-wasm/       the engine as a WebAssembly module: generate, hint, info, solve
 │   ├── guchopa-cli/        the command-line tool `guchopa`: generate, solve, rate, hint
 │   └── guchopa-analysis/   the program that measures the difficulty tiers, for development only
 ├── docs/                   for players: the rules, the techniques; for contributors: the calibration
@@ -148,7 +149,7 @@ caller comes in as a callback, so the crate needs no random number generator.
   well, which only the three-hand game has. No question is refused any more; the error
   `Unsupported` stays in the signatures for a further game.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
-  on a puzzle that is asked for as easy or medium (and on no other, whatever its rating turns
+  on a puzzle under the caps `easy` and `medium` (and under no other, whatever its rating turns
   out to be), for the techniques of a line up to the tier of the solver. A
   *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
   givens open at least three cells (all of them when fewer are empty) and two walks through it
@@ -177,10 +178,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   it (`is_followed`, answered by the `IN_CHAIN` of either game), `Action`, `Step` and `Reason`
   with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`, `Contradiction`, and for
   three hands `Excluded`, `Exclusion`, `Unit`, `UnitState` and `UnitStatus`). The types follow the
-  engine contract of the player field by field; the player does not read those of the three-hand
-  game yet. A new technique is declared where both ladders keep ascending. The tiers, the default
-  limits of `LogicConfig` and the reach that a technique of the medium tier looks at are constants
-  at the top of this file and nowhere else.
+  engine contract of the player field by field, in both games. A new technique is declared where
+  both ladders keep ascending. The tiers, the default limits of `LogicConfig` and the reach that a
+  technique of the medium tier looks at are constants at the top of this file and nowhere else.
 - `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
   empty.
 - `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of
@@ -468,37 +468,39 @@ never add `rand` or `getrandom` to it.
 
 The engine for the web player: a `cdylib` that `npm run build:wasm` (wasm-pack, `--target web
 --release`, output in `packages/web/src/engine/pkg`) turns into a module with the exports
-`generate`, `hint` and `info`. The values are those of the engine contract of the player. The
-crate depends on `wasm-bindgen`, `js-sys`, `serde-wasm-bindgen` and `console_error_panic_hook`
-for the target `wasm32` only.
+`generate`, `hint`, `info` and `solve`. The values are those of the engine contract of the
+player. The contract has no `solve`, and the web app never calls it: it is for another host, whose
+puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-sys`,
+`serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
 
 - `src/api.rs`: everything that can be tested natively. `GenerateRequest`, `GenerateResult`,
-  `HintRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the functions
-  `generate`, `hint` and `info` on these types; and `serve_generate`, `serve_hint` and
-  `serve_info`, which read the request from any `serde` deserializer and write the answer to
-  any serializer. Requests are read strictly with `from_map`, and an optional field is left
-  out, never `null`. A seed is text in decimal digits. `hint` checks the board against the
-  puzzle itself before it calls the solver. The module serves the two-hand game only: `generate`
-  and `hint` refuse the other one themselves, whatever the generator and the solver know of it,
-  and `info` leaves its lines of the capability table out. Every failure maps to one code of the
-  contract.
-- `src/bindings.rs` (`wasm32` only): the three exports and no other, which pass JavaScript
+  `HintRequest`, `SolveRequest`, `EngineInfo` and its parts, `EngineError` with `ErrorCode`; the
+  functions `generate`, `hint`, `solve` and `info` on these types; and `serve_generate`,
+  `serve_hint`, `serve_solve` and `serve_info`, which read the request from any `serde`
+  deserializer and write the answer to any serializer. Requests are read strictly with
+  `from_map`, and an optional field is left out, never `null`. A seed is text in decimal digits.
+  `hint` checks the board against the puzzle itself before it calls the solver. `solve` asks the
+  exact solver. The module serves the two-hand game only, until all of its exports are opened to
+  the other one together: `generate`, `hint` and `solve` refuse the three-hand game themselves,
+  whatever the generator and the solvers know of it, and `info` leaves its lines of the capability
+  table out. Every failure maps to one code of the contract.
+- `src/bindings.rs` (`wasm32` only): the four exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
   can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs,
   and writes the request out with `JSON.stringify` once, so that an exception from a getter or
   a proxy comes back as a value: one that passes through the module leaves its stack where it
-  was. Every export sets the panic hook first; a function marked `start` would be a fourth
+  was. Every export sets the panic hook first; a function marked `start` would be a fifth
   export. Keep the file this thin: it has no tests of its own, so after a change build the
   module with `npm run build:wasm` and replay `contract.json` on it with `npm run check`.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   replays it on the built module (`packages/web/contract/`). The calls cover every kind of
-  hint, a step of every technique and kind of reason, a move of every technique that a chain
-  follows, and every error code that a caller can provoke; a second test holds the file to
-  that. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the
-  file anew after a change that is meant to move an answer, such as a new
-  `GENERATOR_VERSION`.
+  hint, a step of every technique and kind of reason of the two-hand game, a move of every
+  technique that a chain follows there, the solution of a puzzle of every size, and every error
+  code that a caller can provoke; a second test holds the file to that.
+  `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the file anew
+  after a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
 
 After a change to this crate, build it for its target as well, which the tests do not do:
 
@@ -511,32 +513,70 @@ cargo build -p guchopa-wasm --target wasm32-unknown-unknown
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
 puzzle of a seed as text or JSON, with `--difficulty` one of a chosen rating; the rating goes
 to standard error in the text format, so that the output stays a puzzle for the other commands,
-and into the field `difficulty` in JSON. A request that the generator does not offer fails with
-the list of what it offers. `solve` reads a puzzle in the text format, prints its solution
+and into the field `difficulty` in JSON. A request that is not offered fails with the list of what
+is. `solve` reads a puzzle in the text format, prints its solution
 or, with `--count`, the number of its solutions. `rate` prints the difficulty that the logic
 solver gives a puzzle, the number of its steps and the count of each technique, and with
 `--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
 no failure, while a puzzle without exactly one solution is one. `hint` prints the hint for a
 board, which is a second file in the text format and defaults to the givens, in words or, with
-`--format json`, as the JSON of `Hint`.
+`--format json`, as the JSON of `Hint`. With `--notes` it reads the notes of the player for the
+three-hand game, whose hints say what to write into them.
 
-All commands serve the two-hand game only: a puzzle of the three-hand game is refused with an
-explicit message, although the exact solver could solve it, until the whole tool supports that
-game, and `generate` asks for two hands and lists what is offered of them. A failure is a message on
-standard error that starts with `guchopa:` and the exit status 1; the program does not panic on bad
-input.
+`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states. `generate` makes
+puzzles of the two-hand game only: the generator makes those of the three-hand game as well, but
+the command does not ask for them yet, and its list of what is offered (`offered`) has the two-hand
+lines of the capability table alone. In the three-hand game a step can rule a hand out in a cell:
+`rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that goes into a cell. A failure is
+a message on standard error that starts with `guchopa:` and the exit status 1; the program does not
+panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
-- `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
-  the line, what is there and what follows, with rows and columns counted from 1; a what-if is
-  headed with the number of its deductions and told round by round, each deduction once with
-  all the cells that it fills; a deduction is told with what it rests on itself
-  (`link_premise`), and a round with several deductions is headed as made at the same time,
-  because each of them speaks of the board before the round. Where the chain fills only one
-  cell of an `=` pair, the text says what becomes of the other (`pair_rest`). Two hands for one
-  cell are one statement with the reason of each hand. `step_line` is the short form of a step for
-  `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
-  every kind of reason.
+- `src/notes.rs`: reads the file of `--notes` into the notes of a board.
+- `src/explain.rs`: every word that a hint shows, in this module and the ones below it. `hint_text`
+  tells a step as a person would: the line, what is there and what follows, with rows and columns
+  counted from 1. `step_line` is the short form of a step for `rate --steps`, with the length of a
+  chain in deductions, and `technique_counts` counts by the ladder of the game. The unit tests pin
+  the text for every kind of reason.
+- `src/explain/words.rs`: the names of cells and lines, the marks of the signs and the small words.
+- `src/explain/what_if.rs`: the frame of a what-if. It is headed with the number of its deductions
+  and told round by round, each deduction once with all the cells that it fills; a round with
+  several deductions is headed as made at the same time, because each of them speaks of the board
+  before the round. Two hands for one cell are one statement with the reason of each hand. What a
+  deduction rests on and what a broken rule looks like comes from the game, through the trait
+  `Telling`.
+- `src/explain/two_hands.rs`: the reasons of the two-hand game. A deduction is told with what it
+  rests on itself (`link_premise`). Where the chain fills only one cell of an `=` pair, the text
+  says what becomes of the other (`pair_rest`).
+- `src/explain/three_hands.rs`: the reasons of the three-hand game. Its sentences speak of a
+  `Scene`, the puzzle with the filled cells on which they are true. A sentence about a cell names
+  the cell and never its line alone, because the line that crosses there may hold the very hand that
+  the cell cannot. A step that rules a hand out ends with what to write into the notes.
+- `src/explain/three_hands/lines.rs`: the reasons of a whole line. A `line-count` and a `hand-fit`
+  name the groups of cells that signs tie together with the ways to fill them, then what is out from
+  the start, then what the count or the choices rule out with the numbers, and what is left. The
+  solver finds the choices of a `hand-fit` without a look at the `x` signs of the line, so the text
+  says that the hand has to go into one of them, never that it can go into each, and names those
+  that an `x` sign forbids. A `line-fit` lists the ways to complete the line, after the hands that
+  are out there and before the rules that leave no other way.
+- `src/explain/three_hands/what_if.rs`: the what-if of this game. Each deduction is told on a `Scene`
+  of its own, the board with the assumed hand and with what the chain took from the rounds before. A
+  cell without a hand and a line without enough places are told with every certificate.
+- `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
+  certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
+  where the hand that a sign asks for is stopped. In a text about a line, cells of which the same
+  can be said share a sentence, and what the way of one exclusion shows of another cell of the line
+  is told with it.
+- `src/explain/reader.rs` and `src/explain/reader/` (tests): a reader who takes the words of a
+  three-hand step apart again and holds every number, cell, hand and sign in them to the board. It
+  knows each sentence by its form, so a sentence that it does not know fails the test: a new wording
+  goes in there together with what it claims. It uses nothing of the modules that write the words
+  and has to stay that way. The tests read every step on the way through the puzzles of the solver
+  crate and every pinned text, an ignored test reads those of many more puzzles, and a further one
+  asks that a text with one wrong word is refused. A list of a text has to be the whole list, which
+  the reader finds itself, and a text about a line has to tell everything that is out there. A
+  what-if is read round by round on a board that grows with it, and its length is counted from the
+  text.
 - `tests/cli.rs` runs the built program.
 
 ### Analysis (`guchopa-analysis`)
@@ -622,20 +662,38 @@ An npm workspace with two packages; both have a README.
 
 - `packages/player` (`guchopa-player`): the React components for playing a puzzle and the game
   state as a pure reducer. `Player` combines the board, the controls, the hint panel and the
-  dialog that describes the rules (`HowToPlay`); `PuzzleApp` puts the form that asks an engine
-  for a new puzzle around it. `hintFrames` (`src/hint/frames.ts`) turns a step of the engine
-  into the frames that the hint panel walks through: a nudge and an explanation, several
-  explanations for a `last-pair` and a `group-count`, and one frame per deduction for a
-  what-if. What a frame says has to be true of the board that it is shown with, and it marks
-  what it speaks of. `src/messages.ts` holds every text of the user interface and of the hints,
+  dialog that describes the rules (`HowToPlay`), with three hands also the palette that fills the
+  selected cell and writes its note; `PuzzleApp` puts the form that asks an engine
+  for a new puzzle around it. `Player` sends every action of a game through its function `send`,
+  which also tells the host (`onAction`), because a host replays the game from what it was told;
+  nothing else calls `dispatch`. What an empty cell shows of the hands that it can still take has one
+  answer, `shownNote` (`src/state/notes.ts`); the comment at the top of that file tells the stored
+  note, the automatic candidates and the shown note apart, and why the page may leave out no more
+  than it does. `src/messages.ts` holds every text of the user interface and of the hints,
   so that a host can replace them; the command-line tool tells the same hints in texts of its
   own (`explain.rs`), so a change to one side is a reason to look at the other. The package
   also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
-  that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles with the
-  rating of the engine, a sample step for every kind of reason, an engine that serves both
-  without WebAssembly, `verifyStep` and `verifyImplication`, which check a hint as a
-  certificate, and `deductionsOf`, which splits a chain into the deductions that its length
-  counts.
+  that a puzzle generator implements.
+- `src/hint/` of the player turns a step of the engine into the frames that the hint panel walks
+  through. `frames.ts` has `hintFrames` with the rules that hold for both games, `frame.ts` the
+  shape of a frame, `chain.ts` what the board shows while the moves of a what-if are told, and
+  `two-hands.ts` and `three-hands.ts` tell the reasons of their game. Every hint starts with a
+  nudge. With two hands an explanation follows, in several frames for a `last-pair` and a
+  `group-count`, and a what-if has one frame per deduction. With three hands nearly every argument
+  has stages: a frame holds at most one exclusion that looks through a sign, so a deduction of a
+  what-if can have several frames, which share its number. What a frame says has to be true of the
+  board that it is shown with, and it marks what it speaks of. The hands that it speaks of are
+  drawn in their cells and crossed out where they are out, so a hint can be read without notes. For
+  the three-hand game `src/testing/claims.ts` holds the sentences to the board, in the words of the
+  default messages: a new or changed sentence about the board belongs in there as well.
+- `guchopa-player/testing` has fixture puzzles with the
+  rating of the engine, those of the three-hand game with every step from the givens to the
+  solution; a sample step for every kind of reason (`steps.ts`, `three-hand-samples.ts`), an
+  engine that serves both without WebAssembly, `verifyStep` and `verifyImplication`, which check a
+  hint as a certificate, `deductionsOf`, which splits a chain into the deductions that its length
+  counts, and `chainLength`. The two readers, `verify-step.ts` and `verify-three-hands.ts`, are the
+  second opinion on a step: all they have in common with `src/hint/` are the helpers for the cells,
+  the signs and the rules of a board (not `deductionsOf`), and it has to stay that way.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
   player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
   module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
@@ -652,7 +710,9 @@ An npm workspace with two packages; both have a README.
   the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
   the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
   `GENERATOR_VERSION`. The tests in `contract/` and `e2e/` fail until they are taken from the
-  engine anew; the comments there say how.
+  engine anew; the comments there say how. The steps of the three-hand fixtures and samples
+  (`three-hand-steps.ts` and `three-hand-samples.ts` next to them) are those of the logic solver as
+  well, but no test compares the two for as long as the module does not serve that game.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it. The

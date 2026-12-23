@@ -137,6 +137,7 @@
     gap: 0.2rem;
     margin: 0;
     padding-inline-start: 1.15rem;
+    list-style: disc;
   }
 
   /* The ways to fill a line, one small row of hands each. */
@@ -179,6 +180,81 @@
       color-mix(in srgb, var(--guchopa-color-hint) 24%, transparent) 0 0
     );
     box-shadow: 0 0 0 1px var(--guchopa-color-hint);
+  }
+
+  /*
+   * The groups of a line side by side, each with its three ways below its
+   * name. A way is a row of hands with the number of those that count.
+   */
+  .guchopa-player .guchopa-hint-units {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    /* The text around it cuts off what leaves this box, such as the frame of a way. */
+    padding: 2px;
+    /* Positions count from the left, as on the board. */
+    direction: ltr;
+  }
+
+  .guchopa-player .guchopa-hint-unit {
+    display: grid;
+    gap: 0.25rem;
+    align-content: start;
+    justify-items: start;
+  }
+
+  .guchopa-player .guchopa-hint-unit-name {
+    color: var(--guchopa-color-muted);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .guchopa-player .guchopa-hint-way {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  .guchopa-player .guchopa-hint-way > .guchopa-hint-slot {
+    width: 1.25rem;
+  }
+
+  .guchopa-player .guchopa-hint-count {
+    min-width: 1.125rem;
+    padding-inline-start: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * A way that is out has a line through its hands. One that this step rules
+   * out has a frame as well. The line ends before the number, which the text
+   * adds up and which has to stay readable.
+   */
+  .guchopa-player .guchopa-hint-way:not([data-status="possible"])::after {
+    content: "";
+    position: absolute;
+    inset-inline: -0.125rem 1.125rem;
+    top: calc(50% - 1px);
+    border-top: 2px solid var(--guchopa-color-muted);
+  }
+
+  .guchopa-player .guchopa-hint-way[data-status="out"] > * {
+    opacity: 0.45;
+  }
+
+  .guchopa-player .guchopa-hint-way[data-status="refuted"] {
+    border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--guchopa-color-error) 14%, transparent);
+    outline: 2px solid var(--guchopa-color-error);
+  }
+
+  .guchopa-player .guchopa-hint-way[data-status="refuted"]::after {
+    border-top-color: var(--guchopa-color-error);
   }
 
   .guchopa-player .guchopa-hint-actions {

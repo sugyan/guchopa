@@ -9,8 +9,11 @@ import type {
   GameInfo,
   GenerateRequest,
   GenerateResult,
+  Hand,
   Hint,
   Puzzle,
+  Step,
+  Style,
   Technique,
 } from "../engine/types.js";
 import { allFixtures, type Fixture } from "./fixtures.js";
@@ -18,8 +21,10 @@ import { allSampleSteps, type SampleStep } from "./steps.js";
 
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
 
-/** The techniques of the ladder with their tiers, cheapest first. */
-const LADDER: readonly [Technique, Difficulty][] = [
+const STYLES: readonly Style[] = ["mixed", "sign-heavy", "classic"];
+
+/** The techniques of the two-hand game with their tiers, cheapest first. */
+const TWO_HAND_LADDER: readonly [Technique, Difficulty][] = [
   ["pair", "easy"],
   ["sandwich", "easy"],
   ["sign", "easy"],
@@ -35,6 +40,26 @@ const LADDER: readonly [Technique, Difficulty][] = [
   ["what-if-short", "expert"],
   ["what-if-long", "master"],
 ];
+
+/** The techniques of the three-hand game with their tiers, cheapest first. */
+const THREE_HAND_LADDER: readonly [Technique, Difficulty][] = [
+  ["sign", "easy"],
+  ["last-hand", "easy"],
+  ["last-place", "easy"],
+  ["linked-last-hand", "medium"],
+  ["linked-last-place", "medium"],
+  ["chained-last-hand", "hard"],
+  ["chained-last-place", "hard"],
+  ["line-count", "hard"],
+  ["hand-fit", "hard"],
+  ["line-fit", "hard"],
+  ["what-if-short", "expert"],
+  ["what-if-long", "master"],
+];
+
+function ladder(rungs: readonly [Technique, Difficulty][]): EngineInfo["techniques"] {
+  return rungs.map(([technique, difficulty]) => ({ technique, difficulty }));
+}
 
 /** How a fixture engine can be adjusted for a test. */
 export interface FixtureEngineOptions {
@@ -56,6 +81,53 @@ function count(grid: readonly (readonly unknown[])[]): number {
 
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Whether the notes of a board show that a cell does not hold a hand. */
+function shows({ notes }: Board, { row, col }: Cell, hand: Hand): boolean {
+  const note = notes?.[row]?.[col] ?? [];
+  return note.length > 0 && !note.includes(hand);
+}
+
+/**
+ * The next step of the game that is played by the hints of a fixture alone,
+ * or `null` when the board is no board of that game: it holds exactly the
+ * hands of the steps so far, and its notes show every elimination that they
+ * made in a cell that is still empty. As the engine does, it passes over a
+ * step all of whose eliminations the notes show already.
+ */
+function stepOnPath({ puzzle, steps = [] }: Fixture, board: Board): Step | null {
+  const cells = puzzle.givens.map((row) => [...row]);
+  const eliminated: { cell: Cell; hand: Hand }[] = [];
+  for (const step of steps) {
+    const known = eliminated.every(
+      ({ cell, hand }) => cells[cell.row]?.[cell.col] !== null || shows(board, cell, hand),
+    );
+    const had = step.actions.every(
+      ({ kind, cell, hand }) => kind === "eliminate" && shows(board, cell, hand),
+    );
+    if (known && !had && sameJson(cells, board.cells)) return step;
+    for (const { kind, cell, hand } of step.actions) {
+      const row = cells[cell.row];
+      if (kind === "eliminate") eliminated.push({ cell, hand });
+      else if (row !== undefined) row[cell.col] = hand;
+    }
+  }
+  return null;
+}
+
+/** Whether the notes of a board are a list of hands in play for every cell of the puzzle. */
+function validNotes({ size, rules }: Puzzle, notes: NonNullable<Board["notes"]>): boolean {
+  return (
+    notes.length === size &&
+    notes.every(
+      (row) =>
+        row.length === size &&
+        row.every((note) =>
+          note.every((hand) => Number.isInteger(hand) && hand >= 0 && hand < rules.hands),
+        ),
+    )
+  );
 }
 
 /**
@@ -86,16 +158,18 @@ function poses(fixture: Fixture, puzzle: Puzzle): boolean {
  * what it cannot serve with the error codes of the engine contract, so
  * components and hosts can be developed and tested without WebAssembly.
  *
- * - `generate` picks among the fixtures of the requested rules, size and
- *   difficulty by seed, so the same request always gives the same puzzle.
- *   Every fixture counts as style `mixed`.
- * - `hint` serves the two-hand game and rejects a three-hand puzzle as
- *   unsupported. It knows the solutions of its fixtures, also when further
- *   cells of a solution are given: it reports mistakes and a solved board.
- *   It has no solver that could find a step. On the board of a sample step
- *   it answers with that step, the first one when several samples share a
- *   board, and with `stuck` on every other board. Pass `steps` or `hint` in
- *   the options to script other answers.
+ * - `generate` picks among the fixtures of the requested rules, size, style
+ *   and difficulty by seed, so the same request always gives the same puzzle.
+ * - `hint` knows the solutions of its fixtures, also when further cells of a
+ *   solution are given: it reports mistakes and a solved board. It has no
+ *   solver that could find a step, but it knows some. On the board of a
+ *   sample step it answers with that step, the first one when several
+ *   samples share a board. A fixture that comes with its `steps`, as every
+ *   one of the three-hand game does, can be played by hints from the givens
+ *   to the end: on each board of that game, with the notes that the player
+ *   sends, the answer is the next step. An entry that the steps have not made
+ *   yet leads off that path. On every other board the answer is `stuck`. Pass
+ *   `steps` or `hint` in the options to script other answers.
  */
 export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine {
   const served = (options.fixtures ?? allFixtures).filter(
@@ -109,18 +183,21 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
     const games: GameInfo[] = [];
     for (const fixture of served) {
       const { rules, size } = fixture.puzzle;
+      const style = fixture.style ?? "mixed";
       let game = games.find((item) => item.rules.hands === rules.hands);
       if (!game) games.push((game = { rules: { ...rules }, sizes: [] }));
       let sizeInfo = game.sizes.find((item) => item.size === size);
-      if (!sizeInfo) {
-        game.sizes.push((sizeInfo = { size, styles: [{ style: "mixed", difficulties: [] }] }));
-      }
-      const difficulties = sizeInfo.styles[0]?.difficulties ?? [];
+      if (!sizeInfo) game.sizes.push((sizeInfo = { size, styles: [] }));
+      let styleInfo = sizeInfo.styles.find((item) => item.style === style);
+      if (!styleInfo) sizeInfo.styles.push((styleInfo = { style, difficulties: [] }));
+      const { difficulties } = styleInfo;
       if (!difficulties.includes(fixture.difficulty)) difficulties.push(fixture.difficulty);
     }
     for (const game of games) {
+      if (game.rules.hands === 3) game.techniques = ladder(THREE_HAND_LADDER);
       game.sizes.sort((a, b) => a.size - b.size);
       for (const { styles } of game.sizes) {
+        styles.sort((a, b) => STYLES.indexOf(a.style) - STYLES.indexOf(b.style));
         for (const { difficulties } of styles) {
           difficulties.sort((a, b) => DIFFICULTIES.indexOf(a) - DIFFICULTIES.indexOf(b));
         }
@@ -130,7 +207,7 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
     return {
       engineVersion: "0.0.0-fixtures",
       generatorVersion: 0,
-      techniques: LADDER.map(([technique, difficulty]) => ({ technique, difficulty })),
+      techniques: ladder(TWO_HAND_LADDER),
       games,
     };
   };
@@ -141,10 +218,10 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
     }
     const style = request.style ?? "mixed";
     const candidates = served.filter(
-      ({ puzzle, difficulty }) =>
+      ({ puzzle, difficulty, style: own = "mixed" }) =>
         puzzle.rules.hands === request.rules.hands &&
         puzzle.size === request.size &&
-        style === "mixed" &&
+        own === style &&
         (request.difficulty === undefined || difficulty === request.difficulty),
     );
     const fixture = candidates[Number(BigInt(request.seed) % BigInt(candidates.length || 1))];
@@ -172,8 +249,8 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
 
   const hint = (puzzle: Puzzle, board: Board): Hint | Promise<Hint> => {
     if (options.hint) return options.hint(puzzle, board);
-    if (puzzle.rules.hands !== 2) {
-      throw createEngineError("unsupported", "hints cover the two-hand game only");
+    if (board.notes !== undefined && !validNotes(puzzle, board.notes)) {
+      throw createEngineError("invalid-request", "the notes do not fit the board");
     }
     const fixture = (options.fixtures ?? allFixtures).find((item) => poses(item, puzzle));
     if (!fixture) throw createEngineError("unsupported", "the puzzle is not one of the fixtures");
@@ -192,7 +269,8 @@ export function createFixtureEngine(options: FixtureEngineOptions = {}): Engine 
     const sample = (options.steps ?? allSampleSteps).find(
       (item) => sameJson(item.fixture.puzzle, fixture.puzzle) && sameJson(item.cells, board.cells),
     );
-    return sample ? { kind: "step", step: structuredClone(sample.step) } : { kind: "stuck" };
+    const step = sample?.step ?? stepOnPath(fixture, board);
+    return step ? { kind: "step", step: structuredClone(step) } : { kind: "stuck" };
   };
 
   return {

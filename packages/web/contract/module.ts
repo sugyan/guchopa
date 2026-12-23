@@ -8,24 +8,30 @@ import type {
   EngineInfo,
   GenerateRequest,
   GenerateResult,
+  Hand,
   Hint,
   Puzzle,
 } from "guchopa-player";
 import { readFileSync } from "node:fs";
-import { generate, hint, info, initSync } from "../src/engine/pkg/guchopa_wasm.js";
+import { generate, hint, info, initSync, solve } from "../src/engine/pkg/guchopa_wasm.js";
 import type { EngineModule } from "../src/engine/serve.js";
 
 const BYTES = new URL("../src/engine/pkg/guchopa_wasm_bg.wasm", import.meta.url);
 
 let started = false;
 
+/** Every function of the module: those that the worker of the app calls, and `solve`. */
+export interface WholeModule extends EngineModule {
+  solve(request: unknown): unknown;
+}
+
 /** The functions of the module as it exports them: values in, values out. */
-export function loadModule(): EngineModule {
+export function loadModule(): WholeModule {
   if (!started) {
     initSync({ module: readFileSync(BYTES) });
     started = true;
   }
-  return { info, generate, hint };
+  return { info, generate, hint, solve };
 }
 
 /** The calls of the module with the types that the engine contract gives them. */
@@ -33,6 +39,7 @@ export interface DirectEngine {
   info(): EngineInfo;
   generate(request: GenerateRequest): GenerateResult;
   hint(puzzle: Puzzle, board: BoardState): Hint;
+  solve(puzzle: Puzzle): Hand[][];
 }
 
 /**
@@ -47,5 +54,6 @@ export function loadEngine(): DirectEngine {
     info: () => module.info() as EngineInfo,
     generate: (request) => module.generate(request) as GenerateResult,
     hint: (puzzle, board) => module.hint({ puzzle, board }) as Hint,
+    solve: (puzzle) => module.solve({ puzzle }) as Hand[][],
   };
 }

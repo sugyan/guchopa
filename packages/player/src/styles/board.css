@@ -131,6 +131,61 @@
   }
 
   /*
+   * The hands that an empty cell can still take are drawn small, each in a
+   * place of its own: rock at the lower left, paper above the middle and
+   * scissors at the lower right. The signs lie on the middle of the borders
+   * and stay clear of all three.
+   */
+  .guchopa-player .guchopa-note {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand {
+    inset: auto;
+    width: 42%;
+    height: 42%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand[data-hand="0"] {
+    bottom: 6%;
+    left: 6%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand[data-hand="1"] {
+    top: 13%;
+    left: 29%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-hand[data-hand="2"] {
+    right: 6%;
+    bottom: 6%;
+  }
+
+  .guchopa-player .guchopa-note .guchopa-glyph {
+    width: 100%;
+    height: 100%;
+  }
+
+  /*
+   * A hand that is ruled out has a line through it and keeps its full colour:
+   * it is as small as the others and lies on a highlighted cell most of the
+   * time, where a paler one would be hard to make out. The line is a border,
+   * which forced colours keep, and a thin gap on either side cuts it out of
+   * the hand.
+   */
+  .guchopa-player .guchopa-hand[data-struck]::after {
+    content: "";
+    position: absolute;
+    inset-inline: -4%;
+    top: calc(50% - 1px);
+    border-top: 2px solid var(--guchopa-color-text);
+    box-shadow: 0 0 0 0.5px var(--guchopa-color-cell);
+    transform: rotate(-38deg);
+  }
+
+  /*
    * A cell that takes part in a rule violation is hatched and outlined, so
    * the mark does not depend on colour.
    */
@@ -193,6 +248,35 @@
     );
     outline: 2px dashed var(--guchopa-color-hint);
     outline-offset: -2px;
+  }
+
+  /*
+   * The cell whose hand a what-if assumes has a border of two lines and a
+   * question mark in its corner, whatever else a frame says about it.
+   */
+  .guchopa-player .guchopa-cell[data-assumed] {
+    border-color: transparent;
+    /* Inside the cell, or the frame of the board would cut it off at its edge. */
+    outline: 4px double var(--guchopa-color-hint);
+    outline-offset: -4px;
+  }
+
+  .guchopa-player .guchopa-cell-assumed {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: clamp(0.75rem, 34%, 1.25rem);
+    aspect-ratio: 1;
+    border-radius: 22%;
+    background: var(--guchopa-color-hint);
+    color: var(--guchopa-color-bg);
+    pointer-events: none;
+  }
+
+  .guchopa-player .guchopa-cell-assumed svg {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 
   /* The number of a cell along a marked line, in its corner. */

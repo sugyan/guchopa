@@ -4,10 +4,15 @@ export type { PuzzleAppProps } from "./components/PuzzleApp.js";
 export { Player } from "./components/Player.js";
 export type { PlayerProps, RuleFeedback, SolveResult } from "./components/Player.js";
 export { Board } from "./components/Board.js";
-export type { BoardHandle, BoardHighlight, BoardProps } from "./components/Board.js";
+export type {
+  BoardHandle,
+  BoardHighlight,
+  BoardProps,
+  CellCandidates,
+} from "./components/Board.js";
 export { HintPanel } from "./components/HintPanel.js";
 export type { HintPanelHandle, HintPanelProps } from "./components/HintPanel.js";
-export { hasHowToPlay, HowToPlay } from "./components/HowToPlay.js";
+export { HowToPlay } from "./components/HowToPlay.js";
 export type { HowToPlayProps } from "./components/HowToPlay.js";
 export type { Theme } from "./components/root.js";
 
@@ -20,38 +25,56 @@ export type {
   CellDescription,
   CellPair,
   HandCount,
+  HandWin,
+  HintBar,
   HintCappedPair,
+  HintExclusion,
   HintFlaw,
+  HintLink,
   HintSign,
+  HintWay,
+  HintWays,
   HelpMessages,
   HintMessages,
   HintPlacement,
   Messages,
+  PaletteMessages,
   SignRelation,
+  ThreeHandHintMessages,
 } from "./messages.js";
 
 // Hints: a step of the engine as frames for staged disclosure.
-export { hasHints, hintFrames, stuckFrame } from "./hint/frames.js";
+export { hintFrames, stuckFrame } from "./hint/frames.js";
 export type {
   HintCompletion,
   HintContext,
+  HintFit,
   HintFrame,
   HintFrameKind,
   HintPiece,
-} from "./hint/frames.js";
+  HintUnit,
+  HintUnitWay,
+} from "./hint/frame.js";
 
-// The game state, for hosts that build their own player around the board.
+// The game state, for hosts that build their own player around the board and for
+// those that replay a game from what `Player` reports through `onAction`.
 export {
   createGame,
   CYCLE_MERGE_MS,
+  entryRefusal,
   findMistakes,
   gameReducer,
   hasEntries,
+  hasNotes,
   isGiven,
   MAX_HISTORY,
   revealTarget,
+  sameBoard,
   toBoard,
 } from "./state/reducer.js";
+export type { EntryRefusal, GameOptions } from "./state/reducer.js";
+export { handsOf, noteRefusal, shownNote, shownNotes } from "./state/notes.js";
+export type { NoteRefusal } from "./state/notes.js";
 export type {
   Assists,
   CycleRun,
@@ -78,6 +101,8 @@ export type {
   EngineError,
   EngineErrorCode,
   EngineInfo,
+  Excluded,
+  Exclusion,
   GameInfo,
   GenerateRequest,
   GenerateResult,
@@ -95,6 +120,11 @@ export type {
   Style,
   StyleInfo,
   Technique,
+  ThreeHandReason,
+  ThreeHandTechnique,
+  TwoHandTechnique,
+  Unit,
+  UnitState,
   Violation,
   Witness,
 } from "./engine/types.js";

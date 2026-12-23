@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
-import type { HintFrame, HintPiece } from "../hint/frames.js";
+import type { Hand } from "../engine/types.js";
+import type { HintFrame, HintPiece } from "../hint/frame.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
@@ -39,6 +40,65 @@ export interface HintPanelProps {
   ref?: Ref<HintPanelHandle> | undefined;
 }
 
+/** One hand in a list of the panel, or the place of a cell that holds none. */
+function Slot({
+  hand,
+  symbols,
+  placed = false,
+  agreeing = false,
+}: {
+  hand: Hand | null;
+  symbols: SymbolSet;
+  placed?: boolean;
+  agreeing?: boolean;
+}) {
+  return (
+    <span
+      className="guchopa-hint-slot"
+      data-placed={placed || undefined}
+      data-agreeing={agreeing || undefined}
+    >
+      {hand !== null && (
+        <span className="guchopa-hand" data-hand={hand}>
+          {symbols.hands[hand].render()}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Ways to fill a line, one row of hands for each. */
+function Rows({
+  rows,
+  symbols,
+  isPlaced,
+  isAgreeing = () => false,
+}: {
+  rows: readonly { hands: readonly (Hand | null)[]; label: string }[];
+  symbols: SymbolSet;
+  isPlaced: (position: number) => boolean;
+  isAgreeing?: (position: number) => boolean;
+}) {
+  const size = Math.max(0, ...rows.map((row) => row.hands.length));
+  return (
+    <div className="guchopa-hint-completions" style={customProperties({ "--guchopa-n": size })}>
+      {rows.map((row, index) => (
+        <div key={index} className="guchopa-hint-completion" role="img" aria-label={row.label}>
+          {row.hands.map((hand, position) => (
+            <Slot
+              key={position}
+              hand={hand}
+              symbols={symbols}
+              placed={isPlaced(position)}
+              agreeing={isAgreeing(position)}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
   switch (piece.kind) {
     case "text":
@@ -53,29 +113,55 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
           ))}
         </ul>
       );
-    case "completions": {
-      const size = Math.max(0, ...piece.rows.map((row) => row.hands.length));
+    case "completions":
       return (
-        <div className="guchopa-hint-completions" style={customProperties({ "--guchopa-n": size })}>
-          {piece.rows.map((row, index) => (
-            <div key={index} className="guchopa-hint-completion" role="img" aria-label={row.label}>
-              {row.hands.map((hand, position) => (
-                <span
-                  key={position}
-                  className="guchopa-hint-slot"
-                  data-placed={piece.placed.includes(position) || undefined}
-                  data-agreeing={piece.agreeing.includes(position) || undefined}
+        <Rows
+          rows={piece.rows}
+          symbols={symbols}
+          isPlaced={(position) => piece.placed.includes(position)}
+          isAgreeing={(position) => piece.agreeing.includes(position)}
+        />
+      );
+    case "fits":
+      return (
+        <Rows
+          rows={piece.rows}
+          symbols={symbols}
+          isPlaced={(position) => piece.placed.includes(position)}
+        />
+      );
+    case "units":
+      return (
+        <div className="guchopa-hint-units">
+          {piece.units.map((unit, index) => (
+            <div key={index} className="guchopa-hint-unit" role="group" aria-label={unit.name}>
+              <span className="guchopa-hint-unit-name" aria-hidden="true">
+                {unit.name}
+              </span>
+              {unit.ways.map((way, at) => (
+                <div
+                  key={at}
+                  className="guchopa-hint-way"
+                  role="img"
+                  aria-label={way.label}
+                  data-status={way.status}
                 >
-                  <span className="guchopa-hand" data-hand={hand}>
-                    {symbols.hands[hand].render()}
-                  </span>
-                </span>
+                  {way.hands.map((hand, position) => (
+                    <Slot
+                      key={position}
+                      hand={hand}
+                      symbols={symbols}
+                      // The number counts these, and the other hands step back.
+                      placed={hand !== piece.hand}
+                    />
+                  ))}
+                  <span className="guchopa-hint-count">{way.count}</span>
+                </div>
               ))}
             </div>
           ))}
         </div>
       );
-    }
   }
 }
 

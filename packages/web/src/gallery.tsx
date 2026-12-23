@@ -9,13 +9,21 @@
  * Query parameters: `view` (player, hint, stuck, highlight, large, app),
  * `fixture` (a name from the fixtures), `sample` (a name from the sample
  * steps, for the hint view), `theme` (light, dark), `symbols` (hands,
- * letters), `feedback` (live, check) and `placement` (below, beside: where
- * the hint panel goes).
+ * letters), `feedback` (live, check), `placement` (below, beside: where
+ * the hint panel goes) and `candidates` (off, on: whether a three-hand puzzle
+ * starts with automatic candidates).
  *
- * The hint view shows a player on the board of a sample step; its Hint
- * button, or the H key, opens that step. The stuck view shows a player whose
- * engine never finds a step. In the player view the engine answers with a
- * sample step where one is known for the board.
+ * The player view has links to all fixtures. Those of the three-hand game
+ * come with every step from the givens to the solution, so the engine has the
+ * next step on each board of a game that follows them.
+ *
+ * The hint view shows a player on the board of a sample step of the two-hand
+ * game; its Hint button, or the H key, opens that step. A sample of the
+ * three-hand game can rest on notes, which a player starts without, so the
+ * view shows its board and the hint panel by themselves, with the hint open;
+ * `frame` is the frame to start with, counted from one. The stuck view shows
+ * a player whose engine never finds a step. In the player view the engine
+ * answers with a sample step where one is known for the board.
  *
  * The app view shows `PuzzleApp`. With `offer=full` its engine claims to
  * offer both games in many sizes, styles and difficulties, and serves the
@@ -27,10 +35,13 @@
  */
 import {
   Board,
+  HintPanel,
   Player,
   PuzzleApp,
   createEngineError,
+  defaultMessages,
   handSymbols,
+  hintFrames,
   letterSymbols,
   type Difficulty,
   type Engine,
@@ -47,8 +58,10 @@ import {
   fixtures,
   samplePuzzle,
   sampleSteps,
+  threeHandSampleSteps,
+  type SampleStep,
 } from "guchopa-player/testing";
-import { StrictMode, type CSSProperties } from "react";
+import { StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "guchopa-player/styles.css";
 
@@ -61,14 +74,16 @@ function choice<T extends string>(name: string, options: readonly T[], fallback:
 
 const view = choice("view", ["player", "hint", "stuck", "highlight", "large", "app"], "player");
 const fixtureName = choice("fixture", Object.keys(fixtures) as (keyof typeof fixtures)[], "easy6");
-const sampleNames = Object.keys(sampleSteps) as (keyof typeof sampleSteps)[];
+const samples = { ...sampleSteps, ...threeHandSampleSteps };
+const sampleNames = Object.keys(samples) as (keyof typeof samples)[];
 const sampleName = choice("sample", sampleNames, "pair");
-const sample = sampleSteps[sampleName];
+const sample: SampleStep = samples[sampleName];
 const theme = choice<Theme>("theme", ["auto", "light", "dark"], "auto");
 const symbols =
   choice("symbols", ["hands", "letters"], "hands") === "hands" ? handSymbols : letterSymbols;
 const feedback = choice<RuleFeedback>("feedback", ["live", "check"], "live");
 const placement = choice("placement", ["below", "beside"], "below");
+const candidates = choice("candidates", ["off", "on"], "off") === "on";
 const fixture = view === "hint" ? sample.fixture : fixtures[fixtureName];
 const offer = choice("offer", ["fixtures", "full"], "fixtures");
 const fail = choice(
@@ -91,22 +106,30 @@ const menu: CSSProperties = {
   font: "0.8125rem system-ui, sans-serif",
 };
 
-/** Links to the hint view of every sample step, in the settings of this page. */
-function SampleMenu() {
+/** Links to this page with another value for one parameter, for everything that has a name. */
+function Menu<T extends string>({
+  parameter,
+  items,
+  current,
+}: {
+  parameter: string;
+  items: Record<T, { name: string }>;
+  current: T;
+}) {
   return (
     <ul style={menu}>
-      {sampleNames.map((name) => {
+      {(Object.keys(items) as T[]).map((key) => {
         const target = new URLSearchParams(query);
-        target.set("view", "hint");
-        target.set("sample", name);
+        target.set("view", view);
+        target.set(parameter, key);
         return (
-          <li key={name}>
+          <li key={key}>
             <a
               href={`?${target.toString()}`}
-              aria-current={name === sampleName ? "page" : undefined}
-              style={{ color: "inherit", fontWeight: name === sampleName ? 700 : 400 }}
+              aria-current={key === current ? "page" : undefined}
+              style={{ color: "inherit", fontWeight: key === current ? 700 : 400 }}
             >
-              {sampleSteps[name].name}
+              {items[key].name}
             </a>
           </li>
         );
@@ -226,6 +249,41 @@ function pattern(size: number): { puzzle: Puzzle; cells: Hand[][] } {
   };
 }
 
+/** The board of a sample step with its notes, and the hint panel with its frames. */
+function SampleHint({ fixture: { puzzle }, cells, notes, step }: SampleStep) {
+  const frames = hintFrames(step, { puzzle, cells, symbols, messages: defaultMessages });
+  const [index, setIndex] = useState(Number(query.get("frame") ?? 1) - 1);
+  const frame = frames[index];
+  return (
+    <div className="guchopa-player guchopa-game" data-theme={theme === "auto" ? undefined : theme}>
+      <div className="guchopa-stage">
+        <Board
+          puzzle={puzzle}
+          cells={cells}
+          notes={notes?.map((row) =>
+            row.map((hands) => hands.reduce<number>((mask, hand) => mask | (1 << hand), 0)),
+          )}
+          marks={frame?.marks}
+          highlight={frame?.highlight}
+          symbols={symbols}
+        />
+        <HintPanel
+          frames={frames}
+          index={index}
+          onIndexChange={setIndex}
+          onApply={() => {
+            setIndex(0);
+          }}
+          onClose={() => {
+            setIndex(0);
+          }}
+          symbols={symbols}
+        />
+      </div>
+    </div>
+  );
+}
+
 function Gallery() {
   if (galleryApp !== null) {
     return (
@@ -277,6 +335,15 @@ function Gallery() {
     );
   }
   if (view === "hint") {
+    const menu = <Menu parameter="sample" items={samples} current={sampleName} />;
+    if (sample.fixture.puzzle.rules.hands === 3) {
+      return (
+        <>
+          <SampleHint {...sample} />
+          {menu}
+        </>
+      );
+    }
     return (
       <>
         <Player
@@ -288,22 +355,26 @@ function Gallery() {
           symbols={symbols}
           ruleFeedback={feedback}
         />
-        <SampleMenu />
+        {menu}
       </>
     );
   }
   return (
-    <Player
-      puzzle={fixture.puzzle}
-      solution={fixture.solution}
-      difficulty={fixture.difficulty}
-      engine={view === "stuck" ? stuckEngine : engine}
-      hintPlacement={placement}
-      onNewPuzzle={() => undefined}
-      theme={theme}
-      symbols={symbols}
-      ruleFeedback={feedback}
-    />
+    <>
+      <Player
+        puzzle={fixture.puzzle}
+        solution={fixture.solution}
+        difficulty={fixture.difficulty}
+        engine={view === "stuck" ? stuckEngine : engine}
+        hintPlacement={placement}
+        onNewPuzzle={() => undefined}
+        autoCandidates={candidates}
+        theme={theme}
+        symbols={symbols}
+        ruleFeedback={feedback}
+      />
+      <Menu parameter="fixture" items={fixtures} current={fixtureName} />
+    </>
   );
 }
 

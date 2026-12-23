@@ -6,6 +6,7 @@ import { deductionsOf } from "../engine/deductions.js";
 import { createEngineError } from "../engine/errors.js";
 import type { Board, Engine, Hint, Puzzle, Step } from "../engine/types.js";
 import { defaultMessages } from "../messages.js";
+import { createGame, gameReducer } from "../state/reducer.js";
 import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
 import { samplePuzzle, sampleSteps, type SampleStep } from "../testing/steps.js";
@@ -358,6 +359,22 @@ describe("a step", () => {
     await user.click(cellAt(0, 3));
     await user.keyboard("p");
     expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 1 } });
+  });
+
+  it("marks the assumed cell in every frame of a what-if, and no other cell", async () => {
+    const { user } = setupSample(sampleSteps.whatIfTriple);
+    const { reason } = sampleSteps.whatIfTriple.step;
+    if (reason.kind !== "what-if") throw new Error("not a what-if");
+    expect(marked("data-assumed")).toEqual([]);
+    await user.click(button("Hint"));
+    await panel();
+    for (;;) {
+      expect(marked("data-assumed")).toEqual([`${reason.cell.row},${reason.cell.col}`]);
+      if (screen.queryByRole("button", { name: "Next" }) === null) break;
+      await user.click(button("Next"));
+    }
+    await user.click(button("Close"));
+    expect(marked("data-assumed")).toEqual([]);
   });
 
   it("shows the contradiction of a what-if on the board", async () => {
@@ -956,29 +973,144 @@ describe("a failing engine", () => {
 });
 
 describe("a three-hand puzzle", () => {
-  it("has no hints, whatever the engine would answer", async () => {
-    for (const answer of [
-      { kind: "stuck" },
-      { kind: "solved" },
-      { kind: "mistakes", cells: [{ row: 0, col: 0 }] },
-      { kind: "step", step: sampleSteps.pair.step },
-    ] satisfies Hint[]) {
-      const hint = vi.fn<Engine["hint"]>(() => Promise.resolve(answer));
-      const { user, unmount } = setup(threeHands6, { engine: { hint } });
-      await user.click(button("Hint"));
-      expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
-      // The player does not ask for what it could not show.
-      expect(hint).not.toHaveBeenCalled();
-      expect(closed()).toBe(true);
-      expect(button("Hint")).not.toHaveAttribute("aria-busy");
-      unmount();
+  const { threeSignsHard6, threeMixedMedium6 } = fixtures;
+
+  /** The hands that a cell draws small, those crossed out with an x. */
+  function small(row: number, col: number): string {
+    return Array.from(
+      cellAt(row, col).querySelectorAll(".guchopa-note .guchopa-hand"),
+      (hand) =>
+        `${hand.getAttribute("data-hand") ?? ""}${hand.hasAttribute("data-struck") ? "x" : ""}`,
+    ).join(" ");
+  }
+
+  /** Asks for a hint and goes through its frames up to the last one. */
+  async function openToTheEnd() {
+    fireEvent.click(button("Hint"));
+    await panel();
+    while (screen.queryByRole("button", { name: "Next" }) !== null) {
+      fireEvent.click(button("Next"));
     }
+  }
+
+  it("draws the candidates that a frame speaks of, and crosses out what it rules out", async () => {
+    // Two cells of a line take the last places of a hand.
+    const { steps = [] } = threeMixedMedium6;
+    const at = steps.findIndex(({ technique }) => technique === "last-place");
+    const before = steps
+      .slice(0, at)
+      .reduce(
+        (state, { actions }) => gameReducer(state, { type: "applyHint", actions }),
+        createGame(threeMixedMedium6.puzzle, threeMixedMedium6.solution),
+      );
+    const puzzle = { ...threeMixedMedium6.puzzle, givens: before.cells.map((row) => [...row]) };
+    const step = steps[at];
+    if (step?.reason.kind !== "last-place") throw new Error("the step is no last-place");
+    const { user } = setup(
+      { ...threeMixedMedium6, puzzle },
+      { engine: answering({ kind: "step", step }) },
+    );
+    await user.click(button("Hint"));
+    expect(await panel()).toHaveTextContent("Where can they go?");
+    await user.click(button("Next"));
+    const { hand, blocked } = step.reason;
+    for (const { cell } of blocked) expect(small(cell.row, cell.col)).toBe(`${hand}x`);
+    for (const { cell } of step.actions) expect(small(cell.row, cell.col)).toBe(`${hand}`);
+    await user.click(button("Next"));
+    expect(ghosts()).toEqual(step.actions.map(({ cell }) => `${cell.row},${cell.col}`));
   });
 
-  it("gets the same answer from the fixture engine", async () => {
-    const engine = createFixtureEngine();
-    await expect(
-      engine.hint(threeHands6.puzzle, { cells: threeHands6.puzzle.givens }),
-    ).rejects.toMatchObject({ code: "unsupported" });
+  it("previews an elimination, notes it in the cell and takes it back with one undo", async () => {
+    const [step] = threeSignsHard6.steps ?? [];
+    const cells = (step?.actions ?? []).map(({ cell, hand }) => ({ ...cell, hand }));
+    expect(cells.length).toBeGreaterThan(1);
+    setup(threeSignsHard6, { engine: createFixtureEngine() });
+    await openToTheEnd();
+    for (const { row, col, hand } of cells) {
+      // A cell without a note shows all hands for its preview.
+      expect(small(row, col)).toBe([0, 1, 2].map((h) => (h === hand ? `${h}x` : h)).join(" "));
+      expect(content(row, col)).toBe("empty");
+    }
+    fireEvent.click(button("Apply"));
+    expect(closed()).toBe(true);
+    const names = ["rock", "paper", "scissors"];
+    for (const { row, col, hand } of cells) {
+      const left = names.filter((_, h) => h !== hand).join(" and ");
+      expect(content(row, col)).toBe(`empty, candidates ${left}`);
+    }
+    fireEvent.click(button("Undo"));
+    for (const { row, col } of cells) expect(content(row, col)).toBe("empty");
+  });
+
+  it("counts a hint that follows an elimination, which fills no cell", async () => {
+    // The first two hints of this puzzle strike hands out and leave the hands as they are.
+    const { steps = [], solution } = threeSignsHard6;
+    const kinds = steps.slice(0, 2).flatMap(({ actions }) => actions.map(({ kind }) => kind));
+    expect(new Set(kinds)).toEqual(new Set(["eliminate"]));
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    setup(threeSignsHard6, { engine: createFixtureEngine(), onSolved });
+    await openToTheEnd();
+    // The same hint once more is no new one.
+    fireEvent.click(button("Close"));
+    await openToTheEnd();
+    fireEvent.click(button("Apply"));
+    await openToTheEnd();
+    fireEvent.click(button("Apply"));
+    solution.forEach((row, r) => {
+      row.forEach((hand, c) => {
+        if (threeSignsHard6.puzzle.givens[r]?.[c] !== null) return;
+        fireEvent.focus(cellAt(r, c));
+        fireEvent.keyDown(cellAt(r, c), { key: `${hand + 1}` });
+      });
+    });
+    expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 2 } });
+    // Two hints and a whole board of entries take a second or two, and several
+    // times that on a busy machine.
+  }, 30_000);
+
+  it.each([false, true])(
+    "is played by hints from the givens to the end, with automatic candidates: %s",
+    async (autoCandidates) => {
+      const onSolved = vi.fn<(result: SolveResult) => void>();
+      const engine = createFixtureEngine();
+      setup(threeSignsHard6, { engine, autoCandidates, onSolved });
+      const { steps = [] } = threeSignsHard6;
+      for (const { technique } of steps) {
+        fireEvent.click(button("Hint"));
+        const { name } = defaultMessages.hints.technique[technique];
+        expect(await panel()).toHaveTextContent(name);
+        while (screen.queryByRole("button", { name: "Next" }) !== null) {
+          fireEvent.click(button("Next"));
+        }
+        fireEvent.click(button("Apply"));
+      }
+      expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: steps.length } });
+      expect(marked("data-conflict")).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("asks the engine and says so when that has no hints for the game", async () => {
+    const hint = vi.fn<Engine["hint"]>(() =>
+      Promise.reject(createEngineError("unsupported", "two hands only")),
+    );
+    const { user } = setup(threeHands6, { engine: { hint } });
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
+    });
+    expect(hint).toHaveBeenCalledTimes(1);
+    expect(closed()).toBe(true);
+  });
+
+  it("never explains a step of the other game", async () => {
+    const { user } = setup(threeHands6, {
+      engine: answering({ kind: "step", step: sampleSteps.pair.step }),
+    });
+    await user.click(button("Hint"));
+    await waitFor(() => {
+      expect(status()).toHaveTextContent("Hints are not available for this puzzle.");
+    });
+    expect(closed()).toBe(true);
   });
 });

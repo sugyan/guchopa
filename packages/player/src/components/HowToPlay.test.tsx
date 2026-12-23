@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { defaultMessages } from "../messages.js";
 import { letterSymbols } from "../symbols/letters.js";
-import { hasHowToPlay, HowToPlay, type HowToPlayProps } from "./HowToPlay.js";
+import { HowToPlay, type HowToPlayProps } from "./HowToPlay.js";
 
 function setup(overrides: Partial<HowToPlayProps> = {}, strict = false) {
   const props = { rules: { hands: 2 } as const, onClose: vi.fn<() => void>(), ...overrides };
@@ -75,11 +75,27 @@ describe("HowToPlay", () => {
   });
 
   it("leaves out what the player does not offer", () => {
-    setup({ hints: false, liveFeedback: false });
-    const text = dialog().textContent;
+    const { unmount } = setup({ hints: false, liveFeedback: false });
+    let text = dialog().textContent;
     expect(text).not.toContain("Hint explains");
     expect(text).not.toContain("are marked while you play");
     expect(text).toContain("Check marks every entry");
+    unmount();
+
+    setup({ checks: false, hints: false });
+    text = dialog().textContent;
+    expect(text).not.toContain("Check marks every entry");
+    expect(text).toContain("are marked while you play");
+  });
+
+  it("has no heading for help where there is none", () => {
+    setup({ checks: false, hints: false, liveFeedback: false });
+    const headings = within(dialog()).getAllByRole("heading");
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "How to play",
+      "Rules",
+      "Playing",
+    ]);
   });
 
   it("starts with the focus on its text, which the keyboard can scroll", () => {
@@ -149,17 +165,55 @@ describe("HowToPlay", () => {
   });
 });
 
-describe("a game without a description", () => {
-  it("is known beforehand", () => {
-    expect(hasHowToPlay({ hands: 2 })).toBe(true);
-    expect(hasHowToPlay({ hands: 3 })).toBe(false);
+describe("the three-hand game", () => {
+  const rules = { hands: 3 } as const;
+
+  it("has its rules, with pictures of its own boards", () => {
+    const { container } = setup({ rules });
+    expect(dialog()).toHaveTextContent("Fill every cell with rock, paper or scissors.");
+    const items = within(dialog()).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[2]).toHaveTextContent(
+      "paper beats rock, scissors beats paper and rock beats scissors",
+    );
+    expect(within(dialog()).getAllByRole("img")).toHaveLength(3);
+    expect(container.querySelectorAll(".guchopa-sign")).toHaveLength(5);
+    expect(container.querySelectorAll(".guchopa-sign[data-broken]")).toHaveLength(0);
   });
 
-  it("is refused with an error instead of a wrong explanation", () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(() => render(<HowToPlay rules={{ hands: 3 }} onClose={() => undefined} />)).toThrow(
-      "There is no description of the game with 3 hands.",
-    );
-    quiet.mockRestore();
+  it("explains the palette, the notes, the automatic candidates and their keys", () => {
+    setup({ rules });
+    const text = dialog().textContent;
+    expect(text).toContain("select it, then press a hand under the board");
+    expect(text).not.toContain("to change it: empty");
+    expect(text).toContain("rock on the left, paper in the middle and scissors on the right");
+    // The names of the switches as the palette has them.
+    const { palette } = defaultMessages;
+    expect(text).toContain(`Turn ${palette.notes} on`);
+    expect(text).toContain(`Turn ${palette.autoCandidates} on`);
+    expect(text).toContain("1 or R for rock, 2 or P for paper, 3 or S for scissors");
+    expect(text).toContain("N turns Notes on and off");
+  });
+
+  it("says what a hint does that rules a hand out", () => {
+    setup({ rules });
+    expect(dialog()).toHaveTextContent("Hint explains");
+    expect(dialog()).toHaveTextContent("writes the hands that are left as a note");
+  });
+
+  it("does not speak of checks and hints without them", () => {
+    const { unmount } = setup({ rules, hints: false });
+    expect(dialog()).not.toHaveTextContent(/Hint explains|as a note/);
+    expect(dialog()).toHaveTextContent("Check marks every entry");
+    unmount();
+
+    setup({ rules, checks: false, hints: false });
+    expect(dialog()).not.toHaveTextContent(/Check marks|Hint explains|as a note/);
+    expect(dialog()).toHaveTextContent("Turn Notes on");
+  });
+
+  it("leaves the palette out of the description of the two-hand game", () => {
+    setup();
+    expect(dialog()).not.toHaveTextContent(/Notes|as a note|candidates|under the board/);
   });
 });

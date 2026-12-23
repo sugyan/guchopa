@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Engine, GenerateResult } from "guchopa-player";
-import { createFixtureEngine, fixtures } from "guchopa-player/testing";
+import { allFixtures, createFixtureEngine, fixtures } from "guchopa-player/testing";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
@@ -155,7 +155,7 @@ describe("the start", () => {
     await user.click(button("Generate"));
     await board(6);
     expect(screen.queryByText(UNREADABLE)).toBeNull();
-    expect(address()).toBe("/?size=6&style=mixed&seed=4");
+    expect(address()).toBe("/?size=6&difficulty=easy&style=mixed&seed=4");
     expect(added()).toBe(1);
 
     await user.click(button("New puzzle"));
@@ -192,15 +192,34 @@ describe("the start", () => {
     expect(added()).toBe(0);
   });
 
-  it("drops a difficulty that the size of a link does not offer", async () => {
+  it("takes the nearest difficulty for one that the size of a link does not offer", async () => {
     const { added } = visit("/?size=4&difficulty=master&seed=5");
     await board(4);
-    expect(address()).toBe("/?size=4&style=mixed&seed=5");
+    expect(address()).toBe("/?size=4&difficulty=easy&style=mixed&seed=5");
+    expect(added()).toBe(0);
+  });
+
+  it("shows the three-hand game of a link where the engine has it", async () => {
+    const engine = engineWithSeeds();
+    const generate = vi.spyOn(engine, "generate");
+    const { added } = visit("/?hands=3&size=9&difficulty=hard&style=classic&seed=5", engine);
+    await board(9);
+    expect(generate).toHaveBeenCalledWith({
+      rules: { hands: 3 },
+      size: 9,
+      seed: "5",
+      difficulty: "hard",
+      style: "classic",
+    });
+    expect(givens()).toBe(count(fixtures.threeClassicHard9.puzzle.givens));
+    expect(address()).toBe("/?hands=3&size=9&difficulty=hard&style=classic&seed=5");
     expect(added()).toBe(0);
   });
 
   it("shows the game that the engine has in place of the three-hand game of a link", async () => {
-    const engine = engineWithSeeds();
+    // The real engine offers the two-hand game only.
+    const twoHands = allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 2);
+    const engine = createFixtureEngine({ fixtures: twoHands });
     const generate = vi.spyOn(engine, "generate");
     const { added } = visit("/?hands=3&size=6&seed=5", engine);
     await board(6);
@@ -315,7 +334,7 @@ describe("the address", () => {
     await form();
     await user.click(button("Generate"));
     await board(6);
-    expect(address()).toBe("/guchopa/?size=6&style=mixed&seed=2");
+    expect(address()).toBe("/guchopa/?size=6&difficulty=easy&style=mixed&seed=2");
     await user.click(button("New puzzle"));
     expect(address()).toBe("/guchopa/");
   });
@@ -364,6 +383,7 @@ describe("the title of the page", () => {
   it("follows the puzzles and the form through the history", async () => {
     const { user } = visit("/", engineWithSeeds("0", "1"));
     await form();
+    await user.click(screen.getByRole("radio", { name: "Any" }));
     await user.click(button("Generate"));
     await board(6);
     // No difficulty was asked for: the title has the one that the puzzle was rated.
@@ -398,7 +418,7 @@ describe("going back and forward", () => {
     await user.click(screen.getByRole("radio", { name: /^4\s×\s4$/ }));
     await user.click(button("Generate"));
     await board(4);
-    expect(address()).toBe("/?size=4&style=mixed&seed=1");
+    expect(address()).toBe("/?size=4&difficulty=easy&style=mixed&seed=1");
     expect(generate).toHaveBeenCalledTimes(2);
 
     await travel("back");
@@ -408,13 +428,14 @@ describe("going back and forward", () => {
 
     await travel("back");
     await board(6);
-    expect(address()).toBe("/?size=6&style=mixed&seed=0");
+    expect(address()).toBe("/?size=6&difficulty=easy&style=mixed&seed=0");
     expect(givens()).toBe(count(fixtures.easy6.puzzle.givens));
     expect(generate).toHaveBeenCalledTimes(3);
     expect(generate).toHaveBeenLastCalledWith({
       rules: { hands: 2 },
       size: 6,
       seed: "0",
+      difficulty: "easy",
       style: "mixed",
     });
 
@@ -428,7 +449,7 @@ describe("going back and forward", () => {
     await form();
     await travel("forward");
     await board(4);
-    expect(address()).toBe("/?size=4&style=mixed&seed=1");
+    expect(address()).toBe("/?size=4&difficulty=easy&style=mixed&seed=1");
   });
 
   it("adds no entries of its own while it follows the history", async () => {

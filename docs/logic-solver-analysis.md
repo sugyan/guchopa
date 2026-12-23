@@ -830,8 +830,9 @@ instead of 89.8 %.
 is an attempt under the cap master, and its rating is only known when the removal is over. The third
 table on comfort shows what that means. Of the puzzles of 6x6 with mixed clues that come out as easy
 or medium in this way, 91.7 % and 83.0 % are not comfortable, and 38.9 % and 20.2 % open fewer than
-three cells. With many signs hardly any of those of 6x6 is comfortable. The web app asks for no
-difficulty until the player chooses one, so these puzzles are played.
+three cells. With many signs hardly any of those of 6x6 is comfortable. The form of the web app
+therefore starts with the easiest difficulty, and these puzzles are played only by somebody who
+chooses "Any" there or follows a link without a difficulty.
 
 The tiers from hard on have no such condition. A board that needs a hard technique offers little
 else, so asking for a second place there would work against the tier. The table on

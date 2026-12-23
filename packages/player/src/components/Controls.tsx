@@ -11,7 +11,8 @@ export interface ControlsProps {
   onUndo: () => void;
   onRedo: () => void;
   onReset: () => void;
-  onCheck: () => void;
+  /** The Check button exists only when a handler is given. */
+  onCheck?: (() => void) | undefined;
   /** The Hint button exists only when a handler is given. */
   onHint?: (() => void) | undefined;
   canHint?: boolean | undefined;
@@ -35,7 +36,7 @@ function Arrow({ mirrored = false }: { mirrored?: boolean }) {
   );
 }
 
-/** The buttons under the board: undo, redo, reset, check and, if wanted, hint. */
+/** The buttons under the board: undo, redo, reset and, if wanted, check and hint. */
 export function Controls({
   messages,
   canUndo,
@@ -61,9 +62,11 @@ export function Controls({
       <Button disabled={!canReset} onPress={onReset}>
         {messages.reset}
       </Button>
-      <Button disabled={!canCheck} onPress={onCheck}>
-        {messages.check}
-      </Button>
+      {onCheck !== undefined && (
+        <Button disabled={!canCheck} onPress={onCheck}>
+          {messages.check}
+        </Button>
+      )}
       {onHint !== undefined && (
         <Button disabled={!canHint} busy={hintBusy} onPress={onHint}>
           {messages.hint}

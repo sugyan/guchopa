@@ -33,14 +33,15 @@ so that the mistake can be seen and corrected. Other parameters are ignored.
 
 A link that reads well but asks for something the engine does not offer leads to the nearest
 puzzle that it offers: the nearest size, mixed clues in place of a style that the size does not
-have, and any difficulty in place of one that the size and style do not offer, always with the
-seed of the link. The address is corrected in place, without a new entry of the history, so it
-says what is on show.
+have, and the hardest difficulty below one that the size and style do not offer, or the easiest
+one where none is below it, always with the seed of the link. The address is corrected in place,
+without a new entry of the history, so it says what is on show.
 
 A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
 be a rating that cannot be asked for with the size and style of the link: the engine lists the
 difficulties that it can aim at, and now and then a seed gives a puzzle that is harder than all
-of them. The badge and the title of the page show the rating; the address stays without one.
+of them. The badge and the title of the page show the rating; the address stays without one. The
+form starts with the easiest puzzles, so it makes such a link only for a visitor who chose "Any".
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
@@ -51,7 +52,9 @@ of the browser.
 ## The engine
 
 The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine
-is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `generate` and `hint`.
+is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `info`, `generate` and
+`hint`. None of the four exports of the module serves the three-hand game yet, although the logic
+solver of the project rates it already, so the app offers the two-hand game only.
 
 - `npm run build:wasm` builds the module with wasm-pack into `src/engine/pkg/`: a `.wasm` file
   and the JavaScript that loads it. The directory is not kept in git.
@@ -105,11 +108,12 @@ is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `gen
 - `src/App.tsx` renders `PuzzleApp` and applies the address: it reads the request of a link,
   pushes history entries, follows the back and forward buttons and sets the title of the page.
 - `src/url.ts` reads a request from the query of a link and writes it back, as pure functions.
-- `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server
-  only. It shows the player and the app in states that are tedious to reach by hand: every
-  fixture, both themes, a hint of every kind, and the form on engines that offer more than the
-  fixtures, that are slow or that fail. It uses the fixture engine of `guchopa-player/testing`
-  and needs no WebAssembly. Its query parameters are described at the top of the file.
+- `src/gallery.tsx` is a development page, served as `/gallery.html` by the development server only.
+  It shows the player and the app in states that are tedious to reach by hand: every fixture of both
+  games, with and without automatic candidates, both themes, a hint of every kind, and the form on
+  engines that offer more than the fixtures, that are slow or that fail. It uses the fixture engine
+  of `guchopa-player/testing` and needs no WebAssembly. Its query parameters are described at the
+  top of the file.
 - `contract/` holds the tests that put the Rust engine and the TypeScript player side by side;
   the next section describes them.
 - `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
@@ -144,7 +148,8 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   one flaw each, such as a misspelt technique or a missing field, and expects each to be refused.
 - **The answers.** `replay.test.ts` makes every call of the file on the module and compares the
   answer with the file, directly and through the function that answers the messages of the
-  worker. An error has to be a plain object with the code of the file. The message of an error
+  worker. The calls of `solve` are made directly only: the app does not use that function of the
+  module. An error has to be a plain object with the code of the file. The message of an error
   is compared as well, except where the request could not be read at all: that message comes
   from the reader of the data and differs between JSON and JavaScript values.
 - **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
@@ -162,16 +167,19 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   The hints of the contract file go through the same checks on the boards of their calls. One of
   them is a what-if with a chain of more than 12 deductions, which no rating follows and which the
   engine gives where a right entry has left nothing shorter; its game is played on to the end.
-- **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample
-  steps of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques
-  of the real one with their tiers, and every fixture has to be solved by the hints of the
-  engine with the difficulty that the fixture states. Every sample step has to stand on a board
-  that the engine finds no mistake on, and to keep the order and the places of the contract. The
-  hand-built samples of a `last-pair` and of a `group-count` are compared with what the engine
-  gives: some with the shape of an answer in the contract file, some with a step that the engine
-  takes in a game on the same fixture. The two sample steps that are answers of the engine, the
-  chain that is longer than a rating follows and the chain that ends in a line that cannot be
-  completed, have to be its hints for their boards to the letter.
+- **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample steps
+  of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques of the
+  real one with their tiers, and every fixture of the two-hand game has to have the solution that
+  the engine finds and to be solved by the hints of the engine with the difficulty that the fixture
+  states. Every sample step of the two-hand game has to stand on a board that the engine finds no
+  mistake on, and to keep the order and the places of the contract. The hand-built samples of a
+  `last-pair` and of a `group-count` are compared with what the engine gives: some with the shape of
+  an answer in the contract file, some with a step that the engine takes in a game on the same
+  fixture. The two sample steps that are answers of the engine, the chain that is longer than a
+  rating follows and the chain that ends in a line that cannot be completed, have to be its hints
+  for their boards to the letter. The module does not serve the three-hand game yet and has to
+  refuse its fixtures; the sample steps of that game (`threeHandSampleSteps`) are left to the reader
+  of the player until it does.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

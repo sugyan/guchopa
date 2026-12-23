@@ -43,6 +43,11 @@ export interface SampleStep {
   fixture: Fixture;
   /** The board the step is stated on: the givens of the fixture and correct entries. */
   cells: (Hand | null)[][];
+  /**
+   * Three-hand game only: the notes that the engine was asked with, as
+   * `Board.notes` has them. They hold what earlier hints struck out.
+   */
+  notes?: Hand[][][];
   step: Step;
 }
 

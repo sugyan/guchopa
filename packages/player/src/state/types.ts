@@ -32,10 +32,21 @@ export interface GameState {
   /** The board: givens and entries together, `null` where a cell is empty. */
   readonly cells: (Hand | null)[][];
   /**
-   * Candidate notes per cell as a bit mask: bit `h` is set when hand `h` is
-   * noted. The two-hand game has no notes; the mask is always 0 there.
+   * The stored note of every cell as a bit mask: bit `h` is set while hand
+   * `h` is held possible there, and 0 means that the cell has no note. A
+   * filled cell has none, and neither has any cell of the two-hand game.
+   *
+   * This is what was written down, by the player or by an accepted hint, and
+   * not always what a cell shows: `shownNote` tells that.
    */
   readonly notes: number[][];
+  /**
+   * Whether empty cells show automatic candidates: their stored note, or all
+   * hands when they have none, without the hands that the filled cells rule
+   * out. A setting of the page and no part of the board, so undo, redo and
+   * reset leave it alone. Always `false` in the two-hand game.
+   */
+  readonly autoCandidates: boolean;
   /** The cell that keyboard input goes to. */
   readonly selected: Cell | null;
   /**
@@ -73,19 +84,31 @@ export type GameAction =
   | { type: "cycle"; cell?: Cell; at: number }
   /** Puts a hand into a cell. */
   | { type: "place"; cell?: Cell; hand: Hand }
-  /** Empties a cell. */
+  /** Puts a hand into a cell, or empties the cell when it holds that hand already. */
+  | { type: "toggleHand"; cell?: Cell; hand: Hand }
+  /**
+   * Three hands only: puts a hand into the note of an empty cell, or takes it
+   * out when the cell shows it. Changes nothing where `noteRefusal` has a
+   * reason against it.
+   */
+  | { type: "toggleNote"; cell?: Cell; hand: Hand }
+  /** Empties a filled cell, and clears the note of an empty one. */
   | { type: "clear"; cell?: Cell }
+  /** Three hands only: turns automatic candidates on or off. No edit, so there is nothing to undo. */
+  | { type: "setAutoCandidates"; on: boolean }
   | { type: "undo" }
   | { type: "redo" }
-  /** Removes every entry and forgets the history. */
+  /** Removes every entry and every note and forgets the history. */
   | { type: "reset" }
   /** Flags the entries that differ from the solution. */
   | { type: "check" }
   /** Counts a hint that the player was shown. */
   | { type: "countHint" }
   /**
-   * Applies the actions of a hint step to the board as one edit. Eliminations
-   * concern the notes of the three-hand game and are left alone.
+   * Applies the actions of a hint step to the board as one edit: first the
+   * placements, then the eliminations, each of which takes its hand out of
+   * the note of its cell (see `struckNote`). The two-hand game has no notes,
+   * and eliminations are left alone there.
    */
   | { type: "applyHint"; actions: readonly Action[] }
   /** Fills a cell with its hand from the solution and selects it. Counts as a hint. */

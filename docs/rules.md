@@ -187,10 +187,10 @@ Some combinations are missing, each for a reason:
   On the 4x4 board every such puzzle is easy. On the larger boards hard and master puzzles hardly
   ever come up. Expert ones do at 8x8, but looking for one takes too long.
 
-You can also ask for any difficulty, and the app does so until you choose one. Then you get the
-first puzzle that comes up, whatever it is, and you see its difficulty when it is there. Now and
-then it is one that this table does not have. When you want an easy or a medium puzzle that is
-[comfortable](#the-five-difficulties), ask for it by its difficulty.
+The app starts with easy puzzles until you choose something else. You can also ask for any
+difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
+when it is there. Now and then it is one that this table does not have. When you want an easy or a
+medium puzzle that is [comfortable](#the-five-difficulties), ask for it by its difficulty.
 
 ## Seeds: the same puzzle again
 

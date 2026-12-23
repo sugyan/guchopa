@@ -8,7 +8,8 @@
         box-shadow 120ms ease-out;
     }
 
-    .guchopa-player .guchopa-hand {
+    /* The small hands of a note come and go in many cells at once and do so quietly. */
+    .guchopa-player :is(.guchopa-cell, .guchopa-hint-slot) > .guchopa-hand {
       animation: guchopa-pop 140ms ease-out;
     }
 

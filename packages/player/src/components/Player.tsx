@@ -9,16 +9,31 @@ import {
   type KeyboardEvent,
 } from "react";
 import { engineErrorCode } from "../engine/errors.js";
-import type { Action, Cell, Difficulty, Engine, Hand, Hint, Puzzle } from "../engine/types.js";
-import { hasHints, hintFrames, stuckFrame, type HintFrame } from "../hint/frames.js";
+import { sameValue } from "../engine/equal.js";
+import type {
+  Action,
+  Cell,
+  Difficulty,
+  Engine,
+  Hand,
+  Hint,
+  Puzzle,
+  Step,
+} from "../engine/types.js";
+import type { HintFrame } from "../hint/frame.js";
+import { hintFrames, stuckFrame } from "../hint/frames.js";
 import { defaultMessages, type Messages } from "../messages.js";
 import { cellKey, handAt, type Grid } from "../state/geometry.js";
+import { shownNotes } from "../state/notes.js";
 import {
   createGame,
+  entryRefusal,
   findMistakes,
   gameReducer,
   hasEntries,
+  hasNotes,
   revealTarget,
+  sameBoard,
   toBoard,
 } from "../state/reducer.js";
 import { handsInPlay, violationMarks, violations } from "../state/rules.js";
@@ -32,8 +47,10 @@ import { CompletionBanner } from "./CompletionBanner.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Controls } from "./Controls.js";
 import { HintPanel, type HintPanelHandle } from "./HintPanel.js";
-import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
+import { callHost } from "./host.js";
+import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
+import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
 
 /**
@@ -65,6 +82,19 @@ export interface PlayerProps {
    */
   engine?: Pick<Engine, "hint"> | undefined;
   /**
+   * How much of the help that uses the solution the player offers: `hint`
+   * (default) has the Check button and, with an engine, the Hint button,
+   * `check` has the Check button only, and `none` has neither. There are no
+   * hints without checks, because a hint on a board with wrong entries is a
+   * check. The notes and the automatic candidates of the three-hand game do
+   * not use the solution and are there in every case.
+   *
+   * It may change during a game. Hints that are taken away leave nothing
+   * behind: an open one closes, and one that the engine still works on is
+   * given up.
+   */
+  assist?: "none" | "check" | "hint" | undefined;
+  /**
    * Where the hint panel goes. `below` (default): under the board. `beside`:
    * next to the board where the viewport is at least 80rem wide, and under
    * it otherwise. Beside the board the panel lies outside the column of the
@@ -74,8 +104,7 @@ export interface PlayerProps {
   hintPlacement?: "below" | "beside" | undefined;
   /**
    * Whether the player has a button above the board that opens the rules of
-   * the game. Default: `true`. A game without a description of its rules,
-   * which so far is the three-hand game, has no such button.
+   * the game. Default: `true`.
    */
   howToPlay?: boolean | undefined;
   /**
@@ -84,8 +113,40 @@ export interface PlayerProps {
    * board asks before it calls this.
    */
   onNewPuzzle?: (() => void) | undefined;
+  /**
+   * Three-hand game only: whether empty cells show automatic candidates, the
+   * hands that the filled cells leave to them, when a game starts. The player
+   * has a switch to change that. Read when a game starts; later changes wait
+   * for the next puzzle. Default: `false`.
+   */
+  autoCandidates?: boolean | undefined;
+  /** The switch of the automatic candidates was used, for a host that keeps the choice. */
+  onAutoCandidatesChange?: ((on: boolean) => void) | undefined;
   /** Called once each time the board becomes solved. */
   onSolved?: ((result: SolveResult) => void) | undefined;
+  /**
+   * Called with every action that is sent to the game, in their order: the
+   * input of the person, and what the player sends on its own, which is the
+   * check in place of a hint when entries are wrong and the count of a hint
+   * that was shown. Actions that change nothing are among them.
+   *
+   * A host can record a game and replay it: from `createGame` with the same
+   * puzzle, the same solution and, as its option, the value that
+   * `autoCandidates` had when the game started, `gameReducer` comes through
+   * the same actions to the same states.
+   *
+   * Nothing is reported once the player is unmounted or hidden by an
+   * `<Activity>`: a hint that the engine still works on is given up. An error
+   * that the function throws is reported like an uncaught one, and the game
+   * goes on.
+   */
+  onAction?: ((action: GameAction) => void) | undefined;
+  /**
+   * Called each time the person asks for a hint, before the engine answers
+   * and whether or not a hint comes of it. An error that it throws is
+   * treated like one of `onAction`.
+   */
+  onHintRequest?: (() => void) | undefined;
   /** How the hands are drawn and named. Default: `handSymbols`. */
   symbols?: SymbolSet | undefined;
   /** The strings of the user interface. Default: `defaultMessages`. */
@@ -103,6 +164,8 @@ interface Notice {
   /** Distinguishes two notices with the same text, so both are announced. */
   id: number;
   text: string;
+  /** It says why a hand cannot be entered, which is true of the selected cell alone. */
+  refusal: boolean;
 }
 
 /** The hint in the panel. */
@@ -123,8 +186,12 @@ const STAGE_MARGIN = 8;
 /** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
 const HINT_MIN_ROOM = 160;
 
-function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): GameState {
-  return createGame(puzzle, solution);
+function start({
+  puzzle,
+  solution,
+  autoCandidates,
+}: Pick<PlayerProps, "puzzle" | "solution" | "autoCandidates">): GameState {
+  return createGame(puzzle, solution, { autoCandidates });
 }
 
 /**
@@ -132,8 +199,11 @@ function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): 
  * redo, reset, a check against the solution, hints from an engine and a
  * banner on completion.
  *
- * A tap or click on a cell selects it and advances it to its next hand:
- * empty, rock, paper (scissors with three hands) and empty again.
+ * With two hands, a tap or click on a cell selects it and advances it to its
+ * next hand: empty, rock, paper and empty again. With three hands it only
+ * selects the cell. A palette under the board then has a button for every
+ * hand and one to erase, and two switches: one makes the buttons write the
+ * note of an empty cell, the other one shows automatic candidates.
  *
  * The keyboard works while the focus is anywhere inside the player, so
  * several players can share a page: the arrow keys move the selection; `1`
@@ -141,6 +211,8 @@ function start({ puzzle, solution }: Pick<PlayerProps, "puzzle" | "solution">): 
  * scissors; `0`, Backspace and Delete empty the cell; Space and Enter cycle
  * it; Ctrl+Z or Cmd+Z undoes and, with Shift or as Ctrl+Y, redoes; `H` asks
  * for a hint; Escape closes an open hint and otherwise removes the selection.
+ * With three hands, `N` turns the notes on and off, and the keys of the hands
+ * and of erasing do what the buttons of the palette do.
  *
  * The button with the question mark opens the rules of the game.
  *
@@ -172,18 +244,25 @@ function Game({
   puzzle,
   solution,
   difficulty,
-  engine,
+  engine: hintEngine,
+  assist = "hint",
   hintPlacement = "below",
   howToPlay = true,
   onNewPuzzle,
+  autoCandidates,
+  onAutoCandidatesChange,
   onSolved,
+  onAction,
+  onHintRequest,
   symbols = handSymbols,
   messages = defaultMessages,
   ruleFeedback = "live",
   theme,
   className,
 }: PlayerProps) {
-  const [state, dispatch] = useReducer(gameReducer, { puzzle, solution }, start);
+  const [state, dispatch] = useReducer(gameReducer, { puzzle, solution, autoCandidates }, start);
+  /** Whether the palette and the keys of the hands write notes; always `false` with two hands. */
+  const [noting, setNoting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [hint, setHint] = useState<OpenHint | null>(null);
   const [searching, setSearching] = useState(false);
@@ -197,17 +276,26 @@ function Game({
   const helpId = useId();
   const solved = state.status === "solved";
 
+  const offersCheck = assist !== "none";
+  // A player that offers no hints is the same as one without an engine.
+  const engine = assist === "hint" ? hintEngine : undefined;
+  const offersHint = engine !== undefined;
+  // The host may take the hints away while one is open.
+  if (!offersHint && hint !== null) setHint(null);
+
   /** Numbers the hint requests; an answer counts only while its number is the latest. */
   const request = useRef(0);
-  /** The board whose hint is already counted in the assists. */
-  const hinted = useRef<Grid | null>(null);
+  /** The hint that is already counted in the assists: its step, and the hands of its board. */
+  const hinted = useRef<{ cells: Grid; step: Step } | null>(null);
   /** What had the focus before the hint took it, and whether to give it back. */
   const focusBeforeHint = useRef<HTMLElement | null>(null);
   const returnFocus = useRef(false);
 
   const solvedHandler = useRef(onSolved);
+  const actionHandler = useRef(onAction);
   useEffect(() => {
     solvedHandler.current = onSolved;
+    actionHandler.current = onAction;
   });
   const reported = useRef(solved);
   useEffect(() => {
@@ -224,6 +312,17 @@ function Game({
     );
     return violationMarks(explained, state.cells);
   }, [state.puzzle, state.cells, state.flagged, ruleFeedback]);
+
+  const notes = useMemo(
+    () =>
+      shownNotes({
+        puzzle: state.puzzle,
+        cells: state.cells,
+        notes: state.notes,
+        autoCandidates: state.autoCandidates,
+      }),
+    [state.puzzle, state.cells, state.notes, state.autoCandidates],
+  );
 
   const selected = useRef(state.selected);
   useEffect(() => {
@@ -288,22 +387,53 @@ function Game({
 
   useEffect(() => {
     if (!searching) return;
+    const text = messages.hints.searching;
     const timer = setTimeout(() => {
-      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text: messages.hints.searching }));
+      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal: false }));
     }, SEARCH_NOTICE_MS);
     return () => {
       clearTimeout(timer);
+      setNotice((shown) => (shown?.text === text ? null : shown));
     };
   }, [searching, messages]);
 
-  const announce = (text: string) => {
-    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text }));
+  // A request is given up when the player is unmounted, when an `<Activity>`
+  // hides it and when it stops to offer hints: its answer would open and count
+  // a hint that nobody sees or wants.
+  useLayoutEffect(
+    () => () => {
+      request.current += 1;
+      setSearching(false);
+    },
+    [offersHint],
+  );
+
+  const announce = (text: string, refusal = false) => {
+    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal }));
+  };
+
+  const refuse = (reason: string) => {
+    announce(reason, true);
+  };
+
+  /** Takes back why a hand was refused, once that may no longer be so. */
+  const withdrawRefusal = () => {
+    setNotice((shown) => (shown?.refusal === true ? null : shown));
   };
 
   const closeHint = () => {
     // The buttons of the panel disappear; the focus must not go with them.
     if (panel.current?.hasFocus() === true) returnFocus.current = true;
     setHint(null);
+  };
+
+  /**
+   * Sends an action to the game and tells the host. Every action goes
+   * through here: a host replays the game from what it was told.
+   */
+  const send = (action: GameAction) => {
+    dispatch(action);
+    callHost(actionHandler.current, action);
   };
 
   /**
@@ -314,14 +444,17 @@ function Game({
     let next = state;
     for (const action of actions) {
       next = gameReducer(next, action);
-      dispatch(action);
+      send(action);
     }
-    // A notice, a hint and a request for one all belong to the board they were made on.
-    if (next.cells !== state.cells) {
+    // A notice, a hint and a request for one all belong to the board they were
+    // made on, and the notes are part of what the engine was asked about.
+    if (!sameBoard(next, state)) {
       setNotice(null);
       if (hint !== null) closeHint();
       request.current += 1;
       setSearching(false);
+    } else if (!sameValue(next.selected, state.selected)) {
+      withdrawRefusal();
     }
     return next;
   };
@@ -335,7 +468,7 @@ function Game({
           announce(messages.hints.failed);
           return;
         }
-        dispatch({ type: "check" });
+        send({ type: "check" });
         announce(messages.hints.mistakes(mistakes));
         return;
       }
@@ -352,9 +485,13 @@ function Game({
           announce(messages.hints.unsupported);
           return;
         }
-        if (hinted.current !== asked.cells) {
-          hinted.current = asked.cells;
-          dispatch({ type: "countHint" });
+        // The same step for the same hands is the same hint, opened once more.
+        // Another step for them comes after an elimination, which changes notes only.
+        const { step } = answer;
+        const known = hinted.current;
+        if (known?.cells !== asked.cells || !sameValue(known.step, step)) {
+          hinted.current = { cells: asked.cells, step };
+          send({ type: "countHint" });
         }
         setNotice(null);
         setHint({ frames, index: 0, ending: { kind: "apply", actions: answer.step.actions } });
@@ -377,15 +514,11 @@ function Game({
     }
   };
 
-  const canHint = engine !== undefined && !solved && !searching && hint === null;
+  const canHint = offersHint && !solved && !searching && hint === null;
 
   const requestHint = () => {
     if (engine === undefined || !canHint) return;
-    // A game that the hints do not cover gets no answer rather than half of one.
-    if (!hasHints(state.puzzle.rules)) {
-      announce(messages.hints.unsupported);
-      return;
-    }
+    callHost(onHintRequest);
     const asked = state;
     const id = (request.current += 1);
     setSearching(true);
@@ -417,12 +550,12 @@ function Game({
     if (hint.ending.kind === "apply") {
       const next = run({ type: "applyHint", actions: hint.ending.actions });
       // A step that changes nothing has nothing more to offer either.
-      if (next.cells === state.cells) closeHint();
+      if (sameBoard(next, state)) closeHint();
       return;
     }
     const { cell } = hint.ending;
     const next = run({ type: "reveal", cell });
-    if (next.cells === state.cells) {
+    if (sameBoard(next, state)) {
       closeHint();
       return;
     }
@@ -436,7 +569,8 @@ function Game({
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const target = event.target as Element;
     if (target.closest("dialog, input, select, textarea, [contenteditable]") !== null) return;
-    const command = keyCommand(event, state.puzzle.rules, performance.now());
+    const { rules } = state.puzzle;
+    const command = keyCommand(event, rules, performance.now(), noting);
     if (command === null) return;
     // The keys of the board scroll a long hint while its text has the focus.
     if (command.onBoard && target.closest(".guchopa-hint-text") !== null) return;
@@ -444,9 +578,16 @@ function Game({
     const activates = event.key === " " || event.key === "Enter";
     if (activates && target.closest("button, a[href], summary") !== null) return;
     if (command.action.type === "hint") {
-      if (engine === undefined) return;
+      if (!offersHint) return;
       event.preventDefault();
       requestHint();
+      return;
+    }
+    if (command.action.type === "notes") {
+      event.preventDefault();
+      if (event.repeat) return;
+      setNoting(!noting);
+      announce(messages.palette.notesSwitched(!noting));
       return;
     }
     if (event.key === "Escape" && hint !== null) {
@@ -458,17 +599,29 @@ function Game({
     if (event.key === "Escape" && state.selected === null) return;
     event.preventDefault();
 
+    // A key that takes back what it did last must not do so while it is held down.
+    const { action } = command;
+    const toggles = action.type === "toggleHand" || action.type === "toggleNote";
+    if (toggles && event.repeat) return;
+
     // A cell can have the focus without being selected, after Escape.
     const focused = cellOfElement(target);
-    const next =
-      command.onBoard && state.selected === null && focused !== null
-        ? run({ type: "select", cell: focused }, command.action)
-        : run(command.action);
+    const selects = command.onBoard && state.selected === null && focused !== null;
+    const next = selects ? run({ type: "select", cell: focused }, action) : run(action);
     if (command.onBoard && next.selected !== null) board.current?.focusCell(next.selected);
+    // As with the buttons of the palette, a hand that cannot be entered is told why.
+    if (toggles && sameBoard(next, state)) {
+      const reason = entryRefusal(next, action.hand, noting);
+      if (reason !== null) {
+        refuse(messages.palette.refused({ reason, hand: symbols.hands[action.hand].label }));
+      }
+    }
   };
 
+  const threeHands = state.puzzle.rules.hands === 3;
+
   const handleTap = (cell: Cell) => {
-    run({ type: "cycle", cell, at: performance.now() });
+    run(threeHands ? { type: "select", cell } : { type: "cycle", cell, at: performance.now() });
   };
 
   const handleCheck = () => {
@@ -478,7 +631,6 @@ function Game({
 
   const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
   const frame = hint?.frames[hint.index];
-  const offersHelp = howToPlay && hasHowToPlay(state.puzzle.rules);
 
   return (
     <Root
@@ -487,7 +639,7 @@ function Game({
       className={classNames("guchopa-game", className)}
       onKeyDown={handleKeyDown}
     >
-      {(difficulty !== undefined || onNewPuzzle !== undefined || offersHelp) && (
+      {(difficulty !== undefined || onNewPuzzle !== undefined || howToPlay) && (
         <div className="guchopa-header">
           {difficulty === undefined ? (
             <span />
@@ -505,14 +657,14 @@ function Game({
                 variant="quiet"
                 onPress={() => {
                   // A game in progress is not thrown away without a question.
-                  if (hasEntries(state) && !solved) setLeaving(true);
+                  if ((hasEntries(state) || hasNotes(state)) && !solved) setLeaving(true);
                   else onNewPuzzle();
                 }}
               >
                 {messages.newPuzzle}
               </Button>
             )}
-            {offersHelp && (
+            {howToPlay && (
               <Button
                 variant="quiet"
                 label={messages.help.title}
@@ -533,6 +685,7 @@ function Game({
           ref={board}
           puzzle={state.puzzle}
           cells={state.cells}
+          notes={notes}
           selected={state.selected}
           flagged={state.flagged}
           marks={frame?.marks ?? marks}
@@ -548,8 +701,9 @@ function Game({
         />
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
+          {threeHands && ` ${messages.palette.keyboardHelp}`}
         </p>
-        {engine !== undefined && (
+        {offersHint && (
           <HintPanel
             ref={panel}
             frames={hint?.frames ?? null}
@@ -565,11 +719,36 @@ function Game({
           />
         )}
       </div>
+      {threeHands && (
+        <Palette
+          state={state}
+          noting={noting}
+          symbols={symbols}
+          messages={messages}
+          onHand={(hand) => {
+            run({ type: noting ? "toggleNote" : "toggleHand", hand });
+          }}
+          onErase={() => {
+            run({ type: "clear" });
+          }}
+          onRefused={refuse}
+          onNotingChange={(on) => {
+            setNoting(on);
+            withdrawRefusal();
+          }}
+          onAutoCandidatesChange={(on) => {
+            run({ type: "setAutoCandidates", on });
+            onAutoCandidatesChange?.(on);
+          }}
+        />
+      )}
       <Controls
         messages={messages}
         canUndo={state.past.length > 0}
         canRedo={state.future.length > 0}
-        canReset={state.past.length > 0 || state.future.length > 0 || hasEntries(state)}
+        canReset={
+          state.past.length > 0 || state.future.length > 0 || hasEntries(state) || hasNotes(state)
+        }
         canCheck={!solved}
         onUndo={() => {
           run({ type: "undo" });
@@ -580,8 +759,8 @@ function Game({
         onReset={() => {
           setResetting(true);
         }}
-        onCheck={handleCheck}
-        onHint={engine === undefined ? undefined : requestHint}
+        onCheck={offersCheck ? handleCheck : undefined}
+        onHint={offersHint ? requestHint : undefined}
         canHint={canHint}
         hintBusy={searching}
       />
@@ -590,7 +769,11 @@ function Game({
         controls: nothing above it moves when the board becomes solved.
       */}
       {solved && (
-        <CompletionBanner messages={messages} assists={state.assists} onNewPuzzle={onNewPuzzle} />
+        <CompletionBanner
+          messages={messages}
+          assists={offersCheck ? state.assists : undefined}
+          onNewPuzzle={onNewPuzzle}
+        />
       )}
       <p
         className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
@@ -603,7 +786,7 @@ function Game({
       {resetting && (
         <ConfirmDialog
           title={messages.resetTitle}
-          message={messages.resetMessage}
+          message={hasNotes(state) ? messages.resetMessageWithNotes : messages.resetMessage}
           confirmLabel={messages.resetConfirm}
           cancelLabel={messages.cancel}
           destructive
@@ -619,7 +802,7 @@ function Game({
       {leaving && onNewPuzzle !== undefined && (
         <ConfirmDialog
           title={messages.leaveTitle}
-          message={messages.leaveMessage}
+          message={hasNotes(state) ? messages.leaveMessageWithNotes : messages.leaveMessage}
           confirmLabel={messages.leaveConfirm}
           cancelLabel={messages.cancel}
           destructive
@@ -635,7 +818,8 @@ function Game({
       {helping && (
         <HowToPlay
           rules={state.puzzle.rules}
-          hints={engine !== undefined}
+          checks={offersCheck}
+          hints={offersHint}
           liveFeedback={ruleFeedback === "live"}
           symbols={symbols}
           messages={messages}

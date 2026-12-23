@@ -28,6 +28,9 @@ const GENERATE: &str = "a request to generate is an object with the fields rules
 /// What a request for a hint is, for the message about anything else.
 const HINT: &str = "a request for a hint is an object with the fields puzzle and board";
 
+/// What a request to solve is, for the message about anything else.
+const SOLVE: &str = "a request to solve is an object with the field puzzle";
+
 /// The serializer of every answer: values as `JSON.parse` would give them.
 fn serializer() -> Serializer {
     Serializer::json_compatible()
@@ -111,6 +114,18 @@ pub fn hint(request: JsValue) -> Result<JsValue, JsValue> {
     answer(
         check(&request, HINT)
             .and_then(|()| api::serve_hint(Deserializer::from(request), &serializer())),
+    )
+}
+
+/// `solve(request: { puzzle: Puzzle }): Hand[][]`: finds the solution of a
+/// puzzle. The engine contract has the types of the values and no such
+/// function, because the player gets the solution with its puzzle.
+#[wasm_bindgen]
+pub fn solve(request: JsValue) -> Result<JsValue, JsValue> {
+    report_panics();
+    answer(
+        check(&request, SOLVE)
+            .and_then(|()| api::serve_solve(Deserializer::from(request), &serializer())),
     )
 }
 

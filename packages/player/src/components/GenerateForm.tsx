@@ -37,8 +37,8 @@ export interface GenerateFormProps {
   /** The form was sent, by its button or with Enter in the seed field. */
   onGenerate: () => void;
   onCancel: () => void;
-  /** Adds a button that opens the rules of the game. */
-  onHelp?: (() => void) | undefined;
+  /** The button that opens the rules of the game was pressed. */
+  onHelp: () => void;
   symbols: SymbolSet;
   messages: Messages;
   /** The seed field, for the owner to move the focus to. */
@@ -137,11 +137,9 @@ export function GenerateForm({
         <h2 id={`${id}-title`} className="guchopa-form-title">
           {app.formTitle}
         </h2>
-        {onHelp !== undefined && (
-          <Button variant="quiet" onPress={onHelp}>
-            {messages.help.title}
-          </Button>
-        )}
+        <Button variant="quiet" onPress={onHelp}>
+          {messages.help.title}
+        </Button>
       </div>
       {options.games.length > 1 && (
         <Choice
