@@ -375,7 +375,9 @@ The panel lies under the board, and the page scrolls just far enough to keep bot
 panel is at most as high as the window leaves under the board, so the cells that a hint marks stay
 visible on a short phone as well; a text that needs more scrolls inside the panel, above its
 buttons. Only a window that is too low for the board and a few lines of text lets the panel grow
-and the page scroll. With
+and the page scroll. While a hint is open the panel grows with a longer frame and never shrinks with
+a shorter one: it keeps the largest height that a frame of this hint has had so far, so Back and Next
+do not wander under the finger, and gives it up when the hint closes. With
 `hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
 wide, so a large board and its explanation are visible together. Beside the board the panel is
 outside the column of the player, on the side where a line of text ends: a host that asks for it

@@ -267,6 +267,7 @@ describe("the style sheet", () => {
       "--guchopa-h",
       "--guchopa-wave",
       "--guchopa-hint-room",
+      "--guchopa-hint-kept",
     ];
     for (const name of inline) defined.add(name);
     const unknown = new Set(

@@ -21,6 +21,8 @@ export interface HintPanelProps {
    * The frames of the open hint, as `hintFrames` returns them. With `null`
    * or without frames the panel is closed: it takes no room and keeps only
    * its live region, so that the first frame of the next hint is announced.
+   * Keep the list stable while the hint is open: another list is another
+   * hint, for which the panel starts with a height of its own.
    */
   frames: readonly HintFrame[] | null;
   /** The frame to show, counted from zero. */
@@ -38,6 +40,24 @@ export interface HintPanelProps {
   theme?: Theme | undefined;
   className?: string | undefined;
   ref?: Ref<HintPanelHandle> | undefined;
+}
+
+/**
+ * A side of an element in pixels, as it is laid out, whatever a transition
+ * draws meanwhile. `NaN` where nothing is laid out, as in a test.
+ */
+function laidOut(element: Element, side: "width" | "height"): number {
+  return Number.parseFloat(getComputedStyle(element)[side]);
+}
+
+/** Lets the style sheet hold the panel to the height that it has now, as the least one. */
+function keepHeight(panel: HTMLElement) {
+  const height = laidOut(panel, "height");
+  if (height > 0) panel.style.setProperty("--guchopa-hint-kept", `${height}px`);
+}
+
+function forgetHeight(panel: HTMLElement) {
+  panel.style.removeProperty("--guchopa-hint-kept");
 }
 
 /** One hand in a list of the panel, or the place of a cell that holds none. */
@@ -174,6 +194,11 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
  * panel is given less height than a frame needs, the text of the frame
  * scrolls inside it and the buttons stay in view.
  *
+ * The buttons lie under the text, and texts differ in length. So that the
+ * buttons do not wander while a hint is read, the panel never gets shorter as
+ * long as the hint is open: it keeps the largest height that one of its
+ * frames has had so far.
+ *
  * Assistive technology hears every frame, because the text sits in a live
  * region that exists before the first frame arrives. Render the panel for
  * as long as hints can be asked for, and pass `frames` while one is open.
@@ -195,6 +220,8 @@ export function HintPanel({
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const leading = useRef<HTMLButtonElement>(null);
+  /** The width of the panel when it last kept its height: at another one the lines break anew. */
+  const keptAt = useRef<number>(NaN);
   const [scrolls, setScrolls] = useState(false);
 
   useImperativeHandle(
@@ -219,23 +246,53 @@ export function HintPanel({
   // as it takes to keep the whole panel, with its buttons, in view.
   const open = frame !== undefined;
 
-  // A text that scrolls starts at its top, and the keyboard can reach it.
+  // The height that the frames of a hint have needed goes with the hint.
   useLayoutEffect(() => {
+    const panel = root.current;
+    if (panel === null || !open) return;
+    return () => {
+      forgetHeight(panel);
+    };
+  }, [open, frames]);
+
+  // The panel keeps the height that it has with this frame, which is never
+  // less than the one that it kept before. A text that scrolls starts at its
+  // top, and the keyboard can reach it.
+  useLayoutEffect(() => {
+    const panel = root.current;
     const region = text.current;
-    if (region === null || !open) return;
+    if (panel === null || region === null || !open) return;
     region.scrollTop = 0;
+    const keep = () => {
+      keepHeight(panel);
+      keptAt.current = laidOut(panel, "width");
+    };
     const measure = () => {
       setScrolls(region.scrollHeight > region.clientHeight + 1);
     };
+    keep();
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    // The room of the text changes with the window and with the host.
-    const observer = new ResizeObserver(measure);
+    // The room of the text changes with the window and with the host. Another
+    // width, as after a turn of the phone, gives every frame another height,
+    // so the panel starts over from the frame on show; in the next frame of
+    // the page, because an observer must not resize what it observes.
+    let turn = 0;
+    const observer = new ResizeObserver(() => {
+      measure();
+      if (Object.is(laidOut(panel, "width"), keptAt.current)) return;
+      cancelAnimationFrame(turn);
+      turn = requestAnimationFrame(() => {
+        forgetHeight(panel);
+        keep();
+      });
+    });
     observer.observe(region);
     return () => {
+      cancelAnimationFrame(turn);
       observer.disconnect();
     };
-  }, [open, position]);
+  }, [open, frames, position]);
 
   useEffect(() => {
     if (open) root.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
