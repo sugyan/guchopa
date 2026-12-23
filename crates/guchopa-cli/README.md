@@ -434,11 +434,12 @@ number of rows or tokens, another letter or a hand twice in a token is an error 
 and the token.
 
 Nothing is concluded from a note, and a note is never counted as a mistake. It only tells which of
-the solver's own steps the player has made: a hand that a note leaves out is not ruled out once
-more, and later hints can rest on it. Somebody who starts at the givens, makes every step and writes
-down what the hints say goes the way that `guchopa rate --steps` lists. In the two-hand game a hand
-that is ruled out fills the cell with the other one. The option is accepted there as well, but the
-file is not read.
+the solver's own steps the player has made. A step that does nothing but rule hands out is not given
+again when the notes show all of it, and later hints can rest on it. Every other step is told as a
+whole: where the notes show only a part of it, the hint can rule out the hands of that part once
+more. Somebody who starts at the givens, makes every step and writes down what the hints say goes the
+way that `guchopa rate --steps` lists. In the two-hand game a hand that is ruled out fills the cell
+with the other one. The option is accepted there as well, but the file is not read.
 
 ### Other hints
 
