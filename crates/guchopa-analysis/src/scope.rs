@@ -3,7 +3,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use guchopa_core::Rules;
+use guchopa_core::{Hands, Rules};
 use guchopa_generator::{Style, sampled_sizes, supported_sizes};
 
 use crate::markdown::{board, enumerated, grouped};
@@ -155,6 +155,31 @@ pub fn is_measured(rules: Rules, size: u8) -> bool {
     sampled_sizes(rules).contains(&size)
 }
 
+/// The board sizes that can be measured in a game, in words: `6, 9 and 12
+/// with 3 hands`.
+pub fn sizes_in_words(hands: Hands) -> String {
+    let sizes = sampled_sizes(Rules { hands });
+    let sizes: Vec<String> = sizes.iter().map(u8::to_string).collect();
+    format!("{} with {hands} hands", enumerated(&sizes))
+}
+
+/// Reads a board size that can be measured in at least one game. Whether it
+/// is one of the game of the report is looked at when the whole command line
+/// is known.
+pub fn parse_size(text: &str) -> Result<u8, String> {
+    let games = [Hands::Two, Hands::Three];
+    let is_a_size = |&size: &u8| {
+        games
+            .iter()
+            .any(|&hands| is_measured(Rules { hands }, size))
+    };
+    let size = text.parse().ok().filter(is_a_size);
+    size.ok_or_else(|| {
+        let sizes = games.map(sizes_in_words).join(", and ");
+        format!("the sizes are {sizes}")
+    })
+}
+
 /// Reads the name of a style.
 pub fn parse_style(text: &str) -> Result<Style, String> {
     Style::from_name(text).ok_or_else(|| {
@@ -216,6 +241,21 @@ mod tests {
         }
         assert!(!is_measured(TWO, 9));
         assert!(!is_measured(THREE, 8));
+    }
+
+    #[test]
+    fn a_size_is_read_when_one_of_the_games_has_it() {
+        for size in 0..=u8::MAX {
+            let measured = is_measured(TWO, size) || is_measured(THREE, size);
+            assert_eq!(parse_size(&size.to_string()).is_ok(), measured, "{size}");
+        }
+        assert_eq!(parse_size("9"), Ok(9));
+        // Whatever is wrong with the text, the answer tells the sizes.
+        let sizes = "the sizes are 4, 6, 8, 10, 12, 14 and 16 with 2 hands, and 6, 9 and 12 with \
+                     3 hands";
+        for text in ["5", "300", "-6", "abc", "6x6", ""] {
+            assert_eq!(parse_size(text), Err(String::from(sizes)), "{text:?}");
+        }
     }
 
     #[test]

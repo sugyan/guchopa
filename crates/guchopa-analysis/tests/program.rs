@@ -384,10 +384,19 @@ fn wrong_arguments_are_refused_with_what_is_right() {
         message.contains("the parts are ladder, minimal"),
         "{message}"
     );
-    let message = refused(&["report", "--sizes", "5"], "");
-    assert!(message.contains("the sizes are 4, 6, 8"), "{message}");
+    // What is no size of any game gets the sizes of both, and a size of the
+    // other game those of this one.
+    for sizes in ["5", "abc", "300", "4,x"] {
+        let message = refused(&["report", "--sizes", sizes], "");
+        assert!(message.contains("the sizes are 4, 6, 8"), "{message}");
+        assert!(message.contains("6, 9 and 12 with 3 hands"), "{message}");
+    }
+    let message = refused(&["report", "--sizes", "9"], "");
+    let sizes = "the sizes are 4, 6, 8, 10, 12, 14 and 16 with 2 hands\n";
+    assert_eq!(message, format!("guchopa-analysis: {sizes}"));
     let message = refused(&["report", "--hands", "3", "--sizes", "8"], "");
-    assert!(message.contains("the sizes are 6, 9 and 12"), "{message}");
+    let sizes = "the sizes are 6, 9 and 12 with 3 hands\n";
+    assert_eq!(message, format!("guchopa-analysis: {sizes}"));
     let message = refused(&["report", "--hands", "4"], "");
     assert!(
         message.contains("the games have 2 and 3 hands"),

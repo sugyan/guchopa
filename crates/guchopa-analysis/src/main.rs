@@ -9,7 +9,7 @@ use std::thread;
 
 use clap::{Args, Parser, Subcommand};
 use guchopa_core::{Hands, ParseError, Puzzle, Rules};
-use guchopa_generator::{Style, sampled_sizes};
+use guchopa_generator::Style;
 use guchopa_solver::{ExactSolver, Uniqueness};
 
 use report::Part;
@@ -69,7 +69,7 @@ struct ReportArgs {
     quick: bool,
 
     /// Board sizes [default: those that the generator offers]
-    #[arg(long, value_name = "N,...", value_delimiter = ',')]
+    #[arg(long, value_name = "N,...", value_delimiter = ',', value_parser = scope::parse_size)]
     sizes: Vec<u8>,
 
     /// Styles [default: mixed,sign-heavy,classic]
@@ -294,10 +294,7 @@ impl fmt::Display for AnalysisError {
             AnalysisError::Document(name, error) => write!(f, "{name}: {error}"),
             AnalysisError::Parse(name, error) => write!(f, "{name}: {error}"),
             AnalysisError::Size(hands) => {
-                let sizes = sampled_sizes(Rules { hands: *hands });
-                let sizes: Vec<String> = sizes.iter().map(u8::to_string).collect();
-                let sizes = markdown::enumerated(&sizes);
-                write!(f, "the sizes are {sizes} with {hands} hands")
+                write!(f, "the sizes are {}", scope::sizes_in_words(*hands))
             }
             AnalysisError::Part(part, hands) => {
                 let served = Part::ALL.into_iter().filter(|part| part.serves(*hands));
