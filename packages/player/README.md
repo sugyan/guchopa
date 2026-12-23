@@ -378,13 +378,15 @@ Any change of the board closes an open hint, and an answer that arrives for a bo
 changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
 board however often the hint is opened, and the cells that were revealed.
 
-The panel lies under the board, and the page scrolls just far enough to keep both in view. The
-panel is at most as high as the window leaves under the board, so the cells that a hint marks stay
-visible on a short phone as well; a text that needs more scrolls inside the panel, above its
-buttons. Only a window that is too low for the board and a few lines of text lets the panel grow
-and the page scroll. While a hint is open the panel grows with a longer frame and never shrinks with
-a shorter one: it keeps the largest height that a frame of this hint has had so far, so Back and Next
-do not wander under the finger, and gives it up when the hint closes. With
+The panel lies under the board. When a hint opens, the page scrolls just far enough to keep both in
+view with the longest frame of the hint, and then it stays where it is while the hint is read. (On a
+page that is too short to scroll that far, the player leaves some room under its controls until the
+hint closes.) The panel is at most as high as the window leaves under the board, so the cells that a
+hint marks stay visible on a short phone as well; a text that needs more scrolls inside the panel,
+above its buttons. Only a window that is too low for the board and a few lines of text lets the panel
+grow and the page scroll. While a hint is open the panel grows with a longer frame and never shrinks
+with a shorter one: it keeps the largest height that a frame of this hint has had so far, so Back and
+Next do not wander under the finger, and gives it up when the hint closes. With
 `hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
 wide, so a large board and its explanation are visible together. Beside the board the panel is
 outside the column of the player, on the side where a line of text ends: a host that asks for it
@@ -519,7 +521,9 @@ The player is assembled from parts that a host can also use on its own.
   texts from the `messages`, and it throws for a step that it does not understand.
   `stuckFrame` is the frame for a board without a step.
 - `HintPanel` shows such frames one at a time, with buttons to step, to apply and to close, and
-  announces every frame to assistive technology.
+  announces every frame to assistive technology. Its `ref` moves the focus into it (`focus`), tells
+  whether it is there (`hasFocus`) and how high the panel gets with the longest frame of the open
+  hint (`fullHeight`), for a host that makes room for it.
 - `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, notes,
   selection, undo and redo, the entries flagged by a check, whether automatic candidates are on,
   and how much help was used. The reducer is pure; actions carry their own timestamps.

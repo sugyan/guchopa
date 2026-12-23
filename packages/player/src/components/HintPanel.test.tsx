@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef, useState } from "react";
+import { createRef, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HintFrame } from "../hint/frame.js";
 import { hintFrames, stuckFrame } from "../hint/frames.js";
@@ -150,23 +150,34 @@ describe("HintPanel", () => {
     /** The window has changed, of which the panel hears through its observer. */
     let resized: () => void;
 
+    /** What the panel has around its text, with the buttons. */
+    const AROUND = 80;
+
     /**
      * Lays the panel out by hand: as high as its frame needs, `natural`, by
      * the title of the frame, at least as high as it is told to be and at
      * most as high as the window has room for.
      */
     function layOut(natural: Record<string, number>, room = { height: Infinity }) {
+      const needed = (element: Element) =>
+        natural[element.querySelector(".guchopa-hint-title")?.textContent ?? ""] ?? NaN;
+      const height = (element: Element): number | null => {
+        if (element.classList.contains("guchopa-hint")) {
+          return Math.min(Math.max(needed(element), kept(element) ?? 0), room.height);
+        }
+        // A frame is as high as its text, whatever the panel shows of it.
+        if (element.classList.contains("guchopa-hint-frame")) return needed(element) - AROUND;
+        const panel = element.classList.contains("guchopa-hint-text") && element.parentElement;
+        return panel ? (height(panel) ?? NaN) - AROUND : null;
+      };
       const original = window.getComputedStyle.bind(window);
       vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
         const style = original(element, pseudo);
-        if (!element.classList.contains("guchopa-hint")) return style;
-        const title = element.querySelector(".guchopa-hint-title")?.textContent ?? "";
-        const needed = Math.max(natural[title] ?? NaN, kept(element) ?? 0);
+        const given = height(element);
+        if (given === null) return style;
         return new Proxy(style, {
           get: (target, name) =>
-            name === "height"
-              ? `${Math.min(needed, room.height)}px`
-              : (Reflect.get(target, name) as unknown),
+            name === "height" ? `${given}px` : (Reflect.get(target, name) as unknown),
         });
       });
       vi.stubGlobal(
@@ -241,6 +252,33 @@ describe("HintPanel", () => {
       rerender(<Stepping frames={framesOf(sampleSteps.whatIfConflict)} />);
       expect(within(live(container)).getByText("Suppose…")).toBeInTheDocument();
       expect(kept(panel)).toBe(120.5);
+    });
+
+    it("tells the height that its longest frame asks for, from the first frame on", async () => {
+      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180, Pair: 150 }, { height: 200 });
+      const ref = createRef<HintPanelHandle>();
+      const frames = framesOf(sampleSteps.whatIfConflict);
+      const { user, container, rerender } = setup(sampleSteps.whatIfConflict, { frames, ref });
+      const full = () => ref.current?.fullHeight();
+      // The contradiction is the longest, and higher than the room of the panel.
+      expect(full()).toBe(210.25);
+      expect(kept(panelOf(container))).toBe(140);
+      // The frames that were laid out for that are gone.
+      expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(1);
+      expect(live(container)).toHaveTextContent(/^What if\?/);
+      for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+      expect(full()).toBe(210.25);
+
+      rerender(<Stepping ref={ref} frames={framesOf(sampleSteps.pair)} />);
+      expect(full()).toBe(150);
+      rerender(<Stepping ref={ref} frames={null} />);
+      expect(full()).toBeNaN();
+      // The same hint once more, in a page that has become narrower.
+      vi.restoreAllMocks();
+      layOut({ ...HEIGHTS, "Then… (1 of 2)": 260 });
+      rerender(<Stepping ref={ref} frames={frames} />);
+      expect(full()).toBe(260);
+      expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(1);
     });
 
     it("keeps the height while the window changes", async () => {

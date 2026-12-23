@@ -236,6 +236,122 @@ describe("the hint button", () => {
     expect(room()).toBe("");
   });
 
+  describe("on a page that scrolls", () => {
+    /** Where the stage begins on the page, and the panel in the stage. */
+    const [STAGE, PANEL] = [132, 336];
+    const WINDOW = 740;
+    const { innerHeight } = window;
+
+    /**
+     * A page laid out by hand: the panel is as high as the frame on show asks
+     * for and at least as high as it is told to be, and `rest` pixels follow
+     * the stage. Returns what the page does.
+     */
+    function layOut(container: HTMLElement, heights: Record<string, number>, rest: number) {
+      const find = (selector: string) => {
+        const element = container.querySelector<HTMLElement>(selector);
+        if (element === null) throw new Error(`no ${selector}`);
+        return element;
+      };
+      const [stage, hint, end] = [
+        find(".guchopa-stage"),
+        find(".guchopa-hint"),
+        find(".guchopa-outcome"),
+      ];
+      let scrolled = 0;
+      const heightOf = (frame: Element) =>
+        heights[frame.querySelector(".guchopa-hint-title")?.textContent ?? ""] ?? NaN;
+      const pixels = (length: string) => Number.parseFloat(length) || 0;
+      const panelHeight = () => {
+        if (!hint.hasAttribute("data-open")) return 0;
+        const kept = hint.style.getPropertyValue("--guchopa-hint-kept");
+        return Math.max(heightOf(hint), pixels(kept));
+      };
+      const pageHeight = () =>
+        STAGE + PANEL + panelHeight() + rest + pixels(end.style.paddingBlockEnd);
+      const overhang = () => pageHeight() - WINDOW;
+
+      window.innerHeight = WINDOW;
+      Object.defineProperty(hint, "offsetParent", { value: stage });
+      Object.defineProperty(hint, "offsetTop", { value: PANEL });
+      const original = window.getComputedStyle.bind(window);
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        const style = original(element, pseudo);
+        if (!element.matches(".guchopa-hint, .guchopa-hint-text, .guchopa-hint-frame"))
+          return style;
+        // Nothing lies around the text here: it is as high as the panel.
+        const height = element.classList.contains("guchopa-hint-frame")
+          ? heightOf(element)
+          : panelHeight();
+        return new Proxy(style, {
+          get: (target, name) =>
+            name === "height" ? `${height}px` : (Reflect.get(target, name) as unknown),
+        });
+      });
+      vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, STAGE - scrolled, 328, PANEL + panelHeight()),
+      );
+      vi.spyOn(document.documentElement, "scrollHeight", "get").mockImplementation(() =>
+        Math.max(WINDOW, pageHeight()),
+      );
+      vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrolled);
+      vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+        if (this !== stage) return;
+        const margin = pixels(stage.style.scrollMarginBlockEnd) || 8;
+        const { bottom } = stage.getBoundingClientRect();
+        const wanted = scrolled + Math.max(0, bottom + margin - WINDOW);
+        scrolled = Math.min(wanted, Math.max(0, overhang()));
+      });
+      return { scrolled: () => scrolled, stage, end };
+    }
+
+    afterEach(() => {
+      window.innerHeight = innerHeight;
+    });
+
+    const HEIGHTS = {
+      "What if?": 176,
+      "Suppose…": 170,
+      "Then… (1 of 2)": 300,
+      "Then… (2 of 2)": 220,
+      Contradiction: 360,
+      Conclusion: 150,
+    };
+
+    // A page that is long enough from the start, and one that ends right under the panel.
+    for (const [rest, padding] of [
+      [220, ""],
+      [100, "92px"],
+    ] as const) {
+      it(`moves once for the longest frame of a hint, with ${rest} pixels under it`, async () => {
+        const { user, container } = setupSample(sampleSteps.whatIfTriple);
+        const page = layOut(container, HEIGHTS, rest);
+        await user.click(button("Hint"));
+        await panel();
+        // The longest frame ends eight pixels above the edge of the window.
+        const place = STAGE + PANEL + 360 + 8 - WINDOW;
+        expect(page.scrolled()).toBe(place);
+        expect(page.stage.style.scrollMarginBlockEnd).toBe("");
+        expect(page.end.style.paddingBlockEnd).toBe(padding);
+        for (let frame = 2; frame <= 6; frame += 1) {
+          await user.click(button("Next"));
+          expect(page.scrolled()).toBe(place);
+        }
+        await user.click(button("Close"));
+        expect(page.end.style.paddingBlockEnd).toBe("");
+      });
+    }
+
+    it("stays where it is for a hint that fits, whole", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const page = layOut(container, { ...HEIGHTS, "Then… (1 of 2)": 264, Contradiction: 264 }, 0);
+      await user.click(button("Hint"));
+      await panel();
+      expect(page.scrolled()).toBe(0);
+      expect(page.end.style.paddingBlockEnd).toBe("");
+    });
+  });
+
   it("is busy while the engine works and asks only once", async () => {
     const { engine, hint, resolve } = manual();
     const { user } = setup(easy6, { engine });

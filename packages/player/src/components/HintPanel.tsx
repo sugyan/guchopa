@@ -13,6 +13,13 @@ export interface HintPanelHandle {
   focus(): void;
   /** Whether the keyboard focus is inside the panel. */
   hasFocus(): boolean;
+  /**
+   * The height that the longest frame of the open hint asks of the panel, in
+   * pixels, as wide as the panel was when the hint opened. A host that makes
+   * room for all of the hint at once does not have to do so while it is
+   * read. `NaN` where nothing is laid out, and while no hint is open.
+   */
+  fullHeight(): number;
 }
 
 /** The properties of `HintPanel`. */
@@ -175,6 +182,37 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
   }
 }
 
+/** A frame of a hint: its title, its place among the others, and its pieces. */
+function Frame({
+  frame,
+  position,
+  total,
+  symbols,
+  messages,
+}: {
+  frame: HintFrame;
+  position: number;
+  total: number;
+  symbols: SymbolSet;
+  messages: Messages;
+}) {
+  return (
+    <div className="guchopa-hint-frame" data-kind={frame.kind}>
+      <p className="guchopa-hint-head">
+        <span className="guchopa-hint-title">{frame.title}</span>
+        {total > 1 && (
+          <span className="guchopa-hint-progress">
+            {messages.hints.progress(position + 1, total)}
+          </span>
+        )}
+      </p>
+      {frame.pieces.map((piece, at) => (
+        <Piece key={at} piece={piece} symbols={symbols} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * Shows a hint one frame at a time, with buttons to step back and forth, to
  * apply the hint from its last frame and to close it. The panel is part of
@@ -210,8 +248,13 @@ export function HintPanel({
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const leading = useRef<HTMLButtonElement>(null);
+  const copies = useRef<HTMLDivElement>(null);
   /** The largest height that the panel has had for the hint on show, in pixels. */
   const kept = useRef(0);
+  /** The height of the longest frame of the hint on show, in pixels. */
+  const longest = useRef(NaN);
+  /** The hint whose frames have been measured. */
+  const [measured, setMeasured] = useState<readonly HintFrame[] | null>(null);
   const [scrolls, setScrolls] = useState(false);
 
   useImperativeHandle(
@@ -222,6 +265,11 @@ export function HintPanel({
       },
       hasFocus() {
         return root.current?.contains(document.activeElement) ?? false;
+      },
+      fullHeight() {
+        const [panel, region] = [root.current, text.current];
+        if (panel === null || region === null) return NaN;
+        return heightOf(panel) - heightOf(region) + longest.current;
       },
     }),
     [],
@@ -235,6 +283,8 @@ export function HintPanel({
   // A frame can be longer than the one before it. The page scrolls as little
   // as it takes to keep the whole panel, with its buttons, in view.
   const open = frame !== undefined;
+  // A hint that is opened once more is measured once more.
+  if (!open && measured !== null) setMeasured(null);
 
   // The height that the frames of a hint have needed goes with the hint.
   useLayoutEffect(() => {
@@ -242,9 +292,18 @@ export function HintPanel({
     if (panel === null || !open) return;
     return () => {
       kept.current = 0;
+      longest.current = NaN;
       panel.style.removeProperty("--guchopa-hint-kept");
     };
   }, [open, frames]);
+
+  // A new hint has all of its frames in the page once, unseen, to tell how
+  // long the longest is. They are gone before the browser draws anything.
+  useLayoutEffect(() => {
+    if (copies.current === null) return;
+    longest.current = Math.max(...Array.from(copies.current.children, heightOf));
+    setMeasured(frames);
+  }, [frames]);
 
   // A frame that needs more height than those before it sets the height from
   // then on; the style sheet holds the panel to it. A text that scrolls
@@ -294,19 +353,30 @@ export function HintPanel({
         data-scrolls={(open && scrolls) || undefined}
       >
         {frame !== undefined && (
-          <div key={position} className="guchopa-hint-frame" data-kind={frame.kind}>
-            <p className="guchopa-hint-head">
-              <span className="guchopa-hint-title">{frame.title}</span>
-              {total > 1 && (
-                <span className="guchopa-hint-progress">{hints.progress(position + 1, total)}</span>
-              )}
-            </p>
-            {frame.pieces.map((piece, at) => (
-              <Piece key={at} piece={piece} symbols={symbols} />
-            ))}
-          </div>
+          <Frame
+            key={position}
+            frame={frame}
+            position={position}
+            total={total}
+            symbols={symbols}
+            messages={messages}
+          />
         )}
       </div>
+      {open && frames !== measured && (
+        <div ref={copies} className="guchopa-hint-copies" aria-hidden="true">
+          {frames?.map((copy, at) => (
+            <Frame
+              key={at}
+              frame={copy}
+              position={at}
+              total={total}
+              symbols={symbols}
+              messages={messages}
+            />
+          ))}
+        </div>
+      )}
       {frame !== undefined && (
         <div className="guchopa-hint-actions">
           {total > 1 && (

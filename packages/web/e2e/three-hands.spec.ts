@@ -818,13 +818,13 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
             expect(now.buttons.bottom).toBeLessThanOrEqual(height);
             const before = seen[index - 1];
             if (before === undefined) continue;
-            // The panel only grows, and the page follows it and never goes back.
+            // The panel only grows, which moves its buttons down and nothing else:
+            // the page has made room for the longest frame when the hint opened.
             const grown = now.panel - before.panel;
             expect(grown).toBeGreaterThan(-PIXEL / 10);
-            expect(now.buttons.top - before.buttons.top).toBeGreaterThan(-PIXEL);
-            expect(now.scrolled).toBeGreaterThanOrEqual(before.scrolled);
-            if (grown < PIXEL / 10) expectSamePlaces(now, before);
-            else expect(now.scrolled - before.scrolled).toBeLessThan(grown + PIXEL);
+            expect(now.buttons.top - before.buttons.top).toBeCloseTo(grown, 1);
+            expect(now.scrolled).toBe(before.scrolled);
+            expect(now.board).toEqual(before.board);
           }
           // The frames of this hint do differ: without that, the test would say nothing.
           const needs = seen.map(({ text }) => text);

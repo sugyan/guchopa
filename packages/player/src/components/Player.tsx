@@ -354,24 +354,46 @@ function Game({
     const element = stage.current;
     const below = element?.querySelector<HTMLElement>(":scope > .guchopa-hint");
     if (!hintOpen || element == null || below == null) return;
-    const measure = () => {
+    /** Gives the panel its room, and returns how far down the stage it can reach. */
+    const measure = (): number => {
       // The place of the panel in the stage, wherever a transition draws it meanwhile.
       const above = below.offsetParent === element ? below.offsetTop : 0;
       const room = Math.floor(window.innerHeight - above - 2 * STAGE_MARGIN);
       // A window that cannot show the least of a hint under the board holds
       // the panel to nothing: the page scrolls instead.
-      if (above + HINT_MIN_ROOM <= window.innerHeight) {
-        const height = Math.max(room, HINT_MIN_ROOM);
-        element.style.setProperty("--guchopa-hint-room", `${height}px`);
-      } else {
+      if (above + HINT_MIN_ROOM > window.innerHeight) {
         element.style.removeProperty("--guchopa-hint-room");
+        return 0;
       }
+      const height = Math.max(room, HINT_MIN_ROOM);
+      element.style.setProperty("--guchopa-hint-room", `${height}px`);
+      return above + Math.min(height, panel.current?.fullHeight() ?? NaN);
     };
-    measure();
+    // The panel grows with the longer frames of the hint. The page makes room
+    // for the longest one now, so that the board does not move while the hint
+    // is read.
+    const end = outcome.current;
+    const growth = measure() - element.getBoundingClientRect().height;
+    if (growth > 0) {
+      element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
+      show(element);
+      // The page may be too short to scroll that far before the panel has
+      // grown. It gets what it lacks of that length under the controls.
+      const lowest = element.getBoundingClientRect().bottom + growth + STAGE_MARGIN;
+      if (end !== null && lowest > window.innerHeight) {
+        end.style.setProperty("padding-block-end", `${growth}px`);
+        show(element);
+        const { scrollHeight } = document.documentElement;
+        const unused = scrollHeight - window.innerHeight - window.scrollY;
+        end.style.setProperty("padding-block-end", `${Math.max(0, growth - unused)}px`);
+      }
+      element.style.removeProperty("scroll-margin-block-end");
+    }
     window.addEventListener("resize", measure);
     return () => {
       window.removeEventListener("resize", measure);
       element.style.removeProperty("--guchopa-hint-room");
+      end?.style.removeProperty("padding-block-end");
     };
   }, [hintOpen]);
 

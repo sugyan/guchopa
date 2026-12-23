@@ -61,6 +61,20 @@
     overscroll-behavior: contain;
   }
 
+  /*
+   * The frames of a new hint, laid out once to be measured: as wide as the
+   * text, in its place, without a height of their own and never drawn.
+   */
+  .guchopa-player .guchopa-hint[data-open] > :is(.guchopa-hint-text, .guchopa-hint-copies) {
+    grid-area: 1 / 1;
+  }
+
+  .guchopa-player .guchopa-hint-copies {
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
   /* Where a text that scrolls goes on beyond an edge, a shadow lies on that edge. */
   .guchopa-player .guchopa-hint-text[data-scrolls] {
     --guchopa-hint-shade: color-mix(in srgb, var(--guchopa-color-text) 22%, transparent);
@@ -270,6 +284,7 @@
   }
 
   .guchopa-player .guchopa-hint-actions {
+    grid-row: 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
