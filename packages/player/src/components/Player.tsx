@@ -701,7 +701,7 @@ function Game({
         />
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
-          {threeHands && ` ${messages.palette.keyboardHelp}`}
+          {threeHands && `${messages.sentenceGap}${messages.palette.keyboardHelp}`}
         </p>
         {offersHint && (
           <HintPanel

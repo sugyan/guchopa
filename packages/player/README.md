@@ -535,7 +535,8 @@ Every string of the user interface is part of `Messages`: those of the hints und
 of the description of the game under `help`, those of the palette of the three-hand game under
 `palette`, and those of the form of `PuzzleApp` under `app`.
 The texts with variable parts are functions of structured parameters such as lines, cells and the
-names of hands, so a translation can reword them freely.
+names of hands, so a translation can reword them freely. Where two texts of whole sentences follow
+each other in a paragraph, `sentenceGap` stands between them.
 
 `hints.technique` holds the name and the description of every technique of both games. Most reasons
 of the two-hand game are told by one further member of `hints`. Three of them have more to say. `lastPair`,

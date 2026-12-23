@@ -102,7 +102,7 @@ export function HowToPlay({
           )}
           <p>
             {help.keyboard(hands)}
-            {threeHands && ` ${help.notesKeyboard}`}
+            {threeHands && `${messages.sentenceGap}${help.notesKeyboard}`}
           </p>
           {(liveFeedback || checks || hints) && (
             <h3 className="guchopa-help-heading">{help.assistTitle}</h3>
@@ -112,7 +112,7 @@ export function HowToPlay({
           {hints && (
             <p>
               {help.hint}
-              {threeHands && ` ${help.hintNotes}`}
+              {threeHands && `${messages.sentenceGap}${help.hintNotes}`}
             </p>
           )}
         </div>
