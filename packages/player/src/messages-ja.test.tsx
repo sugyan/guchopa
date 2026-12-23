@@ -522,14 +522,14 @@ describe("Japanese texts", () => {
     expect(app.summary({ ...parts, difficulty: difficulty.expert })).toEqual([
       "6×6",
       "記号多め",
-      "超級",
+      "激ムズ",
     ]);
     expect(app.shownLabel({ ...parts, difficulty: null, seed: "42" })).toBe(
       "問題：6×6、記号多め、難易度の指定なし、シード42",
     );
     const missing = { difficulty: difficulty.master, seed: "42" };
     expect(app.targetNotReached({ ...missing, fixed: true })).toMatch(
-      /^シード42では、「達人級」の問題が見つかりませんでした。/,
+      /^シード42では、「極限」の問題が見つかりませんでした。/,
     );
     expect(app.targetNotReached({ ...missing, fixed: false })).toMatch(/^このシードでは、/);
   });
@@ -596,7 +596,7 @@ describe("the components in Japanese", () => {
       />,
     );
     expect(screen.getByRole("grid", { name: "盤面（6×6）" })).toBeVisible();
-    expect(screen.getByText("難易度：超級")).toBeInTheDocument();
+    expect(screen.getByText("難易度：激ムズ")).toBeInTheDocument();
     expectJapanesePage();
 
     await user.click(button("ヒント"));
