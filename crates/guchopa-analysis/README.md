@@ -107,7 +107,8 @@ cargo run --release -p guchopa-analysis -- report yield --hands 3 --times
 The attempts are those of the generator: under the caps `easy` and `medium` the puzzle has to be
 comfortable, and under `expert` the solver may need three what-ifs at most. The cap `master` is
 measured as well, but only for the record: the game holds it back, whatever the rule would say.
-The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too.
+The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. The report with
+its times takes about nine minutes of processor time.
 
 The other parts are not made for this game yet and are refused, because they count the steps of the
 two-hand ladder or speak of what its techniques do. How the solver rates minimal puzzles of the

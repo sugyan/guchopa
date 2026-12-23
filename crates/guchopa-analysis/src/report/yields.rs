@@ -53,13 +53,13 @@ pub fn part(samples: &Samples<'_>) -> String {
     let text = wrapped(&format!(
         "An attempt of the generator draws a full board and takes clues away under the \
          difficulty that was asked for as the cap; it reaches the difficulty when the solver \
-         rates the puzzle with it, and otherwise the puzzle is easier.{conditions} Every line shows how the \
-         first attempts of {} are rated, and the share of them that reaches the difficulty. The \
-         rule of the capability table asks for a share of at least {SHARE} %; its other part, \
-         the time per puzzle, depends on the machine and has its own table. *Listed* tells \
-         whether the capability table has the difficulty. For a listed one, the last two columns \
-         show how many attempts `generate` makes for a puzzle, on average and at most, over {}. \
-         {}",
+         rates the puzzle with it, and otherwise the puzzle is easier.{conditions} Every line \
+         shows how the first attempts of {} are rated, and the share of them that reaches the \
+         difficulty. The rule of the capability table asks for a share of at least {SHARE} %; its \
+         other part, the time per puzzle, depends on the machine and has its own table. *Listed* \
+         tells whether the capability table has the difficulty. For a listed one, the last two \
+         columns show how many attempts `generate` makes for a puzzle, on average and at most, \
+         over {}. {}",
         scope.amounts.attempts.describe(&scope.sizes, "seeds"),
         scope.amounts.puzzles.describe(&scope.sizes, "seeds"),
         first_seed(scope),
@@ -112,7 +112,7 @@ fn masters(all: &[Attempts], hands: Hands) -> String {
         Hands::Three => (
             format!("every chain of a length up to {}", limits.long_chain),
             " The length of a chain is the number of its deductions, and one more when it ends in \
-             a cell without a hand or in a line without enough places for one.",
+             a cell without a hand or in a line without enough places for a hand.",
         ),
     };
     let text = wrapped(&format!(

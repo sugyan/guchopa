@@ -185,8 +185,8 @@ fn rule_in_words(limit: Limit, hands: Hands) -> String {
             margin.0, margin.1
         ),
         Some(percent) => format!(
-            "a difficulty with a time between {} and {} ms is listed when at least {percent} % \
-             of the attempts reach it, one below is, and one above is not",
+            "the limit has a margin: between {} and {} ms a share of at least {percent} % is \
+             needed, and only above that is a difficulty left out for its time",
             margin.0, margin.1
         ),
     };
