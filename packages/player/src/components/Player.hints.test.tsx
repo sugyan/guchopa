@@ -248,13 +248,14 @@ describe("the hint button", () => {
      * A page laid out by hand: the panel is as high as the frame on show asks
      * for, at least as high as it is told to be and at most as high as it has
      * room, and `rest` pixels follow the stage. The window scrolls, or with `box` an element around the
-     * player that shows so many pixels of it. Returns what the page does.
+     * player that shows so many pixels of it. With `behind` the player stands in the middle of a
+     * dialog with a fixed place, over a page of that height. Returns what the page does.
      */
     function layOut(
       container: HTMLElement,
       heights: Record<string, number>,
       rest: number,
-      box?: number,
+      { box, behind }: { box?: number | undefined; behind?: number } = {},
     ) {
       const scroller = box === undefined ? document.documentElement : container;
       const shown = box ?? WINDOW;
@@ -278,9 +279,19 @@ describe("the hint button", () => {
         const room = pixels(stage.style.getPropertyValue("--guchopa-hint-room")) || Infinity;
         return Math.min(Math.max(heightOf(hint), kept), room);
       };
-      const pageHeight = () =>
+      const playerHeight = () =>
         STAGE + PANEL + panelHeight() + rest + pixels(end.style.marginBlockEnd);
-      const overhang = () => pageHeight() - shown;
+      const pageHeight = () => behind ?? playerHeight();
+      /** A page scrolls to its end and no further, and falls back when it gets shorter. */
+      const scrollTo = (place: number) => {
+        scrolled = Math.min(place, Math.max(0, pageHeight() - shown));
+      };
+      const place = () => {
+        scrollTo(scrolled);
+        return scrolled;
+      };
+      const stageTop = () =>
+        STAGE + (behind === undefined ? -place() : (WINDOW - playerHeight()) / 2);
 
       window.innerHeight = WINDOW;
       Object.defineProperty(hint, "offsetParent", { value: stage });
@@ -300,27 +311,33 @@ describe("the hint button", () => {
         });
       });
       vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
-        () => new DOMRect(0, STAGE - scrolled, 328, PANEL + panelHeight()),
+        () => new DOMRect(0, stageTop(), 328, PANEL + panelHeight()),
       );
       if (box !== undefined) container.style.overflowY = "auto";
       Object.defineProperties(scroller, {
         clientHeight: { configurable: true, get: () => shown },
         scrollHeight: { configurable: true, get: () => Math.max(shown, pageHeight()) },
-        scrollTop: { configurable: true, get: () => scrolled },
+        scrollTop: { configurable: true, get: place },
+        scrollTo: {
+          configurable: true,
+          value: ({ top = 0 }: ScrollToOptions) => {
+            scrollTo(top);
+          },
+        },
       });
       restore = () => {
-        for (const name of ["clientHeight", "scrollHeight", "scrollTop"]) {
+        for (const name of ["clientHeight", "scrollHeight", "scrollTop", "scrollTo"]) {
           Reflect.deleteProperty(scroller, name);
         }
       };
       vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-        if (this !== stage) return;
+        // Nothing scrolls what has a fixed place.
+        if (this !== stage || behind !== undefined) return;
         const margin = pixels(stage.style.scrollMarginBlockEnd) || 8;
         const { bottom } = stage.getBoundingClientRect();
-        const wanted = scrolled + Math.max(0, bottom + margin - shown);
-        scrolled = Math.min(wanted, Math.max(0, overhang()));
+        scrollTo(place() + Math.max(0, bottom + margin - shown));
       });
-      return { scrolled: () => scrolled, stage, end };
+      return { scrolled: place, scrollTo, stage, end };
     }
 
     afterEach(() => {
@@ -337,17 +354,20 @@ describe("the hint button", () => {
       Conclusion: 150,
     };
 
-    // A page that is long enough from the start, and one that ends right under the panel. In the
-    // window, and in the part of an app that scrolls by itself under a bar of 60 pixels.
-    for (const [where, rest, margin, box] of [
-      ["window", 220, "", undefined],
-      ["window", 100, "92px", undefined],
-      ["box", 220, "", WINDOW - 60],
-      ["box", 100, "60px", WINDOW - 60],
+    // A page that is long enough from the start, one that ends right under the panel, and one that
+    // is a good deal lower than the window before the panel grows. In the window, and in the part of
+    // an app that scrolls by itself under a bar of 60 pixels.
+    for (const [where, rest, margin, box, first] of [
+      ["window", 220, "", undefined, 176],
+      ["window", 100, "92px", undefined, 176],
+      ["window", 40, "268px", undefined, 60],
+      ["box", 220, "", WINDOW - 60, 176],
+      ["box", 100, "60px", WINDOW - 60, 176],
+      ["box", 40, "236px", WINDOW - 60, 60],
     ] as const) {
       it(`moves once for the longest frame of a hint in a ${where}, with ${rest} pixels under it`, async () => {
         const { user, container } = setupSample(sampleSteps.whatIfTriple);
-        const page = layOut(container, HEIGHTS, rest, box);
+        const page = layOut(container, { ...HEIGHTS, "What if?": first }, rest, { box });
         await user.click(button("Hint"));
         await panel();
         // The panel gets what the board leaves of the view, and the longest frame at most that.
@@ -367,6 +387,23 @@ describe("the hint button", () => {
         expect(page.end.style.marginBlockEnd).toBe("");
       });
     }
+
+    it("leaves nothing under the controls where that would not make the page longer", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      // The page behind the dialog is scrolled to its end.
+      const page = layOut(container, HEIGHTS, 160, { behind: 2000 });
+      page.scrollTo(2000 - WINDOW);
+      await user.click(button("Hint"));
+      await panel();
+      for (let frame = 1; frame <= 6; frame += 1) {
+        if (frame > 1) await user.click(button("Next"));
+        expect(page.end.style.marginBlockEnd).toBe("");
+        expect(page.scrolled()).toBe(2000 - WINDOW);
+        // The panel ends in the window, with its buttons.
+        const { bottom } = page.stage.getBoundingClientRect();
+        expect(bottom).toBeLessThanOrEqual(WINDOW);
+      }
+    });
 
     it("stays where it is for a hint that fits, whole", async () => {
       const { user, container } = setupSample(sampleSteps.whatIfTriple);

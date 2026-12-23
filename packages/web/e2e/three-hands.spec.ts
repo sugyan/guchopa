@@ -40,6 +40,7 @@ import {
   inHost,
   LAYOUT,
   overflow,
+  spareRoom,
 } from "./layout.js";
 
 const TWO = "Rock and paper";
@@ -881,14 +882,15 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     }
   }
 
-  for (const [host, rules] of [
-    ["in an app that scrolls under a bar of its own", HOSTS.app],
-    ["on a site with a bar that lies over the page", HOSTS.sticky],
+  for (const [host, rules, bar, limit] of [
+    ["in an app that scrolls under a bar of its own", HOSTS.app, HOSTS.bar, 50],
+    ["on a site with a bar that lies over the page", HOSTS.sticky, HOSTS.bar, 50],
+    ["in a wrapper that cuts off what lies under it", HOSTS.wrapper, 0, 1],
   ] as const) {
     test.describe(host, () => {
       test.use({ viewport: { width: 390, height: 844 } });
 
-      test("leaves the board where it is, whole and under the bar", async ({ page }) => {
+      test("leaves the board where it is, whole and with its buttons", async ({ page }) => {
         await inHost(page, rules);
         await games["three hands"](page);
         const seen: Places[] = [];
@@ -902,21 +904,59 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
         const [opened] = seen;
         for (const now of seen) {
           expect(now.board).toEqual(opened?.board);
-          expect(now.board.top).toBeGreaterThanOrEqual(HOSTS.bar);
+          expect(now.board.top).toBeGreaterThanOrEqual(bar);
           expect(now.buttons.bottom).toBeLessThanOrEqual(844);
         }
         expect(Math.max(...seen.map(({ panel }) => panel))).toBeGreaterThan(
           (opened?.panel ?? NaN) + 100,
         );
         // Room under the controls is there only as far as the page lacks it for that.
-        const spare = await page.evaluate(() => {
-          const end = document.querySelector<HTMLElement>(".guchopa-outcome");
-          return Number.parseFloat(end?.style.marginBlockEnd ?? "") || 0;
-        });
-        expect(spare).toBeLessThan(50);
+        expect(await spareRoom(page)).toBeLessThan(limit);
       });
     });
   }
+
+  test.describe("in a dialog with a fixed place over a page that is scrolled to its end", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("keeps its buttons under the finger, and the board where the dialog puts it", async ({
+      page,
+    }) => {
+      await inHost(page, HOSTS.dialog, 2000 - 844);
+      await games["three hands"](page);
+      const seen: Places[] = [];
+      await stepThrough(
+        page,
+        async () => {
+          seen.push(await placesOf(page));
+          expect(await spareRoom(page)).toBe(0);
+        },
+        tap,
+      );
+      for (const [index, now] of seen.entries()) {
+        expect(now.scrolled).toBe(2000 - 844);
+        expect(now.buttons.top).toBeGreaterThan(0);
+        expect(now.buttons.bottom).toBeLessThanOrEqual(844);
+        // The middle of the dialog stays where it is: the board goes up by half of what the panel grows.
+        const before = seen[index - 1] ?? now;
+        const grown = now.panel - before.panel;
+        expect(now.board.top - before.board.top).toBeCloseTo(-grown / 2, 0);
+      }
+      expect(Math.max(...seen.map(({ panel }) => panel))).toBeGreaterThan(
+        (seen[0]?.panel ?? NaN) + 100,
+      );
+      // A finger closes the hint, and the dialog is as it was before one.
+      await tap(hintPanel(page).getByRole("button", { name: "Close" }));
+      await expect(hintPanel(page)).toBeHidden();
+      const closed = await page.locator(".guchopa-board").boundingBox();
+      await askForHint(page, tap);
+      // What a hint takes when it opens is the panel and the gap above it, half of it upwards.
+      const { board, panel } = await placesOf(page);
+      expect(board.top - (closed?.y ?? NaN)).toBeCloseTo(-(panel + 12) / 2, 0);
+      expect(board.top).toBeGreaterThan(0);
+      expect(await spareRoom(page)).toBe(0);
+    });
+  });
 
   test("opens a panel on its own as high as its first text needs, too", async ({ page }) => {
     await games["two hands"](page);

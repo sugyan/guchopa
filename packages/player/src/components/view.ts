@@ -61,3 +61,41 @@ export function viewOf(element: Element): View {
   // A page without a doctype scrolls as its body, and has its `scroll-padding` all the same.
   return viewIn(document.scrollingElement ?? page, window.innerHeight, page);
 }
+
+/**
+ * Scrolls a view to a place that its content may end too early for. Where it
+ * does, room is left under the content: `leave` gets all of it in pixels.
+ *
+ * Only the page itself can say how much room that takes. What scrolls need
+ * not get longer by the room, as when the player stands in a dialog with a
+ * fixed place over the page, or not by all of it, as on a page that is
+ * zoomed. So the place is tried without any room first, which is the end of
+ * it wherever room would change nothing. Then comes a guess, since a content
+ * that is lower than its scroller does not tell how much lower it is, and
+ * the guess is put right twice at most. When the place is still out of
+ * reach, no room is left.
+ */
+export function reach(
+  { scroller, shown }: View,
+  place: number,
+  guess: number,
+  leave: (room: number) => void,
+) {
+  /** Tries so much room: how much more it takes or, below zero, how much of it is not needed. */
+  const missing = (room: number): number => {
+    leave(room);
+    scroller.scrollTo({ top: place, behavior: "instant" });
+    const short = place - scroller.scrollTop;
+    // The place may be off by the part of a pixel that a page does not scroll by.
+    if (short >= 1) return Math.ceil(short);
+    return Math.min(0, Math.ceil(place + shown - scroller.scrollHeight));
+  };
+  if (missing(0) <= 0) return;
+  let room = Math.max(0, guess);
+  let more = missing(room);
+  for (let tries = 0; tries < 2 && more !== 0; tries += 1) {
+    room += more;
+    more = missing(room);
+  }
+  if (more > 0) missing(0);
+}

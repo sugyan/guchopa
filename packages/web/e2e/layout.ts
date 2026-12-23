@@ -11,7 +11,10 @@ export const LAYOUT = "@layout";
 /**
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
- * lie over the page and say so with a `scroll-padding`, or scroll smoothly.
+ * lie over the page and say so with a `scroll-padding`, or scroll smoothly. In
+ * two of them the page gets no longer by what the player leaves free under its
+ * controls: a dialog that lies in the middle of the window, over a page of its
+ * own that is scrolled, and a wrapper of a fixed height that cuts off the rest.
  */
 export const HOSTS = {
   /** The height of the bars, in pixels. */
@@ -28,17 +31,35 @@ export const HOSTS = {
       background: gray;
     }`,
   smooth: "html { scroll-behavior: smooth; }",
+  dialog: `
+    body::before { content: ""; display: block; height: 2000px; }
+    #root {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      background: rgb(0 0 0 / 40%);
+    }
+    .app { width: 100%; min-height: 0; }
+    .app-header, .guchopa-app-summary { display: none; }`,
+  wrapper: `
+    #root { height: 1100px; overflow: clip; }
+    body::after { content: ""; display: block; height: 1200px; }`,
 };
 
-/** Puts every page that is opened from now on into a host, which is one of `HOSTS`. */
-export async function inHost(page: Page, rules: string) {
-  await page.addInitScript((text) => {
-    document.addEventListener("DOMContentLoaded", () => {
-      const style = document.createElement("style");
-      style.textContent = text;
-      document.head.append(style);
-    });
-  }, rules);
+/**
+ * Puts every page that is opened from now on into a host, which is one of
+ * `HOSTS`, and scrolls it down by so many pixels.
+ */
+export async function inHost(page: Page, rules: string, scrolled = 0) {
+  await page.addInitScript(
+    ([text, top]) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = text;
+        document.head.append(style);
+        window.scrollTo(0, top);
+      });
+    },
+    [rules, scrolled] as const,
+  );
 }
 
 /** Waits until a page that scrolls smoothly has come to rest. */
@@ -161,6 +182,14 @@ export async function expectTouchTargets(elements: Locator) {
 /** Expects the buttons under the board in one row, as `expectRow` does. */
 export async function expectOneRow(page: Page) {
   await expectRow(page, ".guchopa-controls .guchopa-button", 5);
+}
+
+/** The room that the player leaves under its controls while a hint is open, in pixels. */
+export function spareRoom(page: Page): Promise<number> {
+  return page.locator(".guchopa-outcome").evaluate((end) => {
+    const { marginBlockEnd } = getComputedStyle(end);
+    return Number.parseFloat(marginBlockEnd);
+  });
 }
 
 /** How far the page is higher than the window, in pixels. */

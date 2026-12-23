@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusInView, show, viewOf } from "./view.js";
+import { focusInView, reach, show, viewOf } from "./view.js";
 
 /** Adds an element with a style to another one. */
 function box(parent: Element, style: string): HTMLElement {
@@ -106,6 +106,82 @@ describe("the view of an element", () => {
     // None stands for it where that body scrolls by itself, and in a browser that does not know.
     Object.defineProperty(document, "scrollingElement", { configurable: true, value: null });
     expect(viewOf(box(body, "")).scroller).toBe(page);
+  });
+});
+
+describe("a place that the content may end too early for", () => {
+  /**
+   * What scrolls, laid out by hand: it shows 740 pixels of a content that is
+   * so many pixels high, and higher by a share of the room that is left.
+   */
+  function content(high: number, share: number, least = 0) {
+    const scroller = document.createElement("div");
+    let [scrolled, room] = [0, 0];
+    const height = () => Math.max(least, high + share * room);
+    const end = () => Math.max(0, height() - 740);
+    Object.defineProperties(scroller, {
+      scrollHeight: { get: () => Math.max(740, Math.round(height())) },
+      scrollTop: { get: () => Math.min(scrolled, end()) },
+    });
+    const scrollTo = vi.fn(({ top = 0 }: ScrollToOptions) => {
+      scrolled = Math.min(top, end());
+    });
+    Object.assign(scroller, { scrollTo });
+    const rooms: number[] = [];
+    const leave = (pixels: number) => {
+      room = pixels;
+      rooms.push(pixels);
+    };
+    const view = { scroller, shown: 740, free: 740 };
+    return { view, leave, rooms, scrollTo, scrolled: () => scroller.scrollTop };
+  }
+
+  it("takes no room where the content reaches there without it", () => {
+    const page = content(1000, 1);
+    reach(page.view, 260, 300, page.leave);
+    expect(page.rooms).toEqual([0]);
+    expect(page.scrolled()).toBe(260);
+    expect(page.scrollTo).toHaveBeenCalledWith({ top: 260, behavior: "instant" });
+  });
+
+  it("takes what is missing, also of a content that is far lower than what shows it", () => {
+    for (const high of [1000, 740, 420]) {
+      const page = content(high, 1);
+      const missing = 300 + 740 - high;
+      reach(page.view, 300, missing, page.leave);
+      expect(page.rooms).toEqual([0, missing]);
+      expect(page.scrolled()).toBe(300);
+    }
+  });
+
+  it("puts right a guess that is too low or too high", () => {
+    const low = content(1000, 1);
+    reach(low.view, 300, 15, low.leave);
+    expect(low.rooms).toEqual([0, 15, 40]);
+    expect(low.scrolled()).toBe(300);
+    // The content of a zoomed page gets longer by a part of the room.
+    const high = content(700, 0.8);
+    reach(high.view, 100, 400, high.leave);
+    expect(high.rooms).toEqual([0, 400, 220, 184]);
+    expect(high.scrolled()).toBe(100);
+  });
+
+  it("leaves no room that would change nothing", () => {
+    // The room lies in a box that has a fixed place over the page ...
+    const page = content(1000, 0);
+    reach(page.view, 260, 1220, page.leave);
+    expect(page.rooms).toEqual([0]);
+    // ... and here it ends above the end of the page.
+    const beside = content(700, 1, 1000);
+    reach(beside.view, 260, 90, beside.leave);
+    expect(beside.rooms).toEqual([0]);
+  });
+
+  it("gives up a place that it does not reach, and the room with it", () => {
+    const page = content(1000, 0);
+    reach(page.view, 300, 50, page.leave);
+    expect(page.rooms).toEqual([0, 50, 90, 130, 0]);
+    expect(page.scrolled()).toBe(260);
   });
 });
 
