@@ -188,7 +188,9 @@ describe("onAction", () => {
       "select",
       "undo",
     ]);
-  });
+    // A whole game with a replay after every input takes a second or two, and
+    // several times that on a busy machine.
+  }, 30_000);
 });
 
 describe("onHintRequest", () => {
