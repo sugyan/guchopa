@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -147,28 +147,26 @@ describe("HintPanel", () => {
   });
 
   describe("whose frames have different heights", () => {
-    /** Another width of the page: it reaches the panel through its observer. */
+    /** The window has changed, of which the panel hears through its observer. */
     let resized: () => void;
-    let width: number;
 
     /**
      * Lays the panel out by hand: as high as its frame needs, `natural`, by
-     * the title of the frame, and at least as high as it is told to be.
+     * the title of the frame, at least as high as it is told to be and at
+     * most as high as the window has room for.
      */
-    function layOut(natural: Record<string, number>) {
-      width = 328;
+    function layOut(natural: Record<string, number>, room = { height: Infinity }) {
       const original = window.getComputedStyle.bind(window);
       vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
         const style = original(element, pseudo);
         if (!element.classList.contains("guchopa-hint")) return style;
         const title = element.querySelector(".guchopa-hint-title")?.textContent ?? "";
-        const height = Math.max(natural[title] ?? NaN, kept(element) ?? 0);
-        const sides: Partial<Record<PropertyKey, string>> = {
-          height: `${height}px`,
-          width: `${width}px`,
-        };
+        const needed = Math.max(natural[title] ?? NaN, kept(element) ?? 0);
         return new Proxy(style, {
-          get: (target, name) => sides[name] ?? (Reflect.get(target, name) as unknown),
+          get: (target, name) =>
+            name === "height"
+              ? `${Math.min(needed, room.height)}px`
+              : (Reflect.get(target, name) as unknown),
         });
       });
       vi.stubGlobal(
@@ -196,14 +194,20 @@ describe("HintPanel", () => {
       return panel;
     }
 
-    const HEIGHTS = { "What if?": 140, "Suppose…": 120.5, Contradiction: 210.25, Conclusion: 90 };
+    const HEIGHTS = {
+      "What if?": 140,
+      "Suppose…": 120.5,
+      "Then… (2 of 2)": 160,
+      Contradiction: 210.25,
+      Conclusion: 90,
+    };
 
     afterEach(() => {
       vi.unstubAllGlobals();
     });
 
     it("keeps the largest height of the hint so far, forth and back", async () => {
-      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180, "Then… (2 of 2)": 160 });
+      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180 });
       const { user, container } = setup(sampleSteps.whatIfConflict);
       const panel = panelOf(container);
       const heights = [kept(panel)];
@@ -239,28 +243,27 @@ describe("HintPanel", () => {
       expect(kept(panel)).toBe(120.5);
     });
 
-    it("starts over from the frame on show when the width changes", () => {
-      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
-      try {
-        layOut({ ...HEIGHTS, "Then… (1 of 2)": 240, "Then… (2 of 2)": 160 });
-        const { container } = setup(sampleSteps.whatIfConflict, { index: 2 });
-        const panel = panelOf(container);
-        expect(kept(panel)).toBe(240);
-        // The room of the text changed, its lines did not.
-        resized();
-        vi.advanceTimersToNextFrame();
-        expect(kept(panel)).toBe(240);
-        fireEvent.click(button("Next"));
-        expect(kept(panel)).toBe(240);
-        // The phone was turned: the text of this frame has fewer lines now.
-        width = 700;
-        resized();
-        expect(kept(panel)).toBe(240);
-        vi.advanceTimersToNextFrame();
-        expect(kept(panel)).toBe(160);
-      } finally {
-        vi.useRealTimers();
-      }
+    it("keeps the height while the window changes", async () => {
+      const natural: Record<string, number> = { ...HEIGHTS, "Then… (1 of 2)": 240 };
+      const room = { height: 300 };
+      layOut(natural, room);
+      const { user, container } = setup(sampleSteps.whatIfConflict, { index: 2 });
+      const panel = panelOf(container);
+      expect(kept(panel)).toBe(240);
+      // The bar of the browser comes and takes some of the room, and goes again.
+      room.height = 180;
+      resized();
+      await user.click(button("Next"));
+      expect(kept(panel)).toBe(240);
+      room.height = 300;
+      resized();
+      expect(kept(panel)).toBe(240);
+      // A narrower page breaks the text on show into more lines.
+      natural["Then… (2 of 2)"] = 270;
+      resized();
+      expect(kept(panel)).toBe(270);
+      await user.click(button("Next"));
+      expect(kept(panel)).toBe(270);
     });
   });
 

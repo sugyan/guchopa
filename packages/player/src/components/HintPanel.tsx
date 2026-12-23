@@ -43,21 +43,11 @@ export interface HintPanelProps {
 }
 
 /**
- * A side of an element in pixels, as it is laid out, whatever a transition
+ * The height of an element in pixels, as it is laid out, whatever a transition
  * draws meanwhile. `NaN` where nothing is laid out, as in a test.
  */
-function laidOut(element: Element, side: "width" | "height"): number {
-  return Number.parseFloat(getComputedStyle(element)[side]);
-}
-
-/** Lets the style sheet hold the panel to the height that it has now, as the least one. */
-function keepHeight(panel: HTMLElement) {
-  const height = laidOut(panel, "height");
-  if (height > 0) panel.style.setProperty("--guchopa-hint-kept", `${height}px`);
-}
-
-function forgetHeight(panel: HTMLElement) {
-  panel.style.removeProperty("--guchopa-hint-kept");
+function heightOf(element: Element): number {
+  return Number.parseFloat(getComputedStyle(element).height);
 }
 
 /** One hand in a list of the panel, or the place of a cell that holds none. */
@@ -220,8 +210,8 @@ export function HintPanel({
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const leading = useRef<HTMLButtonElement>(null);
-  /** The width of the panel when it last kept its height: at another one the lines break anew. */
-  const keptAt = useRef<number>(NaN);
+  /** The largest height that the panel has had for the hint on show, in pixels. */
+  const kept = useRef(0);
   const [scrolls, setScrolls] = useState(false);
 
   useImperativeHandle(
@@ -251,45 +241,33 @@ export function HintPanel({
     const panel = root.current;
     if (panel === null || !open) return;
     return () => {
-      forgetHeight(panel);
+      kept.current = 0;
+      panel.style.removeProperty("--guchopa-hint-kept");
     };
   }, [open, frames]);
 
-  // The panel keeps the height that it has with this frame, which is never
-  // less than the one that it kept before. A text that scrolls starts at its
-  // top, and the keyboard can reach it.
+  // A frame that needs more height than those before it sets the height from
+  // then on; the style sheet holds the panel to it. A text that scrolls
+  // starts at its top, and the keyboard can reach it.
   useLayoutEffect(() => {
     const panel = root.current;
     const region = text.current;
     if (panel === null || region === null || !open) return;
     region.scrollTop = 0;
-    const keep = () => {
-      keepHeight(panel);
-      keptAt.current = laidOut(panel, "width");
-    };
     const measure = () => {
+      const height = heightOf(panel);
+      if (height > kept.current) {
+        kept.current = height;
+        panel.style.setProperty("--guchopa-hint-kept", `${height}px`);
+      }
       setScrolls(region.scrollHeight > region.clientHeight + 1);
     };
-    keep();
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    // The room of the text changes with the window and with the host. Another
-    // width, as after a turn of the phone, gives every frame another height,
-    // so the panel starts over from the frame on show; in the next frame of
-    // the page, because an observer must not resize what it observes.
-    let turn = 0;
-    const observer = new ResizeObserver(() => {
-      measure();
-      if (Object.is(laidOut(panel, "width"), keptAt.current)) return;
-      cancelAnimationFrame(turn);
-      turn = requestAnimationFrame(() => {
-        forgetHeight(panel);
-        keep();
-      });
-    });
+    // The room of the text changes with the window and with the host.
+    const observer = new ResizeObserver(measure);
     observer.observe(region);
     return () => {
-      cancelAnimationFrame(turn);
       observer.disconnect();
     };
   }, [open, frames, position]);

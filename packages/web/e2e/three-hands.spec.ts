@@ -791,5 +791,29 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
       expect(before.board.top).toBeGreaterThanOrEqual(0);
       expect(before.buttons.bottom).toBeLessThanOrEqual(740);
     });
+
+    test("keeps its height while the bar of the browser comes and goes, and fits a phone that is turned", async ({
+      page,
+    }) => {
+      await games["three hands"](page);
+      const panel = hintPanel(page);
+      await stepThrough(page, undefined, tap);
+      // The last frame is one sentence under the height of the longest one.
+      const { panel: high, text } = await placesOf(page);
+      expect(high).toBeGreaterThan(text + 150);
+      // The board gets a little smaller with the window, and the panel narrower.
+      await page.setViewportSize({ width: 360, height: 684 });
+      await expect.poll(async () => (await placesOf(page)).panel).toBeLessThan(high - 30);
+      await page.setViewportSize({ width: 360, height: 740 });
+      await expect.poll(async () => (await placesOf(page)).panel).toBeCloseTo(high, 1);
+
+      // A window that is too low for the board and the panel shows the panel whole.
+      await page.setViewportSize({ width: 740, height: 360 });
+      await expect.poll(async () => (await placesOf(page)).panel).toBeLessThanOrEqual(360);
+      await panel.getByRole("button", { name: "Back" }).tap();
+      await panel.getByRole("button", { name: "Next" }).tap();
+      await expect(panel.locator(".guchopa-hint-frame")).toBeInViewport({ ratio: 1 });
+      await expect(panel.getByRole("button", { name: "Apply" })).toBeInViewport({ ratio: 1 });
+    });
   });
 });

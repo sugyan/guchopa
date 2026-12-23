@@ -46,13 +46,13 @@
   /*
    * While a hint is open the panel never gets shorter, so its buttons stay
    * where they are from a long text to a short one. The panel measures the
-   * height that it keeps, `--guchopa-hint-kept`; a window that has become
-   * lower since does not have to give it.
+   * height that it keeps, `--guchopa-hint-kept`. It takes no more than the
+   * window has room for: where the page scrolls instead, that is the height
+   * of the window, so that a short text and the buttons are in view together.
    */
   .guchopa-player.guchopa-hint[data-open],
   .guchopa-player .guchopa-hint[data-open] {
-    --guchopa-hint-least: var(--guchopa-hint-kept, 0px);
-    min-height: min(var(--guchopa-hint-least), var(--guchopa-hint-room, var(--guchopa-hint-least)));
+    min-height: min(var(--guchopa-hint-kept, 0px), var(--guchopa-hint-room, 100dvh - 1rem));
   }
 
   .guchopa-player .guchopa-hint[data-open] > .guchopa-hint-text {
