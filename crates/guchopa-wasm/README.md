@@ -18,8 +18,12 @@ natively.
 |---|---|
 | `generate(request)` | The puzzle of a seed with its solution and its rating. |
 | `hint({ puzzle, board })` | What a player should do next on a board. |
-| `info()` | The versions, the ladder of techniques and what `generate` offers. |
+| `info()` | The versions, the ladders of techniques and what `generate` offers. |
 | `solve({ puzzle })` | The solution of a puzzle that comes without it. |
+
+All of them serve both games, the one with two hands and the one with three. `hint` and `solve` take
+puzzles of every size that a game has, whatever `generate` offers: with three hands also those of
+12x12.
 
 The values are those of the engine contract, which the player package `guchopa-player` defines
 as TypeScript types. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
@@ -31,11 +35,13 @@ hints and steps those of `guchopa-solver`; both crates list them in their README
 { "rules": { "hands": 2 }, "size": 4, "seed": "0", "difficulty": "medium", "style": "mixed" }
 ```
 
+- `rules.hands` names the game: `2` for rock and paper, `3` for the game with scissors.
 - `seed` is a whole number from 0 to 18446744073709551615 as text, in decimal digits and in the
   one way to write it: without a sign, a space or a leading zero. It is text because a number of
   JavaScript cannot hold every seed.
-- `difficulty` is `easy`, `medium`, `hard`, `expert` or `master`; without it the puzzle may have
-  any rating.
+- `difficulty` is `easy`, `medium`, `hard`, `expert` or `master`. Without it a two-hand puzzle may
+  have any rating, and a three-hand puzzle any one up to the last difficulty that `info` lists for
+  its size and style.
 - `style` is `mixed`, `sign-heavy` or `classic`; without it the style is `mixed`.
 
 The answer:
@@ -66,10 +72,11 @@ The answer:
 ```
 
 `difficulty` is the rating of the puzzle, which is the difficulty of the request if there was
-one and any of the five otherwise. `seed` and `style` repeat the request, with the style that was used if the request named
+one. `seed` and `style` repeat the request, with the style that was used if the request named
 none. `stats.attempts` counts the puzzles that the generator made until one had the difficulty.
 `generatorVersion` tells for how long the seed keeps its puzzle: a generator with another
-version may give another one.
+version may give another one. In a puzzle and its solution, `0` is rock, `1` is paper and `2` is
+scissors; the signs of a generated three-hand puzzle are `same`, `first-wins` and `second-wins`.
 
 ### `hint`
 
@@ -79,7 +86,9 @@ any number of entries. The answer is one of
 - `{ "kind": "mistakes", "cells": [...] }`: the filled cells that do not hold the hand of the
   solution;
 - `{ "kind": "step", "step": { "technique": ..., "actions": [...], "reason": ... } }`: the
-  step that the logic solver takes first on the board, with the reason that makes it right;
+  step that the logic solver takes first on the board, with the reason that makes it right. An action
+  puts a hand into a cell (`place`) or, in the three-hand game, says that a cell does not hold one
+  (`eliminate`);
 - `{ "kind": "solved" }`;
 - `{ "kind": "stuck" }`: no technique applies, and no what-if of any length. This is the
   answer for puzzles that the solver does not rate. No board of a puzzle that `generate` made
@@ -91,9 +100,23 @@ and the same reason, which stand together in the chain. A step of `what-if-long`
 chain of 5 to 12 deductions, which is as far as the solver goes when it rates a puzzle. Where
 every what-if of a board is longer, which right entries of a player can bring about on a
 puzzle rated master, the hint is the shortest of them all the same, with a chain of 13
-deductions or more.
+deductions or more. With three hands, a cell that is left without a hand and a line that is left
+without a place for one count as one deduction more, and entries of a player can, very rarely,
+bring about a `what-if-long` on a puzzle rated expert.
 
-The notes of a board are checked like its cells and have no part in the hint.
+The notes of a board are checked like its cells. In the two-hand game they have no part in the hint.
+In the three-hand game `notes[row][col]` lists the hands that the player still holds possible in the
+cell, and an empty list means that the cell has no note. A note shows that a hand is out when it is
+not empty and does not hold the hand. The engine never believes a note and never calls one a
+mistake; the notes only tell it which of its own eliminations the player has:
+
+- An elimination of the way from the givens to the solution that the notes show is taken as known.
+- A step that does nothing but rule out hands that the notes show is passed over, and the answer is
+  the step after it.
+
+So a page writes down what an accepted hint rules out: the note of the cell loses the hand, and a
+note that was empty, or would become empty, becomes the two other hands. In a game that is played
+by hints alone the hints are then the steps by which the puzzle is rated, one by one.
 
 ### `info`
 
@@ -106,24 +129,41 @@ The notes of a board are checked like its cells and have no part in the hint.
     {
       "rules": { "hands": 2 },
       "sizes": [{ "size": 4, "styles": [{ "style": "classic", "difficulties": ["easy"] }] }]
+    },
+    {
+      "rules": { "hands": 3 },
+      "sizes": [{ "size": 6, "styles": [{ "style": "classic", "difficulties": ["easy"] }] }],
+      "techniques": [{ "technique": "sign", "difficulty": "easy" }]
     }
   ]
 }
 ```
 
-`techniques` is the whole ladder of the two-hand game, the cheapest technique first, and `games`
-is the part of the capability table of the generator that the module serves, which is that game
-alone: `generate` serves a request if and only if its game, its size and its style are listed and
-its difficulty, if it has one, is among `difficulties`.
+`games` is the capability table of the generator: `generate` serves a request if and only if its
+game, its size and its style are listed and its difficulty, if it has one, is among `difficulties`.
+
+| Hands | Size | `mixed` | `sign-heavy` | `classic` |
+|---|---|---|---|---|
+| 2 | 4 | easy, medium, expert | easy, medium, expert | easy |
+| 2 | 6, 8 | easy to master | easy to master | easy, medium |
+| 3 | 6 | easy to expert | easy to expert | easy |
+| 3 | 9 | easy to expert | easy to expert | easy, hard, expert |
+
+`techniques` is the whole ladder of a game, the cheapest technique first. That of the two-hand
+game, with fourteen techniques, stands at the top. That of the three-hand game, with twelve, stands
+in the entry of the game, and the entry of the two-hand game has none. Ratings and hints go by the
+ladder, so that of the three-hand game ends with a `master` technique although no style lists
+`master`.
 
 `difficulties` lists what a request can ask for, which is what the generator reaches often
 enough. It does not list every rating that an answer can have: a puzzle that is made without a
 difficulty keeps the rating that it happens to get, and now and then that is one that the list
-of its size and style lacks. About 11 in a hundred classic puzzles of size 8 are rated above
-medium, and so is about 1 in seventy of size 6; about 1 in a hundred sign-heavy puzzles of
-size 4 and about 1 in 600 mixed puzzles of that size are master puzzles. The other lists have
-every rating that their puzzles get. Do not look the `difficulty` of an answer up in the list
-of `info`.
+of its size and style lacks. With two hands, about 11 in a hundred classic puzzles of size 8 are
+rated above medium, and so is about 1 in seventy of size 6; about 1 in a hundred sign-heavy
+puzzles of size 4 and about 1 in 600 mixed puzzles of that size are master puzzles. The other
+lists of that game have every rating that their puzzles get. With three hands no such puzzle is
+harder than the last difficulty of its list. Do not look the `difficulty` of an answer up in the
+list of `info`.
 
 ### `solve`
 
@@ -149,8 +189,8 @@ A function that fails throws a plain object, not an `Error`:
 
 | Code | Meaning |
 |---|---|
-| `invalid-request` | The request cannot be read or makes no sense: a field is missing, unknown or of another type, the seed is no number as described above, the game has no boards of the size, or the board is not one of the puzzle. |
-| `unsupported` | The request is well-formed, but `generate` does not offer the game, the size, the style or the difficulty, or `hint` or `solve` got a puzzle of the three-hand game. |
+| `invalid-request` | The request cannot be read or makes no sense: a field is missing, unknown or of another type, the seed is no number as described above, the game has no boards of the size, the board is not one of the puzzle, or its notes do not fit it. |
+| `unsupported` | The request is well-formed, but `generate` does not offer the size, the style or the difficulty for the game. `hint` and `solve` never fail with it. |
 | `target-not-reached` | None of the attempts of the generator gave a puzzle of the difficulty. |
 | `no-solution`, `not-unique` | The puzzle of a hint, or the puzzle to solve, does not have exactly one solution. |
 | `internal` | The engine failed without a fault of the request. |
@@ -181,10 +221,10 @@ and must not be called again: load a new one, which in a browser means a new wor
 ## Time
 
 The module runs the same code as the native engine, about two times slower. The numbers of
-this section were measured with Node.js on a desktop machine over 400 seeds per request. They
-are what these seeds took and no bounds: a call makes attempts until one has the difficulty
-that was asked for, the seed decides how many, and the time grows with their number.
-`generate` gives up after 300 attempts and no sooner.
+this section are those of the two-hand game, measured with Node.js on a desktop machine over 400
+seeds per request. They are what these seeds took and no bounds: a call makes attempts until one
+has the difficulty that was asked for, the seed decides how many, and the time grows with their
+number. `generate` gives up after 300 attempts and no sooner.
 
 On boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for every
 request, and no call of these seeds took 20, except for a hard and a master puzzle in the
@@ -242,11 +282,14 @@ assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 
 ## The contract file
 
-`tests/fixtures/contract.json` holds named calls with their answers: `info`, puzzles of every
-size, style and difficulty, a hint of every kind with a step of every technique of the two-hand
-game and of every kind of reason that they have, chains with a move of each of the nine
-techniques that a what-if follows there, the solution of a puzzle of every size and of one that
-the techniques do not solve, and an error of every code that a caller can provoke.
+`tests/fixtures/contract.json` holds named calls with their answers: `info` and, for each of the two
+games, puzzles of every size, style and difficulty, a hint of every kind with a step of every
+technique and of every kind of reason that they have, chains with a move of each technique that a
+what-if follows, the solution of a puzzle of every size and of one that the techniques do not
+solve, and an error of every code that a caller can provoke. For the three-hand game that includes
+every reason why a cell cannot hold a hand, every way in which a what-if ends, steps that fill
+cells, rule hands out and do both, boards whose notes a hint cites, and one with a step that the
+notes show already. The names of the calls of that game have `three-hands` in them.
 `tests/contract.rs` makes the calls natively and compares the answers with the file. The file is
 made for both sides of the boundary: a test of the web packages can check it against the types
 of the contract and replay it on the built module, which has to give the same results and errors

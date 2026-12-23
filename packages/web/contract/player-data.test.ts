@@ -72,11 +72,13 @@ describe.each(allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 2))(
 
 describe.each(allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 3))(
   "the fixture $name",
-  ({ puzzle }) => {
-    it("is of a game that the module refuses to solve and has no hints for", () => {
-      const unsupported = expect.objectContaining({ code: "unsupported" }) as Error;
-      expect(() => engine.solve(puzzle)).toThrow(unsupported);
-      expect(() => engine.hint(puzzle, { cells: puzzle.givens })).toThrow(unsupported);
+  ({ puzzle, solution, steps = [] }) => {
+    it("has its one solution and the first hint of the engine", () => {
+      expect(engine.solve(puzzle)).toEqual(solution);
+      expect(engine.hint(puzzle, { cells: puzzle.givens })).toEqual({
+        kind: "step",
+        step: steps[0],
+      });
     });
   },
 );

@@ -67,8 +67,8 @@ function seeds(count: number): string[] {
 }
 
 /**
- * Everything that `generate` offers for the two-hand game, the one that the
- * module has hints for: with every difficulty and without one.
+ * Everything that `generate` offers for the two-hand game: with every
+ * difficulty and without one.
  */
 const kinds = info.games
   .filter(({ rules }) => rules.hands === 2)
@@ -445,8 +445,11 @@ describe("a puzzle that is made without a difficulty", () => {
 });
 
 describe("the hints of the contract file", () => {
+  // The steps of the three-hand game are not looked at here.
   const steps = answered("hint").flatMap(([name, { params, result }]) =>
-    result.kind === "step" ? [{ name, ...params, step: result.step }] : [],
+    result.kind === "step" && params.puzzle.rules.hands === 2
+      ? [{ name, ...params, step: result.step }]
+      : [],
   );
 
   /** The solution of a puzzle, as the hints of the engine reach it from the givens. */

@@ -53,8 +53,7 @@ of the browser.
 
 The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine
 is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `info`, `generate` and
-`hint`. None of the four exports of the module serves the three-hand game yet, although the logic
-solver of the project rates it already, so the app offers the two-hand game only.
+`hint`. The module serves both games, so the form offers the three-hand game as well.
 
 - `npm run build:wasm` builds the module with wasm-pack into `src/engine/pkg/`: a `.wasm` file
   and the JavaScript that loads it. The directory is not kept in git.
@@ -177,9 +176,8 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   an answer in the contract file, some with a step that the engine takes in a game on the same
   fixture. The two sample steps that are answers of the engine, the chain that is longer than a
   rating follows and the chain that ends in a line that cannot be completed, have to be its hints
-  for their boards to the letter. The module does not serve the three-hand game yet and has to
-  refuse its fixtures; the sample steps of that game (`threeHandSampleSteps`) are left to the reader
-  of the player until it does.
+  for their boards to the letter. The fixtures of the three-hand game have to have the solution and
+  the first hint that the engine finds.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

@@ -71,8 +71,8 @@ equally often, and a sign says either that two neighbours tie or which of them w
 types, the text format, the exact solver, the logic solver and the components of the player know
 this game already. The generator makes puzzles of it, of 6x6 and 9x9 cells and up to the difficulty
 expert, and the command-line tool generates such puzzles with `generate --hands 3`, solves and rates
-them and gives hints for them. The WebAssembly module does not serve the game yet, so it cannot be
-played in the web app. The analysis program makes two of its tables for this game, the one on how
+them and gives hints for them. The WebAssembly module serves the game too, so the form of the web app
+offers it. The analysis program makes two of its tables for this game, the one on how
 often the generator reaches each difficulty and the one on the time that this takes, and refuses the
 others.
 

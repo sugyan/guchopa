@@ -24,10 +24,10 @@ Two games share the engine:
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
   for "this side wins". The core types support this game from the start, the logic solver solves
-  and rates it, the generator makes puzzles of it, every command of the command-line tool serves it,
-  the components of the player can play it and explain its hints, and the analysis measures what the
-  generator can offer. A component that does not implement it yet must reject it with an explicit
-  error and never answer wrongly: these are the WebAssembly module and the other parts of the
+  and rates it, the generator makes puzzles of it, the WebAssembly module and every command of the
+  command-line tool serve it, the components of the player can play it and explain its hints, and
+  the analysis measures what the generator can offer. A component that does not implement it yet
+  must reject it with an explicit error and never answer wrongly: these are the other parts of the
   analysis.
 
 ## Architecture
@@ -479,11 +479,13 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   `serve_hint`, `serve_solve` and `serve_info`, which read the request from any `serde`
   deserializer and write the answer to any serializer. Requests are read strictly with
   `from_map`, and an optional field is left out, never `null`. A seed is text in decimal digits.
-  `hint` checks the board against the puzzle itself before it calls the solver. `solve` asks the
-  exact solver. The module serves the two-hand game only, until all of its exports are opened to
-  the other one together: `generate`, `hint` and `solve` refuse the three-hand game themselves,
-  whatever the generator and the solvers know of it, and `info` leaves its lines of the capability
-  table out. Every failure maps to one code of the contract.
+  All of it serves both games. `info` is the capability table of the generator with the ladder of
+  either game: that of the two-hand game at the top, that of the three-hand game in the entry of the
+  game (`GameInfo::techniques`), so `generate` serves exactly what `info` lists. `hint` and `solve`
+  take every size of a game. `hint` looks for hands that the game does not have before it calls the
+  solver, which checks the rest of the board before it solves the puzzle; `solve` asks the exact
+  solver. Every failure maps to one code of the contract, and `unsupported` comes from `generate`
+  alone.
 - `src/bindings.rs` (`wasm32` only): the four exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
@@ -495,10 +497,13 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   module with `npm run build:wasm` and replay `contract.json` on it with `npm run check`.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
-  replays it on the built module (`packages/web/contract/`). The calls cover every kind of
-  hint, a step of every technique and kind of reason of the two-hand game, a move of every
-  technique that a chain follows there, the solution of a puzzle of every size, and every error
-  code that a caller can provoke; a second test holds the file to that.
+  replays it on the built module (`packages/web/contract/`). For each game the calls cover every
+  kind of hint, a step of every technique and kind of reason, a move of every technique that a
+  chain follows, the solution of a puzzle of every size, and every error code that a caller can
+  provoke; a second test holds the file to that. The calls of the three-hand game are in
+  `tests/contract/three_hands.rs`: they cover every kind of exclusion, of contradiction and of
+  action as well, and the notes of a board, which a hint can cite and which can make the engine
+  pass a step over.
   `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the file anew
   after a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
 

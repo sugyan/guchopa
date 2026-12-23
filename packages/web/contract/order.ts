@@ -18,8 +18,8 @@
  * to the order in which the solver finds them; that part is left to the
  * tests of the Rust side.
  *
- * The check covers the two-hand game, the only one that the module gives
- * hints for; it refuses a reason of the three-hand game.
+ * The check covers the two-hand game; it refuses a reason of the three-hand
+ * game.
  */
 import type {
   Action,

@@ -16,9 +16,11 @@ const ladder = loadEngine()
   .info()
   .techniques.map(({ technique }) => technique);
 
-/** The steps of the contract file with the size of their boards. */
+/** The two-hand steps of the contract file with the size of their boards. */
 const steps = answered("hint").flatMap(([name, { params, result }]) =>
-  result.kind === "step" ? [{ name, size: params.puzzle.size, step: result.step }] : [],
+  result.kind === "step" && params.puzzle.rules.hands === 2
+    ? [{ name, size: params.puzzle.size, step: result.step }]
+    : [],
 );
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };

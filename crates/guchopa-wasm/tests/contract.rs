@@ -19,18 +19,28 @@
 //!
 //! The boards of the hints are not written by hand: each is the board of a
 //! generated puzzle after a number of hints were followed from the givens.
+//!
+//! The calls below are those of the two-hand game, and `contract/three_hands.rs`
+//! has those of the three-hand game. In the file, the calls of one kind stand
+//! together, those of the two-hand game first.
 
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 use std::{env, fs};
 
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
-use guchopa_solver::logic::{Action, Difficulty, Hint, LogicConfig, Reason, Technique, deductions};
+use guchopa_solver::logic::{
+    Action, Difficulty, Hint, LogicConfig, Reason, Step, Technique, deductions,
+};
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
     serve_info, serve_solve,
 };
 use serde_json::{Map, Value, json};
+
+#[path = "contract/three_hands.rs"]
+mod three_hands;
 
 /// The file with the calls and their answers.
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/contract.json");
@@ -273,10 +283,21 @@ const STEPS: [StepCase; 22] = [
     ),
 ];
 
-/// The puzzle that the generator makes for the parameters.
+/// The two-hand puzzle that the generator makes for the parameters.
 fn generated(size: u8, style: Style, difficulty: Option<Difficulty>, seed: u64) -> GenerateResult {
+    generated_by(TWO, size, style, difficulty, seed)
+}
+
+/// The puzzle of either game that the generator makes for the parameters.
+fn generated_by(
+    rules: Rules,
+    size: u8,
+    style: Style,
+    difficulty: Option<Difficulty>,
+    seed: u64,
+) -> GenerateResult {
     let request = GenerateRequest {
-        rules: TWO,
+        rules,
         size,
         seed,
         difficulty,
@@ -294,6 +315,35 @@ fn hint(puzzle: &Puzzle, board: &Board) -> Hint {
     api::hint(&request).expect("the board is one of the puzzle")
 }
 
+/// The step of a hint that is one.
+fn step(puzzle: &Puzzle, board: &Board) -> Step {
+    match hint(puzzle, board) {
+        Hint::Step(step) => step,
+        other => panic!("the hint is no step but {other:?}"),
+    }
+}
+
+/// Does with the board what a page does with a step that its player accepts.
+/// A hand goes into its cell. A hand that is ruled out, which only the
+/// three-hand game does, leaves the note of the cell; a note that is empty, or
+/// would become empty, holds the two other hands then.
+fn accept(board: &mut Board, step: &Step) {
+    for action in &step.actions {
+        match *action {
+            Action::Place { cell, hand } => board.set(cell, Some(hand)),
+            Action::Eliminate { cell, hand } => {
+                let mut note = board.note(cell);
+                note.remove(hand);
+                if note.is_empty() {
+                    note = HandSet::full(Hands::Three);
+                    note.remove(hand);
+                }
+                board.set_note(cell, note);
+            }
+        }
+    }
+}
+
 /// The board of someone who starts with the givens of `puzzle` and follows
 /// the hints: up to `limit` steps, or fewer if a hint is no step.
 fn follow(puzzle: &Puzzle, limit: usize) -> (Board, usize) {
@@ -302,14 +352,18 @@ fn follow(puzzle: &Puzzle, limit: usize) -> (Board, usize) {
         let Hint::Step(step) = hint(puzzle, &board) else {
             return (board, followed);
         };
-        for action in step.actions {
-            let Action::Place { cell, hand } = action else {
-                panic!("the two-hand game only places hands");
-            };
-            board.set(cell, Some(hand));
-        }
+        accept(&mut board, &step);
     }
     (board, limit)
+}
+
+/// The call for the hint after `followed` hints from the givens of a puzzle,
+/// which is a step of `technique`.
+fn call_after(name: String, puzzle: &Puzzle, followed: usize, technique: Technique) -> Call {
+    let (board, steps) = follow(puzzle, followed);
+    assert_eq!(steps, followed, "{name}");
+    assert_eq!(step(puzzle, &board).technique, technique, "{name}");
+    Call::new(name, "hint", hint_params(puzzle, &board))
 }
 
 /// The parameters of a call for a hint.
@@ -326,9 +380,16 @@ fn solve_params(puzzle: &Puzzle) -> Value {
 /// makes none, so this one is made from its parts: a full board from which
 /// every clue is removed that the uniqueness of the solution does not need.
 fn beyond_the_techniques() -> Puzzle {
-    let mut rng = GameRng::new(540);
-    let full = sample_solution(&mut rng, TWO, 6).expect("the size is drawn");
-    reduce(&mut rng, &full, Style::Mixed)
+    minimal(TWO, 6, Style::Mixed, 540)
+}
+
+/// A puzzle from which no clue can go without a second solution, made from
+/// the parts of the generator, which on its own makes puzzles that the
+/// techniques solve and that are no harder than it offers.
+fn minimal(rules: Rules, size: u8, style: Style, seed: u64) -> Puzzle {
+    let mut rng = GameRng::new(seed);
+    let full = sample_solution(&mut rng, rules, size).expect("the size is drawn");
+    reduce(&mut rng, &full, style)
 }
 
 /// The first `count` cells of `puzzle` without a given.
@@ -383,10 +444,7 @@ fn generate_calls() -> Vec<Call> {
             json!({ "rules": two, "size": 4, "seed": "18446744073709551615", "style": "classic" }),
         ),
     ];
-    calls
-        .into_iter()
-        .map(|(name, params)| Call::new(name, "generate", params))
-        .collect()
+    named("generate", calls)
 }
 
 /// The calls for a hint that succeed: every kind of hint, a step of every
@@ -396,14 +454,8 @@ fn hint_calls() -> Vec<Call> {
     let mut calls = Vec::new();
     for case in &STEPS {
         let puzzle = generated(case.size, case.style, case.difficulty, case.seed).puzzle;
-        let (board, followed) = follow(&puzzle, case.followed);
-        assert_eq!(followed, case.followed, "{}", case.name);
-        let Hint::Step(step) = hint(&puzzle, &board) else {
-            panic!("{}: the hint is no step", case.name);
-        };
-        assert_eq!(step.technique, case.technique, "{}", case.name);
         let name = format!("hint-{}", case.name);
-        calls.push(Call::new(name, "hint", hint_params(&puzzle, &board)));
+        calls.push(call_after(name, &puzzle, case.followed, case.technique));
     }
 
     let GenerateResult {
@@ -455,9 +507,7 @@ fn hint_calls() -> Vec<Call> {
     let entry = Cell::new(2, 4);
     assert_eq!(board.get(entry), None);
     board.set(entry, Some(solution.get(entry)));
-    let Hint::Step(step) = hint(&puzzle, &board) else {
-        panic!("the board has a hint");
-    };
+    let step = step(&puzzle, &board);
     let Reason::WhatIf { chain, .. } = &step.reason else {
         panic!("the hint is a what-if: {step:?}");
     };
@@ -492,10 +542,10 @@ fn solve_calls() -> Vec<Call> {
         ("solve-size-8", puzzle(8)),
         ("solve-beyond-the-techniques", beyond_the_techniques()),
     ];
-    calls
-        .into_iter()
-        .map(|(name, puzzle)| Call::new(name, "solve", solve_params(&puzzle)))
-        .collect()
+    named(
+        "solve",
+        calls.map(|(name, puzzle)| (name, solve_params(&puzzle))),
+    )
 }
 
 /// The calls that fail, with an error of every code that a caller can
@@ -521,7 +571,6 @@ fn error_calls() -> Vec<Call> {
     let odd = json!({ "rules": two, "size": 5, "givens": Grid::new(5), "signs": Signs::new(5) });
 
     let impossible: Puzzle = IMPOSSIBLE.parse().expect("a puzzle in the text format");
-    let three_hands = Puzzle::new(THREE, Grid::new(6), Signs::new(6)).expect("a blank puzzle");
 
     let generate = [
         // Requests that cannot be read.
@@ -551,7 +600,8 @@ fn error_calls() -> Vec<Call> {
             "error-invalid-request-size",
             json!({ "rules": two, "size": 5, "seed": "1" }),
         ),
-        // Sizes, difficulties and games that exist but are not offered.
+        // Sizes and difficulties that exist but are not offered, with one of
+        // the largest boards of the other game among them.
         (
             "error-unsupported-size",
             json!({ "rules": two, "size": 10, "seed": "1" }),
@@ -562,7 +612,7 @@ fn error_calls() -> Vec<Call> {
         ),
         (
             "error-unsupported-game",
-            json!({ "rules": { "hands": 3 }, "size": 6, "seed": "1" }),
+            json!({ "rules": { "hands": 3 }, "size": 12, "seed": "1" }),
         ),
     ];
     let hint = [
@@ -584,10 +634,6 @@ fn error_calls() -> Vec<Call> {
             hint_params(&puzzle, &Board::new(scissors)),
         ),
         (
-            "error-unsupported-game-of-a-hint",
-            hint_params(&three_hands, &Board::new(Grid::new(6))),
-        ),
-        (
             "error-no-solution",
             hint_params(&impossible, &Board::new(impossible.givens().clone())),
         ),
@@ -602,33 +648,42 @@ fn error_calls() -> Vec<Call> {
             "error-invalid-request-solve",
             hint_params(&puzzle, &Board::new(puzzle.givens().clone())),
         ),
-        ("error-unsupported-solve", solve_params(&three_hands)),
         ("error-no-solution-solve", solve_params(&impossible)),
         ("error-not-unique-solve", solve_params(&blank_4)),
     ];
-    let generate = generate
-        .into_iter()
-        .map(|(name, params)| Call::new(name, "generate", params));
-    let hint = hint
-        .into_iter()
-        .map(|(name, params)| Call::new(name, "hint", params));
-    let solve = solve
-        .into_iter()
-        .map(|(name, params)| Call::new(name, "solve", params));
-    generate.chain(hint).chain(solve).collect()
+    let mut calls = named("generate", generate);
+    calls.extend(named("hint", hint));
+    calls.extend(named("solve", solve));
+    calls
+}
+
+/// The calls of one method by their names.
+fn named(
+    method: &'static str,
+    calls: impl IntoIterator<Item = (&'static str, Value)>,
+) -> Vec<Call> {
+    let call = |(name, params)| Call::new(name, method, params);
+    calls.into_iter().map(call).collect()
 }
 
 /// Every call of the file, in its order.
 fn calls() -> Vec<Call> {
     let mut calls = vec![Call::new("info", "info", Value::Null)];
     calls.extend(generate_calls());
+    calls.extend(three_hands::generate_calls());
     calls.extend(hint_calls());
+    calls.extend(three_hands::hint_calls());
     calls.extend(solve_calls());
+    calls.extend(three_hands::solve_calls());
     calls.extend(error_calls());
+    calls.extend(three_hands::error_calls());
     calls
 }
 
 /// The entries of the file: every call by its name, with its answer.
+static ENTRIES: LazyLock<Vec<(String, Value)>> = LazyLock::new(entries);
+
+/// Makes the entries of the file.
 fn entries() -> Vec<(String, Value)> {
     let entries: Vec<(String, Value)> = calls()
         .into_iter()
@@ -690,12 +745,27 @@ fn objects<'a>(value: &'a Value, visit: &mut impl FnMut(&'a Map<String, Value>))
     }
 }
 
+/// The entries of a call about the game with the rules `rules`. The other
+/// calls, about nothing that is a game, are left out.
+fn of_game(entries: &[(String, Value)], rules: Rules) -> Vec<&Value> {
+    let rules = json!(rules);
+    let is_about = |entry: &&Value| {
+        let params = &entry["params"];
+        params["rules"] == rules || params["puzzle"]["rules"] == rules
+    };
+    entries
+        .iter()
+        .map(|(_, entry)| entry)
+        .filter(is_about)
+        .collect()
+}
+
 /// The text values of the field `field` of the objects that `key` leads to
 /// anywhere inside the entries: `found(entries, "witness", "kind")` gives
 /// the kinds of all witnesses.
-fn found<'a>(entries: &'a [(String, Value)], key: &str, field: &str) -> BTreeSet<&'a str> {
+fn found<'a>(entries: &[&'a Value], key: &str, field: &str) -> BTreeSet<&'a str> {
     let mut values = BTreeSet::new();
-    for (_, entry) in entries {
+    for entry in entries {
         objects(entry, &mut |map| {
             if let Some(text) = map.get(key).and_then(|inner| inner[field].as_str()) {
                 values.insert(text);
@@ -705,6 +775,19 @@ fn found<'a>(entries: &'a [(String, Value)], key: &str, field: &str) -> BTreeSet
     values
 }
 
+/// The codes of the errors that the calls of a method have among the entries.
+fn codes<'a>(entries: &[&'a Value], method: &str) -> BTreeSet<&'a str> {
+    let calls = entries.iter().filter(|entry| entry["method"] == method);
+    calls
+        .filter_map(|entry| entry["error"]["code"].as_str())
+        .collect()
+}
+
+/// The set of the names of the codes.
+fn names(codes: &[ErrorCode]) -> BTreeSet<&'static str> {
+    set(codes.iter().map(|code| code.name()))
+}
+
 /// The set of the given names.
 fn set<'a>(names: impl IntoIterator<Item = &'a str>) -> BTreeSet<&'a str> {
     names.into_iter().collect()
@@ -712,15 +795,15 @@ fn set<'a>(names: impl IntoIterator<Item = &'a str>) -> BTreeSet<&'a str> {
 
 #[test]
 fn the_engine_answers_every_call_as_the_file_says() {
-    let entries = entries();
-    let text = render(&entries);
+    let entries = &*ENTRIES;
+    let text = render(entries);
     if env::var_os(UPDATE).is_some() {
         fs::write(FIXTURE, &text).expect("the file can be written");
     }
     let file = fs::read_to_string(FIXTURE).expect("the file can be read");
     let expected: Value = serde_json::from_str(&file).expect("the file is JSON");
     let expected = expected.as_object().expect("the file is an object");
-    for (name, entry) in &entries {
+    for (name, entry) in entries {
         assert_eq!(
             expected.get(name),
             Some(entry),
@@ -738,11 +821,22 @@ fn the_engine_answers_every_call_as_the_file_says() {
 
 #[test]
 fn the_calls_show_every_shape_of_an_answer() {
-    let entries = entries();
+    show_every_shape_of_two_hands(&of_game(&ENTRIES, TWO));
+    three_hands::show_every_shape(&of_game(&ENTRIES, THREE));
+    // The call of `info` is about both games, and it cannot fail.
+    let info = ENTRIES
+        .iter()
+        .filter(|(_, entry)| entry["method"] == "info");
+    assert!(info.clone().count() > 0);
+    assert!(info.clone().all(|(_, entry)| entry["error"].is_null()));
+}
+
+/// Holds the calls of the two-hand game to what they are there for.
+fn show_every_shape_of_two_hands(entries: &[&Value]) {
     let results = || {
         entries
             .iter()
-            .filter_map(|(_, entry)| entry.get("result").map(|result| (entry, result)))
+            .filter_map(|entry| entry.get("result").map(|result| (*entry, result)))
     };
 
     // Every kind of hint, and a step of every technique.
@@ -805,13 +899,13 @@ fn the_calls_show_every_shape_of_an_answer() {
         }
     }
     assert_eq!(links, followed);
-    assert_eq!(found(&entries, "witness", "kind"), set(["sign", "triple"]));
+    assert_eq!(found(entries, "witness", "kind"), set(["sign", "triple"]));
     assert_eq!(
-        found(&entries, "contradiction", "kind"),
+        found(entries, "contradiction", "kind"),
         set(["conflict", "rule"])
     );
     assert_eq!(
-        found(&entries, "violation", "kind"),
+        found(entries, "violation", "kind"),
         set(["quota", "sign", "triple"])
     );
 
@@ -841,29 +935,19 @@ fn the_calls_show_every_shape_of_an_answer() {
 
     // An error of every code that a caller can provoke, for each method
     // that can fail with it.
-    let codes = |method: &str| -> BTreeSet<&str> {
-        entries
-            .iter()
-            .filter(|(_, entry)| entry["method"] == method)
-            .filter_map(|(_, entry)| entry["error"]["code"].as_str())
-            .collect()
-    };
-    let names = |codes: &[ErrorCode]| set(codes.iter().map(|code| code.name()));
     assert_eq!(
-        codes("generate"),
+        codes(entries, "generate"),
         names(&[ErrorCode::InvalidRequest, ErrorCode::Unsupported])
     );
     for method in ["hint", "solve"] {
         assert_eq!(
-            codes(method),
+            codes(entries, method),
             names(&[
                 ErrorCode::InvalidRequest,
-                ErrorCode::Unsupported,
                 ErrorCode::NoSolution,
                 ErrorCode::NotUnique,
             ]),
             "{method}"
         );
     }
-    assert_eq!(codes("info"), set([]));
 }
