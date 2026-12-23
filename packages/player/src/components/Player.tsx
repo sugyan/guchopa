@@ -356,7 +356,22 @@ function Game({
     const end = outcome.current;
     const below = element?.querySelector<HTMLElement>(":scope > .guchopa-hint");
     if (!hintOpen || element == null || below == null || end === null) return;
-    /** Gives the panel its room in the view, and returns how far down the stage it can reach. */
+    /** Leaves so many pixels free under the controls. */
+    const leave = (room: number) => {
+      end.style.setProperty("margin-block-end", room > 0 ? `${room}px` : "");
+    };
+    /** Whether what scrolls gets longer by the room under the controls, asked on the long page. */
+    const lengthens = ({ scroller }: View): boolean => {
+      const { scrollHeight } = scroller;
+      leave(window.innerHeight);
+      const less = scroller.scrollHeight < scrollHeight;
+      leave(2 * window.innerHeight);
+      return less;
+    };
+    /**
+     * Gives the panel its room in the view of the long page, and returns how
+     * far down the stage it can reach.
+     */
     const measure = (view: View): number => {
       // The place of the panel in the stage, wherever a transition draws it meanwhile.
       const above = below.offsetParent === element ? below.offsetTop : 0;
@@ -371,10 +386,10 @@ function Game({
       const most = viewHeight.current - 2 * STAGE_MARGIN;
       element.style.setProperty("--guchopa-hint-view", `${most}px`);
       // A window that cannot show the least of a hint under the board holds
-      // the panel to nothing: the page scrolls instead. Where nothing
-      // scrolls the player, more than the least would push the buttons of
-      // the hint out of reach.
-      if (height === undefined && !view.fixed) {
+      // the panel to nothing: the page scrolls instead. Where the page gets
+      // no longer with the player, nothing may scroll to the buttons of a
+      // panel that is higher than the least, so it keeps to that.
+      if (height === undefined && lengthens(view)) {
         element.style.removeProperty("--guchopa-hint-room");
         return 0;
       }
@@ -383,16 +398,13 @@ function Game({
       element.style.setProperty("--guchopa-hint-room", `${room}px`);
       return above + Math.min(room, panel.current?.fullHeight() ?? NaN);
     };
-    /** Leaves so many pixels free under the controls. */
-    const leave = (room: number) => {
-      end.style.setProperty("margin-block-end", room > 0 ? `${room}px` : "");
-    };
     /**
      * Looks at the page with much more room under the controls than a hint
-     * can take. What scrolls then is what will scroll when the panel has
-     * grown. In some hosts the room changes nothing about what scrolls, or
-     * moves the player instead, so nothing but a place to try may be
-     * concluded from how the page lies meanwhile. Nothing of this is drawn.
+     * can take, two heights of the window. What scrolls then is what will
+     * scroll when the panel has grown. In some hosts the room changes nothing
+     * about what scrolls, or moves the player instead, so nothing but a place
+     * to try may be concluded from how the page lies meanwhile. Nothing of
+     * this is drawn.
      */
     const onLongPage = <Seen,>(look: (length: number) => Seen): Seen => {
       const length = 2 * window.innerHeight;

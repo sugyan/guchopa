@@ -36,13 +36,7 @@ describe("the view of an element", () => {
   it("is the window where nothing around it scrolls", () => {
     window.innerHeight = 740;
     const inner = box(box(body, ""), "");
-    expect(viewOf(inner)).toEqual({
-      scroller: page,
-      shown: 740,
-      height: 740,
-      free: 740,
-      fixed: false,
-    });
+    expect(viewOf(inner)).toEqual({ scroller: page, shown: 740, height: 740, free: 740 });
   });
 
   it("is that of the nearest box with more content than it shows", () => {
@@ -51,7 +45,7 @@ describe("the view of an element", () => {
     measures(outer, 684, 1200);
     const scroll = box(outer, "overflow-y: scroll");
     measures(scroll, 500, 900);
-    const nearest = { scroller: scroll, shown: 500, height: 500, free: 500, fixed: false };
+    const nearest = { scroller: scroll, shown: 500, height: 500, free: 500 };
     expect(viewOf(box(scroll, ""))).toEqual(nearest);
 
     // One that has grown with its content, one that cannot scroll, one that only scrolls sideways.
@@ -60,7 +54,7 @@ describe("the view of an element", () => {
     measures(clipped, 100, 900);
     const wide = box(clipped, "overflow-x: auto; overflow-y: auto");
     measures(wide, 900, 900);
-    const around = { scroller: outer, shown: 684, height: 684, free: 684, fixed: false };
+    const around = { scroller: outer, shown: 684, height: 684, free: 684 };
     expect(viewOf(box(wide, ""))).toEqual(around);
   });
 
@@ -68,7 +62,7 @@ describe("the view of an element", () => {
     window.innerHeight = 740;
     const outer = box(body, "overflow-y: auto");
     measures(outer, 1000, 1200);
-    const cut = { scroller: outer, shown: 1000, height: 740, free: 740, fixed: false };
+    const cut = { scroller: outer, shown: 1000, height: 740, free: 740 };
     expect(viewOf(box(outer, ""))).toEqual(cut);
   });
 
@@ -79,9 +73,9 @@ describe("the view of an element", () => {
     const dialog = box(outer, "position: fixed; overflow-y: auto");
     measures(dialog, 900, 900);
     const inner = box(box(dialog, ""), "");
-    expect(viewOf(inner)).toMatchObject({ scroller: page, shown: 740, fixed: true });
+    expect(viewOf(inner)).toMatchObject({ scroller: page, shown: 740 });
     measures(dialog, 700, 900);
-    expect(viewOf(inner)).toMatchObject({ scroller: dialog, shown: 700, fixed: false });
+    expect(viewOf(inner)).toMatchObject({ scroller: dialog, shown: 700 });
   });
 
   it("is that of the body only on a page that has an overflow of its own", () => {
@@ -163,7 +157,7 @@ describe("a place that the content may end too early for", () => {
       room = pixels;
       rooms.push(pixels);
     };
-    const view = { scroller, shown: 740, height: 740, free: 740, fixed: false };
+    const view = { scroller, shown: 740, height: 740, free: 740 };
     return { view, leave, rooms, scrollTo, scrolled: () => scroller.scrollTop };
   }
 
