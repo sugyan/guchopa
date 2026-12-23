@@ -145,6 +145,7 @@ describe("the fixtures of the three-hand game", () => {
       "sign-heavy easy",
       "sign-heavy medium",
       "sign-heavy hard",
+      "sign-heavy expert",
       "classic easy",
       "classic hard",
       "classic expert",
