@@ -109,9 +109,11 @@ The difficulties of that list are those that can be asked for. A puzzle that is 
 without one, with the choice "Any", has whatever rating came up, and that can be a rating that
 the list does not hold: the badge above the board then shows it, and the form stays as it was.
 "Any" is chosen only by a person or by an initial request without a difficulty, never by the form
-itself: the generator of this project makes a two-hand puzzle comfortable, in the way that
-[How to play](../../docs/rules.md#the-five-difficulties) describes, only when an easy or a medium
-one is asked for.
+itself: the generator of this project makes a puzzle of either game comfortable, in the way that
+[How to play](../../docs/rules.md#the-five-difficulties) describes, when an easy or a medium one is
+asked for, and a puzzle without a difficulty need not be, even when it turns out to be easy or medium.
+There is one exception. A three-hand puzzle without a difficulty is made under the last difficulty of
+its list, which is easy for 6 by 6 cells without signs, so those puzzles are comfortable as well.
 
 "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it; "New
 puzzle" returns to the form with the settings kept and the seed field empty, so the next puzzle is

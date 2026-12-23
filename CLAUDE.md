@@ -21,14 +21,14 @@ Two games share the engine:
 - **Two hands** (rock, paper): an n×n board with n even. No three equal hands are consecutive in
   a row or column, every row and column holds n/2 of each hand, `=` joins equal hands and `x`
   joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
-- **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
-  column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
-  for "this side wins". The core types support this game from the start, the logic solver solves
-  and rates it, the generator makes puzzles of it, the WebAssembly module and every command of the
-  command-line tool serve it, the components of the player can play it and explain its hints, and
-  the analysis measures what the generator can offer. A component that does not implement it yet
-  must reject it with an explicit error and never answer wrongly: these are the other parts of the
-  analysis.
+- **Three hands** (rock, paper, scissors): n is a multiple of three, every row and column holds n/3
+  of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<` for "this side wins".
+  Every layer from the core to the web app serves this game too; the generator makes puzzles of 6x6
+  and 9x9 cells up to the difficulty expert. A cell without a hand can have a note of the hands that it
+  can still take, and a step of the solver can rule a hand out instead of filling a cell.
+
+A component that does not implement a part of a game must reject it with an explicit error and never
+answer wrongly, as `generate` does with the three-hand boards of 12x12.
 
 ## Architecture
 
@@ -708,15 +708,25 @@ An npm workspace with two packages; both have a README.
   the system, so the layout may not depend on the width of a word: the tests that measure it
   carry the tag `@layout` and run twice, the second time in a font with wide letters
   (`e2e/wide-font.conf`), and a new test that measures a box takes the tag as well.
-- A change to the solver or to the generator also moves data of these packages that is no part
-  of the contract file: the two sample steps that are answers of the engine and the ratings of
-  the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
-  the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
-  `GENERATOR_VERSION`, and the steps of the three-hand fixtures and samples (`three-hand-steps.ts`
-  and `three-hand-samples.ts` next to the others), which are the hints of the engine to the letter.
-  The tests in `contract/` and `e2e/` fail until they are taken from the engine anew; the comments
-  there say how. A line of the capability table that is new for three hands also needs a fixture
-  (`three-hands.ts`).
+- The form is built from `info` alone, so a size, a style or a difficulty that the engine lists is on
+  the page without a change to the page. An address (`hands=3`), the title of the page and the line
+  under the player name the game only when it is the one with three hands.
+- The board is as large as the window allows (`--guchopa-board-max` in `packages/web/src/app.css`),
+  and with three hands it leaves room for the palette under it: in a window of 360 by 740 pixels
+  everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be at
+  least 32 pixels wide. The hint panel never gets lower while a hint is open, so that its buttons stay
+  where they are from frame to frame (`HintPanel.tsx`). The browser tests measure all of this.
+- A change to the solver or to the generator also moves four kinds of data of these packages that
+  are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
+  from the engine anew; the comments there say how.
+  - The two sample steps of the two-hand game that are answers of the engine
+    (`packages/player/src/testing/steps.ts`).
+  - The ratings of the fixtures of both games (`fixtures.ts` and `three-hands.ts` there). A line of
+    the capability table that is new for three hands also needs a fixture in the second file.
+  - The steps of the three-hand fixtures and the samples of that game (`three-hand-steps.ts` and
+    `three-hand-samples.ts` there), which are the hints of the engine to the letter.
+  - The seeds that the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied
+    to `GENERATOR_VERSION`.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it. The

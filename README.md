@@ -5,9 +5,10 @@ software around it: a seeded puzzle generator, an exact solver that proves that 
 single solution, a logic solver that rates the difficulty and explains the next step, and a web
 player that runs all of it in the browser through WebAssembly.
 
-The game with two hands, rock and paper, is complete: puzzles of 4x4, 6x6 and 8x8 cells in up to
-five difficulties, with hints that explain every step. A
-[game with three hands](#the-three-hand-game) is in progress, and larger boards are planned.
+There are two games. The one with two hands, rock and paper, has puzzles of 4x4, 6x6 and 8x8 cells in
+up to five difficulties. The [one with three hands](#the-three-hand-game) has scissors as well, and
+puzzles of 6x6 and 9x9 cells in up to four. Both have hints that explain every step. Larger boards are
+planned.
 
 | To read | What it is about |
 |---|---|
@@ -66,15 +67,40 @@ row copies the rock at its left end to the next cell, and two papers complete th
 
 ## The three-hand game
 
-A second game with scissors (`S`) is in progress: every row and column holds each of the three hands
-equally often, and a sign says either that two neighbours tie or which of them wins. The board
-types, the text format, the exact solver, the logic solver and the components of the player know
-this game already. The generator makes puzzles of it, of 6x6 and 9x9 cells and up to the difficulty
-expert, and the command-line tool generates such puzzles with `generate --hands 3`, solves and rates
-them and gives hints for them. The WebAssembly module serves the game too, so the form of the web app
-offers it. The analysis program makes two of its tables for this game, the one on how
-often the generator reaches each difficulty and the one on the time that this takes, and refuses the
-others.
+The second game adds the scissors (`S`), and with them the question who wins: paper beats rock,
+scissors beat paper, and rock beats scissors. The side of the board is a multiple of three, and every
+cell takes one of the three hands such that
+
+1. no three equal hands are next to each other in a row or in a column,
+2. every row and every column holds each of the three hands equally often,
+3. two cells joined by `=` hold the same hand, and any other sign points from the hand that wins to
+   the one that loses: `<` and `>` in a row, `^` and `v` in a column.
+
+A small puzzle and its solution:
+
+```text
++-------------+        +-------------+
+| . . .>. . P |        | P R R S S P |
+|             |        |             |
+| . . . .<. . |        | S P P S R R |
+|             |        |             |
+| R .>. . . . |        | R S P R P S |
+|       ^     |        |             |
+| . . . P>. . |        | S P R P R S |
+|             |        |             |
+| .>. . R>. . |        | P R S R S P |
+|     =   v   |        |             |
+| . S S . . . |        | R S S P P R |
++-------------+        +-------------+
+```
+
+The first steps: the paper in the fourth row wins against the cell on its right, which is therefore a
+rock. The rock in the fifth row wins against its neighbour as well, which makes that one scissors. The
+`=` in the third column copies the scissors of the last row to the cell above.
+
+The harder puzzles ask for a list of the hands that a cell can still take, so the player has notes for
+this game, and on request it shows such a list in every empty cell. The form of the web app has a
+choice of the game, and the command-line tool makes these puzzles with `generate --hands 3`.
 
 ## Repository layout
 

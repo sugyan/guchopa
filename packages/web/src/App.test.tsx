@@ -217,7 +217,7 @@ describe("the start", () => {
   });
 
   it("shows the game that the engine has in place of the three-hand game of a link", async () => {
-    // The real engine offers the two-hand game only.
+    // An engine need not offer both games.
     const twoHands = allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 2);
     const engine = createFixtureEngine({ fixtures: twoHands });
     const generate = vi.spyOn(engine, "generate");

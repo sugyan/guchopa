@@ -39,9 +39,10 @@ without a new entry of the history, so it says what is on show.
 
 A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
 be a rating that cannot be asked for with the size and style of the link: the engine lists the
-difficulties that it can aim at, and now and then a seed gives a puzzle that is harder than all
-of them. The badge and the title of the page show the rating; the address stays without one. The
-form starts with the easiest puzzles, so it makes such a link only for a visitor who chose "Any".
+difficulties that it can aim at, and with two hands a seed now and then gives a puzzle that is harder
+than all of them. A three-hand puzzle is never harder than the last difficulty of its list. The badge
+and the title of the page show the rating; the address stays without one. The form starts with the
+easiest puzzles, so it makes such a link only for a visitor who chose "Any".
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
