@@ -24,11 +24,11 @@ Two games share the engine:
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
   for "this side wins". The core types support this game from the start, the logic solver solves
-  and rates it, the generator makes puzzles of it, the command-line tool solves and rates them and
-  gives hints, the components of the player can play it and explain its hints, and the analysis
-  measures what the generator can offer. A component that does not implement it yet must reject it
-  with an explicit error and never answer wrongly: these are the WebAssembly module, the command
-  `generate` of the command-line tool and the other parts of the analysis.
+  and rates it, the generator makes puzzles of it, every command of the command-line tool serves it,
+  the components of the player can play it and explain its hints, and the analysis measures what the
+  generator can offer. A component that does not implement it yet must reject it with an explicit
+  error and never answer wrongly: these are the WebAssembly module and the other parts of the
+  analysis.
 
 ## Architecture
 
@@ -511,25 +511,23 @@ cargo build -p guchopa-wasm --target wasm32-unknown-unknown
 ### Command-line tool (`guchopa-cli`)
 
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
-puzzle of a seed as text or JSON, with `--difficulty` one of a chosen rating; the rating goes
-to standard error in the text format, so that the output stays a puzzle for the other commands,
-and into the field `difficulty` in JSON. A request that is not offered fails with the list of what
-is. `solve` reads a puzzle in the text format, prints its solution
-or, with `--count`, the number of its solutions. `rate` prints the difficulty that the logic
-solver gives a puzzle, the number of its steps and the count of each technique, and with
-`--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
-no failure, while a puzzle without exactly one solution is one. `hint` prints the hint for a
-board, which is a second file in the text format and defaults to the givens, in words or, with
-`--format json`, as the JSON of `Hint`. With `--notes` it reads the notes of the player for the
-three-hand game, whose hints say what to write into them.
+puzzle of a seed as text or JSON, with `--hands 3` one of the three-hand game and with
+`--difficulty` one of a chosen rating; the rating goes to standard error in the text format, so that
+the output stays a puzzle for the other commands, and into the field `difficulty` in JSON. A request
+that is not offered fails with the list of what is offered for its game (`offered`). `solve` reads a
+puzzle in the text format, prints its solution or, with `--count`, the number of its solutions.
+`rate` prints the difficulty that the logic solver gives a puzzle, the number of its steps and the
+count of each technique, and with `--steps` every step on a line; a puzzle that the techniques do
+not solve is `unrated`, which is no failure, while a puzzle without exactly one solution is one.
+`hint` prints the hint for a board, which is a second file in the text format and defaults to the
+givens, in words or, with `--format json`, as the JSON of `Hint`. With `--notes` it reads the notes
+of the player for the three-hand game, whose hints say what to write into them.
 
-`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states. `generate` makes
-puzzles of the two-hand game only: the generator makes those of the three-hand game as well, but
-the command does not ask for them yet, and its list of what is offered (`offered`) has the two-hand
-lines of the capability table alone. In the three-hand game a step can rule a hand out in a cell:
-`rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that goes into a cell. A failure is
-a message on standard error that starts with `guchopa:` and the exit status 1; the program does not
-panic on bad input.
+Every command serves both games: `generate` makes puzzles of the two-hand game unless `--hands` asks
+for the other one, and `solve`, `rate` and `hint` go by the rules that the puzzle states. In the
+three-hand game a step can rule a hand out in a cell: `rate --steps` writes `r2c3!=P` for it and
+`r2c3=P` for a hand that goes into a cell. A failure is a message on standard error that starts with
+`guchopa:` and the exit status 1; the program does not panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
 - `src/notes.rs`: reads the file of `--notes` into the notes of a board.

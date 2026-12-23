@@ -70,8 +70,8 @@ A second game with scissors (`S`) is in progress: every row and column holds eac
 equally often, and a sign says either that two neighbours tie or which of them wins. The board
 types, the text format, the exact solver, the logic solver and the components of the player know
 this game already. The generator makes puzzles of it, of 6x6 and 9x9 cells and up to the difficulty
-expert, and the command-line tool solves and rates such puzzles and gives hints for them. The
-command `generate` of the tool and the WebAssembly module do not serve the game yet, so it cannot be
+expert, and the command-line tool generates such puzzles with `generate --hands 3`, solves and rates
+them and gives hints for them. The WebAssembly module does not serve the game yet, so it cannot be
 played in the web app. The analysis program makes two of its tables for this game, the one on how
 often the generator reaches each difficulty and the one on the time that this takes, and refuses the
 others.
@@ -104,6 +104,7 @@ or from a board in progress when it gets one with `--board`:
 ```bash
 cargo run --release -p guchopa-cli -- generate --size 6 --seed 1
 cargo run --release -p guchopa-cli -- generate --size 8 --style sign-heavy --format json
+cargo run --release -p guchopa-cli -- generate --hands 3 --size 9 --seed 1 --difficulty easy
 cargo run --release -p guchopa-cli -- generate --size 6 --seed 1 --difficulty hard > puzzle.txt
 cargo run --release -p guchopa-cli -- solve puzzle.txt
 cargo run --release -p guchopa-cli -- rate puzzle.txt
@@ -111,7 +112,7 @@ cargo run --release -p guchopa-cli -- hint puzzle.txt
 cargo run --release -p guchopa-cli -- hint --board my-board.txt puzzle.txt
 ```
 
-The same seed, size, style and difficulty always give the same puzzle. The
+The same seed, game, size, style and difficulty always give the same puzzle. The
 [README of the tool](crates/guchopa-cli) lists the commands and their options.
 
 ## Development
