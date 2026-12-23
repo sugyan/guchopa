@@ -243,8 +243,9 @@ cell is given, is disabled. Its description tells assistive technology why, and 
 the reason under the buttons.
 
 The keyboard works while the focus is inside the player, so several players can share a page. In a
-dialog of the host, the Escape key reaches the dialog only when no hint is open and nothing is
-selected.
+`<dialog>` of the host, the Escape key closes the dialog only when no hint is open and nothing is
+selected. Code of the host that listens for keys itself, as that of a dialog made of other elements
+does, hears every Escape; the player calls `preventDefault` on each one that it uses.
 
 | Key                                 | Action                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
