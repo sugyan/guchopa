@@ -36,8 +36,9 @@ function pixels(padding: string, shown: number): number {
   return padding.endsWith("%") ? (shown * value) / 100 : value;
 }
 
-function viewIn(scroller: Element, shown: number): View {
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
+/** The view of a scroller. Its `scroll-padding` is that of the element `styled`. */
+function viewIn(scroller: Element, shown: number, styled = scroller): View {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(styled);
   const covered = pixels(scrollPaddingTop, shown) + pixels(scrollPaddingBottom, shown);
   return { scroller, shown, free: Math.min(shown, window.innerHeight) - covered };
 }
@@ -57,5 +58,6 @@ export function viewOf(element: Element): View {
     const scrolls = overflowY === "auto" || overflowY === "scroll";
     if (scrolls && box.scrollHeight > box.clientHeight) return viewIn(box, box.clientHeight);
   }
-  return viewIn(page, window.innerHeight);
+  // A page without a doctype scrolls as its body, and has its `scroll-padding` all the same.
+  return viewIn(document.scrollingElement ?? page, window.innerHeight, page);
 }
