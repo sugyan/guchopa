@@ -577,11 +577,13 @@ r5c1!=R: look along two signs
 
 How far you have to look makes the difference between the difficulties. For the easy techniques, a
 full count and three in a row are enough. For the medium ones you also look through one sign, and
-the two kinds of pairs belong there. For the hard ones you look along as many signs as it takes.
+the two kinds of pairs belong there. For the hard ones you look along as many signs as it takes. A
+note counts for all of them, because there is nothing to look for: you have written it down.
 
 ## Three hands: easy
 
-Every step fills a cell, and it needs only what stands on the board.
+Every step fills a cell. In an easy puzzle it needs only what stands on the board. In a hard or an
+expert one these techniques also use what you have written down.
 
 ### 1. Sign (`sign`)
 

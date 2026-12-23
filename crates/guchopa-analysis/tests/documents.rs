@@ -478,6 +478,35 @@ fn the_reasons_why_a_cell_cannot_hold_a_hand_are_those_of_the_solver() {
     assert_eq!(text.matches("\n- **").count(), 7);
 }
 
+#[test]
+fn the_easy_techniques_use_notes_in_a_harder_puzzle_only() {
+    let document = document("techniques.md");
+    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains(
+        "In an easy puzzle it needs only what stands on the board. In a hard or an expert one \
+         these techniques also use what you have written down."
+    ));
+    // The steps of the easy tier that rest on a note, in a few puzzles.
+    let noted = |difficulty| {
+        let params = GeneratorParams {
+            difficulty: Some(difficulty),
+            ..GeneratorParams::new(THREE, 6)
+        };
+        let steps = (0..10).flat_map(|seed| {
+            let made = generate_seeded(seed, &params).expect("the request is offered");
+            let solved = LogicSolver::default().solve_with_difficulty(&made.puzzle);
+            solved.expect("the solver knows the game").steps
+        });
+        steps
+            .filter(|step| step.technique.difficulty() == Difficulty::Easy)
+            .filter(|step| format!("{:?}", step.reason).contains("Noted"))
+            .count()
+    };
+    assert_eq!(noted(Difficulty::Easy), 0);
+    assert!(noted(Difficulty::Hard) > 0);
+    assert!(noted(Difficulty::Expert) > 0);
+}
+
 /// Plays a puzzle with nothing but hints after one right entry, and returns
 /// the techniques of the hints. What a hint rules out goes into the notes.
 fn hints_after(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Vec<Technique> {
