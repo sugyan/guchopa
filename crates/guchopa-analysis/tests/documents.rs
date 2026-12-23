@@ -389,6 +389,7 @@ fn the_reasons_why_a_cell_cannot_hold_a_hand_are_those_of_the_solver() {
         panic!("{} boards", shown.len());
     };
     let (puzzle, below) = board_and_lines(block);
+    assert!(solutions(&puzzle) > 0);
     let solver = LogicSolver::default();
     let mut names = Vec::new();
     for line in below {
@@ -503,7 +504,7 @@ fn check_solved_puzzle(boards: &[Puzzle], rules: Rules, size: u8, seed: u64) {
     assert_eq!(boards[0], generated.puzzle);
     assert_eq!(generated.difficulty, Difficulty::Easy);
 
-    assert_eq!(solutions(&boards[0]), 1);
+    assert!(boards.iter().all(|board| solutions(board) == 1));
     let solution = match ExactSolver::new().uniqueness(&boards[0]) {
         Uniqueness::Unique(solution) => solution,
         other => panic!("{other:?}"),
