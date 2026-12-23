@@ -185,6 +185,20 @@ const FLAWS: Flaw[] = [
     message: /grid\W+ does not exist/,
   },
   {
+    name: "a board in a request to solve",
+    spoil: (entries) => {
+      find(entries, answeredBy("solve"), (value) => "puzzle" in value).board = { cells: [[0]] };
+    },
+    message: /board\W+ does not exist/,
+  },
+  {
+    name: "a solution with an empty cell",
+    spoil: (entries) => {
+      find(entries, answeredBy("solve"), (value) => "result" in value).result = [[0, null]];
+    },
+    message: /Type 'null' is not assignable/,
+  },
+  {
     name: "a tier of the ladder that does not exist",
     spoil: (entries) => {
       find(entries, answeredBy("info"), (value) => "technique" in value).difficulty = "trivial";

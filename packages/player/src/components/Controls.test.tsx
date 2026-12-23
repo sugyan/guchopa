@@ -69,6 +69,12 @@ describe("Controls", () => {
     expect(props.onCheck).not.toHaveBeenCalled();
   });
 
+  it("shows the check button only when checks are handled", () => {
+    setup({ onCheck: undefined });
+    expect(screen.queryByRole("button", { name: "Check" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeInTheDocument();
+  });
+
   it("shows the hint button only when hints are handled", async () => {
     const user = userEvent.setup();
     setup();

@@ -12,36 +12,44 @@
 //! | `Technique`     | its name, such as `"quota-full"` or `"what-if-short"`   |
 //! | `Action`        | `{ "kind": "place", "cell": ..., "hand": 1 }`, or the kind `eliminate` |
 //! | `Step`          | `{ "technique": ..., "actions": [...], "reason": ... }` |
-//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and twelve more kinds |
+//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and seventeen more kinds |
+//! | `Excluded`      | `{ "cell": ..., "hand": 0, "why": ... }`                |
+//! | `Exclusion`     | `{ "kind": "quota", "line": ..., "cells": [...] }` and six more kinds |
+//! | `Unit`          | `{ "cells": [...], "states": [..., ..., ...] }`         |
+//! | `UnitState`     | `{ "hands": [...], "count": 1, "status": "kept" }`, or the status `refuted`, or `dead` with the field `"dead": ...` |
 //! | `Blocked`       | `{ "cell": ..., "witness": ... }`                       |
 //! | `CappedPair`    | `{ "cells": [..., ...], "cap": ... }`                   |
 //! | `Witness`       | `{ "kind": "triple", "cells": [...], "hand": 0 }` or `{ "kind": "sign", "edge": ... }` |
 //! | `Implication`   | `{ "round": 1, "action": ..., "reason": ... }`          |
-//! | `Contradiction` | `{ "kind": "conflict", "cell": ... }` or `{ "kind": "rule", "violation": ... }` |
+//! | `Contradiction` | `{ "kind": "conflict", "cell": ... }`, `{ "kind": "rule", "violation": ... }`, `{ "kind": "no-hand", "cell": ..., "excluded": [..., ..., ...] }` or `{ "kind": "no-place", "line": ..., "hand": 0, "cells": [...], "blocked": [...] }` |
 //! | `Hint`          | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
 //!
 //! The kind of a reason is the name of its technique, except that the two
-//! what-if techniques share the kind `what-if`. The fields of a reason are
-//! those of [`Reason`], under the same names and in the same order.
+//! what-if techniques share the kind `what-if` and that the `linked-` and
+//! the `chained-` form of `last-hand` and of `last-place` have the kind of
+//! the plain form. The fields of a reason are those of [`Reason`], under the
+//! same names and in the same order, and so are the fields of an exclusion.
 //!
 //! Reading is as strict as in `guchopa-core`: a value with named fields is
 //! read from a map of exactly these fields and from nothing else, and a
-//! tier or a technique from its name and from nothing else. Reading checks
-//! the shape only. Whether a step that was read is right on a board is a
-//! question for the solver.
+//! kind, a tier or a technique from its name and from nothing else. Reading
+//! checks the shape only. Whether a step that was read is right on a board
+//! is a question for the solver.
 
 use std::fmt;
 use std::marker::PhantomData;
 
 use guchopa_core::{Cell, Edge, Hand, Line, Sign, Violation};
 use serde::de::value::MapAccessDeserializer;
-use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
+use serde::de::{
+    self, Deserialize, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor,
+};
 use serde::ser::{Serialize, Serializer};
 
 use super::hint::Hint;
 use super::step::{
-    Action, Blocked, CappedPair, Contradiction, Difficulty, Implication, Reason, Step, Technique,
-    Witness,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
+    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness,
 };
 
 /// The JSON shape of a type with named fields: a copy of its declaration
@@ -63,7 +71,7 @@ trait Shape<'de> {
 /// over the declared fields only, so that the derived code never sees a
 /// field that it should reject as unknown. Asking for a map leaves no
 /// choice: the format refuses everything else, and the derived code is
-/// shown every entry.
+/// shown every entry, of which [`Entries`] checks the kind.
 fn from_map<'de, D, T>(deserializer: D, what: &'static str) -> Result<T::Value, D::Error>
 where
     D: Deserializer<'de>,
@@ -82,7 +90,8 @@ where
         }
 
         fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<T::Value, A::Error> {
-            T::read(MapAccessDeserializer::new(map))
+            let at_kind = false;
+            T::read(MapAccessDeserializer::new(Entries { map, at_kind }))
         }
     }
 
@@ -90,6 +99,43 @@ where
         what,
         shape: PhantomData,
     })
+}
+
+/// The entries of a map, whose field `kind` has to hold a string.
+///
+/// The field names the kind of a value that has several. The derived code
+/// also takes the number of a kind there, from a value that it has put aside
+/// while it looked for the kind of the value around it.
+struct Entries<A> {
+    map: A,
+    /// Whether the value that comes next is the one of `kind`.
+    at_kind: bool,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Entries<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, A::Error>
+    where
+        K: DeserializeSeed<'de>,
+    {
+        let Some(name) = self.map.next_key::<String>()? else {
+            return Ok(None);
+        };
+        self.at_kind = name == "kind";
+        seed.deserialize(name.into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, A::Error>
+    where
+        V: DeserializeSeed<'de>,
+    {
+        if self.at_kind {
+            let kind: String = self.map.next_value()?;
+            return seed.deserialize(kind.into_deserializer());
+        }
+        self.map.next_value_seed(seed)
+    }
 }
 
 /// Writes and reads the type `$value` in the shape `$shape`, which is
@@ -192,7 +238,7 @@ impl<'de> Deserialize<'de> for Technique {
         from_name(
             deserializer,
             "a technique",
-            &Technique::LADDER,
+            &Technique::ALL,
             Technique::name,
         )
     }
@@ -226,7 +272,7 @@ struct StepShape {
 shaped!(Step, StepShape, "a step");
 
 /// The JSON shape of a [`Reason`]. The kinds are the names of the
-/// techniques; both what-if techniques have the kind `what-if`.
+/// techniques; techniques that share a kind of reason share its name.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(
     remote = "Reason",
@@ -309,6 +355,38 @@ enum ReasonShape {
         total: u16,
         completions: Vec<Vec<Hand>>,
     },
+    LastHand {
+        cell: Cell,
+        hand: Hand,
+        excluded: [Excluded; 2],
+    },
+    LastPlace {
+        line: Line,
+        hand: Hand,
+        cells: Vec<Cell>,
+        blocked: Vec<Excluded>,
+    },
+    LineCount {
+        line: Line,
+        hand: Hand,
+        need: u8,
+        cells: Vec<Cell>,
+        units: Vec<Unit>,
+    },
+    HandFit {
+        line: Line,
+        hand: Hand,
+        need: u8,
+        cells: Vec<Cell>,
+        units: Vec<Unit>,
+        fits: Vec<Vec<Cell>>,
+    },
+    LineFit {
+        line: Line,
+        total: u16,
+        completions: Vec<Vec<Hand>>,
+        excluded: Vec<Excluded>,
+    },
     WhatIf {
         cell: Cell,
         assumed: Hand,
@@ -318,6 +396,176 @@ enum ReasonShape {
 }
 
 shaped!(Reason, ReasonShape, "a reason");
+
+/// The JSON shape of an [`Excluded`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Excluded", rename = "Excluded", deny_unknown_fields)]
+struct ExcludedShape {
+    cell: Cell,
+    hand: Hand,
+    why: Exclusion,
+}
+
+shaped!(Excluded, ExcludedShape, "an excluded hand");
+
+/// The JSON shape of an [`Exclusion`]. The kind without a field is declared
+/// with an empty list of fields, so that a field next to it is rejected as
+/// unknown.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(
+    remote = "Exclusion",
+    rename = "Exclusion",
+    tag = "kind",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
+enum ExclusionShape {
+    Noted {},
+    Quota {
+        line: Line,
+        cells: Vec<Cell>,
+    },
+    Triple {
+        cells: [Cell; 2],
+    },
+    Differ {
+        edge: Edge,
+    },
+    PairQuota {
+        edge: Edge,
+        line: Line,
+        cells: Vec<Cell>,
+    },
+    PairCapped {
+        edge: Edge,
+        cap: Cell,
+    },
+    Linked {
+        edge: Edge,
+        via: Cell,
+        hand: Hand,
+        why: Box<Exclusion>,
+    },
+}
+
+shaped!(Exclusion, ExclusionShape, "an exclusion");
+
+/// The JSON shape of a [`Unit`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Unit", rename = "Unit", deny_unknown_fields)]
+struct UnitShape {
+    cells: Vec<Cell>,
+    states: [UnitState; 3],
+}
+
+shaped!(Unit, UnitShape, "a unit");
+
+/// The status of a [`UnitState`] without what belongs to it.
+#[derive(Clone, Copy)]
+enum StatusName {
+    Kept,
+    Refuted,
+    Dead,
+}
+
+impl StatusName {
+    const ALL: [StatusName; 3] = [StatusName::Kept, StatusName::Refuted, StatusName::Dead];
+
+    fn name(self) -> &'static str {
+        match self {
+            StatusName::Kept => "kept",
+            StatusName::Refuted => "refuted",
+            StatusName::Dead => "dead",
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for StatusName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<StatusName, D::Error> {
+        let names = &StatusName::ALL;
+        from_name(deserializer, "a status", names, StatusName::name)
+    }
+}
+
+/// The JSON shape of a [`UnitState`], for writing. What rules a dead state
+/// out is a field of its own, behind the name of the status.
+#[derive(serde::Serialize)]
+#[serde(rename = "UnitState")]
+struct UnitStateOut<'a> {
+    hands: &'a [Hand],
+    count: u8,
+    status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dead: Option<&'a Excluded>,
+}
+
+impl Serialize for UnitState {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (status, dead) = match &self.status {
+            UnitStatus::Kept => (StatusName::Kept, None),
+            UnitStatus::Refuted => (StatusName::Refuted, None),
+            UnitStatus::Dead(entry) => (StatusName::Dead, Some(entry)),
+        };
+        let out = UnitStateOut {
+            hands: &self.hands,
+            count: self.count,
+            status: status.name(),
+            dead,
+        };
+        out.serialize(serializer)
+    }
+}
+
+/// The JSON shape of a [`UnitState`], for reading. The field `dead` has to
+/// be there for a dead state and nowhere else.
+#[derive(serde::Deserialize)]
+#[serde(rename = "UnitState", deny_unknown_fields)]
+struct UnitStateIn {
+    hands: Vec<Hand>,
+    count: u8,
+    status: StatusName,
+    #[serde(default, deserialize_with = "present")]
+    dead: Option<Excluded>,
+}
+
+/// Reads the value of an optional field that is there. On its own, an
+/// `Option` would also read `null` as `None`.
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+impl<'de> Shape<'de> for UnitStateIn {
+    type Value = UnitState;
+
+    fn read<D: Deserializer<'de>>(deserializer: D) -> Result<UnitState, D::Error> {
+        let read = UnitStateIn::deserialize(deserializer)?;
+        let status = match (read.status, read.dead) {
+            (StatusName::Kept, None) => UnitStatus::Kept,
+            (StatusName::Refuted, None) => UnitStatus::Refuted,
+            (StatusName::Dead, Some(entry)) => UnitStatus::Dead(entry),
+            (StatusName::Dead, None) => return Err(de::Error::missing_field("dead")),
+            (StatusName::Kept | StatusName::Refuted, Some(_)) => {
+                let fields = &["hands", "count", "status"];
+                return Err(de::Error::unknown_field("dead", fields));
+            }
+        };
+        Ok(UnitState {
+            hands: read.hands,
+            count: read.count,
+            status,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for UnitState {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<UnitState, D::Error> {
+        from_map::<D, UnitStateIn>(deserializer, "a state of a unit")
+    }
+}
 
 /// The JSON shape of a [`Blocked`].
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -376,8 +624,22 @@ shaped!(Implication, ImplicationShape, "a move of a chain");
     deny_unknown_fields
 )]
 enum ContradictionShape {
-    Conflict { cell: Cell },
-    Rule { violation: Violation },
+    Conflict {
+        cell: Cell,
+    },
+    Rule {
+        violation: Violation,
+    },
+    NoHand {
+        cell: Cell,
+        excluded: [Excluded; 3],
+    },
+    NoPlace {
+        line: Line,
+        hand: Hand,
+        cells: Vec<Cell>,
+        blocked: Vec<Excluded>,
+    },
 }
 
 shaped!(Contradiction, ContradictionShape, "a contradiction");

@@ -1,11 +1,16 @@
 //! Helpers shared by the unit tests of this crate.
 
-use guchopa_core::{Cell, Edge, Grid, Hands, Puzzle, Rules, Signs, Solution};
+use guchopa_core::{Cell, Edge, Grid, Hand, Hands, Puzzle, Rules, Sign, Signs, Solution};
 
 use crate::ExactSolver;
 
 /// The rules of the two-hand game.
 const TWO: Rules = Rules { hands: Hands::Two };
+
+/// The rules of the three-hand game.
+pub(crate) const THREE: Rules = Rules {
+    hands: Hands::Three,
+};
 
 /// A linear congruential generator. It is good enough to scatter clues and
 /// gives the same numbers on every platform.
@@ -30,7 +35,13 @@ impl Lcg {
 /// A full board of the two-hand game that keeps the rules, found by the
 /// exact solver with random choices.
 pub(crate) fn full_board(rng: &mut Lcg, n: u8) -> Solution {
-    let blank = Puzzle::new(TWO, Grid::new(n), Signs::new(n)).unwrap();
+    full_board_of(rng, TWO, n)
+}
+
+/// A full board of either game that keeps the rules, found by the exact
+/// solver with random choices.
+pub(crate) fn full_board_of(rng: &mut Lcg, rules: Rules, n: u8) -> Solution {
+    let blank = Puzzle::new(rules, Grid::new(n), Signs::new(n)).unwrap();
     let mut boards = ExactSolver::new().solve_with(&blank, 1, |hands| rng.below(hands));
     boards.pop().expect("a board without clues has a solution")
 }
@@ -89,6 +100,44 @@ pub(crate) fn cut(rng: &mut Lcg, solution: &Solution, givens: usize, signs: usiz
     for edge in Edge::all(n) {
         if !rng.chance(signs) {
             puzzle.remove_sign(edge);
+        }
+    }
+    puzzle
+}
+
+/// Makes a `differ` of about `percent` in a hundred of the win signs of
+/// `puzzle`, a puzzle of the three-hand game. The sign says less, so every
+/// solution stays one.
+pub(crate) fn blur(rng: &mut Lcg, puzzle: &mut Puzzle, percent: usize) {
+    for edge in Edge::all(puzzle.size()) {
+        let wins = matches!(
+            puzzle.signs().get(edge),
+            Some(Sign::FirstWins | Sign::SecondWins)
+        );
+        if wins && rng.chance(percent) {
+            puzzle.set_sign(edge, Some(Sign::Differ)).unwrap();
+        }
+    }
+}
+
+/// A puzzle of the three-hand game of size `n` with a random hand in about
+/// `filled` in a hundred of its cells and a random sign, `differ` among
+/// them, on about `signed` in a hundred of its edges. The clues usually
+/// contradict each other.
+pub(crate) fn scattered(rng: &mut Lcg, n: u8, filled: usize, signed: usize) -> Puzzle {
+    let mut puzzle = Puzzle::new(THREE, Grid::new(n), Signs::new(n)).unwrap();
+    for cell in Cell::all(n) {
+        if rng.chance(filled) {
+            puzzle
+                .set_given(cell, Some(Hand::ALL[rng.below(3)]))
+                .unwrap();
+        }
+    }
+    for edge in Edge::all(n) {
+        if rng.chance(signed) {
+            puzzle
+                .set_sign(edge, Some(Sign::ALL[rng.below(4)]))
+                .unwrap();
         }
     }
     puzzle

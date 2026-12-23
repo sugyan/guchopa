@@ -1,6 +1,11 @@
 @layer guchopa {
+  /*
+   * The margin that centres the dialog is what a browser gives it anyway. It
+   * is set here for a host whose style reset takes the margins away.
+   */
   .guchopa-player .guchopa-dialog {
     width: min(22rem, calc(100vw - 2rem));
+    margin: auto;
     padding: 0;
     border: 0;
     border-radius: calc(var(--guchopa-radius) * 1.4);

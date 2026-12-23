@@ -86,6 +86,16 @@ pub(crate) fn scan_line(
         Technique::BalancedBlock => balanced_block::scan(view, visit),
         Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
         Technique::WhatIfShort | Technique::WhatIfLong => ControlFlow::Continue(()),
+        // The techniques of the three-hand game.
+        Technique::LastHand
+        | Technique::LastPlace
+        | Technique::LinkedLastHand
+        | Technique::LinkedLastPlace
+        | Technique::ChainedLastHand
+        | Technique::ChainedLastPlace
+        | Technique::LineCount
+        | Technique::HandFit
+        | Technique::LineFit => ControlFlow::Continue(()),
     }
 }
 
@@ -358,7 +368,7 @@ pub(crate) fn bits(set: u16) -> impl Iterator<Item = u8> {
 }
 
 /// The cells of `line` at the positions of a set, in ascending order.
-fn cells(line: Line, positions: u16) -> Vec<Cell> {
+pub(crate) fn cells(line: Line, positions: u16) -> Vec<Cell> {
     bits(positions).map(|pos| line.cell(pos)).collect()
 }
 

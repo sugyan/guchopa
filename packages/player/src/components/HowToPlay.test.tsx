@@ -75,11 +75,27 @@ describe("HowToPlay", () => {
   });
 
   it("leaves out what the player does not offer", () => {
-    setup({ hints: false, liveFeedback: false });
-    const text = dialog().textContent;
+    const { unmount } = setup({ hints: false, liveFeedback: false });
+    let text = dialog().textContent;
     expect(text).not.toContain("Hint explains");
     expect(text).not.toContain("are marked while you play");
     expect(text).toContain("Check marks every entry");
+    unmount();
+
+    setup({ checks: false, hints: false });
+    text = dialog().textContent;
+    expect(text).not.toContain("Check marks every entry");
+    expect(text).toContain("are marked while you play");
+  });
+
+  it("has no heading for help where there is none", () => {
+    setup({ checks: false, hints: false, liveFeedback: false });
+    const headings = within(dialog()).getAllByRole("heading");
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "How to play",
+      "Rules",
+      "Playing",
+    ]);
   });
 
   it("starts with the focus on its text, which the keyboard can scroll", () => {
@@ -185,10 +201,15 @@ describe("the three-hand game", () => {
     expect(dialog()).toHaveTextContent("writes the hands that are left as a note");
   });
 
-  it("does not speak of hints without them", () => {
-    setup({ rules, hints: false });
+  it("does not speak of checks and hints without them", () => {
+    const { unmount } = setup({ rules, hints: false });
     expect(dialog()).not.toHaveTextContent(/Hint explains|as a note/);
     expect(dialog()).toHaveTextContent("Check marks every entry");
+    unmount();
+
+    setup({ rules, checks: false, hints: false });
+    expect(dialog()).not.toHaveTextContent(/Check marks|Hint explains|as a note/);
+    expect(dialog()).toHaveTextContent("Turn Notes on");
   });
 
   it("leaves the palette out of the description of the two-hand game", () => {

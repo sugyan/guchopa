@@ -205,12 +205,15 @@ so the board and the buttons stay where they are when the last cell is filled.
 | `solution`               | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
 | `difficulty`             | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
 | `engine`                 | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
+| `assist`                 | `"hint"` \| `"check"` \| `"none"` | Optional. The buttons for help: `hint` (default) for Check and Hint, `check` for Check alone, `none` for neither; see [Hints](#hints).                               |
 | `hintPlacement`          | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
 | `onNewPuzzle`            | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
 | `howToPlay`              | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
 | `autoCandidates`         | `boolean`                         | Optional. Three-hand game only: whether a game starts with [automatic candidates](#notes-and-automatic-candidates). Default: `false`. Read when a game starts.       |
 | `onAutoCandidatesChange` | `(on) => void`                    | Optional. The switch of the automatic candidates was used, for a host that keeps the choice from one puzzle to the next.                                             |
 | `onSolved`               | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
+| `onAction`               | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
+| `onHintRequest`          | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
 | `symbols`                | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
 | `messages`               | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
 | `ruleFeedback`           | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
@@ -239,7 +242,7 @@ The keyboard works while the focus is inside the player, so several players can 
 | Space, Enter                        | Advance the cell through empty, every hand and empty again.                                                       |
 | Ctrl+Z or Cmd+Z                     | Undo.                                                                                                             |
 | Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                                                                             |
-| `H`                                 | Ask for a hint, when the player has an engine.                                                                    |
+| `H`                                 | Ask for a hint, when the player offers hints.                                                                     |
 | Escape                              | Close an open hint; otherwise remove the selection.                                                               |
 
 ### Notes and automatic candidates
@@ -271,10 +274,9 @@ closes an open hint like any other change of the board.
 A "?" button above the board opens a description of the game in a dialog: the rules, each with a
 small board as its picture, what the signs mean, how to enter hands by tap and by keyboard, and what
 the check and the hints do. For three hands it also says which hand beats which and explains the
-notes and the automatic candidates. It mentions the hints only when the player has an engine, and
-the live marks only with `ruleFeedback="live"`. The button comes before
-the board in the order of the Tab key. `howToPlay={false}` removes it, for a host that explains
-the game elsewhere.
+notes and the automatic candidates. It mentions the check and the hints only when the player offers
+them, and the live marks only with `ruleFeedback="live"`. The button comes before the board in the
+order of the Tab key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
 
 ### Hints
 
@@ -382,12 +384,61 @@ keeps 21rem free there.
 The player never explains a step that it does not fully understand: it says that hints are not
 available, as it does for an engine that has none for the game.
 
+A host that ranks games by the help that was used can offer less of it. `assist="check"` takes the
+Hint button away and `assist="none"` the Check button as well, together with their texts in the
+description of the game. There are no hints without checks, because a hint on a board with wrong
+entries is a check. `assist` may change during a game: hints that are taken away leave nothing
+behind, neither an open one nor one that the engine still works on. The notes and the automatic
+candidates of the three-hand game do not use the solution and are there in every case.
+
+### Recording a game
+
+`onAction` tells the host about every action of a game, in their order: what the person does with
+taps, keys and buttons, and what the player sends on its own, which is the check in place of a hint
+when entries are wrong and the count of a hint that was shown. The reducer makes the same game of
+the same actions, so a host that keeps them can replay the game:
+
+```tsx
+import { createGame, gameReducer, Player, type GameAction } from "guchopa-player";
+
+const actions: GameAction[] = [];
+
+<Player puzzle={puzzle} solution={solution} onAction={(action) => actions.push(action)} />;
+
+// Later: the board after every action.
+let game = createGame(puzzle, solution);
+for (const action of actions) {
+  game = gameReducer(game, action);
+  show(game.cells);
+}
+```
+
+`createGame` has to start the game as the player did, so it takes the same puzzle and solution. A
+three-hand game that started with the property `autoCandidates` also needs its value of that moment,
+as `createGame(puzzle, solution, { autoCandidates })`; from then on the switch of the automatic
+candidates is an action like any other. The switch of the notes is none, because the actions say
+themselves whether a hand went into a cell or into its note. What the empty cells of such a game
+show beside `game.cells` is `shownNotes(game)`.
+
+The actions are plain data. Some change nothing, such as a hand that is placed where it stands
+already. Only a `cycle` carries a time, that of `performance.now()`, because quick taps on one cell
+are one step for undo; a host that wants to know when an action came notes the time itself.
+
+`onHintRequest` tells of every request for a hint when it is made. `assists.hints` counts something
+else: the hints that were shown, once per board, and the cells that were revealed.
+
+The host hears nothing from a player that is unmounted or hidden by an `<Activity>`, which gives up
+a hint that the engine still works on. An error that one of the two functions throws is reported
+like an uncaught one, and the game goes on.
+
 ### Theming
 
 Every rule of the style sheet sits in the cascade layer `guchopa` and under the root class
 `.guchopa-player`; all classes start with `guchopa-`. Nothing leaks into the page, and any
 unlayered rule of the host wins over the player. That includes broad resets such as
-`* { padding: 0 }`: keep those in a layer that is declared before `guchopa`, or scope them.
+`* { padding: 0 }`: keep those in a layer that is declared before `guchopa`, or scope them. A
+reset in such a layer, for example the one of Tailwind CSS, leaves the dialogs of the player in the
+middle of the window and its lists with their markers.
 
 The look is controlled by custom properties on the root element. Set them in a rule for the class
 you pass as `className`:
@@ -507,13 +558,14 @@ line, so that a text need not repeat it.
 
 `guchopa-player/testing` has support for tests and demos:
 
-- `fixtures`, puzzles with their solutions and their ratings: a handful for two hands, rated by
-  the engine of the project, and one for three hands for every size, style and difficulty that an
-  engine offers. Three of the two-hand puzzles carry the sample steps that the others have no
+- `fixtures`, puzzles with their solutions and their ratings, which are those of the logic solver of
+  the project: a handful for two hands, and one for three hands for every combination of a size, a
+  style and a difficulty that the fixture engine offers. Three of the two-hand puzzles carry the sample steps that the others have no
   board for: `lastPair6` and `groupCount8` those of `last-pair` and `group-count`, and `master6`
   those that are answers of the engine. The three-hand puzzles come with their `steps`, the hints
   that lead from the givens to the solution;
-- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `info` lists the
+- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves the three-hand
+  game as well, which the WebAssembly module of the project does not do yet. Its `info` lists the
   techniques of both games with their tiers. Its `hint` reports wrong entries, answers with a
   sample step on a board it has one for, and follows the `steps` of a three-hand puzzle as long as
   the board is one that these steps lead over; otherwise it finds no step. The options `steps` and

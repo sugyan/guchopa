@@ -7,10 +7,24 @@ use guchopa_solver::logic::{
     Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
 };
 
-use crate::making::capped;
+use crate::making::{TWO, capped};
 
 /// The number of techniques.
 pub const TECHNIQUES: usize = Technique::LADDER.len();
+
+/// The place of a technique on the ladder of the two-hand game, from 0 on.
+/// The type has the techniques of the three-hand game as well, so its own
+/// numbers are not these places.
+///
+/// # Panics
+///
+/// Panics if the technique belongs to the three-hand game alone.
+pub fn rung(technique: Technique) -> usize {
+    Technique::LADDER
+        .into_iter()
+        .position(|listed| listed == technique)
+        .expect("a technique of the two-hand game")
+}
 
 /// The measurements of one puzzle.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +90,13 @@ pub struct Path {
 
 impl Profile {
     /// Measures a puzzle of the two-hand game.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the puzzle is one of the three-hand game.
     pub fn of(puzzle: &Puzzle) -> Profile {
+        // The solver serves both games, and they share the technique `sign`.
+        assert_eq!(puzzle.rules(), TWO, "a puzzle of the two-hand game");
         let result = LogicSolver::default()
             .solve_with_difficulty(puzzle)
             .expect("a puzzle of the two-hand game");
@@ -99,8 +119,7 @@ impl Profile {
         });
         let mut placed = puzzle.givens().clone();
         for step in &result.steps {
-            // The ladder is in the order of the declaration.
-            profile.steps[step.technique as usize] += 1;
+            profile.steps[rung(step.technique)] += 1;
             if let Reason::WhatIf { chain, .. } = &step.reason {
                 profile.chains.push(Chain {
                     deductions: deductions(chain)
@@ -167,6 +186,10 @@ pub fn chain_lengths(steps: &[Step]) -> Vec<usize> {
 
 /// The technique whose reason `reason` is. The two what-if techniques
 /// share one; a deduction of a chain is never of that kind.
+///
+/// # Panics
+///
+/// Panics if the reason belongs to the three-hand game alone.
 pub fn technique_of(reason: &Reason) -> Technique {
     match reason {
         Reason::Pair { .. } => Technique::Pair,
@@ -182,6 +205,11 @@ pub fn technique_of(reason: &Reason) -> Technique {
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
         Reason::WhatIf { .. } => Technique::WhatIfShort,
+        Reason::LastHand { .. }
+        | Reason::LastPlace { .. }
+        | Reason::LineCount { .. }
+        | Reason::HandFit { .. }
+        | Reason::LineFit { .. } => panic!("a reason of the three-hand game"),
     }
 }
 
@@ -222,7 +250,7 @@ mod tests {
     use guchopa_generator::{GeneratorParams, Style};
 
     use super::*;
-    use crate::making::{TWO, attempt, generated};
+    use crate::making::{attempt, generated};
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")

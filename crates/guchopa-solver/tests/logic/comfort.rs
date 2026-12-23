@@ -518,16 +518,3 @@ fn a_puzzle_beyond_the_techniques_of_a_line_is_not_comfortable() {
     }
     assert!(found > 5);
 }
-
-#[test]
-fn three_hands_are_refused() {
-    use guchopa_core::{Hands, Rules, Signs};
-
-    let rules = Rules {
-        hands: Hands::Three,
-    };
-    let puzzle = Puzzle::new(rules, Grid::new(6), Signs::new(6)).unwrap();
-    let solver = LogicSolver::default();
-    assert!(solver.comfortable(&puzzle).is_err());
-    assert!(solver.instances(&puzzle, &Grid::new(6)).is_err());
-}

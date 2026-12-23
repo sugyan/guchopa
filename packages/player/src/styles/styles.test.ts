@@ -12,7 +12,7 @@ import {
   type Selector,
   type StyleSheet,
 } from "lightningcss";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -188,6 +188,15 @@ function pixelsOf(entry: StyleEntry, property: string): number[] {
   return lengths;
 }
 
+/** The class of every list that a component draws, whichever game it is for. */
+function listsOfComponents(): string[] {
+  const directory = join(import.meta.dirname, "..", "components");
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".tsx") && !name.endsWith(".test.tsx"))
+    .flatMap((name) => readFileSync(join(directory, name), "utf8").match(/<[ou]l\b[^>]*>/g) ?? [])
+    .map((tag) => /className="([^" ]+)"/.exec(tag)?.[1] ?? tag);
+}
+
 const sheet = read();
 
 describe("the style sheet", () => {
@@ -228,6 +237,23 @@ describe("the style sheet", () => {
 
   it("never uses !important, so a host can restyle everything", () => {
     expect(sheet.styles.filter((entry) => entry.important > 0)).toEqual([]);
+  });
+
+  it("sets itself what the reset of a host may take from its dialogs and lists", () => {
+    // A reset in an earlier layer has a say only where this sheet has none.
+    const sets = (name: string, property: string) =>
+      sheet.styles.some(
+        (entry) =>
+          entry.media.length === 0 &&
+          entry.selectors.includes(`.${ROOT} .${name}`) &&
+          entry.declarations.some((declaration) => propertyOf(declaration) === property),
+      );
+    expect(sets("guchopa-dialog", "margin")).toBe(true);
+    const lists = listsOfComponents();
+    expect(lists).toEqual(
+      expect.arrayContaining(["guchopa-help-rules", "guchopa-hint-list", "guchopa-app-summary"]),
+    );
+    for (const list of lists) expect(sets(list, "list-style"), list).toBe(true);
   });
 
   it("only reads custom properties that it defines", () => {
