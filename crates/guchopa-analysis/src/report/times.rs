@@ -144,7 +144,10 @@ pub fn part(samples: &Samples<'_>) -> String {
         .iter()
         .map(|&size| {
             let times = Times::over(seeds(size), |seed| {
-                black_box(sample_solution(&mut GameRng::new(seed), rules, black_box(size)).is_ok());
+                let mut rng = GameRng::new(seed);
+                // A refused size would give the time of an error.
+                let drawn = sample_solution(&mut rng, rules, black_box(size));
+                black_box(drawn.expect("the sizes are checked before anything is measured"));
             });
             format!("{:.3} ms at {}", times.mean(), board(size))
         })
