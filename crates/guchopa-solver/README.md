@@ -158,8 +158,8 @@ is known and *empty* otherwise, and a line holds each hand `h` times.
 | 13 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell holds the other hand. |
 | 14 | `what-if-long` | master | The same with a longer chain. |
 
-The document [The techniques](../../docs/techniques.md) explains them in plain words, each with a
-board to follow.
+The document [The techniques](../../docs/techniques.md#two-hands-how-to-read-this-part) explains
+them in plain words, each with a board to follow.
 
 The techniques 1 to 12 look at a single row or column. A `line-enumeration` is a step only
 while the line has at most `max_completions` completions, 3 unless the configuration says
@@ -462,6 +462,10 @@ the same certificates. An exclusion is not remembered: every board gets a table 
 | 10 | `line-fit` | hard | The completions of a line are few enough to list. A cell that holds the same hand in all of them takes it, and any other loses the hands that it holds in none. |
 | 11 | `what-if-short` | expert | A hand in an empty cell forces a short chain of deductions that ends in a contradiction: the cell loses the hand. |
 | 12 | `what-if-long` | master | The same with a longer chain. |
+
+The document [The techniques](../../docs/techniques.md#three-hands-how-to-read-this-part) explains
+them in plain words, each with a board to follow, and before them the reasons why a cell cannot hold
+a hand.
 
 A place belongs to the first of the three forms that shows it: a cell that is left with one hand
 at reach 0 is a `last-hand` and nothing else. The solver goes through the board line by line for

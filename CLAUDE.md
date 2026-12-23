@@ -642,11 +642,17 @@ Three documents, each for one reader. What they say about the engine is checked 
 from the report, and a new claim needs one of the two.
 
 - `rules.md` is for somebody who has never seen the puzzle and will not read code: short
-  sentences, one worked example, and nothing about the implementation.
+  sentences, one worked example for each game, and nothing about the implementation. Either game has
+  a part of its own with the board, the rules and the example, and the sections after them are about
+  both. The part on three hands also shows a step that fills no cell, which is what the notes are for.
 - `techniques.md` is read next to a board. It explains the fourteen techniques of the two-hand game
-  in the order of the ladder, under the names that the hints of the player show. Below every board
-  of an example stands the step that the solver takes first there, and below every what-if its
-  chain.
+  and then the twelve of the three-hand game, each in the order of its ladder, under the names that
+  the hints of the player show. The headings of the sections name the game and the tier. Below every
+  board of an example stand the first step or steps that the solver takes there, and below every
+  what-if its chain. The part on three hands starts with the reasons why a cell cannot hold a hand,
+  on one board with a line for each. A board is as small as it can be, and the step to show is the
+  first one there. A sentence about a cell names the cell and not its line, because the line can well
+  hold the hand that the cell cannot.
 - `logic-solver-analysis.md` is the record of the calibration, for somebody who wants to change a
   tier, a limit or the capability table: every decision with the table that carries it, what was
   not adopted, and how far the method reaches. Where a table does not carry a decision, the text
@@ -657,13 +663,16 @@ from the report, and a new claim needs one of the two.
   reports have equal headings, so a link to a table of the three-hand game ends in `-1`.
 
 `crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
-out of the Markdown files and compares them with the solver and the generator, refuses the record
-when the tables of a game were made with another `GENERATOR_VERSION` or another ladder or when the
-text on a game has a number that its tables lack, looks up in the same tables what the READMEs of
-the generator and of the solver take from them, and follows every relative link of the documents and
-the READMEs. A test of the player holds the names of the techniques to its messages. So a change
-that raises `GENERATOR_VERSION` also makes the tables of the record anew, and the text around them
-has to be read again.
+out of the Markdown files and compares them with the solver and the generator. It solves every board
+by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
+against the solver and what a step concludes against the solutions of its board, and holds the
+worked examples to the seeds that the page names. It refuses the record when the tables of a game
+were made with another `GENERATOR_VERSION` or another ladder or when the text on a game has a number
+that its tables lack, looks up in the same tables what the READMEs of the generator and of the solver
+take from them, and follows every relative link of the documents and the READMEs. What the prose
+says about a board is not read by any test. A test of the player holds the names of the techniques of
+both games to its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the
+record anew, and the text around them has to be read again.
 
 ### Web packages (`packages/`)
 

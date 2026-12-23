@@ -78,6 +78,11 @@ of the calibration, with the report on each game in the middle of its part. A te
 its tables are those of another version of the generator or of another ladder. The samples behind
 the part on three hands are those that [the section on that game](#three-hands) names.
 
+**The pages for players** are held to the engine by the same tests:
+[How to play](../../docs/rules.md) and [The techniques](../../docs/techniques.md). Every board there
+is solved by trying every hand. The steps and the chain below a board are those that the solver takes
+there, and the table of the puzzles that there are is the capability table of the generator.
+
 **What is covered.** The sizes are those of the capability table of the generator, so a size that
 the generator offers later is in the tables without a change here. `--sizes` takes any size of
 which full boards can be drawn, also one that is not offered: the parts `minimal`, `limits`,
