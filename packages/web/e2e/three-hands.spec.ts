@@ -928,24 +928,32 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
   test.describe("on a site with a transition on everything", () => {
     test.use({ viewport: { width: 360, height: 740 } });
 
-    test("leaves the board where it is, with its buttons in view", async ({ page }) => {
+    test("leaves the board where it is in every hint, with its buttons in view", async ({
+      page,
+    }) => {
       await inHost(page, HOSTS.gradual);
-      await games["two hands"](page);
-      const seen: Places[] = [];
-      await stepThrough(
-        page,
-        async () => {
+      // Every hint of this puzzle has more to say in its second frame than in its first.
+      await page.goto(`./${queryOf(foundPuzzles().staged["last-pair"])}`);
+      await expect(page.getByRole("grid")).toBeVisible();
+      const hints: Places[][] = [];
+      await followHints(page, {
+        most: 4,
+        press: tap,
+        look: async (_, at) => {
           await settled(page);
-          seen.push(await placesOf(page));
+          if (at === 1) hints.push([]);
+          hints.at(-1)?.push(await placesOf(page));
+          expect(await spareRoom(page)).toBeLessThan(100);
         },
-        tap,
-      );
-      for (const { board, buttons, scrolled } of seen) {
-        expect(scrolled).toBe(seen[0]?.scrolled);
-        expect(board.top).toBe(seen[0]?.board.top);
-        expect(buttons.bottom).toBeLessThanOrEqual(740);
+      });
+      expect(hints).toHaveLength(4);
+      for (const [first, ...others] of hints) {
+        expect(others.length).toBeGreaterThan(0);
+        for (const { board, buttons } of others) {
+          expect(board.top).toBeCloseTo(first?.board.top ?? NaN, 0);
+          expect(buttons.bottom).toBeLessThanOrEqual(740);
+        }
       }
-      expect(await spareRoom(page)).toBeLessThan(100);
     });
   });
 

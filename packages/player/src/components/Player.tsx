@@ -405,11 +405,13 @@ function Game({
       end.style.setProperty("margin-block-end", before);
       return reached;
     };
-    // A host can have a transition on every property. What is set here would
-    // then not be there yet when it is looked at, and the panel would get
-    // lower for a moment, in which the page falls back.
+    // A host can have a transition on every property, even with `!important`.
+    // What is set here would then not be there yet when it is looked at, and
+    // the panel would get lower for a moment, in which the page falls back.
     const parts = [element, below, end];
-    for (const part of parts) part.style.setProperty("transition-property", "opacity, transform");
+    for (const { style } of parts) {
+      style.setProperty("transition-property", "opacity, transform", "important");
+    }
     // The panel grows with the longer frames of the hint. The page goes to
     // where the longest one is in view now, so that the board does not move
     // while the hint is read: first as far as the page goes by itself, and
@@ -426,9 +428,9 @@ function Game({
       element.style.removeProperty("scroll-margin-block-end");
       keepPlace(element, growth, leave);
     }
-    // A transition starts from what was there when the browser last looked.
-    end.getBoundingClientRect();
-    for (const part of parts) part.style.removeProperty("transition-property");
+    // The browser has laid out all of this by now, so nothing is left that a
+    // transition could start with.
+    for (const { style } of parts) style.removeProperty("transition-property");
     window.addEventListener("resize", measureLong);
     return () => {
       window.removeEventListener("resize", measureLong);

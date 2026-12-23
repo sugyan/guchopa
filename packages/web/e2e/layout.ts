@@ -48,7 +48,7 @@ export const HOSTS = {
     }`,
   smooth: "html { scroll-behavior: smooth; }",
   /** Nothing on the page gets another look or size at once. */
-  gradual: `* { transition: all 0.2s; }${PLAYER_ALONE}`,
+  gradual: `* { transition: all 0.2s !important; }${PLAYER_ALONE}`,
   /** Only a script scrolls here, as the player does. */
   still: `html, body { height: 100%; overflow: hidden; }${PLAYER_ALONE}`,
   /** On a page without a doctype, no element stands for the window with this. */
