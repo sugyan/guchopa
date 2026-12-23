@@ -70,9 +70,15 @@ describe("a tap on a cell", () => {
 
 describe("the palette", () => {
   it("is there with three hands only", () => {
-    setup({}, easy4);
+    const { container } = setup({}, easy4);
     expect(screen.queryByRole("group", { name: "Fill the selected cell" })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
+    // A host that keeps room for it can tell the games and the sizes apart.
+    expect(container.firstElementChild).toHaveAttribute("data-hands", "2");
+    expect(container.firstElementChild).toHaveAttribute("data-size", "4");
+    const other = setup().container.firstElementChild;
+    expect(other).toHaveAttribute("data-hands", "3");
+    expect(other).toHaveAttribute("data-size", "6");
   });
 
   it("puts a hand into the selected cell, replaces it and takes it back", async () => {

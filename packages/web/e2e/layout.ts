@@ -8,6 +8,55 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** The tag of the tests that measure where things are, how large they are and whether they fit. */
 export const LAYOUT = "@layout";
 
+/**
+ * What another site can do to the page around the player, as the rules of a
+ * style sheet: put it into a box that scrolls by itself under a bar, let a bar
+ * lie over the page and say so with a `scroll-padding`, or scroll smoothly.
+ */
+export const HOSTS = {
+  /** The height of the bars, in pixels. */
+  bar: 56,
+  app: `
+    html, body { height: 100%; overflow: hidden; }
+    body { display: grid; grid-template-rows: 56px minmax(0, 1fr); }
+    body::before { content: ""; background: gray; }
+    #root { overflow: auto; }`,
+  sticky: `
+    html { scroll-padding-top: 56px; }
+    body::before {
+      content: ""; display: block; position: sticky; top: 0; z-index: 9; height: 56px;
+      background: gray;
+    }`,
+  smooth: "html { scroll-behavior: smooth; }",
+};
+
+/** Puts every page that is opened from now on into a host, which is one of `HOSTS`. */
+export async function inHost(page: Page, rules: string) {
+  await page.addInitScript((text) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = text;
+      document.head.append(style);
+    });
+  }, rules);
+}
+
+/** Waits until a page that scrolls smoothly has come to rest. */
+export async function atRest(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let [place, since] = [window.scrollY, performance.now()];
+        const look = (now: number) => {
+          if (window.scrollY !== place) [place, since] = [window.scrollY, now];
+          if (now - since > 300) resolve();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+}
+
 /** How far the page is wider than the window, in pixels. */
 export function overflow(page: Page): Promise<number> {
   return page.evaluate(
@@ -61,16 +110,60 @@ export function shownButtons(page: Page, selector = ".guchopa-button"): Promise<
 }
 
 /**
- * Expects the buttons under the board in one row, each of them large enough
- * for a finger and with its whole label inside, a little away from its edge.
+ * Expects the buttons that match a selector in one row, each of them large
+ * enough for a finger and with its whole label inside, a little away from its
+ * edge.
  */
-export async function expectOneRow(page: Page) {
-  const buttons = await shownButtons(page, ".guchopa-controls .guchopa-button");
-  expect(buttons).toHaveLength(5);
-  expect(new Set(buttons.map(({ top }) => top)).size, "rows of buttons").toBe(1);
+export async function expectRow(page: Page, selector: string, count: number) {
+  const buttons = await shownButtons(page, selector);
+  expect(buttons).toHaveLength(count);
+  expect(new Set(buttons.map(({ top }) => top)).size, `rows of ${selector}`).toBe(1);
   for (const { name, side, space, hidden } of buttons) {
     expect(side, `the shorter side of ${name}`).toBeGreaterThanOrEqual(44);
     expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
     expect(hidden, `what ${name} does not show of its label`).toBe(0);
   }
+}
+
+/**
+ * Expects every element to be large enough for a finger, and to be what a
+ * finger hits at each of its edges: nothing else lies over it there.
+ */
+export async function expectTouchTargets(elements: Locator) {
+  const targets = await elements.evaluateAll((all) =>
+    all.map((element) => {
+      const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      const edges: [number, number][] = [
+        [left + 1, y],
+        [right - 1, y],
+        [x, top + 1],
+        [x, bottom - 1],
+      ];
+      return {
+        name: element.closest("label")?.textContent ?? "",
+        side: Math.min(width, height),
+        // What lies below the window cannot be hit before the page scrolls.
+        hit: edges.filter(
+          ([across, down]) =>
+            down >= window.innerHeight || document.elementFromPoint(across, down) === element,
+        ).length,
+      };
+    }),
+  );
+  expect(targets.length).toBeGreaterThan(0);
+  for (const { name, side, hit } of targets) {
+    expect(side, `the shorter side of ${name}`).toBeGreaterThanOrEqual(44);
+    expect(hit, `the edges of ${name} that a finger hits`).toBe(4);
+  }
+}
+
+/** Expects the buttons under the board in one row, as `expectRow` does. */
+export async function expectOneRow(page: Page) {
+  await expectRow(page, ".guchopa-controls .guchopa-button", 5);
+}
+
+/** How far the page is higher than the window, in pixels. */
+export function excess(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
 }

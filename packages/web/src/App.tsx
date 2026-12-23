@@ -32,10 +32,16 @@ function broken(): boolean {
   return namesRequest(search) && parseRequest(search) === null;
 }
 
-/** The title of the page for a puzzle, by which the tabs and the history tell the puzzles apart. */
+/**
+ * The title of the page for a puzzle, by which the tabs and the history tell
+ * the puzzles apart. Like the address, it names the game only when that is
+ * the one with three hands.
+ */
 function titleOf(request: GenerateRequest, { puzzle, difficulty }: GenerateResult): string {
   const size = defaultMessages.app.sizeName(puzzle.size);
-  return `${size} ${defaultMessages.difficulty[difficulty]}, seed ${request.seed} · ${TITLE}`;
+  const game = puzzle.rules.hands === 3 ? " with three hands" : "";
+  const rating = defaultMessages.difficulty[difficulty];
+  return `${size} ${rating}${game}, seed ${request.seed} · ${TITLE}`;
 }
 
 /**
@@ -110,7 +116,7 @@ export function App({ engine }: AppProps) {
     <div className="app">
       <header className="app-header">
         <h1 className="app-title">guchopa</h1>
-        <p className="app-tagline">A logic puzzle played with rock and paper.</p>
+        <p className="app-tagline">Logic puzzles with rock, paper, scissors.</p>
       </header>
       <main className="app-main">
         {unreadable && <p className="app-notice">This link does not lead to a puzzle.</p>}

@@ -1,6 +1,6 @@
 //! The words for the steps along whole puzzles, read again.
 
-use guchopa_core::{Grid, Rules, Signs};
+use guchopa_core::Rules;
 use guchopa_generator::{Draw, GameRng, Style, reduce, sample_solution};
 use guchopa_solver::logic::{Hint, LogicSolver};
 use guchopa_solver::{ExactSolver, Uniqueness};
@@ -294,19 +294,10 @@ const THREE: Rules = Rules {
     hands: Hands::Three,
 };
 
-/// A full board of size `n`. The generator draws those of size 6; the exact
-/// solver finds the others with random choices.
+/// A full board of size `n`, which the generator draws for every size of the
+/// game.
 fn full_board(rng: &mut GameRng, n: u8) -> Solution {
-    if let Ok(solution) = sample_solution(rng, THREE, n) {
-        return solution;
-    }
-    let blank = Puzzle::new(THREE, Grid::new(n), Signs::new(n)).unwrap();
-    let choose = |hands: usize| rng.below(hands as u32) as usize;
-    let boards = ExactSolver::new().solve_with(&blank, 1, choose);
-    boards
-        .into_iter()
-        .next()
-        .expect("a blank board has a solution")
+    sample_solution(rng, THREE, n).expect("the size is drawn")
 }
 
 /// A puzzle with the one solution `solution` in which some signs only say

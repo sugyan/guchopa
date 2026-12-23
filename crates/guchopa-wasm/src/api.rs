@@ -30,9 +30,7 @@ use guchopa_generator::{
     Capability, GENERATOR_VERSION, GenerateError, GeneratorParams, Stats, Style, capabilities,
     generate_seeded,
 };
-use guchopa_solver::logic::{
-    Difficulty, Hint, HintError, InvalidBoard, LogicSolver, Technique, Unsupported,
-};
+use guchopa_solver::logic::{Difficulty, Hint, HintError, LogicSolver, Technique};
 use guchopa_solver::{ExactSolver, Uniqueness};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
@@ -47,9 +45,9 @@ pub enum ErrorCode {
     /// number, the size is none of the game, or the board does not belong
     /// to the puzzle.
     InvalidRequest,
-    /// The request is well-formed, but the engine does not offer what it
-    /// asks for: a size, a style, a difficulty or a game outside of what
-    /// [`info`] lists.
+    /// The request is well-formed, but the generator does not offer what it
+    /// asks for: a size, a style or a difficulty outside of what [`info`]
+    /// lists for the game.
     Unsupported,
     /// No attempt of the generator gave a puzzle of the difficulty.
     TargetNotReached,
@@ -270,13 +268,14 @@ pub struct EngineInfo {
     /// The version of the generator.
     pub generator_version: u32,
     /// The ladder of the two-hand game: every technique with its tier, the
-    /// cheapest first.
+    /// cheapest first. The ladder of the three-hand game is in the
+    /// [`GameInfo::techniques`] of that game.
     pub techniques: Vec<TechniqueInfo>,
     /// What [`generate`] offers, game by game.
     pub games: Vec<GameInfo>,
 }
 
-/// A technique of the ladder with its tier.
+/// A technique of a ladder with its tier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct TechniqueInfo {
     /// The technique.
@@ -293,6 +292,12 @@ pub struct GameInfo {
     pub rules: Rules,
     /// The board sizes, in ascending order.
     pub sizes: Vec<SizeInfo>,
+    /// The ladder of the game, the cheapest technique first. The three-hand
+    /// game has it here. It is left out for the two-hand game, whose ladder
+    /// is [`EngineInfo::techniques`]. The ladder is that of the ratings and
+    /// of the hints, so its last tier can be one that no style offers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub techniques: Option<Vec<TechniqueInfo>>,
 }
 
 /// What [`generate`] offers for one board size of a game.
@@ -309,9 +314,10 @@ pub struct SizeInfo {
 pub struct StyleInfo {
     /// The style.
     pub style: Style,
-    /// The difficulties that can be asked for, the easiest first. The
-    /// rating of a puzzle that was made without a difficulty can be any
-    /// of the five, also one that is not in this list.
+    /// The difficulties that can be asked for, the easiest first. A puzzle
+    /// that was made without a difficulty can have a rating that is not in
+    /// this list: any of the five with two hands, and any up to the last of
+    /// the list with three.
     pub difficulties: Vec<Difficulty>,
 }
 
@@ -320,8 +326,8 @@ pub struct StyleInfo {
 /// # Errors
 ///
 /// - `invalid-request` when the rules do not allow the size at all;
-/// - `unsupported` for the three-hand game, and when the generator does not
-///   offer the size, the style or the difficulty: see [`info`];
+/// - `unsupported` when the generator does not offer the size, the style or
+///   the difficulty for the game: see [`info`];
 /// - `target-not-reached` when no attempt gave a puzzle of the difficulty.
 pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError> {
     let GenerateRequest {
@@ -332,17 +338,6 @@ pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError
         style,
     } = *request;
     rules.check_size(size).map_err(EngineError::invalid)?;
-    // Until the module serves the three-hand game, it makes puzzles of one
-    // game, whatever the generator offers.
-    if rules.hands != Hands::Two {
-        return Err(EngineError::new(
-            ErrorCode::Unsupported,
-            format_args!(
-                "puzzles of size {size} with {} hands are not offered",
-                rules.hands
-            ),
-        ));
-    }
     let params = GeneratorParams {
         rules,
         size,
@@ -368,32 +363,25 @@ pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError
 }
 
 /// Tells what a player should do next on the board of a request:
-/// [`LogicSolver::hint`] with the default limits.
+/// [`LogicSolver::hint`] with the default limits. It serves every size of
+/// both games, whatever [`generate`] offers.
 ///
-/// The notes of the board are checked like its cells and then ignored.
+/// The notes of the board are checked like its cells. With two hands they are
+/// ignored after that; with three they tell the solver which of its own
+/// eliminations the player has already. No hint rests on what a note says.
 ///
 /// # Errors
 ///
-/// - `invalid-request` when the board is not a board of the puzzle: it has
-///   another size, it holds a hand that the game does not have, in a cell
-///   or in a note, or it does not hold every given of the puzzle;
-/// - `unsupported` for a puzzle of the three-hand game;
+/// - `invalid-request` when the board is not a board of the puzzle: it holds
+///   a hand that the game does not have, in a cell or in a note, it has
+///   another size, or it does not hold every given of the puzzle;
 /// - `no-solution` and `not-unique` for a puzzle that does not have exactly
 ///   one solution.
 ///
 /// They are checked in this order.
 pub fn hint(request: &HintRequest) -> Result<Hint, EngineError> {
     let HintRequest { puzzle, board } = request;
-    check_board(puzzle, board)?;
-    // Until the module serves the three-hand game, it gives hints for one
-    // game, whatever the solver knows.
-    let rules = puzzle.rules();
-    if rules.hands != Hands::Two {
-        return Err(EngineError::new(
-            ErrorCode::Unsupported,
-            Unsupported { rules },
-        ));
-    }
+    check_hands(puzzle.rules().hands, board)?;
     LogicSolver::default().hint(puzzle, board).map_err(|error| {
         let code = match error {
             HintError::InvalidBoard(_) => ErrorCode::InvalidRequest,
@@ -405,21 +393,13 @@ pub fn hint(request: &HintRequest) -> Result<Hint, EngineError> {
     })
 }
 
-/// Checks that `board` is a board of `puzzle`: of its size, with hands of
-/// its game only, and with its givens.
+/// Checks that `board` holds the hands of its game only, in its cells and in
+/// its notes.
 ///
-/// The solver checks the size and the givens as well, but a request for
-/// the three-hand game never gets that far. A board that makes no sense is
-/// the fault of the request in every game, so it is refused before the
-/// game is.
-fn check_board(puzzle: &Puzzle, board: &Board) -> Result<(), EngineError> {
-    if board.size() != puzzle.size() {
-        return Err(EngineError::invalid(InvalidBoard::Size {
-            board: board.size(),
-            puzzle: puzzle.size(),
-        }));
-    }
-    let hands = puzzle.rules().hands;
+/// The solver checks everything else that makes a board one of a puzzle, but
+/// it would call scissors in the two-hand game a mistake of the player, and it
+/// never looks at the notes of that game.
+fn check_hands(hands: Hands, board: &Board) -> Result<(), EngineError> {
     let in_play = HandSet::full(hands);
     for cell in Cell::all(board.size()) {
         let entry = board.get(cell).is_none_or(|hand| hands.contains(hand));
@@ -433,36 +413,21 @@ fn check_board(puzzle: &Puzzle, board: &Board) -> Result<(), EngineError> {
             )));
         }
     }
-    let mut givens = puzzle.givens().filled();
-    match givens.find(|&(cell, hand)| board.get(cell) != Some(hand)) {
-        Some((cell, _)) => Err(EngineError::invalid(InvalidBoard::Given { cell })),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 /// Finds the solution of the puzzle of a request, for a caller that has a
 /// puzzle without its solution; [`generate`] answers with both.
 ///
 /// The exact solver finds it, so a puzzle that no hint leads through to the
-/// end has its answer as well.
+/// end has its answer as well. It serves every size of both games.
 ///
 /// # Errors
 ///
-/// - `unsupported` for a puzzle of the three-hand game;
-/// - `no-solution` and `not-unique` for a puzzle that does not have exactly
-///   one solution.
+/// `no-solution` and `not-unique` for a puzzle that does not have exactly one
+/// solution.
 pub fn solve(request: &SolveRequest) -> Result<Solution, EngineError> {
-    let puzzle = &request.puzzle;
-    // Until the module serves the three-hand game, it solves puzzles of one
-    // game, whatever the solver knows.
-    let hands = puzzle.rules().hands;
-    if hands != Hands::Two {
-        return Err(EngineError::new(
-            ErrorCode::Unsupported,
-            format_args!("puzzles with {hands} hands are not solved yet"),
-        ));
-    }
-    match ExactSolver::new().uniqueness(puzzle) {
+    match ExactSolver::new().uniqueness(&request.puzzle) {
         Uniqueness::Unique(solution) => Ok(solution),
         Uniqueness::NoSolution => Err(EngineError::new(
             ErrorCode::NoSolution,
@@ -473,37 +438,39 @@ pub fn solve(request: &SolveRequest) -> Result<Solution, EngineError> {
 }
 
 /// Tells what the engine is and what it offers: its version, the version
-/// of the generator, the ladder of the two-hand game and the capability
-/// table of the generator, grouped by game and by board size.
-///
-/// The table is the one of the two-hand game. The lines of the three-hand
-/// game are left out until the module serves that game: [`generate`],
-/// [`hint`] and [`solve`] refuse it as well.
+/// of the generator, the ladder of each game and the capability table of the
+/// generator, grouped by game and by board size.
 pub fn info() -> EngineInfo {
-    let techniques = Technique::LADDER.map(|technique| TechniqueInfo {
-        technique,
-        difficulty: technique.difficulty(),
-    });
-    let served = capabilities()
-        .iter()
-        .filter(|entry| entry.rules.hands == Hands::Two);
     EngineInfo {
         engine_version: env!("CARGO_PKG_VERSION"),
         generator_version: GENERATOR_VERSION,
-        techniques: techniques.to_vec(),
-        games: games(served),
+        techniques: ladder(&Technique::LADDER),
+        games: games(capabilities()),
     }
+}
+
+/// Every technique of a ladder with its tier.
+fn ladder(techniques: &[Technique]) -> Vec<TechniqueInfo> {
+    let with_tier = |&technique: &Technique| TechniqueInfo {
+        technique,
+        difficulty: technique.difficulty(),
+    };
+    techniques.iter().map(with_tier).collect()
 }
 
 /// The entries of a capability table, which is ordered by game, size and
 /// style, grouped by game and by size.
-fn games<'a>(table: impl IntoIterator<Item = &'a Capability>) -> Vec<GameInfo> {
+fn games(table: &[Capability]) -> Vec<GameInfo> {
     let mut games: Vec<GameInfo> = Vec::new();
     for entry in table {
         if games.last().is_none_or(|game| game.rules != entry.rules) {
             games.push(GameInfo {
                 rules: entry.rules,
                 sizes: Vec::new(),
+                techniques: match entry.rules.hands {
+                    Hands::Two => None,
+                    Hands::Three => Some(ladder(&Technique::THREE_HAND_LADDER)),
+                },
             });
         }
         let sizes = &mut games.last_mut().expect("a game was just added").sizes;
@@ -640,12 +607,16 @@ where
 
 #[cfg(test)]
 mod tests {
-    use guchopa_core::{Grid, Hand};
+    use guchopa_core::{Grid, Hand, Signs};
+    use guchopa_solver::logic::{Action, Exclusion, Reason, Step};
     use serde_json::{Value, json};
 
     use super::*;
 
     const TWO: Rules = Rules { hands: Hands::Two };
+    const THREE: Rules = Rules {
+        hands: Hands::Three,
+    };
 
     /// Reads a request to generate from JSON.
     fn request(value: Value) -> Result<GenerateRequest, String> {
@@ -904,8 +875,8 @@ mod tests {
                 "{size}"
             );
         }
-        // Sizes that they allow and that the module does not offer.
-        for (rules, size) in [(2, 10), (2, 16), (3, 6), (3, 9), (3, 12)] {
+        // Sizes that they allow and that the generator does not offer.
+        for (rules, size) in [(2, 10), (2, 16), (3, 12)] {
             assert_eq!(
                 code(rules, size).unwrap_err(),
                 ErrorCode::Unsupported,
@@ -913,6 +884,7 @@ mod tests {
             );
         }
         assert!(code(2, 4).is_ok());
+        assert!(code(3, 6).is_ok());
 
         // A difficulty that the size and the style do not reach.
         let mut value = with_seed("1");
@@ -928,26 +900,74 @@ mod tests {
     }
 
     #[test]
-    fn generate_refuses_the_three_hand_game_whatever_the_generator_offers() {
-        let rules = Rules {
-            hands: Hands::Three,
-        };
-        for &size in rules.sizes() {
-            for style in Style::ALL {
-                for difficulty in Difficulty::ALL.map(Some).into_iter().chain([None]) {
-                    let request = GenerateRequest {
-                        rules,
-                        size,
-                        seed: 1,
-                        difficulty,
-                        style,
-                    };
-                    let error = generate(&request).unwrap_err();
-                    assert_eq!(error.code, ErrorCode::Unsupported, "{request:?}");
-                    assert_eq!(
-                        error.message,
-                        format!("puzzles of size {size} with 3 hands are not offered")
-                    );
+    fn generate_refuses_everything_that_info_does_not_list() {
+        let mut listed = Vec::new();
+        for game in info().games {
+            for size in &game.sizes {
+                for entry in &size.styles {
+                    let any = [None].into_iter();
+                    for difficulty in any.chain(entry.difficulties.iter().copied().map(Some)) {
+                        listed.push((game.rules, size.size, entry.style, difficulty));
+                    }
+                }
+            }
+        }
+        let mut refused = 0;
+        for rules in [TWO, THREE] {
+            for &size in rules.sizes() {
+                for style in Style::ALL {
+                    for difficulty in Difficulty::ALL.map(Some).into_iter().chain([None]) {
+                        if listed.contains(&(rules, size, style, difficulty)) {
+                            continue;
+                        }
+                        let request = GenerateRequest {
+                            rules,
+                            size,
+                            seed: 1,
+                            difficulty,
+                            style,
+                        };
+                        let error = generate(&request).unwrap_err();
+                        assert_eq!(error.code, ErrorCode::Unsupported, "{request:?}");
+                        refused += 1;
+                    }
+                }
+            }
+        }
+        // Seven sizes of one game and three of the other, each in three styles
+        // with five difficulties and without one.
+        assert_eq!(refused + listed.len(), (7 + 3) * 3 * 6);
+    }
+
+    #[test]
+    fn generate_makes_a_three_hand_puzzle_of_every_difficulty_that_it_lists() {
+        let game = info().games.pop().expect("a game");
+        assert_eq!(game.rules, THREE);
+        let size = &game.sizes[0];
+        assert_eq!(size.size, 6);
+        for StyleInfo {
+            style,
+            difficulties,
+        } in &size.styles
+        {
+            for difficulty in difficulties.iter().copied().map(Some).chain([None]) {
+                let request = GenerateRequest {
+                    rules: THREE,
+                    size: 6,
+                    seed: 7,
+                    difficulty,
+                    style: *style,
+                };
+                let result = generate(&request).unwrap();
+                assert_eq!(result.puzzle.rules(), THREE, "{request:?}");
+                assert_eq!(result.puzzle.size(), 6, "{request:?}");
+                assert!(result.solution.satisfies(&result.puzzle), "{request:?}");
+                assert_eq!(result.style, *style, "{request:?}");
+                match difficulty {
+                    Some(difficulty) => assert_eq!(result.difficulty, difficulty, "{request:?}"),
+                    // The last of the list is the cap of a puzzle without a
+                    // difficulty.
+                    None => assert!(Some(&result.difficulty) <= difficulties.last()),
                 }
             }
         }
@@ -1099,26 +1119,124 @@ mod tests {
         assert_eq!(hand, solution.get(given));
     }
 
-    #[test]
-    fn hint_refuses_the_three_hand_game_after_it_has_checked_the_board() {
-        let rules = Rules {
-            hands: Hands::Three,
+    /// A three-hand puzzle of size 6 with its solution.
+    fn three_hand_example(difficulty: Difficulty) -> GenerateResult {
+        let request = GenerateRequest {
+            rules: THREE,
+            size: 6,
+            seed: 1,
+            difficulty: Some(difficulty),
+            style: Style::SignHeavy,
         };
-        let puzzle = Puzzle::new(rules, Grid::new(6), guchopa_core::Signs::new(6)).unwrap();
-        let error = hint_on(&puzzle, Grid::new(6)).unwrap_err();
-        assert_eq!(error.code, ErrorCode::Unsupported);
-        assert_eq!(
-            error.message,
-            "the logic solver does not support the game with 3 hands"
-        );
-        // A board of another size is an invalid request in every game.
+        generate(&request).unwrap()
+    }
+
+    /// A three-hand puzzle without a clue.
+    fn blank(size: u8) -> Puzzle {
+        Puzzle::new(THREE, Grid::new(size), Signs::new(size)).unwrap()
+    }
+
+    /// Does with a board what a page does with a step that its player
+    /// accepts: a hand goes into the cell, and a hand that is out leaves the
+    /// note, which holds the two others when it had none.
+    fn accept(board: &mut Board, step: &Step) {
+        for action in &step.actions {
+            match *action {
+                Action::Place { cell, hand } => board.set(cell, Some(hand)),
+                Action::Eliminate { cell, hand } => {
+                    let mut note = board.note(cell);
+                    note.remove(hand);
+                    if note.is_empty() {
+                        note = HandSet::full(Hands::Three);
+                        note.remove(hand);
+                    }
+                    board.set_note(cell, note);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hint_leads_through_a_three_hand_puzzle_by_the_steps_of_its_rating() {
+        let GenerateResult {
+            puzzle,
+            solution,
+            difficulty,
+            ..
+        } = three_hand_example(Difficulty::Expert);
+        let rating = LogicSolver::default().solve_with_difficulty(&puzzle);
+        let rating = rating.unwrap();
+        assert_eq!(rating.difficulty, Some(difficulty));
+        let mut board = Board::new(puzzle.givens().clone());
+        let mut noted = false;
+        for expected in rating.steps {
+            let answer = hint(&HintRequest {
+                puzzle: puzzle.clone(),
+                board: board.clone(),
+            });
+            if let Ok(Hint::Step(Step {
+                reason: Reason::LastHand { excluded, .. },
+                ..
+            })) = &answer
+            {
+                noted |= excluded.iter().any(|out| out.why == Exclusion::Noted);
+            }
+            accept(&mut board, &expected);
+            assert_eq!(answer, Ok(Hint::Step(expected)));
+        }
+        // The notes of the board have a part in the hints of this game.
+        assert!(noted);
+        assert_eq!(board.cells(), &solution.to_grid());
+        assert_eq!(hint(&HintRequest { puzzle, board }), Ok(Hint::Solved));
+    }
+
+    #[test]
+    fn hint_and_solve_serve_every_size_of_the_three_hand_game() {
+        let code = |result: Result<(), EngineError>| result.unwrap_err().code;
+        for &size in THREE.sizes() {
+            // The puzzle without a clue has more than one solution, which is
+            // another answer than that the size is not offered.
+            let puzzle = blank(size);
+            let answer = hint_on(&puzzle, Grid::new(size));
+            assert_eq!(code(answer.map(drop)), ErrorCode::NotUnique, "{size}");
+            let answer = solve_puzzle(&puzzle);
+            assert_eq!(code(answer.map(drop)), ErrorCode::NotUnique, "{size}");
+        }
+    }
+
+    #[test]
+    fn hint_refuses_a_three_hand_board_before_it_solves_the_puzzle() {
+        // The puzzle has more than one solution, but the board comes first.
+        let puzzle = blank(6);
         let error = hint_on(&puzzle, Grid::new(9)).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidRequest);
-        // Scissors are a hand of this game.
-        let mut cells = Grid::new(6);
-        cells.set(Cell::new(0, 0), Some(Hand::Scissors));
-        let error = hint_on(&puzzle, cells).unwrap_err();
-        assert_eq!(error.code, ErrorCode::Unsupported);
+        // Scissors are a hand of this game, in a cell and in a note.
+        let mut board = Board::new(Grid::new(6));
+        board.set(Cell::new(0, 0), Some(Hand::Scissors));
+        board.set_note(Cell::new(0, 1), HandSet::full(Hands::Three));
+        let request = HintRequest { puzzle, board };
+        assert_eq!(hint(&request).unwrap_err().code, ErrorCode::NotUnique);
+
+        // Notes that do not fit the board are no board at all.
+        let puzzle = serde_json::to_value(&request.puzzle).unwrap();
+        let cells = &puzzle["givens"];
+        let empty = json!([[], [], [], [], [], []]);
+        let full = json!([empty, empty, empty, empty, empty, empty]);
+        let mut unknown = full.clone();
+        unknown[2][3] = json!([1, 3]);
+        let cases = [
+            (json!([empty]), "notes: expected 6 rows, found 1"),
+            (json!([[], [], [], [], [], []]), "notes: expected 6 entries"),
+            (json!([empty, null]), "expected a sequence"),
+            (unknown, "3"),
+        ];
+        for (notes, expected) in cases {
+            let board = json!({ "cells": cells, "notes": notes });
+            let request = json!({ "puzzle": puzzle, "board": board });
+            let error = serve_hint(request, serde_json::value::Serializer).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidRequest, "{notes}");
+            assert!(error.message.contains(expected), "{notes}: {error}");
+        }
     }
 
     #[test]
@@ -1129,17 +1247,8 @@ mod tests {
             let result = generate(&request(value).unwrap()).unwrap();
             assert_eq!(solve_puzzle(&result.puzzle), Ok(result.solution));
         }
-    }
-
-    #[test]
-    fn solve_refuses_the_three_hand_game() {
-        let rules = Rules {
-            hands: Hands::Three,
-        };
-        let puzzle = Puzzle::new(rules, Grid::new(6), guchopa_core::Signs::new(6)).unwrap();
-        let error = solve_puzzle(&puzzle).unwrap_err();
-        assert_eq!(error.code, ErrorCode::Unsupported);
-        assert_eq!(error.message, "puzzles with 3 hands are not solved yet");
+        let result = three_hand_example(Difficulty::Medium);
+        assert_eq!(solve_puzzle(&result.puzzle), Ok(result.solution));
     }
 
     #[test]
@@ -1211,14 +1320,14 @@ mod tests {
             assert_eq!(error.code, ErrorCode::InvalidRequest, "{value}");
             assert!(error.message.contains(expected), "{value}: {error}");
         }
-        // The same puzzle under the rules of the other game is a puzzle,
-        // and the module does not serve that game yet.
+        // The same puzzle under the rules of the other game is a puzzle, but
+        // its clues do not lead to one solution there.
         let error = served(json!({ "puzzle": odd, "board": board })).unwrap_err();
-        assert_eq!(error.code, ErrorCode::Unsupported);
+        assert_eq!(error.code, ErrorCode::NotUnique);
     }
 
     #[test]
-    fn info_lists_the_ladder_and_the_capability_table() {
+    fn info_lists_the_ladders_and_the_capability_table() {
         let info = info();
         assert_eq!(info.engine_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.generator_version, GENERATOR_VERSION);
@@ -1230,7 +1339,7 @@ mod tests {
         let tiers: Vec<Difficulty> = info.techniques.iter().map(|rung| rung.difficulty).collect();
         assert!(tiers.is_sorted());
 
-        // Flattened again, the games are the table of the two-hand game.
+        // Flattened again, the games are the table.
         let mut entries = Vec::new();
         for game in &info.games {
             assert!(!game.sizes.is_empty());
@@ -1243,24 +1352,36 @@ mod tests {
         }
         let table: Vec<_> = capabilities()
             .iter()
-            .filter(|entry| entry.rules == TWO)
             .map(|entry| (entry.rules, entry.size, entry.style, entry.difficulties))
             .collect();
         assert_eq!(entries, table);
-        // One game for now, with three sizes.
-        assert_eq!(info.games.len(), 1);
-        assert_eq!(info.games[0].rules, TWO);
-        let sizes: Vec<u8> = info.games[0].sizes.iter().map(|size| size.size).collect();
-        assert_eq!(sizes, [4, 6, 8]);
+
+        // The two-hand game comes first, and its ladder is the one above.
+        let [two, three] = &info.games[..] else {
+            panic!("there are two games");
+        };
+        let sizes = |game: &GameInfo| -> Vec<u8> { game.sizes.iter().map(|s| s.size).collect() };
+        assert_eq!(two.rules, TWO);
+        assert_eq!(sizes(two), [4, 6, 8]);
+        assert_eq!(two.techniques, None);
+        // The three-hand game brings its own, up to a tier that it does not
+        // make puzzles of.
+        assert_eq!(three.rules, THREE);
+        assert_eq!(sizes(three), [6, 9]);
+        let rungs = three.techniques.as_ref().expect("the ladder of the game");
+        let names: Vec<Technique> = rungs.iter().map(|rung| rung.technique).collect();
+        assert_eq!(names, Technique::THREE_HAND_LADDER);
+        assert!(rungs.is_sorted_by_key(|rung| rung.difficulty));
+        assert_eq!(rungs[11].difficulty, Difficulty::Master);
+        assert!(entries.iter().all(|&(rules, _, _, difficulties)| {
+            rules == TWO || !difficulties.contains(&Difficulty::Master)
+        }));
     }
 
     #[test]
     fn a_table_with_several_games_is_grouped_by_game_and_size() {
         use Difficulty::{Easy, Medium};
 
-        let three = Rules {
-            hands: Hands::Three,
-        };
         let entry = |rules, size, style, difficulties| Capability {
             rules,
             size,
@@ -1271,9 +1392,12 @@ mod tests {
             entry(TWO, 4, Style::Mixed, &[Easy][..]),
             entry(TWO, 4, Style::Classic, &[Easy, Medium][..]),
             entry(TWO, 6, Style::SignHeavy, &[Medium][..]),
-            entry(three, 6, Style::Mixed, &[Easy][..]),
+            entry(THREE, 6, Style::Mixed, &[Easy][..]),
         ];
-        let games = serde_json::to_value(games(&table)).unwrap();
+        let mut games = serde_json::to_value(games(&table)).unwrap();
+        // The ladder comes with the game, whatever the table lists for it.
+        let ladder = games[1].as_object_mut().unwrap().remove("techniques");
+        assert_eq!(ladder.unwrap().as_array().map(Vec::len), Some(12));
         assert_eq!(
             games,
             json!([
@@ -1338,6 +1462,22 @@ mod tests {
         assert_eq!(
             info["games"][0]["sizes"][0]["styles"][2],
             json!({ "style": "classic", "difficulties": ["easy"] })
+        );
+        // The ladder of the two-hand game is left out of the game, not null.
+        assert_eq!(info["games"][0].get("techniques"), None);
+        let three = &info["games"][1];
+        assert_eq!(three["rules"], json!({ "hands": 3 }));
+        assert_eq!(
+            three["sizes"][1]["styles"][2],
+            json!({ "style": "classic", "difficulties": ["easy", "hard", "expert"] })
+        );
+        assert_eq!(
+            three["techniques"][3],
+            json!({ "technique": "linked-last-hand", "difficulty": "medium" })
+        );
+        assert_eq!(
+            three["techniques"][11],
+            json!({ "technique": "what-if-long", "difficulty": "master" })
         );
     }
 

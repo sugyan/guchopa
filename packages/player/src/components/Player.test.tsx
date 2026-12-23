@@ -1,7 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Hand } from "../engine/types.js";
 import { letterSymbols } from "../symbols/letters.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
@@ -40,6 +40,24 @@ function button(name: string): HTMLElement {
   return screen.getByRole("button", { name });
 }
 
+/**
+ * Records what the page scrolls to from now on, and returns a function that
+ * tells it since the last call: each element by its class.
+ */
+function scrolls(): () => string[] {
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+  return () => {
+    for (const [options] of scroll.mock.calls) {
+      expect(options).toEqual({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+    const targets = scroll.mock.instances.map((element) =>
+      element instanceof Element ? element.className : "",
+    );
+    scroll.mockClear();
+    return targets;
+  };
+}
+
 const KEYS: Record<Hand, string[]> = { 0: ["1", "r", "R"], 1: ["2", "p", "P"], 2: ["3", "s", "S"] };
 
 /**
@@ -67,6 +85,10 @@ async function solveByKeyboard(
     if (row < last) await user.keyboard("{ArrowDown}");
   }
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("pointer input", () => {
   it("cycles an empty cell through the hands and back to empty", async () => {
@@ -313,6 +335,25 @@ describe("solving", () => {
         expect(content(row, col).split(", ")[0]).toBe(hand);
       }
     }
+  });
+
+  it("scrolls to the banner when the board becomes solved, and not when it was solved before", async () => {
+    const scrolled = scrolls();
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, easy4);
+    expect(scrolled()).toEqual(["guchopa-outcome"]);
+    expect(screen.getByText("Solved!").closest(".guchopa-outcome")).not.toBeNull();
+    await user.click(button("Undo"));
+    expect(scrolled()).toEqual([]);
+    await user.click(button("Redo"));
+    expect(scrolled()).toEqual(["guchopa-outcome"]);
+
+    // A puzzle that leaves nothing to do is no end of a game.
+    const { puzzle, solution } = easy4;
+    render(<Player puzzle={{ ...puzzle, givens: solution }} solution={solution} />);
+    expect(screen.getAllByText("Solved!")).toHaveLength(2);
+    expect(scrolled()).toEqual([]);
   });
 
   it("solves a 6x6 puzzle from the keyboard in strict mode", async () => {
@@ -606,6 +647,28 @@ describe("feedback", () => {
     expect(status).toHaveTextContent("No mistakes so far.");
     // A new element, so that assistive technology announces the result again.
     expect(status.firstElementChild).not.toBe(first);
+  });
+
+  it("scrolls to what it says each time, and no further than what has the focus", async () => {
+    const scrolled = scrolls();
+    const { user } = setup();
+    await user.click(cellAt(0, 0));
+    expect(scrolled()).toEqual([]);
+    for (let press = 0; press < 2; press += 1) {
+      await user.click(button("Check"));
+      expect(button("Check")).toHaveFocus();
+      expect(scrolled()).toEqual(["guchopa-outcome", "guchopa-button"]);
+    }
+    expect(screen.getByRole("status").closest(".guchopa-outcome")).not.toBeNull();
+    // Nothing is said any more, and nothing scrolls.
+    await user.click(cellAt(2, 2));
+    expect(scrolled()).toEqual([]);
+
+    // Something else on the page has the focus, or nothing at all.
+    cellAt(2, 2).blur();
+    fireEvent.click(button("Check"));
+    expect(screen.getByRole("status")).not.toBeEmptyDOMElement();
+    expect(scrolled()).toEqual(["guchopa-outcome"]);
   });
 
   it("drops the result of a check when the board changes", async () => {

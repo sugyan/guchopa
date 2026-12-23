@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef, useState } from "react";
+import { Activity, createRef, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HintFrame } from "../hint/frame.js";
 import { hintFrames, stuckFrame } from "../hint/frames.js";
@@ -137,13 +137,205 @@ describe("HintPanel", () => {
     const { user, container, rerender } = setup(sampleSteps.pair);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.instances[0]).toBe(container.firstElementChild);
-    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+    // At once, whatever the page asks for: what is measured next has to find it where it stays.
+    expect(scroll).toHaveBeenLastCalledWith({
+      block: "nearest",
+      inline: "nearest",
+      behavior: "instant",
+    });
     await user.click(button("Next"));
     expect(scroll).toHaveBeenCalledTimes(2);
     // A closed panel has nothing to show.
     rerender(<Stepping frames={null} />);
     expect(scroll).toHaveBeenCalledTimes(2);
     scroll.mockRestore();
+  });
+
+  describe("whose frames have different heights", () => {
+    /** The window has changed, of which the panel hears through its observer. */
+    let resized: () => void;
+
+    /** What the panel has around its text, with the buttons. */
+    const AROUND = 80;
+
+    /**
+     * Lays the panel out by hand: as high as its frame needs, `natural`, by
+     * the title of the frame, at least as high as it is told to be and at
+     * most as high as the window has room for.
+     */
+    function layOut(natural: Record<string, number>, room = { height: Infinity }) {
+      const needed = (element: Element) =>
+        natural[element.querySelector(".guchopa-hint-title")?.textContent ?? ""] ?? NaN;
+      const height = (element: Element): number | null => {
+        if (element.classList.contains("guchopa-hint")) {
+          return Math.min(Math.max(needed(element), kept(element) ?? 0), room.height);
+        }
+        // A frame is as high as its text, whatever the panel shows of it.
+        if (element.classList.contains("guchopa-hint-frame")) return needed(element) - AROUND;
+        const panel = element.classList.contains("guchopa-hint-text") && element.parentElement;
+        return panel ? (height(panel) ?? NaN) - AROUND : null;
+      };
+      const original = window.getComputedStyle.bind(window);
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        const style = original(element, pseudo);
+        const given = height(element);
+        if (given === null) return style;
+        return new Proxy(style, {
+          get: (target, name) =>
+            name === "height" ? `${given}px` : (Reflect.get(target, name) as unknown),
+        });
+      });
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            resized = callback;
+          }
+          observe = () => undefined;
+          disconnect = () => undefined;
+        },
+      );
+    }
+
+    /** The height that the panel is held to, in pixels. */
+    function kept(panel: Element): number | null {
+      const { style } = panel as HTMLElement;
+      const text = style.getPropertyValue("--guchopa-hint-kept");
+      return text === "" ? null : Number.parseFloat(text);
+    }
+
+    function panelOf(container: HTMLElement): Element {
+      const [panel] = container.children;
+      if (panel === undefined) throw new Error("no panel");
+      return panel;
+    }
+
+    const HEIGHTS = {
+      "What if?": 140,
+      "Suppose…": 120.5,
+      "Then… (2 of 2)": 160,
+      Contradiction: 210.25,
+      Conclusion: 90,
+    };
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("keeps the largest height of the hint so far, forth and back", async () => {
+      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180 });
+      const { user, container } = setup(sampleSteps.whatIfConflict);
+      const panel = panelOf(container);
+      const heights = [kept(panel)];
+      for (let frame = 2; frame <= 6; frame += 1) {
+        await user.click(button("Next"));
+        heights.push(kept(panel));
+      }
+      expect(heights).toEqual([140, 140, 180, 180, 210.25, 210.25]);
+      for (let frame = 5; frame >= 1; frame -= 1) {
+        await user.click(button("Back"));
+        expect(kept(panel)).toBe(210.25);
+      }
+    });
+
+    it("gives the height up when another hint takes its place, and when it closes", async () => {
+      layOut({ ...HEIGHTS, Pair: 150 });
+      const pair = framesOf(sampleSteps.pair);
+      const { user, container, rerender } = setup(sampleSteps.pair, { frames: pair });
+      const panel = panelOf(container);
+      expect(kept(panel)).toBe(150);
+      // The same hint, drawn once more.
+      rerender(<Stepping frames={pair} />);
+      expect(kept(panel)).toBe(150);
+      rerender(<Stepping frames={framesOf(sampleSteps.whatIfConflict)} />);
+      expect(kept(panel)).toBe(140);
+      await user.click(button("Next"));
+      expect(kept(panel)).toBe(140);
+      rerender(<Stepping frames={null} />);
+      expect(kept(panel)).toBeNull();
+      // The next hint starts with the height of its own frame.
+      rerender(<Stepping frames={framesOf(sampleSteps.whatIfConflict)} />);
+      expect(within(live(container)).getByText("Suppose…")).toBeInTheDocument();
+      expect(kept(panel)).toBe(120.5);
+    });
+
+    it("tells the height that its longest frame asks for, from the first frame on", async () => {
+      // A closed panel is not without a height: it keeps its live region.
+      const closed = { "": 1 };
+      layOut({ ...HEIGHTS, ...closed, "Then… (1 of 2)": 180, Pair: 150 }, { height: 200 });
+      const ref = createRef<HintPanelHandle>();
+      const frames = framesOf(sampleSteps.whatIfConflict);
+      const { user, container, rerender } = setup(sampleSteps.whatIfConflict, { frames, ref });
+      const full = () => ref.current?.fullHeight();
+      // The contradiction is the longest, and higher than the room of the panel.
+      expect(full()).toBe(210.25);
+      expect(kept(panelOf(container))).toBe(140);
+      // The frames that were laid out for that are gone.
+      expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(1);
+      expect(live(container)).toHaveTextContent(/^What if\?/);
+      for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+      expect(full()).toBe(210.25);
+
+      rerender(<Stepping ref={ref} frames={framesOf(sampleSteps.pair)} />);
+      expect(full()).toBe(150);
+      rerender(<Stepping ref={ref} frames={null} />);
+      expect(full()).toBeNaN();
+      // A hint that is closed and opened once more, with no other in between, in a page that
+      // has become narrower meanwhile.
+      for (const [longest, height] of [
+        [frames, 210.25],
+        [null, NaN],
+        [frames, 260],
+      ] as const) {
+        rerender(<Stepping ref={ref} frames={longest} />);
+        expect(full()).toBe(height);
+        expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(longest ? 1 : 0);
+        vi.restoreAllMocks();
+        layOut({ ...HEIGHTS, ...closed, "Then… (1 of 2)": 260 });
+      }
+    });
+
+    it("measures its frames once more when an Activity has hidden it", () => {
+      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180 });
+      const ref = createRef<HintPanelHandle>();
+      const frames = framesOf(sampleSteps.whatIfConflict);
+      const { container, rerender } = render(<Stepping ref={ref} frames={frames} />);
+      const show = (mode: "visible" | "hidden") => {
+        rerender(
+          <Activity mode={mode}>
+            <Stepping ref={ref} frames={frames} />
+          </Activity>,
+        );
+      };
+      show("visible");
+      show("hidden");
+      show("visible");
+      expect(ref.current?.fullHeight()).toBe(210.25);
+      expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(1);
+    });
+
+    it("keeps the height while the window changes", async () => {
+      const natural: Record<string, number> = { ...HEIGHTS, "Then… (1 of 2)": 240 };
+      const room = { height: 300 };
+      layOut(natural, room);
+      const { user, container } = setup(sampleSteps.whatIfConflict, { index: 2 });
+      const panel = panelOf(container);
+      expect(kept(panel)).toBe(240);
+      // The bar of the browser comes and takes some of the room, and goes again.
+      room.height = 180;
+      resized();
+      await user.click(button("Next"));
+      expect(kept(panel)).toBe(240);
+      room.height = 300;
+      resized();
+      expect(kept(panel)).toBe(240);
+      // A narrower page breaks the text on show into more lines.
+      natural["Then… (2 of 2)"] = 270;
+      resized();
+      expect(kept(panel)).toBe(270);
+      await user.click(button("Next"));
+      expect(kept(panel)).toBe(270);
+    });
   });
 
   it("lets the keyboard reach a text that is longer than its room", async () => {

@@ -21,14 +21,14 @@ Two games share the engine:
 - **Two hands** (rock, paper): an n×n board with n even. No three equal hands are consecutive in
   a row or column, every row and column holds n/2 of each hand, `=` joins equal hands and `x`
   joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
-- **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
-  column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
-  for "this side wins". The core types support this game from the start, the logic solver solves
-  and rates it, the generator makes puzzles of it, the command-line tool solves and rates them and
-  gives hints, the components of the player can play it and explain its hints, and the analysis
-  measures what the generator can offer. A component that does not implement it yet must reject it
-  with an explicit error and never answer wrongly: these are the WebAssembly module, the command
-  `generate` of the command-line tool and the other parts of the analysis.
+- **Three hands** (rock, paper, scissors): n is a multiple of three, every row and column holds n/3
+  of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<` for "this side wins".
+  Every layer from the core to the web app serves this game too; the generator makes puzzles of 6x6
+  and 9x9 cells up to the difficulty expert. A cell without a hand can have a note of the hands that it
+  can still take, and a step of the solver can rule a hand out instead of filling a cell.
+
+A component that does not implement a part of a game must reject it with an explicit error and never
+answer wrongly, as `generate` does with the three-hand boards of 12x12.
 
 ## Architecture
 
@@ -475,26 +475,33 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   `serve_hint`, `serve_solve` and `serve_info`, which read the request from any `serde`
   deserializer and write the answer to any serializer. Requests are read strictly with
   `from_map`, and an optional field is left out, never `null`. A seed is text in decimal digits.
-  `hint` checks the board against the puzzle itself before it calls the solver. `solve` asks the
-  exact solver. The module serves the two-hand game only, until all of its exports are opened to
-  the other one together: `generate`, `hint` and `solve` refuse the three-hand game themselves,
-  whatever the generator and the solvers know of it, and `info` leaves its lines of the capability
-  table out. Every failure maps to one code of the contract.
+  All of it serves both games. `info` is the capability table of the generator with the ladder of
+  either game: that of the two-hand game at the top, that of the three-hand game in the entry of the
+  game (`GameInfo::techniques`), so `generate` serves exactly what `info` lists. `hint` and `solve`
+  take every size of a game. `hint` looks for hands that the game does not have before it calls the
+  solver, which checks the rest of the board before it solves the puzzle; `solve` asks the exact
+  solver. Every failure maps to one code of the contract, and `unsupported` comes from `generate`
+  alone.
 - `src/bindings.rs` (`wasm32` only): the four exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
-  error as a plain object `{ code, message }`. `check` refuses a request that is no object or
-  can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs,
-  and writes the request out with `JSON.stringify` once, so that an exception from a getter or
-  a proxy comes back as a value: one that passes through the module leaves its stack where it
-  was. Every export sets the panic hook first; a function marked `start` would be a fifth
-  export. Keep the file this thin: it has no tests of its own, so after a change build the
-  module with `npm run build:wasm` and replay `contract.json` on it with `npm run check`.
+  error as a plain object `{ code, message }`. `check` refuses a request that is no plain object
+  (`is_plain`), which covers a list, a `Map` and a `Set`, all of which the reader would take for a
+  map of pairs, and the same at every place inside it where an object belongs (`OBJECTS`): a request
+  that gains an object gains a line there. It writes the request out with `JSON.stringify` once, so
+  that an exception from a getter or a proxy comes back as a value: one that passes through the
+  module leaves its stack where it was. Every export sets the panic hook first; a function marked `start`
+  would be a fifth export. Keep the file this thin: its tests are on the web side
+  (`packages/web/contract/requests.test.ts`), so after a change build the module with
+  `npm run build:wasm` and run `npm run check`, which also replays `contract.json` on it.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
-  replays it on the built module (`packages/web/contract/`). The calls cover every kind of
-  hint, a step of every technique and kind of reason of the two-hand game, a move of every
-  technique that a chain follows there, the solution of a puzzle of every size, and every error
-  code that a caller can provoke; a second test holds the file to that.
+  replays it on the built module (`packages/web/contract/`). For each game the calls cover every
+  kind of hint, a step of every technique and kind of reason, a move of every technique that a
+  chain follows, the solution of a puzzle of every size, and every error code that a caller can
+  provoke; a second test holds the file to that. The calls of the three-hand game are in
+  `tests/contract/three_hands.rs`: they cover every kind of exclusion, of contradiction and of
+  action as well, and the notes of a board, which a hint can cite and which can make the engine
+  pass a step over.
   `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the file anew
   after a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
 
@@ -507,25 +514,23 @@ cargo build -p guchopa-wasm --target wasm32-unknown-unknown
 ### Command-line tool (`guchopa-cli`)
 
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
-puzzle of a seed as text or JSON, with `--difficulty` one of a chosen rating; the rating goes
-to standard error in the text format, so that the output stays a puzzle for the other commands,
-and into the field `difficulty` in JSON. A request that is not offered fails with the list of what
-is. `solve` reads a puzzle in the text format, prints its solution
-or, with `--count`, the number of its solutions. `rate` prints the difficulty that the logic
-solver gives a puzzle, the number of its steps and the count of each technique, and with
-`--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
-no failure, while a puzzle without exactly one solution is one. `hint` prints the hint for a
-board, which is a second file in the text format and defaults to the givens, in words or, with
-`--format json`, as the JSON of `Hint`. With `--notes` it reads the notes of the player for the
-three-hand game, whose hints say what to write into them.
+puzzle of a seed as text or JSON, with `--hands 3` one of the three-hand game and with
+`--difficulty` one of a chosen rating; the rating goes to standard error in the text format, so that
+the output stays a puzzle for the other commands, and into the field `difficulty` in JSON. A request
+that is not offered fails with the list of what is offered for its game (`offered`). `solve` reads a
+puzzle in the text format, prints its solution or, with `--count`, the number of its solutions.
+`rate` prints the difficulty that the logic solver gives a puzzle, the number of its steps and the
+count of each technique, and with `--steps` every step on a line; a puzzle that the techniques do
+not solve is `unrated`, which is no failure, while a puzzle without exactly one solution is one.
+`hint` prints the hint for a board, which is a second file in the text format and defaults to the
+givens, in words or, with `--format json`, as the JSON of `Hint`. With `--notes` it reads the notes
+of the player for the three-hand game, whose hints say what to write into them.
 
-`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states. `generate` makes
-puzzles of the two-hand game only: the generator makes those of the three-hand game as well, but
-the command does not ask for them yet, and its list of what is offered (`offered`) has the two-hand
-lines of the capability table alone. In the three-hand game a step can rule a hand out in a cell:
-`rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that goes into a cell. A failure is
-a message on standard error that starts with `guchopa:` and the exit status 1; the program does not
-panic on bad input.
+Every command serves both games: `generate` makes puzzles of the two-hand game unless `--hands` asks
+for the other one, and `solve`, `rate` and `hint` go by the rules that the puzzle states. In the
+three-hand game a step can rule a hand out in a cell: `rate --steps` writes `r2c3!=P` for it and
+`r2c3=P` for a hand that goes into a cell. A failure is a message on standard error that starts with
+`guchopa:` and the exit status 1; the program does not panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
 - `src/notes.rs`: reads the file of `--notes` into the notes of a board.
@@ -727,14 +732,31 @@ An npm workspace with two packages; both have a README.
   the system, so the layout may not depend on the width of a word: the tests that measure it
   carry the tag `@layout` and run twice, the second time in a font with wide letters
   (`e2e/wide-font.conf`), and a new test that measures a box takes the tag as well.
-- A change to the solver or to the generator also moves data of these packages that is no part
-  of the contract file: the two sample steps that are answers of the engine and the ratings of
-  the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
-  the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
-  `GENERATOR_VERSION`. The tests in `contract/` and `e2e/` fail until they are taken from the
-  engine anew; the comments there say how. The steps of the three-hand fixtures and samples
-  (`three-hand-steps.ts` and `three-hand-samples.ts` next to them) are those of the logic solver as
-  well, but no test compares the two for as long as the module does not serve that game.
+- The form is built from `info` alone, so a size, a style or a difficulty that the engine lists is on
+  the page without a change to the page. An address (`hands=3`), the title of the page and the line
+  under the player name the game only when it is the one with three hands.
+- The board is as large as the window allows (`--guchopa-board-max` in `packages/web/src/app.css`),
+  and with three hands it leaves room for the palette under it: in a window of 360 by 740 pixels
+  everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be at
+  least 32 pixels wide, one of a 6x6 board 44. What the player has to say, and the banner of a solved
+  board, appear under the controls (`guchopa-outcome` in `Player.tsx`); a window can end above them,
+  so the page scrolls to them. The hint panel never gets lower while a hint is open, so that its
+  buttons stay where they are from frame to frame (`HintPanel.tsx`), and the page makes room for the
+  longest frame when the hint opens, so that the board does not move while the hint is read
+  (`Player.tsx`). A host can put the player into a box that scrolls by itself, so what is in view is
+  asked of `viewOf` and never of the window, and the player scrolls through `show` alone, which does
+  not wait for a page that scrolls smoothly (`view.ts`). The browser tests measure all of this.
+- A change to the solver or to the generator also moves four kinds of data of these packages that
+  are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
+  from the engine anew; the comments there say how.
+  - The two sample steps of the two-hand game that are answers of the engine
+    (`packages/player/src/testing/steps.ts`).
+  - The ratings of the fixtures of both games (`fixtures.ts` and `three-hands.ts` there). A line of
+    the capability table that is new for three hands also needs a fixture in the second file.
+  - The steps of the three-hand fixtures and the samples of that game (`three-hand-steps.ts` and
+    `three-hand-samples.ts` there), which are the hints of the engine to the letter.
+  - The seeds that the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied
+    to `GENERATOR_VERSION`.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it. The

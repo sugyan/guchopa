@@ -5,7 +5,7 @@ difficulty and gives hints.
 
 | Command | What it does |
 |---|---|
-| `guchopa generate` | Prints a puzzle of the two-hand game with exactly one solution, made from a seed. |
+| `guchopa generate` | Prints a puzzle of either game with exactly one solution, made from a seed. |
 | `guchopa solve` | Prints the solution of a puzzle, or the number of its solutions. |
 | `guchopa rate` | Prints how hard a puzzle is and which steps solve it. |
 | `guchopa hint` | Prints the next step for a board of a puzzle, with its reason. |
@@ -15,44 +15,50 @@ cargo build --release -p guchopa-cli    # builds target/release/guchopa
 cargo run -p guchopa-cli -- --help      # or run it through cargo
 ```
 
-`solve`, `rate` and `hint` serve both games of guchopa, the one with two hands and the one with
-three. A puzzle in the text format says which game it belongs to: with three hands it starts with
-the line `hands=3`. `generate` makes puzzles of the two-hand game only.
+Every command serves both games of guchopa, the one with two hands and the one with three.
+`generate` makes a puzzle with three hands when it gets `--hands 3`. A puzzle in the text format
+says which game it belongs to, and the other commands read it from there: with three hands it starts
+with the line `hands=3`.
 
 ## `guchopa generate`
 
 ```text
-guchopa generate --size <N> [--seed <U64>] [--style <STYLE>] [--difficulty <DIFFICULTY>]
-                 [--format <FORMAT>]
+guchopa generate --size <N> [--hands <HANDS>] [--seed <U64>] [--style <STYLE>]
+                 [--difficulty <DIFFICULTY>] [--format <FORMAT>]
 ```
 
-Prints a puzzle of the two-hand game with exactly one solution, which the techniques of the
-logic solver find. The [generator](../guchopa-generator) makes puzzles of the three-hand game as
-well, but the command does not ask for them yet.
+Prints a puzzle with exactly one solution, which the techniques of the logic solver find.
 
 | Option | Values | Meaning |
 |---|---|---|
-| `--size` | `4`, `6`, `8` | The number of rows and columns of the board. |
-| `--seed` | 0 to 18446744073709551615 | The same seed, size, style and difficulty give the same puzzle. Without the option, a seed is taken from the clock and printed to standard error as `seed: <number>`. |
+| `--hands` | `2` (default), `3` | The game: rock and paper, or rock, paper and scissors. |
+| `--size` | `4`, `6`, `8` with two hands; `6`, `9` with three | The number of rows and columns of the board. |
+| `--seed` | 0 to 18446744073709551615 | The same seed, game, size, style and difficulty give the same puzzle. Without the option, a seed is taken from the clock and printed to standard error as `seed: <number>`. |
 | `--style` | `mixed` (default), `sign-heavy`, `classic` | Which clues the puzzle keeps: given hands and signs, hardly more than one given hand and many signs, or given hands only. |
 | `--difficulty` | `easy`, `medium`, `hard`, `expert`, `master` | The rating that the puzzle has: the tier of the hardest technique that it needs, as `guchopa rate` prints it. Without the option, the puzzle has whatever rating it happens to get. |
 | `--format` | `text` (default), `json` | How the puzzle is printed. |
 
 Not every difficulty can be had on every board:
 
-| Size | `mixed` | `sign-heavy` | `classic` |
-|---|---|---|---|
-| 4 | easy, medium, expert | easy, medium, expert | easy |
-| 6 | easy to master | easy to master | easy, medium |
-| 8 | easy to master | easy to master | easy, medium |
+| Hands | Size | `mixed` | `sign-heavy` | `classic` |
+|---|---|---|---|---|
+| 2 | 4 | easy, medium, expert | easy, medium, expert | easy |
+| 2 | 6 | easy to master | easy to master | easy, medium |
+| 2 | 8 | easy to master | easy to master | easy, medium |
+| 3 | 6 | easy to expert | easy to expert | easy |
+| 3 | 9 | easy to expert | easy to expert | easy, hard, expert |
 
-A request outside this table fails with a message that lists what is offered.
+A request outside this table fails with a message that lists what is offered for the game.
+
+Without `--difficulty`, a puzzle with two hands can have any of the five ratings. With three hands
+it is made under the last difficulty of its line in the table, so it is never harder than that.
 
 With `--difficulty easy` or `--difficulty medium` the puzzle is made to be comfortable as well: it
 opens with at least three cells that can be deduced, and it keeps the clues that give a player
 more than one place to look on the way. The README of `guchopa-generator` tells what that means
-and what it does not promise. Without the option nothing asks for that, so a puzzle that is
-rated easy or medium by chance is often not comfortable.
+and what it does not promise. Without the option nothing asks for that, except where a line with
+three hands ends at easy, so a puzzle that is rated easy or medium by chance is often not
+comfortable.
 
 The text format is the one of `guchopa-core`, where `.` is an empty cell, `R` and `P` are rock and
 paper, and `=` and `x` join equal and different hands. The rating of the puzzle is printed to
@@ -81,12 +87,35 @@ The examples of the other commands read this puzzle from the file `puzzle.txt`, 
 `guchopa generate --size 6 --seed 1 > puzzle.txt`. A pipe works as well:
 `guchopa generate --size 6 --seed 1 | guchopa rate`.
 
+With three hands the puzzle starts with the line `hands=3`, and `S` stands for scissors. The sign `=`
+joins equal hands there, and every other sign points at the loser: `<` and `>` in a row, `^` and `v`
+in a column.
+
+```text
+$ guchopa generate --hands 3 --size 6 --seed 1
+difficulty: hard
+hands=3
++-------------+
+| . .<. .>.<. |
+|   =     ^   |
+| . . . . . . |
+|             |
+| . S .<. . . |
+| v           |
+| R . .<. . . |
+|   =         |
+| . . . . P . |
+|         ^   |
+| P . . . . . |
++-------------+
+```
+
 With `--format json`, the output is one line with one object:
 
 | Field | Contents |
 |---|---|
-| `puzzle` | The puzzle: `{ "rules": { "hands": 2 }, "size": 6, "givens": ..., "signs": ... }`, as `guchopa-core` describes it. |
-| `solution` | The rows of the solution, each a list of hands: `0` for rock and `1` for paper. |
+| `puzzle` | The puzzle: `{ "rules": { "hands": 2 }, "size": 6, "givens": ..., "signs": ... }`, as `guchopa-core` describes it. `hands` is the number of hands in play. |
+| `solution` | The rows of the solution, each a list of hands: `0` for rock, `1` for paper and `2` for scissors. |
 | `difficulty` | The rating of the puzzle: `"easy"`, `"medium"`, `"hard"`, `"expert"` or `"master"`. |
 | `seed` | The seed in decimal digits, as text, because a JSON number cannot hold every seed. |
 | `style` | The name of the style. |
@@ -252,8 +281,8 @@ So in row 4, columns 3 and 6 are paper.
 ```
 
 The first line names the technique and its tier, the lines after it tell what the step rests on and
-what follows; [The techniques](../../docs/techniques.md) explains those of the two-hand game, each
-with an example. Rows and columns are counted from 1. A what-if is told round by round and deduction
+what follows; [The techniques](../../docs/techniques.md) explains those of both games, each with an
+example. Rows and columns are counted from 1. A what-if is told round by round and deduction
 by deduction. A deduction is one use of a technique, told once with all the cells that it fills, and
 the chain is as long as it has deductions. The deductions of a round follow from the assumed hand
 and from the rounds before it, so within a round none relies on another. Each of them speaks of the

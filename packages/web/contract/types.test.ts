@@ -162,6 +162,73 @@ const FLAWS: Flaw[] = [
     message: /'cap' is missing/,
   },
   {
+    name: "an action of an unknown kind",
+    spoil: (entries) => {
+      find(entries, answeredBy("hint"), kind("eliminate")).kind = "strike";
+    },
+    message: /"strike"/,
+  },
+  {
+    name: "a last-hand that rules out one of the two other hands only",
+    spoil: (entries) => {
+      const reason = find(entries, answeredBy("hint"), kind("last-hand"));
+      if (!Array.isArray(reason.excluded)) throw new Error("a last-hand excludes nothing");
+      reason.excluded = reason.excluded.slice(0, 1);
+    },
+    message: /Source has 1 element\(s\) but target requires 2/,
+  },
+  {
+    name: "an exclusion of an unknown kind",
+    spoil: (entries) => {
+      find(entries, answeredBy("hint"), kind("pair-capped")).kind = "capped";
+    },
+    message: /"capped"/,
+  },
+  {
+    name: "a look through a sign that leads to no cell",
+    spoil: (entries) => {
+      delete find(entries, answeredBy("hint"), kind("linked")).via;
+    },
+    message: /'via' is missing/,
+  },
+  {
+    name: "a unit with two states",
+    spoil: (entries) => {
+      const unit = find(entries, answeredBy("hint"), (value) => "states" in value);
+      if (!Array.isArray(unit.states)) throw new Error("a unit has no states");
+      unit.states = unit.states.slice(0, 2);
+    },
+    message: /Source has 2 element\(s\) but target requires 3/,
+  },
+  {
+    name: "a state that is out and does not say why",
+    spoil: (entries) => {
+      delete find(entries, answeredBy("hint"), (value) => value.status === "dead").dead;
+    },
+    message: /'dead' is missing/,
+  },
+  {
+    name: "a hand-fit without its ways",
+    spoil: (entries) => {
+      delete find(entries, answeredBy("hint"), kind("hand-fit")).fits;
+    },
+    message: /'fits' is missing/,
+  },
+  {
+    name: "a contradiction of an unknown kind",
+    spoil: (entries) => {
+      find(entries, answeredBy("hint"), kind("no-place")).kind = "no-room";
+    },
+    message: /"no-room"/,
+  },
+  {
+    name: "a note that is a hand and no list of hands",
+    spoil: (entries) => {
+      find(entries, answeredBy("hint"), (value) => "notes" in value).notes = [[1]];
+    },
+    message: /Type 'number' is not assignable/,
+  },
+  {
     name: "a round that is a text",
     spoil: (entries) => {
       find(entries, answeredBy("hint"), (value) => "round" in value).round = "1";
@@ -204,6 +271,18 @@ const FLAWS: Flaw[] = [
       find(entries, answeredBy("info"), (value) => "technique" in value).difficulty = "trivial";
     },
     message: /"trivial"/,
+  },
+  {
+    name: "a technique in the ladder of a game that does not exist",
+    spoil: (entries) => {
+      const game = find(
+        entries,
+        answeredBy("info"),
+        (value) => "sizes" in value && "techniques" in value,
+      );
+      find({ game }, anyCall, (value) => "technique" in value).technique = "last-guess";
+    },
+    message: /"last-guess"/,
   },
   {
     name: "an error code that the contract does not have",

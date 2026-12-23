@@ -7,9 +7,13 @@ import { parseGrid, parsePuzzle, parseSolution } from "./text.js";
 /*
  * Hint steps of the three-hand game, each on the board and with the notes
  * that it was found on. They cover every technique, every kind of exclusion
- * and every way in which a what-if can end. All of them are answers of an
+ * and every way in which a what-if can end. All of them are answers of the
  * engine: most are steps of the games that the fixtures are played by, and
- * the others come from further puzzles, for what no fixture shows.
+ * the others come from further puzzles, for what no fixture shows. Each is the
+ * `step` of `engine.hint(fixture.puzzle, { cells, notes })`, which the tests of
+ * the web app check. After a change to the solver, take such a step anew and
+ * see whether it still shows what its sample is there for; a step of a fixture
+ * can have moved to another place in its game.
  */
 
 /** A step of the game that is played by the hints of a fixture alone, counted from zero. */
