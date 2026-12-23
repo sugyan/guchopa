@@ -109,7 +109,7 @@ These tables are there for this game alone:
 
 | Part | What it adds |
 |---|---|
-| `limits` | The limit `max_fits`. |
+| `limits` | The limit `max_fits`. The attempts for hard puzzles with other limits on the lists of a step, and with the shares of the techniques that look at a whole line. The attempts for expert puzzles with other limits on the number of the what-ifs, and with other values of `short_chain`. |
 | `what-if` | What the what-ifs end in. |
 | `comfort` | The hard puzzles, which have no such condition, next to the easy and the medium ones, and the share of all boards that leave a single place to look. |
 | `texture` | The number of steps that fill no cell. |
@@ -255,4 +255,5 @@ The removal of the generator asks for comfort under the caps `easy` and `medium`
 to turn that off. The puzzles without it come from a removal of this crate, which makes the same
 tests but this one, on the same boards and with the same random numbers. The tests compare it with
 the removal of the generator, in both games: under the other caps the two give the same puzzles, and
-under these two they do as soon as the condition is added.
+under these two they do as soon as the condition is added. The tables of the three-hand game with
+other limits come from the same removal, which takes the limits as they are asked for.

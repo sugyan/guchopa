@@ -1,5 +1,6 @@
 //! The puzzles that the tables are about: attempts of the generator, and
-//! puzzles of its removal without the comfort condition.
+//! puzzles of its removal without the comfort condition or with another
+//! limit.
 
 use guchopa_core::{Cell, Edge, Hands, Puzzle, Rules, Solution};
 use guchopa_generator::{
@@ -117,6 +118,14 @@ impl Demands {
     }
 }
 
+/// The first attempt for `seed` of a generator that asks its puzzles for
+/// `demands` and for nothing else, not even for comfort.
+pub fn attempt_with(seed: u64, rules: Rules, size: u8, style: Style, demands: &Demands) -> Puzzle {
+    let mut rng = GameRng::new(seed);
+    let solution = full_board(&mut rng, rules, size);
+    reduce_with(&mut rng, &solution, style, demands)
+}
+
 /// The puzzle that the generator would make of `seed` for a request if it did
 /// not ask its easy and its medium puzzles to be comfortable: attempts like
 /// those of `generate`, with [`reduce_with`] as the removal.
@@ -137,15 +146,17 @@ pub fn generated_without_comfort(
     })
 }
 
-/// The removal of `reduce_within` without its test of the comfort.
+/// The removal of `reduce_within` without its test of the comfort, and with
+/// limits that need not be those of the generator.
 ///
-/// What the comfort does to the puzzles can only be measured against the
-/// removal without it. That removal has no use outside of this measurement,
-/// so it is written here, out of the public parts of the generator, rather
-/// than as a choice that the generator would have to offer. The order of the
-/// clues and the random numbers are those of `reduce_within`: the tests hold
-/// the two to each other, under the caps without comfort as they are and
-/// under the others with the condition added here.
+/// What the comfort and the limits do to the puzzles can only be measured
+/// against a removal without the one and with other values of the others.
+/// Such a removal has no use outside of these measurements, so it is written
+/// here, out of the public parts of the generator, rather than as a choice
+/// that the generator would have to offer. The order of the clues and the
+/// random numbers are those of `reduce_within`: the tests hold the two to
+/// each other, under the caps without comfort as they are and under the
+/// others with the condition added here.
 fn reduce_with(rng: &mut GameRng, solution: &Solution, style: Style, demands: &Demands) -> Puzzle {
     let exact = ExactSolver::new();
     let logic = LogicSolver::new(demands.config);
@@ -289,6 +300,43 @@ mod tests {
             }
         }
         assert!(without[0] > 20 && without[1] > 5, "{without:?}");
+    }
+
+    #[test]
+    fn the_limits_of_a_removal_are_kept_to() {
+        // The puzzles of a removal that allows any number of what-ifs need
+        // more of them now and then, and those of one that allows a single
+        // one never do.
+        let mut most = 0;
+        for seed in 0..8 {
+            let mut demands = Demands::of_the_generator(THREE, Difficulty::Expert);
+            assert_eq!(demands.what_ifs, Some(MAX_WHAT_IF_STEPS));
+            let puzzle = attempt_with(seed, THREE, 6, Style::Mixed, &demands);
+            let same = attempt(seed, THREE, 6, Style::Mixed, Difficulty::Expert);
+            assert_eq!(puzzle, same, "seed {seed}");
+            for (allowed, bound) in [(Some(1), 1), (None, u32::MAX)] {
+                demands.what_ifs = allowed;
+                let puzzle = attempt_with(seed, THREE, 6, Style::Mixed, &demands);
+                assert_eq!(ExactSolver::new().count(&puzzle, 2), 1);
+                let counts = LogicSolver::default().count_steps(&puzzle).unwrap();
+                assert!(counts.solved && counts.of(Technique::WhatIfLong) == 0);
+                let what_ifs = counts.of(Technique::WhatIfShort);
+                assert!(what_ifs <= bound, "seed {seed}: {what_ifs}");
+                most = most.max(what_ifs);
+            }
+        }
+        assert!(most > MAX_WHAT_IF_STEPS, "{most}");
+
+        // A solver that lists no way to put a hand into a line has no
+        // `hand-fit`.
+        let mut demands = Demands::of_the_generator(THREE, Difficulty::Hard);
+        demands.config.max_fits = 0;
+        for seed in 0..3 {
+            let puzzle = attempt_with(seed, THREE, 9, Style::Classic, &demands);
+            let counts = LogicSolver::new(demands.config).count_steps(&puzzle);
+            let counts = counts.unwrap();
+            assert!(counts.solved && counts.of(Technique::HandFit) == 0);
+        }
     }
 
     #[test]

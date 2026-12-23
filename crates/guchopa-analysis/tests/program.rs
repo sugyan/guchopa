@@ -8,8 +8,8 @@ use std::process::{Command, Output, Stdio};
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::{
-    GameRng, GeneratorParams, Style, capabilities, generate_seeded, reduce, sample_solution,
-    supported_sizes,
+    GameRng, GeneratorParams, MAX_WHAT_IF_STEPS, Style, capabilities, generate_seeded, reduce,
+    sample_solution, supported_sizes,
 };
 use guchopa_solver::logic::{
     Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length, deductions,
@@ -171,6 +171,8 @@ fn listed(rules: Rules, chosen: impl Fn(Difficulty) -> bool) -> usize {
 
 #[test]
 fn the_quick_report_on_three_hands_has_every_table() {
+    // As many attempts as puzzles, so that the tables on other limits are
+    // about the attempts of the table on the yield.
     let arguments = "report --hands 3 --times --minimal 2,1 --attempts 3,1 --puzzles 3,1 \
                      --played 2,1 --timed 1 --orders 2";
     let report = printed(&arguments.split(' ').collect::<Vec<_>>());
@@ -222,7 +224,7 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let short = usize::from(LogicConfig::default().short_chain);
     assert_eq!(rows(ladder), [rungs]);
     assert_eq!(rows(minimal), [3 * sizes]);
-    assert_eq!(rows(limits)[1..], [3 * sizes]);
+    assert_eq!(rows(limits)[1..], [3 * sizes, 9 * hard, 4 * expert, expert]);
     assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
     assert_eq!(rows(techniques), vec![rungs; sizes]);
     let may_try = lines + expert;
@@ -243,6 +245,21 @@ fn the_quick_report_on_three_hands_has_every_table() {
         let marked = marked.iter().filter(|&answer| answer == "yes").count();
         assert_eq!(marked, listed(THREE, |_| true));
     }
+
+    // With the limits of today, the attempts under other limits are those of
+    // the table on the yield.
+    let reached = |difficulty: Difficulty| {
+        let is_listed = |row: &[String]| row[2] == difficulty.name() && row[10] == "yes";
+        column(&yields.tables[0], "Reached", is_listed)
+    };
+    let as_they_are = column(&limits.tables[2], "Reached", |row| row[2] == "as they are");
+    assert_eq!(as_they_are, reached(Difficulty::Hard));
+    let today = format!("at most {MAX_WHAT_IF_STEPS}");
+    let few_what_ifs = column(&limits.tables[3], "Reached", |row| row[2] == today);
+    assert_eq!(few_what_ifs, reached(Difficulty::Expert));
+    let today = format!("`short_chain` {short}");
+    let short_ones = column(&limits.tables[4], &today, every);
+    assert_eq!(short_ones, reached(Difficulty::Expert));
 
     // The hints of the solver never leave the way of the rating.
     let on_the_path = column(&hints.tables[0], "Notes: as rated", every);

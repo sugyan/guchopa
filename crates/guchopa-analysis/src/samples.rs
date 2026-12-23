@@ -10,11 +10,13 @@ use std::time::Instant;
 
 use guchopa_core::{Hands, Puzzle};
 use guchopa_generator::{GeneratorParams, Style};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, StepCounts};
 
 use crate::games::{ENTRIES, Followed, Start, follow, follow_with_entries};
-use crate::limits::limits;
-use crate::making::{attempt, generated, generated_without_comfort, minimal, rating};
+use crate::limits::{Limit, limits};
+use crate::making::{
+    Demands, attempt, attempt_with, generated, generated_without_comfort, minimal, rating,
+};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
@@ -119,6 +121,49 @@ impl Generated {
     }
 }
 
+/// First attempts for a request of the three-hand game with one limit of the
+/// solver or of the removal changed.
+#[derive(Debug, Clone)]
+pub struct Changed {
+    /// The request, which has a difficulty.
+    pub request: GeneratorParams,
+    /// The limit that is not the one of the generator, or `None` when none
+    /// is.
+    pub limit: Option<Limit>,
+    /// The number of attempts.
+    pub attempts: u64,
+    /// The steps of every puzzle that a solver with these limits rates with
+    /// the difficulty.
+    pub reached: Vec<StepCounts>,
+}
+
+/// The limits under which the attempts for hard puzzles are made: those on
+/// the lists of a step, which hard techniques alone have. With 0, the
+/// technique that writes the list never makes a step.
+const ON_LISTS: [Option<Limit>; 9] = [
+    None,
+    Some(Limit::MaxFits(0)),
+    Some(Limit::MaxFits(2)),
+    Some(Limit::MaxFits(4)),
+    Some(Limit::MaxFits(u8::MAX)),
+    Some(Limit::MaxCompletions(0)),
+    Some(Limit::MaxCompletions(2)),
+    Some(Limit::MaxCompletions(4)),
+    Some(Limit::MaxCompletions(u8::MAX)),
+];
+
+/// The limits under which the attempts for expert puzzles are made: those on
+/// the number and on the length of the what-ifs.
+const ON_WHAT_IFS: [Option<Limit>; 7] = [
+    Some(Limit::WhatIfs(None)),
+    None,
+    Some(Limit::WhatIfs(Some(2))),
+    Some(Limit::WhatIfs(Some(1))),
+    Some(Limit::ShortChain(3)),
+    Some(Limit::ShortChain(5)),
+    Some(Limit::ShortChain(6)),
+];
+
 /// The hints of the three-hand game on the puzzles of a request.
 #[derive(Debug, Clone)]
 pub struct Hinted {
@@ -205,6 +250,22 @@ impl Samples<'_> {
     pub fn comfort(&self) -> &[Comfort] {
         self.comfort
             .get_or_init(|| timed("random orders of play", || self.make_comfort()))
+    }
+
+    /// First attempts for the hard puzzles of the three-hand game under every
+    /// limit of [`ON_LISTS`], wherever the generator offers them.
+    pub fn with_other_lists(&self) -> Vec<Changed> {
+        timed("hard puzzles under other limits", || {
+            self.make_changed(Difficulty::Hard, &ON_LISTS)
+        })
+    }
+
+    /// First attempts for the expert puzzles of the three-hand game under
+    /// every limit of [`ON_WHAT_IFS`], wherever the generator offers them.
+    pub fn with_other_what_ifs(&self) -> Vec<Changed> {
+        timed("expert puzzles under other limits", || {
+            self.make_changed(Difficulty::Expert, &ON_WHAT_IFS)
+        })
     }
 
     /// Games with hints on the hard and the expert puzzles of the three-hand
@@ -429,6 +490,50 @@ impl Samples<'_> {
                 request: kinds[0].0.0,
                 without: results.next().expect("a result for every group"),
                 with: (kinds.len() > 1).then(|| results.next().expect("a result for every group")),
+            })
+            .collect()
+    }
+
+    /// First attempts for the puzzles of a difficulty under some limits.
+    fn make_changed(&self, difficulty: Difficulty, limits: &[Option<Limit>]) -> Vec<Changed> {
+        let rules = self.scope.rules;
+        let amount = self.scope.amounts.puzzles;
+        let mut groups = Vec::new();
+        for request in self.requests() {
+            if request.difficulty == Some(difficulty) {
+                let seeds = amount.at(request.size);
+                groups.extend(limits.iter().map(|&limit| ((request, limit), seeds)));
+            }
+        }
+        let results = per_seed(
+            self.scope.threads,
+            self.scope.first_seed,
+            &groups,
+            |&(GeneratorParams { size, style, .. }, limit), seed| {
+                let mut demands = Demands::of_the_generator(rules, difficulty);
+                if let Some(limit) = limit {
+                    limit.set(&mut demands);
+                }
+                let puzzle = attempt_with(seed, rules, size, style, &demands);
+                let rater = LogicSolver::new(LogicConfig {
+                    max_tier: Difficulty::Master,
+                    ..demands.config
+                });
+                let is_reached = rating(&rater, &puzzle) == Some(difficulty);
+                is_reached.then(|| {
+                    let counts = rater.count_steps(&puzzle);
+                    counts.expect("the solver knows both games")
+                })
+            },
+        );
+        groups
+            .iter()
+            .zip(results)
+            .map(|(&((request, limit), attempts), reached)| Changed {
+                request,
+                limit,
+                attempts,
+                reached: reached.into_iter().flatten().collect(),
             })
             .collect()
     }

@@ -5,7 +5,7 @@ use guchopa_core::Hands;
 use guchopa_generator::Style;
 use guchopa_solver::logic::{Difficulty, LogicConfig};
 
-use super::first_seed;
+use super::{changed, first_seed};
 use crate::limits::{Limit, limits};
 use crate::markdown::{Align, NOTHING, Table, board, enumerated, percent, wrapped};
 use crate::samples::{Minimal, Samples};
@@ -86,10 +86,14 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
         scope.first_seed,
         u8::MAX,
     ));
-    format!(
+    let mut part = format!(
         "### Ratings under other limits\n\n{text}\n{table}\n{}",
         chains(samples.minimal(), scope.rules.hands)
-    )
+    );
+    if scope.rules.hands == Hands::Three {
+        part += &format!("\n{}", changed::part(samples));
+    }
+    part
 }
 
 /// The lengths of the chains in the minimal puzzles when no limit ends
@@ -150,11 +154,13 @@ fn chains(all: &[Minimal], hands: Hands) -> String {
 }
 
 /// How a limit is named in a table.
-fn name_of(limit: Limit) -> String {
+pub fn name_of(limit: Limit) -> String {
     match limit {
         Limit::ShortChain(value) => format!("`short_chain` {value}"),
         Limit::LongChain(value) => format!("`long_chain` {value}"),
         Limit::MaxCompletions(value) => format!("`max_completions` {value}"),
         Limit::MaxFits(value) => format!("`max_fits` {value}"),
+        Limit::WhatIfs(None) => String::from("any number of what-ifs"),
+        Limit::WhatIfs(Some(value)) => format!("at most {value} what-ifs"),
     }
 }

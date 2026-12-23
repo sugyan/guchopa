@@ -17,6 +17,9 @@ pub enum Limit {
     MaxCompletions(u8),
     /// `max_fits` of [`LogicConfig`], which only the three-hand game reads.
     MaxFits(u8),
+    /// The number of what-ifs that the removal allows in an expert puzzle of
+    /// the three-hand game, or `None` for any number.
+    WhatIfs(Option<u32>),
 }
 
 impl Limit {
@@ -28,6 +31,7 @@ impl Limit {
             Limit::LongChain(limit) => config.long_chain = limit,
             Limit::MaxCompletions(limit) => config.max_completions = limit,
             Limit::MaxFits(limit) => config.max_fits = limit,
+            Limit::WhatIfs(limit) => demands.what_ifs = limit,
         }
     }
 }
