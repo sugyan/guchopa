@@ -119,10 +119,11 @@ is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `in
   reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
-  solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
-  see the app report it and recover. It also lets the module of the first worker throw like a
-  trap, to see that one hint fail and the next one come from a new worker. A few tests need a
-  puzzle that only some seeds give: a rating that cannot be asked for, a game with a hint of
+  solves puzzles of the two-hand game by their hints alone and by the keyboard alone, takes a puzzle
+  of the three-hand game from the form with its first hint, and blocks the `.wasm` file to see the
+  app report it and recover. It also lets the module of the first worker throw like a trap, to see
+  that one hint fail and the next one come from a new worker. A few tests need a puzzle that only
+  some seeds give: a rating that cannot be asked for, a game with a hint of
   each of the two techniques that are explained in stages, and a board whose hint is a chain of
   more than 12 deductions. `contract.ts` names those seeds with the version of the generator
   that they were found with, and says how to find others.

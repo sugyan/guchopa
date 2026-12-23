@@ -15,6 +15,7 @@ import type {
   GenerateResult,
   Hand,
   Puzzle,
+  Sign,
   SizeInfo,
   Style,
   Technique,
@@ -278,23 +279,37 @@ export function handAt(solution: readonly (readonly Hand[])[], { row, col }: Cel
   return hand;
 }
 
+/** What a sign says of the cell before it, on its left or above it, and of the one behind it. */
+const RELATIONS: Record<
+  Sign,
+  [before: SignRelation["relation"], behind: SignRelation["relation"]]
+> = {
+  same: ["same", "same"],
+  differ: ["differ", "differ"],
+  "first-wins": ["wins", "loses"],
+  "second-wins": ["loses", "wins"],
+};
+
 /** The signs around a cell from its own point of view: left, right, above, below. */
 function signsAround(puzzle: Puzzle, { row, col }: Cell): SignRelation[] {
   const { right, down } = puzzle.signs;
-  const around: [SignRelation["neighbour"], string | null | undefined][] = [
+  const around: [SignRelation["neighbour"], Sign | null | undefined][] = [
     ["left", right[row]?.[col - 1]],
     ["right", right[row]?.[col]],
     ["above", down[row - 1]?.[col]],
     ["below", down[row]?.[col]],
   ];
-  return around.flatMap(([neighbour, sign]) =>
-    sign === "same" || sign === "differ" ? [{ relation: sign, neighbour }] : [],
-  );
+  return around.flatMap(([neighbour, sign]) => {
+    if (sign == null) return [];
+    const [before, behind] = RELATIONS[sign];
+    const isBehind = neighbour === "left" || neighbour === "above";
+    return [{ relation: isBehind ? behind : before, neighbour }];
+  });
 }
 
 /**
- * The accessible name of a cell of the two-hand game that holds `hand`,
- * which is the given of the puzzle unless the test says what was entered.
+ * The accessible name of a cell without a note that holds `hand`, which is
+ * the given of the puzzle unless the test says what was entered.
  */
 export function cellName(puzzle: Puzzle, cell: Cell, entered?: Hand | null): string {
   const given = puzzle.givens[cell.row]?.[cell.col] ?? null;

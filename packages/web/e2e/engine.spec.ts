@@ -32,6 +32,8 @@ import {
 import { expectOneRow, LAYOUT, overflow, shownButtons } from "./layout.js";
 
 const puzzles = allGenerated();
+/** The puzzles of the two-hand game, in which every hint fills a cell. */
+const twoHandPuzzles = puzzles.filter(({ puzzle }) => puzzle.rules.hands === 2);
 const small = generated("generate-with-defaults");
 
 const TIER_NAMES: Record<Difficulty, string> = {
@@ -48,9 +50,9 @@ const STYLE_NAMES: Record<Style, string> = {
   classic: "Hands only",
 };
 
-/** The first puzzle of the contract file with one of the given ratings. */
+/** The first two-hand puzzle of the contract file with one of the given ratings. */
 function rated(difficulties: readonly Difficulty[], what: string): Generated {
-  const found = puzzles.find(({ result }) => difficulties.includes(result.difficulty));
+  const found = twoHandPuzzles.find(({ result }) => difficulties.includes(result.difficulty));
   if (found === undefined) throw new Error(`the contract file has no ${what} puzzle`);
   return found;
 }
@@ -208,13 +210,13 @@ test.describe("the hints of the engine", () => {
     expect(problems).toEqual([]);
   });
 
-  test("solve every puzzle of the contract file with a what-if rating on a phone", async ({
+  test("solve every two-hand puzzle of the contract file with a what-if rating on a phone", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     const problems = consoleProblems(page);
     const tiers = whatIfDifficulties();
-    for (const puzzle of puzzles.filter(({ result }) => tiers.includes(result.difficulty))) {
+    for (const puzzle of twoHandPuzzles.filter(({ result }) => tiers.includes(result.difficulty))) {
       await page.goto(puzzle.link);
       await expect(page.getByRole("grid")).toBeVisible();
       const hints = await followHints(page);
@@ -333,6 +335,34 @@ test.describe("the hints of the engine", () => {
     expect(hints.length).toBeGreaterThan(0);
     await expect(page.getByText("Solved!")).toBeVisible();
     await expect(page.getByText(new RegExp(`^With ${hints.length + 1} hints\\.$`))).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe("the game with three hands", () => {
+  test("is offered by the form, and its puzzle has a hint that can be applied", async ({
+    page,
+  }) => {
+    const problems = consoleProblems(page);
+    await page.goto("./");
+    const form = page.getByRole("form", { name: "New puzzle" });
+    await expect(form.getByRole("radio", { name: "Rock and paper" })).toBeChecked();
+    await form.getByRole("radio", { name: "Rock, paper and scissors" }).check();
+    await form.getByRole("button", { name: "Generate" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("hands")).toBe("3");
+
+    // The form starts with an easy puzzle, all of whose steps fill cells.
+    const empty = page.getByRole("gridcell", { name: /, empty/ });
+    const before = await empty.count();
+    await page.getByRole("button", { name: "Hint" }).click();
+    const frames = await stepThrough(page);
+    expect(frames[0]?.kind).toBe("nudge");
+    expect(frames.length).toBeGreaterThan(1);
+    const { ghosts } = await boardMarks(page);
+    expect(ghosts).toBeGreaterThan(0);
+    await hintPanel(page).getByRole("button", { name: "Apply" }).click();
+    await expect(empty).toHaveCount(before - ghosts);
     expect(problems).toEqual([]);
   });
 });
@@ -551,7 +581,9 @@ test.describe("an engine that cannot be loaded", () => {
   });
 
   test.describe("after it had worked, on a phone", { tag: LAYOUT }, () => {
-    test.use({ viewport: { width: 360, height: 740 } });
+    // High enough for the whole form with the choice between the games: the
+    // test is about what stays in its place.
+    test.use({ viewport: { width: 360, height: 844 } });
 
     test("fails one request above a button that stays in view, and serves the next", async ({
       page,
@@ -677,7 +709,7 @@ test.describe("an engine whose module breaks down", () => {
 
 test.describe("a solved board", { tag: LAYOUT }, () => {
   const largest = first(
-    [...puzzles].sort((a, b) => b.puzzle.size - a.puzzle.size),
+    [...twoHandPuzzles].sort((a, b) => b.puzzle.size - a.puzzle.size),
     "generated puzzle",
   );
 
