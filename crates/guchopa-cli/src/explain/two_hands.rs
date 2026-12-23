@@ -65,7 +65,12 @@ impl Telling for Chain<'_> {
     fn dead_end(&self, contradiction: &Contradiction) -> String {
         match *contradiction {
             Contradiction::Rule { violation } => broken_rule(self.puzzle, violation),
-            _ => panic!("no rule of the two-hand game is broken here: {contradiction:?}"),
+            Contradiction::Conflict { .. } => {
+                panic!("the frame tells of two hands for a cell: {contradiction:?}")
+            }
+            Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
+                panic!("no what-if with two hands ends like this: {contradiction:?}")
+            }
         }
     }
 }
