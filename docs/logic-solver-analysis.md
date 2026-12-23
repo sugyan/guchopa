@@ -28,7 +28,7 @@ A few words are used in one sense only:
 - The clues are **mixed** (`mixed`), with **many signs** (`sign-heavy`) or **without signs**
   (`classic`). The names in brackets are those of the tables.
 
-## The decisions
+## The two-hand game: the decisions
 
 | Decision | As it is | Set in | What carries it |
 |---|---|---|---|
@@ -95,7 +95,7 @@ these puzzles that is so at every what-if. Such a what-if can be very short. The
 of one and of two deductions at 8x8 and at no smaller size. So nothing may rely on a least length of
 a chain, and an expert step is not always harder to follow than a hard one.
 
-## The measurements
+## The two-hand game: the measurements
 
 <!-- guchopa-analysis report: begin -->
 
@@ -748,7 +748,7 @@ their reasons (`solve_with_difficulty`), and to say no more than whether the tec
 
 <!-- guchopa-analysis report: end -->
 
-## What the tables say
+## The two-hand game: what the tables say
 
 ### Why `last-pair` is medium and part of a what-if
 
@@ -842,8 +842,8 @@ place on the path of the solver.
 ### The rule of the capability table
 
 The generator offers a difficulty for a size and a style only if the [capability
-table](../crates/guchopa-generator/src/capability.rs) lists it. The table is a decision, and this
-rule is its reason:
+table](../crates/guchopa-generator/src/capability.rs) lists it. The table is a decision, and a rule
+is its reason. For the two-hand game this is the rule:
 
 - **Share.** At least 5 % of the attempts under the cap reach the difficulty. It is measured on at
   least 1,500 attempts for the boards up to 6x6 and 300 for 8x8; the report takes more.
@@ -862,11 +862,11 @@ expert puzzle of 8x8 without signs is reached by 7.6 % of the attempts, which is
 attempt at 8x8 has to draw a full board first, which takes most of its time, and a puzzle needs more
 than a dozen of them. In the table of times it is far beyond the margin. The time keeps it out.
 
-**A measurement does not change the table.** A test of the analysis program holds the table to the
-share, which is the same on every machine, and names the 8x8 puzzle as the one exception. The part
-of the report on times prints the verdict of the whole rule. When either disagrees with the table,
-that is reported and decided, and the table changes only then. On a busy or a slow machine a line of
-8x8 can come out as *open*. That is what the margin is for.
+**A measurement does not change the table.** A test of the analysis program holds the two-hand lines
+of the table to the share, which is the same on every machine, and names the 8x8 puzzle as the one
+exception. The part of the report on times prints the verdict of the whole rule. When either
+disagrees with the table, that is reported and decided, and the table changes only then. On a busy
+or a slow machine a line of 8x8 can come out as *open*. That is what the margin is for.
 
 ### Why 4x4 has no hard puzzles, and hands only stop at medium
 
@@ -888,7 +888,7 @@ second. At 4x4 every puzzle without signs in the tables is easy.
 A puzzle that is made without a difficulty is the first attempt, whatever its rating. So now and
 then it has a rating that its list lacks.
 
-## What was tried and not adopted
+## The two-hand game: what was tried and not adopted
 
 - **A `short_chain` of 5.** The number of chains drops the most behind 4 and not behind 5, and at
   6x6 with mixed clues only 7.8 % of the attempts would give a master puzzle, which comes close to
@@ -916,7 +916,7 @@ then it has a rating that its list lacks.
 No table here says what comfort on random orders of play, comfort for hard puzzles, the refutation
 inside a line or the what-if inside a what-if would do. These four were decided by argument.
 
-## The limits of the method
+## The two-hand game: the limits of the method
 
 - **No player was measured.** The tiers order kinds of reasoning. That a medium puzzle feels easier
   than a hard one is an assumption, and single steps can go against it. Trying a `last-one` in four
@@ -925,8 +925,8 @@ inside a line or the what-if inside a what-if would do. These four were decided 
   cheapest technique and, of the what-ifs, the shortest. The length of a chain is not monotone: a
   cell more on the board can make the shortest chain longer. A player on another path can therefore
   meet a longer chain than the rating says.
-- **The boards are drawn uniformly only up to 8x8.** There every full board is equally likely. The
-  larger boards come from a chain of random moves. They are randomised but not proven to be uniform,
+- **Two-hand boards are drawn uniformly only up to 8x8.** There every full board is equally likely.
+  The larger boards come from a chain of random moves. They are randomised but not proven uniform,
   and the README of [`guchopa-generator`](../crates/guchopa-generator/README.md#what-is-not-known)
   says what is known about them. No table here is about these sizes. Before one is offered, its
   tables have to be made with `--sizes`, and all three limits and the comfort condition looked at
