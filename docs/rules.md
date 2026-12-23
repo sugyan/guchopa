@@ -212,6 +212,8 @@ version goes up by one. This page was written for version 3.
 
 ## A game with three hands
 
-A second game is planned, with scissors as the third hand. Every row and column will hold each of
-the three hands equally often. A sign will tell that two neighbours tie, or which of the two wins.
-It cannot be played yet.
+A second game adds scissors as the third hand: paper beats rock, scissors beat paper, and rock
+beats scissors. Every row and column holds each of the three hands equally often. A sign tells you
+that two neighbours tie, or which of the two wins. In the app, choose the game with three hands in
+the form; its boards are 6x6 and 9x9. The [README of the project](../README.md#the-three-hand-game)
+has the rules and a small puzzle.
