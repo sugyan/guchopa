@@ -320,9 +320,9 @@ hands=3
 +-------------+
 ```
 
-Two signs tie the cells in columns 3, 4 and 5 of row 1 together. Each of the first two wins against
-the cell on its right. So there are only three ways to fill the three cells: `R S P`, `P R S` and
-`S P R`. You do not know yet which one it is. But each of them has exactly one rock.
+Two signs join the cells in columns 3, 4 and 5 of row 1. Each of the first two wins against the cell
+on its right. So there are only three ways to fill the three cells: `R S P`, `P R S` and `S P R`.
+You do not know yet which one it is. But each of them has exactly one rock.
 
 Together with the rock in column 1 that makes two rocks, as many as the row may hold. So the cell in
 column 2 is not a rock. That is a step, and it fills no cell. Write a small paper and small scissors

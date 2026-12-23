@@ -1955,8 +1955,8 @@ the seeds of its requests without a difficulty give other puzzles.
 
 The rules of the game know the sign `x` for two different hands, and the solver reads it. But with
 three hands it says little. Next to a filled cell, `=`, `<` and `>` leave one hand and an `x` leaves
-two. It also ties no cells together, so a `line-count`, which counts a row by its groups of tied
-cells, has nothing to hold on to.
+two. It also joins no cells into a group, so a `line-count`, which counts a row by its groups, has
+nothing to hold on to.
 
 The tests of the solver show the difference on every row of six cells. When the signs are `=`, `<`
 and `>`, a technique up to the hard tier applies in every row that tells something new. With `x`
