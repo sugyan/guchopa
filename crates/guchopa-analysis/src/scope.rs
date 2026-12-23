@@ -87,6 +87,12 @@ impl PerSize {
         }
     }
 
+    /// The smaller one of two numbers at every size.
+    pub fn min(self, other: PerSize) -> PerSize {
+        let [a, b] = [self, other].map(|PerSize(numbers)| numbers);
+        PerSize([a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])])
+    }
+
     /// The numbers at `sizes` as a part of a sentence, with the word for
     /// what is counted: `3,000 puzzles at 4x4 and 6x6 and 1,000 at 8x8`.
     pub fn describe(self, sizes: &[u8], counted: &str) -> String {

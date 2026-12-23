@@ -244,10 +244,15 @@ pub struct Position<'a> {
 impl<'a> Position<'a> {
     /// The board that a puzzle starts with.
     pub fn new(puzzle: &'a Puzzle) -> Position<'a> {
+        Position::with(puzzle, puzzle.givens().clone(), Marks::new(puzzle.size()))
+    }
+
+    /// The board with these cells and marks.
+    pub fn with(puzzle: &'a Puzzle, placed: Grid, marks: Marks) -> Position<'a> {
         Position {
             puzzle,
-            placed: puzzle.givens().clone(),
-            marks: Marks::new(puzzle.size()),
+            placed,
+            marks,
         }
     }
 
@@ -264,6 +269,13 @@ impl<'a> Position<'a> {
             }
         }
         self.marks.record(step);
+    }
+
+    /// The step that `solver` takes on the board, if it has one.
+    pub fn next_step(&self, solver: &LogicSolver) -> Option<Step> {
+        solver
+            .next_step_with_marks(self.puzzle, &self.placed, &self.marks)
+            .expect("the solver knows both games")
     }
 
     /// The instances of the techniques that conclude from the board as it is,

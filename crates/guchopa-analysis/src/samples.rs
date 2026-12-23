@@ -8,9 +8,11 @@
 use std::cell::OnceCell;
 use std::time::Instant;
 
+use guchopa_core::Puzzle;
 use guchopa_generator::{GeneratorParams, Style};
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
 
+use crate::games::{ENTRIES, Followed, Start, follow, follow_with_entries};
 use crate::making::{attempt, generated, generated_without_comfort, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
@@ -135,6 +137,10 @@ pub struct Generated {
 /// A puzzle of the generator with its measurements.
 #[derive(Debug, Clone)]
 pub struct Measured {
+    /// The seed.
+    pub seed: u64,
+    /// The puzzle.
+    pub puzzle: Puzzle,
     /// The number of attempts that it took.
     pub attempts: u64,
     /// What the solver does with it.
@@ -161,6 +167,19 @@ impl Generated {
     pub fn having(&self, property: impl Fn(&Profile) -> bool) -> u64 {
         self.sum(|profile| u64::from(property(profile)))
     }
+}
+
+/// The hints of the three-hand game on the puzzles of a request.
+#[derive(Debug, Clone)]
+pub struct Hinted {
+    /// The request.
+    pub request: GeneratorParams,
+    /// Games with hints alone, one on every puzzle: with the hints of the
+    /// solver, and with hints that start from the filled cells alone.
+    pub alone: [Followed; 2],
+    /// For an expert puzzle, the games in which the player makes some of the
+    /// moves without a hint, one entry for each of [`ENTRIES`].
+    pub with_entries: Vec<Followed>,
 }
 
 /// The easy or the medium puzzles of one size and style, without comfort
@@ -235,6 +254,13 @@ impl Samples<'_> {
     pub fn comfort(&self) -> &[Comfort] {
         self.comfort
             .get_or_init(|| timed("random orders of play", || self.make_comfort()))
+    }
+
+    /// Games with hints on the hard and the expert puzzles of the three-hand
+    /// game, in the order of [`generated`](Self::generated).
+    pub fn hinted(&self) -> Vec<Hinted> {
+        self.generated();
+        timed("games with hints", || self.make_hinted())
     }
 
     /// The sizes and the styles of the report, one after the other.
@@ -389,8 +415,10 @@ impl Samples<'_> {
             |request, seed| {
                 let made = generated(seed, request)?;
                 Some(Measured {
+                    seed,
                     attempts: u64::from(made.attempts),
                     profile: Profile::of(&made.puzzle),
+                    puzzle: made.puzzle,
                 })
             },
         );
@@ -446,6 +474,66 @@ impl Samples<'_> {
                 with: results.next().expect("a result for every group"),
             })
             .collect()
+    }
+
+    /// Looks at every puzzle of [`generated`](Self::generated) on the threads
+    /// of the report, and returns what `work` makes of them in their order.
+    fn over_puzzles<T: Send>(
+        &self,
+        work: impl Fn(&GeneratorParams, &Measured) -> T + Sync,
+    ) -> Vec<Vec<T>> {
+        let made = self.generated().iter();
+        let groups: Vec<(&Generated, u64)> = made.map(|made| (made, made.count())).collect();
+        per_seed(self.scope.threads, 0, &groups, |made, place| {
+            let place = usize::try_from(place).expect("the puzzles are in a list");
+            work(&made.request, &made.puzzles[place])
+        })
+    }
+
+    fn make_hinted(&self) -> Vec<Hinted> {
+        let amounts = self.scope.amounts;
+        let is_asked = |request: &GeneratorParams| {
+            let tiers = [Difficulty::Hard, Difficulty::Expert];
+            let difficulty = request.difficulty;
+            difficulty.filter(|difficulty| tiers.contains(difficulty))
+        };
+        let results = self.over_puzzles(|request, made| {
+            let difficulty = is_asked(request)?;
+            let alone = [Start::Notes, Start::Cells].map(|start| follow(&made.puzzle, start));
+            let place = made.seed.wrapping_sub(self.scope.first_seed);
+            let played = place < amounts.played.at(request.size);
+            let with_entries = (played && difficulty == Difficulty::Expert).then(|| {
+                ENTRIES.map(|percent| {
+                    follow_with_entries(&made.puzzle, percent, amounts.orders, made.seed)
+                })
+            });
+            Some((alone, with_entries))
+        });
+        let mut hinted = Vec::new();
+        for (made, results) in self.generated().iter().zip(results) {
+            let Some(difficulty) = is_asked(&made.request) else {
+                continue;
+            };
+            let mut all = Hinted {
+                request: made.request,
+                alone: [Followed::default(); 2],
+                with_entries: Vec::new(),
+            };
+            if difficulty == Difficulty::Expert {
+                all.with_entries = vec![Followed::default(); ENTRIES.len()];
+            }
+            for (alone, with_entries) in results.into_iter().flatten() {
+                for (sum, games) in all.alone.iter_mut().zip(alone) {
+                    sum.add(games);
+                }
+                let games = with_entries.into_iter().flatten();
+                for (sum, games) in all.with_entries.iter_mut().zip(games) {
+                    sum.add(games);
+                }
+            }
+            hinted.push(all);
+        }
+        hinted
     }
 }
 
@@ -520,8 +608,10 @@ mod tests {
             assert_eq!((*seeds, puzzles.len()), (2, 2), "{request:?}");
             for (seed, puzzle) in [3, 4].into_iter().zip(puzzles) {
                 let made = generate_seeded(seed, request).expect("the request is offered");
+                assert_eq!(puzzle.seed, seed);
+                assert_eq!(puzzle.puzzle, made.puzzle, "{request:?}");
                 assert_eq!(puzzle.attempts, u64::from(made.stats.attempts));
-                assert_eq!(puzzle.profile, Profile::of(&made.puzzle), "{request:?}");
+                assert_eq!(puzzle.profile.rating, Some(made.difficulty));
             }
         }
         let puzzles = made.iter().flat_map(|made| &made.puzzles);

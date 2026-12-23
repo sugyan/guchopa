@@ -170,31 +170,41 @@ fn listed(rules: Rules, chosen: impl Fn(Difficulty) -> bool) -> usize {
 }
 
 #[test]
-fn the_report_on_three_hands_has_the_yield_and_the_times() {
-    let arguments = "report --hands 3 --times --attempts 1 --puzzles 1 --timed 1";
+fn the_report_on_three_hands_has_the_yield_the_hints_and_the_times() {
+    let arguments = "report --hands 3 --times --attempts 1 --puzzles 1 --timed 1 --orders 2";
     let report = printed(&arguments.split(' ').collect::<Vec<_>>());
     assert!(report.starts_with("The tables below are about the three-hand game."));
     assert!(report.contains(&format!("-- {arguments}\n")), "{report}");
     let sections = sections(&report);
     let headings: Vec<&str> = sections.iter().map(|part| part.heading.as_str()).collect();
-    assert_eq!(headings, ["Yield of every difficulty", "Times"]);
+    assert_eq!(headings, ["Yield of every difficulty", "Hints", "Times"]);
+    let [yields, hints, times] = &sections[..] else {
+        panic!("three sections");
+    };
 
-    let sizes = supported_sizes(THREE);
-    let (yields, times) = (&sections[0], &sections[1]);
-    assert_eq!(rows(yields), [15 * sizes.len(), 3 * sizes.len()]);
-    assert_eq!(rows(times)[0], 15 * sizes.len());
-    let column = |table: &[Vec<String>], name: &str| column(table, name, |_| true);
-    let (yields, times) = (&yields.tables[0], &times.tables[0]);
-    for table in [yields, times] {
-        let marked = column(table, "Listed").into_iter();
-        let marked = marked.filter(|answer| answer == "yes").count();
+    let sizes = supported_sizes(THREE).len();
+    let [hard, expert] = [Difficulty::Hard, Difficulty::Expert]
+        .map(|tier| listed(THREE, |difficulty| difficulty == tier));
+    assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
+    assert_eq!(rows(hints), [hard + expert, 3 * expert]);
+    assert_eq!(rows(times)[0], 15 * sizes);
+    let every = |_: &[String]| true;
+    for table in [&yields.tables[0], &times.tables[0]] {
+        let marked = column(table, "Listed", every);
+        let marked = marked.iter().filter(|&answer| answer == "yes").count();
         assert_eq!(marked, listed(THREE, |_| true));
     }
 
+    // The hints of the solver never leave the way of the rating.
+    let on_the_path = column(&hints.tables[0], "Notes: as rated", every);
+    assert!(on_the_path.iter().all(|share| share == "100.0 %"));
+    let above = column(&hints.tables[0], "Notes: above", every);
+    assert!(above.iter().all(|games| games == "0"), "{above:?}");
+
     // The rule is not asked about the master puzzles, which the game holds
     // back.
-    let verdicts = column(times, "The rule").into_iter();
-    for (verdict, difficulty) in verdicts.zip(column(times, "Difficulty")) {
+    let verdicts = column(&times.tables[0], "The rule", every).into_iter();
+    for (verdict, difficulty) in verdicts.zip(column(&times.tables[0], "Difficulty", every)) {
         assert_eq!(verdict == "held back", difficulty == "master");
     }
     assert!(report.contains("at most 400 ms on average"));
@@ -212,7 +222,22 @@ fn the_report_on_three_hands_has_the_yield_and_the_times() {
 }
 
 #[test]
-fn a_part_that_three_hands_do_not_have_is_refused() {
+fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
+    let arguments = "report yield hints --hands 3 --sizes 12 --styles classic --attempts 1";
+    let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
+    let sections = sections(&report);
+    let tables: Vec<usize> = sections.iter().map(|part| part.tables.len()).collect();
+    assert_eq!(tables, [2, 0]);
+    let none = "The generator offers none of the sizes and the styles.";
+    assert!(report.contains(none), "{report}");
+}
+
+#[test]
+fn a_part_that_a_game_does_not_have_is_refused() {
+    // Without `--quick`: the parts are looked at before the work starts.
+    let message = refused(&["report", "hints"], "");
+    let start = "guchopa-analysis: the part hints is not made with 2 hands; the parts are ladder";
+    assert!(message.starts_with(start), "{message}");
     for part in [
         "ladder",
         "minimal",
@@ -222,15 +247,12 @@ fn a_part_that_three_hands_do_not_have_is_refused() {
         "comfort",
         "texture",
     ] {
-        // Without `--quick`: the parts are looked at before the work starts.
         let message = refused(&["report", part, "--hands", "3"], "");
-        assert_eq!(
-            message,
-            format!(
-                "guchopa-analysis: the part {part} is not made with 3 hands yet; the parts are \
-                 yield and times\n"
-            )
+        let expected = format!(
+            "guchopa-analysis: the part {part} is not made with 3 hands; the parts are yield, \
+             hints and times\n"
         );
+        assert_eq!(message, expected);
     }
 }
 

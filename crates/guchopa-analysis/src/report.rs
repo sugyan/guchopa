@@ -10,6 +10,7 @@ use crate::samples::Samples;
 use crate::scope::Scope;
 
 mod comfort;
+mod hints;
 mod ladder;
 mod minimal;
 mod techniques;
@@ -39,13 +40,15 @@ pub enum Part {
     Comfort,
     /// Clues, steps and places to look.
     Texture,
+    /// What the hints of the three-hand game are worth that read the notes.
+    Hints,
     /// The times, which depend on the machine.
     Times,
 }
 
 impl Part {
     /// Every part in the order of the report.
-    pub const ALL: [Part; 9] = [
+    pub const ALL: [Part; 10] = [
         Part::Ladder,
         Part::Minimal,
         Part::Limits,
@@ -54,6 +57,7 @@ impl Part {
         Part::WhatIf,
         Part::Comfort,
         Part::Texture,
+        Part::Hints,
         Part::Times,
     ];
 
@@ -68,6 +72,7 @@ impl Part {
             Part::WhatIf => "what-if",
             Part::Comfort => "comfort",
             Part::Texture => "texture",
+            Part::Hints => "hints",
             Part::Times => "times",
         }
     }
@@ -84,12 +89,14 @@ impl Part {
     }
 
     /// Whether the part can be made for the game with `hands` hands. The
-    /// others count the steps of the two-hand ladder or speak of what its
-    /// techniques do, and are not made for the three-hand game yet.
+    /// hints of the two-hand game do not read the notes, so there is nothing
+    /// to compare. Most of the others count the steps of the two-hand ladder
+    /// or speak of what its techniques do, and are not made for the
+    /// three-hand game yet.
     pub fn serves(self, hands: Hands) -> bool {
         match hands {
-            Hands::Two => true,
-            Hands::Three => matches!(self, Part::Yield | Part::Times),
+            Hands::Two => self != Part::Hints,
+            Hands::Three => matches!(self, Part::Yield | Part::Hints | Part::Times),
         }
     }
 
@@ -110,6 +117,7 @@ impl Part {
             Part::WhatIf => what_if::part(samples),
             Part::Comfort => comfort::part(samples),
             Part::Texture => texture::part(samples),
+            Part::Hints => hints::part(samples),
             Part::Times => times::part(samples),
         }
     }

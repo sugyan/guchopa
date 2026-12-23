@@ -4,8 +4,8 @@ The measurements behind the difficulty tiers of guchopa logic puzzles: how often
 reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
 chains of a what-if are, and what the comfort condition is worth. The program is made for the
 development of the generator and the solver. Nothing depends on it, and it changes nothing about
-the puzzles. It describes puzzles of both games. Its report is about the two-hand game and, with
-`--hands 3`, about what the capability table of the [three-hand game](#three-hands) rests on.
+the puzzles. It measures the two-hand game and, with `--hands 3`, what the capability table and the
+hints of the [three-hand game](#three-hands) rest on.
 
 | Command | What it does |
 |---|---|
@@ -42,10 +42,11 @@ guchopa-analysis report [PART]... [--hands <2|3>] [--times] [--write <FILE>] [--
 | `what-if` | The lengths of the chains, in deductions, the number of what-if steps in a puzzle, how many of them stand on a board where a single line decides a cell but has too many completions to list, the cells that a chain fills, and the techniques of the deductions. |
 | `comfort` | The easy and the medium puzzles with the comfort condition and without it: what it costs, how often a random order of play still meets a board with a single place to look, and how many of the easy and the medium puzzles that were made without a difficulty are not comfortable. |
 | `texture` | Clues, steps and places to look on the way of the solver, for every request. |
+| `hints` | Three hands only: games with the hints of the solver, which read the notes, and with hints that do not, and what a hint is after moves of the player. |
 | `times` | The times, and the whole rule of the capability table, which asks for one. |
 
-Without a part, the report has all of them but `times`, which `--times` adds. It is about the
-two-hand game unless it is asked for the other one with `--hands 3`.
+Without a part, the report has all that the game has but `times`, which `--times` adds. It is about
+the two-hand game unless it is asked for the other one with `--hands 3`.
 
 **The report is reproducible.** The same arguments give the same bytes on every machine and with
 any number of threads: a puzzle depends on its seed alone, and the results are put back into the
@@ -97,11 +98,11 @@ one thread and add two or three. The quick report takes one or two seconds.
 
 ### Three hands
 
-With `--hands 3` the report is about the three-hand game. It has the parts `yield` and `times`,
-which are what a decision about the capability table of that game needs:
+With `--hands 3` the report is about the three-hand game. It has the parts `yield` and `times`, which
+are what a decision about the capability table of that game needs, and the part `hints`:
 
 ```bash
-cargo run --release -p guchopa-analysis -- report yield --hands 3 --times
+cargo run --release -p guchopa-analysis -- report --hands 3 --times
 ```
 
 The attempts are those of the generator: under the caps `easy` and `medium` the puzzle has to be
