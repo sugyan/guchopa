@@ -46,8 +46,8 @@ form starts with the easiest puzzles, so it makes such a link only for a visitor
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
 of the address again; it starts fresh. The title of the page names the puzzle on show, for example
-`6 × 6 Hard, seed 123 · guchopa`, so the entries can be told apart in the history and in the tabs
-of the browser.
+`6 × 6 Hard, seed 123 · guchopa` or `6 × 6 Hard with three hands, seed 123 · guchopa`, so the entries
+can be told apart in the history and in the tabs of the browser.
 
 ## The engine
 

@@ -98,8 +98,10 @@ function Game({ engine }: { engine: Engine }) {
 
 `PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
-for the chosen size and style, and the choice of the game appears when the engine lists more than
-one. The form starts with the easiest puzzles of 6 by 6 cells with mixed clues, or what comes
+for the chosen size and style. The choice of the game appears when the engine lists more than one, as
+pictures of the hands of each game with its name for assistive technology and as a tooltip; a change
+of the game settles the size, the style and the difficulty on what comes nearest in that game. The
+form starts with the easiest puzzles of 6 by 6 cells with mixed clues, or what comes
 nearest to them. Where another size or style does not have the chosen difficulty, the hardest one
 below it takes its place, or the easiest one when none is below it.
 

@@ -69,7 +69,7 @@ test.describe("the page before its script has run", { tag: LAYOUT }, () => {
     });
     await page.goto("./", { waitUntil: "commit" });
     await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
-    await expect(page.getByText("A logic puzzle played with rock and paper.")).toBeVisible();
+    await expect(page.getByText("Logic puzzles with rock, paper, scissors.")).toBeVisible();
     const line = page.getByText("Loading…");
     await expect(line).toBeVisible();
     const top = (await line.boundingBox())?.y;
