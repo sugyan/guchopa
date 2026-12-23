@@ -1135,8 +1135,8 @@ contradiction: r3c2 has no hand left
 **How long is a chain?** Its length is the number of its steps of reasoning, the *deductions*. It is
 not the number of cells: a technique that fills two cells at once counts once. Only what the
 contradiction needs is counted. When a chain ends in a cell without a hand, or in a row with too few
-places, you still have to see that, and it counts as one more. So the chain above has two deductions
-and a length of three.
+places, you still have to see that, and it counts as one more deduction. So the chain above has a
+length of three: two deductions that fill a cell, and the end.
 
 - A length of up to **four** makes a *what if?*, which is an expert step.
 - A length of **five to twelve** makes a *what if? with a long chain*, which is a master step.
