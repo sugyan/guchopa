@@ -413,12 +413,12 @@ for (const action of actions) {
 }
 ```
 
-`createGame` has to start the game as the player did, so it takes the same puzzle and solution. A
-three-hand game that started with the property `autoCandidates` also needs its value of that moment,
-as `createGame(puzzle, solution, { autoCandidates })`; from then on the switch of the automatic
+`createGame` has to start the game as the player did: with the same puzzle and solution and, for a
+three-hand game, with the value that the property `autoCandidates` had at that moment, as in
+`createGame(puzzle, solution, { autoCandidates })`. From then on the switch of the automatic
 candidates is an action like any other. The switch of the notes is none, because the actions say
-themselves whether a hand went into a cell or into its note. What the empty cells of such a game
-show beside `game.cells` is `shownNotes(game)`.
+themselves whether a hand went into a cell or into its note. For a three-hand game,
+`shownNotes(game)` tells what the empty cells show.
 
 The actions are plain data. Some change nothing, such as a hand that is placed where it stands
 already. Only a `cycle` carries a time, that of `performance.now()`, because quick taps on one cell
