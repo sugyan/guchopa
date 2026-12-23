@@ -51,7 +51,8 @@ of the browser.
 ## The engine
 
 The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine
-is the WebAssembly module of `crates/guchopa-wasm` with the exports `info`, `generate` and `hint`.
+is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `info`, `generate` and
+`hint`.
 
 - `npm run build:wasm` builds the module with wasm-pack into `src/engine/pkg/`: a `.wasm` file
   and the JavaScript that loads it. The directory is not kept in git.
