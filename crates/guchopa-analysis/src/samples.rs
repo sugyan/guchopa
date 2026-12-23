@@ -511,3 +511,67 @@ fn timed<T>(sample: &str, make: impl FnOnce() -> T) -> T {
     eprintln!("{sample}: {:.1} s", start.elapsed().as_secs_f64());
     made
 }
+
+#[cfg(test)]
+mod tests {
+    use guchopa_generator::generate_seeded;
+
+    use super::*;
+    use crate::making::THREE;
+    use crate::scope::{Amounts, PerSize};
+
+    #[test]
+    fn the_samples_behind_the_yield_of_three_hands_are_what_the_generator_makes() {
+        // Few seeds that show what a wrong sample would hide: master puzzles
+        // of both styles, one of them only because its longest chain ends in
+        // a cell or a line where nothing is left, and requests that take
+        // more than one attempt.
+        let scope = Scope {
+            rules: THREE,
+            sizes: vec![6],
+            styles: vec![Style::Mixed, Style::SignHeavy],
+            first_seed: 3,
+            threads: 2,
+            amounts: Amounts {
+                attempts: PerSize([2; 3]),
+                puzzles: PerSize([2; 3]),
+                ..Amounts::QUICK
+            },
+        };
+        let samples = Samples::new(&scope);
+
+        // The cap of an attempt is the difficulty of its line, so nothing is
+        // rated above it. A master puzzle is one with a chain beyond the
+        // limit.
+        let short = LogicConfig::default().short_chain;
+        assert_eq!(samples.attempts().len(), 2 * Difficulty::ALL.len());
+        for attempts in samples.attempts() {
+            let line = format!("{} {}", attempts.request.style, attempts.cap);
+            assert_eq!(attempts.all(), 2, "{line}");
+            let above = &attempts.rated[attempts.cap as usize + 1..];
+            assert!(above.iter().all(|&count| count == 0), "{line}: {above:?}");
+            let masters = attempts.rated[Difficulty::Master as usize];
+            assert_eq!(attempts.with_longer_chain(short), masters, "{line}");
+            assert_eq!(masters > 0, attempts.cap == Difficulty::Master, "{line}");
+        }
+
+        // The numbers of attempts are those of `generate`.
+        let tries = samples.tries();
+        let requests: Vec<GeneratorParams> = tries.iter().map(|tries| tries.request).collect();
+        assert_eq!(requests, samples.requests());
+        for Tries {
+            request,
+            seeds,
+            attempts,
+        } in &tries
+        {
+            let made = [3, 4].map(|seed| {
+                let made = generate_seeded(seed, request).expect("the request is offered");
+                u64::from(made.stats.attempts)
+            });
+            assert_eq!((*seeds, &attempts[..]), (2, &made[..]), "{request:?}");
+        }
+        let most = tries.iter().flat_map(|tries| &tries.attempts).max();
+        assert!(most > Some(&1), "{most:?}");
+    }
+}

@@ -253,9 +253,10 @@ pub fn width(places: &BTreeSet<BTreeSet<Cell>>) -> u64 {
 #[cfg(test)]
 mod tests {
     use guchopa_generator::{GeneratorParams, Style};
+    use guchopa_solver::logic::Contradiction;
 
     use super::*;
-    use crate::making::{attempt, generated};
+    use crate::making::{THREE, attempt, generated};
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")
@@ -323,6 +324,36 @@ mod tests {
             }
         }
         assert!(chains > 10, "{chains} what-if steps");
+    }
+
+    #[test]
+    fn a_chain_of_three_hands_is_one_longer_where_nothing_is_left() {
+        // A puzzle whose longest chain has four deductions and is a long one
+        // all the same.
+        let puzzle = attempt(4, THREE, 6, Style::SignHeavy, Difficulty::Master);
+        let result = LogicSolver::default()
+            .solve_with_difficulty(&puzzle)
+            .expect("the solver knows both games");
+        assert_eq!(result.difficulty, Some(Difficulty::Master));
+        let chains = result.steps.iter().filter_map(|step| match &step.reason {
+            Reason::WhatIf {
+                chain,
+                contradiction,
+                ..
+            } => {
+                let nothing_left = matches!(
+                    contradiction,
+                    Contradiction::NoHand { .. } | Contradiction::NoPlace { .. }
+                );
+                Some((deductions(chain).count(), usize::from(nothing_left)))
+            }
+            _ => None,
+        });
+        let chains: Vec<(usize, usize)> = chains.collect();
+        let lengths: Vec<usize> = chains.iter().map(|(count, more)| count + more).collect();
+        assert_eq!(chain_lengths(&result.steps), lengths);
+        let short = usize::from(LogicConfig::default().short_chain);
+        assert_eq!(chains.iter().max(), Some(&(short, 1)));
     }
 
     #[test]
