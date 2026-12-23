@@ -309,10 +309,11 @@ longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mi
 
 With three hands, the [table of times](../../docs/logic-solver-analysis.md#times-1) of that game was
 made on a machine that was as busy. An attempt under a cap that is offered took 2 to 5 milliseconds
-on average at 6x6 and 2 to 27 at 9x9. The slowest request is the one for an expert puzzle of 9x9
-with many signs, for which a whole call of `generate` took 34 milliseconds on average and 0.09
-seconds at most. The first board of 9x9 that a process draws takes about 0.08 seconds more, once:
-the squares of that size are counted then.
+on average at 6x6 and 2 to 25 at 9x9. The slowest request is the one for an expert puzzle of 9x9
+with many signs, for which a whole call of `generate` took 27 milliseconds on average. The longest
+call of the sample took 0.08 seconds, for an expert puzzle of 9x9 without signs, which takes between
+seven and eight attempts on average. The first board of 9x9 that a process draws takes about 0.08
+seconds more, once: the squares of that size are counted then.
 
 ## Full boards
 
