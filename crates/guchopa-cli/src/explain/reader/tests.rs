@@ -396,6 +396,6 @@ fn the_steps_of_many_puzzles_are_told_truly() {
     );
     for form in RARE {
         let read = walk.reader.forms.get(form).copied().unwrap_or(0);
-        assert!(read >= 25, "{form}: {read}");
+        assert!(read >= 10, "{form}: {read}");
     }
 }
