@@ -487,6 +487,44 @@ const threeSignsHard9: Fixture = {
   steps: parseSteps(threeHandSteps.threeSignsHard9),
 };
 
+/**
+ * A 9x9 puzzle with a single given. Signs fix a whole row at the start, and of
+ * two what-ifs one breaks a rule and the other leaves a line without a place
+ * for a hand.
+ */
+const threeSignsExpert9: Fixture = {
+  name: "9x9 three hands, signs, expert",
+  difficulty: "expert",
+  style: "sign-heavy",
+  puzzle: parsePuzzle(`
+    hands=3
+    +-------------------+
+    | . . . . . . .=. . |
+    |   =   ^     =     |
+    | . . .<. . . .<.<. |
+    |     ^   ^   ^   v |
+    | . . . .<. .>. .>. |
+    |                   |
+    | . . .>. . .<. . . |
+    | ^     ^   ^   ^ ^ |
+    | . . . . . . . . . |
+    | ^         ^       |
+    | . . . . .>. . . . |
+    | ^   ^   ^     =   |
+    | . . . .=. . . . . |
+    |         =         |
+    | .<.=. .<. .>.<. . |
+    |   v       ^ v   v |
+    | . .<. . . . . . R |
+    +-------------------+
+  `),
+  solution: parseSolution(`
+    SSPRPPRRS / PSRPSRRPS / RRPSRSPSP / SRPRSRPSP / RPRPSPSRS /
+    PPSSRSRPR / SRRPPSSPR / PSSRPRSRP / RPSSRPPSR
+  `),
+  steps: parseSteps(threeHandSteps.threeSignsExpert9),
+};
+
 /** A 9x9 puzzle without a sign. */
 const threeClassicEasy9: Fixture = {
   name: "9x9 three hands, hands only, easy",
@@ -607,6 +645,7 @@ export const threeHandFixtures = {
   threeSignsEasy9,
   threeSignsMedium9,
   threeSignsHard9,
+  threeSignsExpert9,
   threeClassicEasy9,
   threeClassicHard9,
   threeClassicExpert9,

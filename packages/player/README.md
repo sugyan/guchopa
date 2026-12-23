@@ -98,8 +98,10 @@ function Game({ engine }: { engine: Engine }) {
 
 `PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
-for the chosen size and style, and the choice of the game appears when the engine lists more than
-one. The form starts with the easiest puzzles of 6 by 6 cells with mixed clues, or what comes
+for the chosen size and style. The choice of the game appears when the engine lists more than one, as
+pictures of the hands of each game with its name for assistive technology and as a tooltip; a change
+of the game settles the size, the style and the difficulty on what comes nearest in that game. The
+form starts with the easiest puzzles of 6 by 6 cells with mixed clues, or what comes
 nearest to them. Where another size or style does not have the chosen difficulty, the hardest one
 below it takes its place, or the easiest one when none is below it.
 
@@ -107,9 +109,11 @@ The difficulties of that list are those that can be asked for. A puzzle that is 
 without one, with the choice "Any", has whatever rating came up, and that can be a rating that
 the list does not hold: the badge above the board then shows it, and the form stays as it was.
 "Any" is chosen only by a person or by an initial request without a difficulty, never by the form
-itself: the generator of this project makes a two-hand puzzle comfortable, in the way that
-[How to play](../../docs/rules.md#the-five-difficulties) describes, only when an easy or a medium
-one is asked for.
+itself: the generator of this project makes a puzzle of either game comfortable, in the way that
+[How to play](../../docs/rules.md#the-five-difficulties) describes, when an easy or a medium one is
+asked for, and a puzzle without a difficulty need not be, even when it turns out to be easy or medium.
+There is one exception. A three-hand puzzle without a difficulty is made under the last difficulty of
+its list, which is easy for 6 by 6 cells without signs, so those puzzles are comfortable as well.
 
 "Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it; "New
 puzzle" returns to the form with the settings kept and the seed field empty, so the next puzzle is
@@ -195,7 +199,11 @@ A new `puzzle` or `solution` object starts a new game, so keep both stable while
 progress.
 
 The completion banner appears under the controls, in the place of the line that reports a check,
-so the board and the buttons stay where they are when the last cell is filled.
+so the board and the buttons stay where they are when the last cell is filled. Both lie in the element
+of the class `guchopa-outcome` under the controls. Where the window ends above that place, the page
+scrolls just far enough to show the banner, and the line whenever it has something new to say; for
+the line it never scrolls so far that the cell or the button that has the focus goes out of view. The
+player scrolls at once, also on a page that asks for smooth scrolling.
 
 ### Properties of `Player`
 
@@ -371,13 +379,24 @@ Any change of the board closes an open hint, and an answer that arrives for a bo
 changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
 board however often the hint is opened, and the cells that were revealed.
 
-The panel lies under the board, and the page scrolls just far enough to keep both in view. The
-panel is at most as high as the window leaves under the board, so the cells that a hint marks stay
-visible on a short phone as well; a text that needs more scrolls inside the panel, above its
-buttons. Only a window that is too low for the board and a few lines of text lets the panel grow
-and the page scroll. With
-`hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
-wide, so a large board and its explanation are visible together. Beside the board the panel is
+The panel lies under the board. When a hint opens, the page scrolls just far enough to keep both in
+view with the longest frame of the hint, and then it stays where it is while the hint is read. (On a
+page that is too short to scroll that far, the player leaves the room that it lacks under its
+controls until the hint closes.) The panel is at most as high as the window leaves under the board,
+so the cells that a hint marks stay visible on a short phone as well; a text that needs more scrolls
+inside the panel, above its buttons. Only a window that is too low for the board and a few lines of
+text lets the panel grow and the page scroll. While a hint is open the panel grows with a longer frame
+and never shrinks with a shorter one: it keeps the largest height that a frame of this hint has had so
+far, so Back and Next do not wander under the finger, and gives it up when the hint closes.
+
+Where the player lies in an element of the host that scrolls by itself, all of this holds for that
+element instead of the window. A bar of the host that lies over the page, such as a header with
+`position: sticky`, would cover a part of the board or of the panel: give the element that scrolls
+(for the window that is `html`) the height of the bar as its `scroll-padding`, and the player leaves
+it free.
+
+With `hintPlacement="beside"` the panel lies next to the board instead where the window is at least
+80rem wide, so a large board and its explanation are visible together. Beside the board the panel is
 outside the column of the player, on the side where a line of text ends: a host that asks for it
 keeps 21rem free there.
 
@@ -465,6 +484,12 @@ you pass as `className`:
 | `--guchopa-color-error`                                                     | Rule violations and wrong entries.                                             |
 | `--guchopa-color-success`                                                   | The completion banner.                                                         |
 
+The element of the class `guchopa-game` has the attributes `data-hands`, `2` or `3`, and `data-size`,
+the number of cells on a side of the board. With three hands the palette stands under the board and is
+96 pixels high, so a host that fits the board to the height of the window gives it a smaller
+`--guchopa-board-max` there, as the web app of this repository does, and lets a board of few cells get
+smaller than one of many.
+
 The colours have a light and a dark palette. The dark one applies when the system prefers a dark
 colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run
 only when the system has no preference for reduced motion.
@@ -504,7 +529,9 @@ The player is assembled from parts that a host can also use on its own.
   texts from the `messages`, and it throws for a step that it does not understand.
   `stuckFrame` is the frame for a board without a step.
 - `HintPanel` shows such frames one at a time, with buttons to step, to apply and to close, and
-  announces every frame to assistive technology.
+  announces every frame to assistive technology. Its `ref` moves the focus into it (`focus`), tells
+  whether it is there (`hasFocus`) and how high the panel gets with the longest frame of the open
+  hint (`fullHeight`), for a host that makes room for it.
 - `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, notes,
   selection, undo and redo, the entries flagged by a check, whether automatic candidates are on,
   and how much help was used. The reducer is pure; actions carry their own timestamps.
@@ -564,9 +591,9 @@ line, so that a text need not repeat it.
   sample steps that the others have no board for: `lastPair6` and `groupCount8` those of `last-pair`
   and `group-count`, and `master6` those that are answers of the engine. The three-hand puzzles come
   with their `steps`, the hints that lead from the givens to the solution;
-- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves the three-hand
-  game as well, which the WebAssembly module of the project does not do yet. Its `info` lists the
-  techniques of both games with their tiers. Its `hint` reports wrong entries, answers with a
+- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves both games, like
+  the WebAssembly module of the project, and its `info` lists the techniques of both with their
+  tiers. Its `hint` reports wrong entries, answers with a
   sample step on a board it has one for, and follows the `steps` of a three-hand puzzle as long as
   the board is one that these steps lead over; otherwise it finds no step. The options `steps` and
   `hint` script it;

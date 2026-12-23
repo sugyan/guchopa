@@ -11,7 +11,7 @@ import { allHands, handsOf, maskOf } from "../state/notes.js";
 import { signAt, type ViolationMarks } from "../state/rules.js";
 import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
-import { CellView, cellOfElement, type CellHighlight } from "./CellView.js";
+import { CellView, cellOfElement, elementOfCell, type CellHighlight } from "./CellView.js";
 import { classNames, customProperties, Root, type Theme } from "./root.js";
 import { SignView } from "./SignView.js";
 import { tapHandlers } from "./tap.js";
@@ -208,8 +208,8 @@ export function Board({
   useImperativeHandle(
     ref,
     () => ({
-      focusCell({ row, col }) {
-        grid.current?.querySelector<HTMLElement>(`[data-row="${row}"][data-col="${col}"]`)?.focus();
+      focusCell(cell) {
+        if (grid.current !== null) elementOfCell(grid.current, cell)?.focus();
       },
     }),
     [],

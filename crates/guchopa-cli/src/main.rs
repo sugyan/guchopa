@@ -33,11 +33,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Generate a puzzle of the two-hand game with exactly one solution
-    ///
-    /// The generator makes puzzles of the three-hand game as well, but this
-    /// command does not ask for them yet; the other commands serve both
-    /// games.
+    /// Generate a puzzle with exactly one solution
     Generate(GenerateArgs),
     /// Solve a puzzle in the text format
     Solve(SolveArgs),
@@ -49,7 +45,13 @@ enum Command {
 
 #[derive(Debug, Args)]
 struct GenerateArgs {
-    /// Number of rows and columns of the board: 4, 6 or 8
+    /// Number of hands in play, which is the game of the puzzle: rock and
+    /// paper, or rock, paper and scissors
+    #[arg(long, value_enum, default_value_t = HandsArg::Two)]
+    hands: HandsArg,
+
+    /// Number of rows and columns of the board: 4, 6 or 8 with two hands, 6
+    /// or 9 with three
     #[arg(long, value_name = "N")]
     size: u8,
 
@@ -70,6 +72,26 @@ struct GenerateArgs {
     /// How the puzzle is printed
     #[arg(long, value_enum, default_value_t = Format::Text)]
     format: Format,
+}
+
+/// The games as values of `--hands`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum HandsArg {
+    /// Rock and paper
+    #[value(name = "2")]
+    Two,
+    /// Rock, paper and scissors
+    #[value(name = "3")]
+    Three,
+}
+
+impl From<HandsArg> for Hands {
+    fn from(hands: HandsArg) -> Hands {
+        match hands {
+            HandsArg::Two => Hands::Two,
+            HandsArg::Three => Hands::Three,
+        }
+    }
 }
 
 /// The styles of the generator as values of `--style`.
@@ -96,15 +118,17 @@ impl From<StyleArg> for Style {
 /// The tiers of the logic solver as values of `--difficulty`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum DifficultyArg {
-    /// A look at two cells, a sign or a full line is enough
+    /// A look at the filled cells and at a sign next to one is enough
     Easy,
     /// Signs have to be combined with the count of a line
     Medium,
-    /// A whole line has to be thought through
+    /// A whole line has to be thought through or, with three hands, a chain
+    /// of signs
     Hard,
     /// A hand has to be tried and followed for a few deductions
     Expert,
-    /// A hand has to be tried and followed for many deductions
+    /// A hand has to be tried and followed for many deductions; made with two
+    /// hands only
     Master,
 }
 
@@ -201,8 +225,9 @@ struct GenerateOutput<'a> {
 /// The reason why a command failed, as it is shown to the user.
 #[derive(Debug)]
 enum CliError {
-    /// The generator refused the request.
-    Generate(GenerateError),
+    /// The generator refused a request for a puzzle of the game with so many
+    /// hands.
+    Generate(Hands, GenerateError),
     /// A file or a stream could not be read or written. The text names it.
     Io(String, io::Error),
     /// The input is not a puzzle. The text names the input.
@@ -224,7 +249,7 @@ enum CliError {
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CliError::Generate(error) => write!(f, "{error}\n{}", offered()),
+            CliError::Generate(hands, error) => write!(f, "{error}\n{}", offered(*hands)),
             CliError::Io(name, error) => write!(f, "{name}: {error}"),
             CliError::Parse(name, error) => write!(f, "{name}: {error}"),
             CliError::Unsupported(unsupported) => unsupported.fmt(f),
@@ -239,17 +264,16 @@ impl fmt::Display for CliError {
     }
 }
 
-/// What `generate` offers, for the message about a request that it does
-/// not serve: a line for every board size with its styles and, for each
-/// style, the difficulties that can be asked for. The command makes puzzles
-/// of the two-hand game only, so the list has no others.
-fn offered() -> String {
+/// What `generate` offers for a game, for the message about a request that it
+/// does not serve: a line for every board size with its styles and, for each
+/// style, the difficulties that can be asked for.
+fn offered(hands: Hands) -> String {
     let mut text = String::from("offered:");
     let mut last = None;
-    let two_hands = capabilities()
+    let of_the_game = capabilities()
         .iter()
-        .filter(|entry| entry.rules.hands == Hands::Two);
-    for entry in two_hands {
+        .filter(|entry| entry.rules.hands == hands);
+    for entry in of_the_game {
         if last == Some(entry.size) {
             text += ";";
         } else {
@@ -285,15 +309,17 @@ fn main() -> ExitCode {
 
 /// Runs `guchopa generate`.
 fn generate(args: &GenerateArgs) -> Result<(), CliError> {
+    let hands = Hands::from(args.hands);
     let style = Style::from(args.style);
     let params = GeneratorParams {
         style,
         difficulty: args.difficulty.map(Difficulty::from),
-        ..GeneratorParams::new(Rules { hands: Hands::Two }, args.size)
+        ..GeneratorParams::new(Rules { hands }, args.size)
     };
+    let refused = |error| CliError::Generate(hands, error);
     // The request is checked before a seed is chosen and announced.
     if !params.is_offered() {
-        return Err(CliError::Generate(GenerateError::Unsupported {
+        return Err(refused(GenerateError::Unsupported {
             rules: params.rules,
             size: params.size,
             style: params.style,
@@ -305,7 +331,7 @@ fn generate(args: &GenerateArgs) -> Result<(), CliError> {
         eprintln!("seed: {seed}");
         seed
     });
-    let generated = generate_seeded(seed, &params).map_err(CliError::Generate)?;
+    let generated = generate_seeded(seed, &params).map_err(refused)?;
     match args.format {
         Format::Text => {
             // Standard output holds the puzzle and nothing else, so that
@@ -519,7 +545,19 @@ mod tests {
         }
     }
 
-    /// What the program offers, as its messages list it.
+    #[test]
+    fn the_values_of_the_hands_option_are_the_numbers_of_hands() {
+        let variants = HandsArg::value_variants();
+        let games = [Hands::Two, Hands::Three];
+        assert_eq!(variants.len(), games.len());
+        for (&variant, hands) in variants.iter().zip(games) {
+            assert_eq!(Hands::from(variant), hands);
+            let value = variant.to_possible_value().unwrap();
+            assert_eq!(value.get_name(), hands.to_string());
+        }
+    }
+
+    /// What the program offers with two hands, as its messages list it.
     const OFFERED: &str = "\
 offered:
   size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
@@ -527,6 +565,14 @@ offered:
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
+
+    /// What it offers with three.
+    const OFFERED_WITH_THREE_HANDS: &str = "\
+offered:
+  size 6: mixed (easy, medium, hard, expert); \
+sign-heavy (easy, medium, hard, expert); classic (easy)
+  size 9: mixed (easy, medium, hard, expert); \
+sign-heavy (easy, medium, hard, expert); classic (easy, hard, expert)";
 
     #[test]
     fn the_values_of_the_difficulty_option_are_the_names_of_the_tiers() {
@@ -540,28 +586,38 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
     }
 
     #[test]
-    fn the_list_of_what_is_offered_has_a_line_for_every_size() {
-        assert_eq!(offered(), OFFERED);
+    fn the_list_of_what_is_offered_has_a_line_for_every_size_of_the_game() {
+        assert_eq!(offered(Hands::Two), OFFERED);
+        assert_eq!(offered(Hands::Three), OFFERED_WITH_THREE_HANDS);
     }
 
     #[test]
     fn error_messages() {
         let two = Rules { hands: Hands::Two };
-        let unsupported = CliError::Generate(GenerateError::Unsupported {
-            rules: two,
-            size: 10,
-            style: Style::Mixed,
-            difficulty: None,
-        });
+        let unsupported = |hands, size| {
+            let rules = Rules { hands };
+            let error = GenerateError::Unsupported {
+                rules,
+                size,
+                style: Style::Mixed,
+                difficulty: None,
+            };
+            CliError::Generate(hands, error).to_string()
+        };
         assert_eq!(
-            unsupported.to_string(),
+            unsupported(Hands::Two, 10),
             format!("puzzles of size 10 with 2 hands are not offered\n{OFFERED}")
         );
-        let unreached = CliError::Generate(GenerateError::TargetNotReached {
+        assert_eq!(
+            unsupported(Hands::Three, 12),
+            format!("puzzles of size 12 with 3 hands are not offered\n{OFFERED_WITH_THREE_HANDS}")
+        );
+        let unreached = GenerateError::TargetNotReached {
             target: Difficulty::Hard,
             attempts: 300,
             ratings: [20, 280, 0, 0, 0],
-        });
+        };
+        let unreached = CliError::Generate(Hands::Two, unreached);
         assert_eq!(
             unreached.to_string(),
             format!("none of 300 puzzles was rated hard (20 easy, 280 medium)\n{OFFERED}")
