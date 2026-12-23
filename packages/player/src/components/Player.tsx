@@ -35,6 +35,7 @@ import {
   revealTarget,
   sameBoard,
   toBoard,
+  type EntryRefusal,
 } from "../state/reducer.js";
 import { handsInPlay, violationMarks, violations } from "../state/rules.js";
 import type { Assists, GameAction, GameState } from "../state/types.js";
@@ -159,18 +160,24 @@ export interface PlayerProps {
   className?: string | undefined;
 }
 
+/**
+ * Tells something in the words of the host. What is on show is kept like this
+ * and not as a text, so that it follows when the host changes the language.
+ */
+type Telling<Told> = (messages: Messages, symbols: SymbolSet) => Told;
+
 /** A line under the buttons that tells what just happened. */
 interface Notice {
   /** Distinguishes two notices with the same text, so both are announced. */
   id: number;
-  text: string;
+  tell: Telling<string>;
   /** It says why a hand cannot be entered, which is true of the selected cell alone. */
   refusal: boolean;
 }
 
 /** The hint in the panel. */
 interface OpenHint {
-  frames: HintFrame[];
+  tell: Telling<HintFrame[]>;
   /** The frame on show. */
   index: number;
   /** What the button of the last frame does: it applies a step or reveals a cell. */
@@ -179,6 +186,8 @@ interface OpenHint {
 
 /** A hint request that takes longer than this says that it is still running. */
 const SEARCH_NOTICE_MS = 600;
+
+const tellSearching: Telling<string> = ({ hints }) => hints.searching;
 
 /** The room that stays free above the board and under an open hint, in CSS pixels. */
 const STAGE_MARGIN = 8;
@@ -387,15 +396,14 @@ function Game({
 
   useEffect(() => {
     if (!searching) return;
-    const text = messages.hints.searching;
     const timer = setTimeout(() => {
-      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal: false }));
+      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, tell: tellSearching, refusal: false }));
     }, SEARCH_NOTICE_MS);
     return () => {
       clearTimeout(timer);
-      setNotice((shown) => (shown?.text === text ? null : shown));
+      setNotice((shown) => (shown?.tell === tellSearching ? null : shown));
     };
-  }, [searching, messages]);
+  }, [searching]);
 
   // A request is given up when the player is unmounted, when an `<Activity>`
   // hides it and when it stops to offer hints: its answer would open and count
@@ -408,12 +416,17 @@ function Game({
     [offersHint],
   );
 
-  const announce = (text: string, refusal = false) => {
-    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal }));
+  const announce = (tell: Telling<string>, refusal = false) => {
+    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, tell, refusal }));
   };
 
-  const refuse = (reason: string) => {
-    announce(reason, true);
+  /** Says why `hand` was not entered, or for `null` why nothing was erased. */
+  const refuse = (reason: EntryRefusal, hand: Hand | null) => {
+    announce(
+      ({ palette }, { hands }) =>
+        palette.refused({ reason, hand: hand === null ? null : hands[hand].label }),
+      true,
+    );
   };
 
   /** Takes back why a hand was refused, once that may no longer be so. */
@@ -465,36 +478,38 @@ function Game({
       case "mistakes": {
         const mistakes = findMistakes(asked).length;
         if (mistakes === 0) {
-          announce(messages.hints.failed);
+          announce(({ hints }) => hints.failed);
           return;
         }
         send({ type: "check" });
-        announce(messages.hints.mistakes(mistakes));
+        announce(({ hints }) => hints.mistakes(mistakes));
         return;
       }
       case "step": {
-        let frames: HintFrame[];
-        try {
-          frames = hintFrames(answer.step, {
+        const { step } = answer;
+        const tell: OpenHint["tell"] = (words, drawings) =>
+          hintFrames(step, {
             puzzle: asked.puzzle,
             cells: asked.cells,
-            symbols,
-            messages,
+            symbols: drawings,
+            messages: words,
           });
+        try {
+          // A step that cannot be explained is not shown at all.
+          tell(messages, symbols);
         } catch {
-          announce(messages.hints.unsupported);
+          announce(({ hints }) => hints.unsupported);
           return;
         }
         // The same step for the same hands is the same hint, opened once more.
         // Another step for them comes after an elimination, which changes notes only.
-        const { step } = answer;
         const known = hinted.current;
         if (known?.cells !== asked.cells || !sameValue(known.step, step)) {
           hinted.current = { cells: asked.cells, step };
           send({ type: "countHint" });
         }
         setNotice(null);
-        setHint({ frames, index: 0, ending: { kind: "apply", actions: answer.step.actions } });
+        setHint({ tell, index: 0, ending: { kind: "apply", actions: step.actions } });
         return;
       }
       case "stuck": {
@@ -503,7 +518,7 @@ function Game({
         if (cell === null) return;
         setNotice(null);
         setHint({
-          frames: [stuckFrame(cell, messages)],
+          tell: (words) => [stuckFrame(cell, words)],
           index: 0,
           ending: { kind: "reveal", cell },
         });
@@ -536,11 +551,8 @@ function Game({
       (error: unknown) => {
         if (request.current !== id) return;
         setSearching(false);
-        announce(
-          engineErrorCode(error) === "unsupported"
-            ? messages.hints.unsupported
-            : messages.hints.failed,
-        );
+        const unsupported = engineErrorCode(error) === "unsupported";
+        announce(({ hints }) => (unsupported ? hints.unsupported : hints.failed));
       },
     );
   };
@@ -561,7 +573,7 @@ function Game({
     }
     const hand = handAt(next.cells, cell);
     if (hand !== null) {
-      announce(messages.hints.revealed({ cell, hand: symbols.hands[hand].label }));
+      announce(({ hints }, { hands }) => hints.revealed({ cell, hand: hands[hand].label }));
     }
   };
 
@@ -587,7 +599,7 @@ function Game({
       event.preventDefault();
       if (event.repeat) return;
       setNoting(!noting);
-      announce(messages.palette.notesSwitched(!noting));
+      announce(({ palette }) => palette.notesSwitched(!noting));
       return;
     }
     if (event.key === "Escape" && hint !== null) {
@@ -612,9 +624,7 @@ function Game({
     // As with the buttons of the palette, a hand that cannot be entered is told why.
     if (toggles && sameBoard(next, state)) {
       const reason = entryRefusal(next, action.hand, noting);
-      if (reason !== null) {
-        refuse(messages.palette.refused({ reason, hand: symbols.hands[action.hand].label }));
-      }
+      if (reason !== null) refuse(reason, action.hand);
     }
   };
 
@@ -625,12 +635,17 @@ function Game({
   };
 
   const handleCheck = () => {
-    const next = run({ type: "check" });
-    announce(messages.checkResult(next.flagged.length));
+    const mistakes = run({ type: "check" }).flagged.length;
+    announce((words) => words.checkResult(mistakes));
   };
 
   const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
-  const frame = hint?.frames[hint.index];
+  const tellHint = hint?.tell;
+  const frames = useMemo(
+    () => tellHint?.(messages, symbols) ?? null,
+    [tellHint, messages, symbols],
+  );
+  const frame = frames?.[hint?.index ?? 0];
 
   return (
     <Root
@@ -706,7 +721,7 @@ function Game({
         {offersHint && (
           <HintPanel
             ref={panel}
-            frames={hint?.frames ?? null}
+            frames={frames}
             index={hint?.index ?? 0}
             applyLabel={hint?.ending.kind === "reveal" ? messages.hints.reveal : undefined}
             symbols={symbols}
@@ -781,7 +796,7 @@ function Game({
       >
         {solved
           ? messages.solvedAnnouncement
-          : notice !== null && <span key={notice.id}>{notice.text}</span>}
+          : notice !== null && <span key={notice.id}>{notice.tell(messages, symbols)}</span>}
       </p>
       {resetting && (
         <ConfirmDialog

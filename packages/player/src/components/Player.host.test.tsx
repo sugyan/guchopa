@@ -4,9 +4,11 @@ import { Activity, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type { Engine, Hand, Hint } from "../engine/types.js";
+import { japaneseMessages } from "../messages-ja.js";
 import { handsOf, shownNotes } from "../state/notes.js";
 import { createGame, gameReducer } from "../state/reducer.js";
 import type { GameAction } from "../state/types.js";
+import { japaneseHandSymbols } from "../symbols/hands.js";
 import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
 import { sampleSteps } from "../testing/steps.js";
@@ -490,6 +492,88 @@ describe("assist", () => {
     await answer(step);
     expect(news()).toEqual([]);
     expect(hintIsOpen()).toBe(false);
+  });
+});
+
+describe("messages and symbols", () => {
+  const japanese = { messages: japaneseMessages, symbols: japaneseHandSymbols };
+
+  function status(): HTMLElement {
+    return screen.getByRole("status");
+  }
+
+  it("can change while a hint is open, which stays at its frame", async () => {
+    const engine = createFixtureEngine({ steps: [sampleSteps.pair] });
+    const { user, player, news, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    const panel = await screen.findByRole("region", { name: "Hint" });
+    await user.click(button("Next"));
+    expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be rock.");
+    news();
+    rerender(player(japanese));
+    expect(panel).toHaveAccessibleName("ヒント");
+    expect(panel).toHaveTextContent("だから、3・6列目のマスはグーに決まります。");
+    expect(panel).not.toHaveTextContent(/[a-z]/i);
+    expect(news()).toEqual([]);
+    await user.click(button("反映"));
+    expect(news().map((action) => action !== "asked" && action.type)).toEqual(["applyHint"]);
+  });
+
+  it("can change while a cell is offered that no step fills", async () => {
+    const engine = { hint: () => Promise.resolve<Hint>({ kind: "stuck" }) };
+    const { user, player, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    const panel = await screen.findByRole("region", { name: "Hint" });
+    rerender(player(japanese));
+    expect(panel).toHaveTextContent("ヒントはありません");
+    expect(panel).not.toHaveTextContent(/[a-z]/i);
+    await user.click(button("答えを見る"));
+    expect(status()).toHaveTextContent("1行1列のマスの答えはグーです。");
+    rerender(player());
+    expect(status()).toHaveTextContent("Revealed: the cell in row 1, column 1 is rock.");
+  });
+
+  it("can change what the player has just said", async () => {
+    const { user, player, rerender } = setup(threeSignsHard6);
+    const said: string[] = [];
+    const both = () => {
+      for (const props of [{}, japanese]) {
+        rerender(player(props));
+        said.push(status().textContent);
+      }
+      rerender(player());
+    };
+    await user.click(button("Rock"));
+    both();
+    await user.click(toggle("Notes"));
+    await user.keyboard("n");
+    both();
+    await user.click(button("Check"));
+    both();
+    expect(said).toEqual([
+      "Select a cell first.",
+      "先にマスを選んでください。",
+      "Notes are off: a hand fills the cell.",
+      "メモをオフにしました。手はマスに入ります。",
+      "No mistakes so far.",
+      "いまのところ、間違いはありません。",
+    ]);
+  });
+
+  it("can change while the player looks for a hint", async () => {
+    vi.useFakeTimers();
+    const { engine, answer } = waiting();
+    const { player, rerender } = setup(easy6, { engine });
+    fireEvent.click(button("Hint"));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(status()).toHaveTextContent("Looking for a hint…");
+    rerender(player(japanese));
+    expect(status()).toHaveTextContent("ヒントを探しています…");
+    await answer(step);
+    expect(status()).toBeEmptyDOMElement();
+    expect(screen.getByRole("region", { name: "ヒント" })).toBeInTheDocument();
   });
 });
 

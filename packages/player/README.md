@@ -447,9 +447,10 @@ import { japaneseHandSymbols, japaneseMessages, Player } from "guchopa-player";
 />;
 ```
 
-`PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. The
-components do not mark their texts with a language, so the host sets the attribute `lang` on the
-page or on an element around them.
+`PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. A host may
+change them at any time: the game goes on, and an open hint stays at its frame and is told in the
+other language. The components do not mark their texts with a language, so the host sets the
+attribute `lang` on the page or on an element around them.
 
 For a further language, a host writes `Messages` and a `SymbolSet` with the names of the hands.
 
