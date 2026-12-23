@@ -231,7 +231,7 @@ fn the_quick_report_on_three_hands_has_every_table() {
         rows(what_ifs),
         [may_try, may_try, may_try, short, followed, 4 * sizes]
     );
-    let played = 2 * (easy + medium) + hard;
+    let played = 2 * (easy + medium + hard);
     assert_eq!(rows(comfort), [played, played, 2 * lines]);
     assert_eq!(rows(texture), [lines + easy + medium + hard + expert]);
     assert_eq!(rows(hints), [hard + expert, 3 * expert]);
@@ -259,6 +259,14 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let today = format!("`short_chain` {short}");
     let short_ones = column(&limits.tables[4], &today, every);
     assert_eq!(short_ones, reached(Difficulty::Expert));
+
+    // With comfort, the givens of a puzzle open three cells or more, also
+    // those of a hard one.
+    let least = column(&comfort.tables[0], "Least", |row| row[3] == "with");
+    assert_eq!(least.len(), easy + medium + hard);
+    for least in least {
+        assert!(least.parse::<u32>().expect("a number") >= 3, "{least}");
+    }
 
     // The hints of the solver never leave the way of the rating.
     let on_the_path = column(&hints.tables[0], "Notes: as rated", every);

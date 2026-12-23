@@ -14,9 +14,7 @@ use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, StepCounts};
 
 use crate::games::{ENTRIES, Followed, Start, follow, follow_with_entries};
 use crate::limits::{Limit, limits};
-use crate::making::{
-    Demands, attempt, attempt_with, generated, generated_without_comfort, minimal, rating,
-};
+use crate::making::{Demands, attempt, attempt_with, generated, generated_with, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
@@ -196,11 +194,12 @@ pub struct Hinted {
 pub struct Comfort {
     /// The request.
     pub request: GeneratorParams,
-    /// The puzzles of the removal that does not ask for comfort. For a hard
+    /// The puzzles of a removal that does not ask for comfort. For a hard
     /// puzzle that is the one of the generator.
     pub without: Vec<Played>,
-    /// The puzzles of the generator where it asks for comfort.
-    pub with: Option<Vec<Played>>,
+    /// The puzzles of a removal that asks for it. For an easy and for a
+    /// medium puzzle that is the one of the generator.
+    pub with: Vec<Played>,
 }
 
 /// A puzzle that was played in random orders.
@@ -472,15 +471,15 @@ impl Samples<'_> {
         let rules = self.scope.rules;
         let mut groups = Vec::new();
         for request in self.requests() {
-            // Whether the puzzles are made with the comfort, where the
-            // generator asks for it, and without.
-            let kinds: &[bool] = match (request.difficulty, rules.hands) {
-                (Some(Difficulty::Easy | Difficulty::Medium), _) => &[false, true],
-                (Some(Difficulty::Hard), Hands::Three) => &[false],
-                _ => &[],
+            let is_looked_at = match request.difficulty {
+                Some(Difficulty::Easy | Difficulty::Medium) => true,
+                Some(Difficulty::Hard) => rules.hands == Hands::Three,
+                _ => false,
             };
-            let seeds = amounts.played.at(request.size);
-            groups.extend(kinds.iter().map(|&comfort| ((request, comfort), seeds)));
+            if is_looked_at {
+                let seeds = amounts.played.at(request.size);
+                groups.extend([false, true].map(|comfort| ((request, comfort), seeds)));
+            }
         }
         let results = per_seed(
             self.scope.threads,
@@ -489,10 +488,15 @@ impl Samples<'_> {
             |&(request, comfort), seed| {
                 let GeneratorParams { size, style, .. } = request;
                 let cap = request.difficulty.expect("the request has a difficulty");
-                let made = if comfort {
+                let of_the_generator = Demands::of_the_generator(rules, cap);
+                let demands = Demands {
+                    comfort,
+                    ..of_the_generator
+                };
+                let made = if demands == of_the_generator {
                     generated(seed, &request)
                 } else {
-                    generated_without_comfort(seed, rules, size, style, cap)
+                    generated_with(seed, rules, size, style, &demands)
                 }?;
                 Some(Played {
                     first_attempt: made.attempts == 1,
@@ -507,11 +511,11 @@ impl Samples<'_> {
             played.collect::<Vec<Played>>()
         });
         groups
-            .chunk_by(|((a, _), _), ((b, _), _)| a == b)
+            .chunks_exact(2)
             .map(|kinds| Comfort {
                 request: kinds[0].0.0,
                 without: results.next().expect("a result for every group"),
-                with: (kinds.len() > 1).then(|| results.next().expect("a result for every group")),
+                with: results.next().expect("a result for every group"),
             })
             .collect()
     }
@@ -537,10 +541,7 @@ impl Samples<'_> {
                     limit.set(&mut demands);
                 }
                 let puzzle = attempt_with(seed, rules, size, style, &demands);
-                let rater = LogicSolver::new(LogicConfig {
-                    max_tier: Difficulty::Master,
-                    ..demands.config
-                });
+                let rater = demands.rater();
                 let is_reached = rating(&rater, &puzzle) == Some(difficulty);
                 is_reached.then(|| {
                     let counts = rater.count_steps(&puzzle);

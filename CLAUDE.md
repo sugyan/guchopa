@@ -607,10 +607,10 @@ itself.
 - `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
 - `src/limits.rs`: `Limit`, a limit of the solver or of the removal with a value, and the other
   values of the limits that the minimal puzzles are rated with.
-- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal without the comfort
-  condition or with other limits (`Demands`). That removal is written a second time here, on the
-  public parts of the generator, so that the generator needs no switch for a measurement; the
-  tests hold it to `reduce_within` in both games.
+- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal with other limits, without
+  the comfort condition or with it under a cap that does not ask for it (`Demands`). That removal is
+  written a second time here, on the public parts of the generator, so that the generator needs no
+  switch for a measurement; the tests hold it to `reduce_within` in both games.
 - `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
   width of the boards, and random orders of play. Both go from board to board with `Position`,
   which carries the marks of the three-hand game along.

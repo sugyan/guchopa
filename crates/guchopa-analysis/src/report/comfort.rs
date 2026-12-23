@@ -1,4 +1,5 @@
-//! What the comfort condition does to the easy and the medium puzzles.
+//! What the comfort condition does to the easy and the medium puzzles, and
+//! with three hands what it would do to the hard ones.
 
 use guchopa_core::Hands;
 use guchopa_solver::logic::Difficulty;
@@ -31,11 +32,7 @@ pub fn part(samples: &Samples<'_>) -> String {
     let mut orders = Table::new(numbers(&met));
     let mut stuck = 0;
     for comfort in samples.comfort() {
-        let kinds = match &comfort.with {
-            Some(with) => vec![(&comfort.without, "without"), (with, "with")],
-            None => vec![(&comfort.without, NOTHING)],
-        };
-        for (played, with) in kinds {
+        for (played, with) in [(&comfort.without, "without"), (&comfort.with, "with")] {
             let puzzles = played.len() as u64;
             let sum = |number: &dyn Fn(&Played) -> u64| played.iter().map(number).sum::<u64>();
             let mut row = request_cells(&comfort.request);
@@ -71,8 +68,9 @@ pub fn part(samples: &Samples<'_>) -> String {
             " and the number of such boards on an average order",
         ),
         Hands::Three => (
-            " The generator asks for nothing of this kind when it makes a hard puzzle, so the \
-             lines for hard puzzles have a dash and are about the puzzles that it makes.",
+            " Of a hard puzzle the generator asks nothing of this kind. There the lines *without* \
+             are about the puzzles that it makes, and the lines *with* about a removal that asks \
+             for it with the techniques up to the hard tier.",
             "does something to",
             " the number of such boards on an average order, and their share of all boards with \
              two or more empty cells",

@@ -74,7 +74,7 @@ mod tests {
     use guchopa_generator::Style;
 
     use super::*;
-    use crate::making::{THREE, TWO, attempt, generated_without_comfort};
+    use crate::making::{Demands, THREE, TWO, attempt, attempt_with};
 
     #[test]
     fn the_orders_of_a_seed_are_the_same_every_time() {
@@ -91,12 +91,15 @@ mod tests {
     #[test]
     fn comfort_takes_bottlenecks_away() {
         let (mut with, mut without) = (0, 0);
+        let demands = Demands {
+            comfort: false,
+            ..Demands::of_the_generator(TWO, Difficulty::Easy)
+        };
         for seed in 0..10 {
             let puzzle = attempt(seed, TWO, 6, Style::SignHeavy, Difficulty::Easy);
             with += Orders::play(&puzzle, Difficulty::Easy, 4, seed).bottlenecks;
-            let made = generated_without_comfort(seed, TWO, 6, Style::SignHeavy, Difficulty::Easy)
-                .expect("every attempt is easy");
-            without += Orders::play(&made.puzzle, Difficulty::Easy, 4, seed).bottlenecks;
+            let puzzle = attempt_with(seed, TWO, 6, Style::SignHeavy, &demands);
+            without += Orders::play(&puzzle, Difficulty::Easy, 4, seed).bottlenecks;
         }
         assert!(2 * with < without, "{with} with, {without} without");
     }
