@@ -5,7 +5,6 @@ use guchopa_solver::logic::{Difficulty, Technique};
 
 use super::{NOT_OFFERED, first_seed};
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
-use crate::profile::rung;
 use crate::samples::{Generated, Samples};
 
 /// Makes the part of the report.
@@ -69,16 +68,15 @@ impl Group<'_> {
 
     /// The use of a technique: `1.23 (45.6 %)`.
     fn cell(&self, technique: Technique) -> String {
-        let rung = rung(technique);
         let sum = |number: &dyn Fn(&Generated) -> u64| -> u64 {
             self.made.iter().map(|made| number(made)).sum()
         };
-        let steps = sum(&|made| made.sum(|profile| profile.steps[rung]));
+        let steps = sum(&|made| made.sum(|profile| profile.steps_by(technique)));
         if steps == 0 {
             return String::from(NOTHING);
         }
         let puzzles = sum(&Generated::count);
-        let used = sum(&|made| made.having(|profile| profile.steps[rung] > 0));
+        let used = sum(&|made| made.having(|profile| profile.steps_by(technique) > 0));
         format!("{} ({})", mean(steps, puzzles), percent(used, puzzles))
     }
 }

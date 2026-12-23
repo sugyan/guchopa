@@ -4,8 +4,8 @@ The measurements behind the difficulty tiers of guchopa logic puzzles: how often
 reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
 chains of a what-if are, and what the comfort condition is worth. The program is made for the
 development of the generator and the solver. Nothing depends on it, and it changes nothing about
-the puzzles. It measures the two-hand game and, with `--hands 3`, what the capability table of the
-[three-hand game](#three-hands) rests on.
+the puzzles. It describes puzzles of both games. Its report is about the two-hand game and, with
+`--hands 3`, about what the capability table of the [three-hand game](#three-hands) rests on.
 
 | Command | What it does |
 |---|---|
@@ -123,8 +123,8 @@ guchopa-analysis puzzle [FILE]
 Reads a puzzle in the text format of `guchopa-core` from a file, or from standard input, and
 prints what the report averages over many puzzles for this one: the line of the table on
 texture, the steps of every technique, and every what-if step with its chain, one deduction on a
-line. The puzzle has to have exactly one solution, and a puzzle of the three-hand game is refused.
-In the chains, `r3c5=P` is a paper in the third row and the fifth column.
+line. It takes puzzles of both games. The puzzle has to have exactly one solution. In the chains,
+`r3c5=P` is a paper in the third row and the fifth column, and `r3c5!=P` says that there is none.
 
 This puzzle comes from
 `guchopa generate --size 4 --seed 3 --difficulty expert`:
@@ -164,18 +164,54 @@ Step 1 is a `what-if-short`: r1c2=R fails after 3 deductions in 2 rounds, so r1c
 - contradiction: rock three times in a row in column 1, from row 2 to row 4
 ```
 
+With three hands a what-if rules the assumed hand out, and one that ends where nothing is left has a
+length of one more than its deductions. This puzzle has one of either such end:
+
+```text
+hands=3
++-------------+
+| P . . . S P |
+|             |
+| P . R . . . |
+|   = =       |
+| . . . . . . |
+| v       =   |
+| . . . . . . |
+|             |
+| . .<. . . . |
+|       =     |
+| . . . . S . |
++-------------+
+```
+
+```text
+Step 12 is a `what-if-short`: r2c6=P fails after 2 deductions in 1 round, so r2c6!=P. What it ends in counts one more: the length is 3.
+
+- round 1, `last-hand`: r2c4=S
+- round 1, `linked-last-place`: r3c4=P
+- contradiction: no hand is left for a cell: r5c4!=R r5c4!=P r5c4!=S
+
+Step 14 is a `what-if-short`: r3c2=P fails after 2 deductions in 1 round, so r3c2!=P. What it ends in counts one more: the length is 3.
+
+- round 1, `sign`: r2c2=P
+- round 1, `last-place`: r3c4=S r3c6=S
+- contradiction: row 5 holds scissors 0 times and has too few places for more: r5c2!=S r5c3!=S r5c4!=S r5c6!=S
+```
+
 ## What the words mean
 
 - An *attempt* is one round of the generator: a full board, and the removal of its clues under the
   difficulty that was asked for as the *cap*. It *reaches* the difficulty when the solver rates
   the puzzle with it. `generate` makes attempts until one does.
-- An *instance* is one place on a board where a technique of a single line applies, with all the
-  cells that it fills: what a player sees as one deduction.
-- The *width* of a board is the number of cells that at least one instance fills. A board with two
-  or more empty cells leaves a *single place to look* when all of its instances fill the same
-  cells.
+- An *instance* is one place on a board where a technique other than the what-if applies, with all
+  the cells that it fills or, with three hands, in which it rules a hand out: what a player sees as
+  one deduction.
+- The *width* of a board is the number of cells to which at least one instance does something. A
+  board with two or more empty cells leaves a *single place to look* when all of its instances do
+  something to the same cells.
 - The *length* of a chain is the number of its deductions. A deduction counts once, however many
-  cells it fills.
+  cells it fills. With three hands a chain that ends in a cell without a hand, or in a line without
+  enough places for one, is one longer.
 
 ## The rule of the capability table
 
@@ -208,5 +244,5 @@ gives the reasons for the rule.
 The removal of the generator asks for comfort under the caps `easy` and `medium` and has no switch
 to turn that off. The puzzles without it come from a removal of this crate, which makes the same
 tests but this one, on the same boards and with the same random numbers. The tests compare it with
-the removal of the generator: under the other caps the two give the same puzzles, and under these
-two they do as soon as the condition is added.
+the removal of the generator, in both games: under the other caps the two give the same puzzles, and
+under these two they do as soon as the condition is added.

@@ -279,8 +279,6 @@ enum AnalysisError {
     /// A part of the report is not made for the game with this number of
     /// hands.
     Part(Part, Hands),
-    /// The puzzle belongs to a game that the program does not describe.
-    UnsupportedGame(Hands),
     /// The puzzle contradicts itself.
     NoSolution,
     /// The puzzle has at least two solutions.
@@ -304,9 +302,6 @@ impl fmt::Display for AnalysisError {
                     f,
                     "the part {part} is not made with {hands} hands yet; the parts are {served}"
                 )
-            }
-            AnalysisError::UnsupportedGame(hands) => {
-                write!(f, "puzzles with {hands} hands are not supported yet")
             }
             AnalysisError::NoSolution => f.write_str("the puzzle has no solution"),
             AnalysisError::ManySolutions => f.write_str("the puzzle has more than one solution"),
@@ -358,12 +353,6 @@ fn puzzle(args: &PuzzleArgs) -> Result<(), AnalysisError> {
     let puzzle: Puzzle = text
         .parse()
         .map_err(|error| AnalysisError::Parse(name, error))?;
-    // The description goes by the techniques of the two-hand game, whatever
-    // the solver knows.
-    let hands = puzzle.rules().hands;
-    if hands != Hands::Two {
-        return Err(AnalysisError::UnsupportedGame(hands));
-    }
     // The logic solver cannot tell a puzzle with several solutions from one
     // that is too hard for it.
     match ExactSolver::new().uniqueness(&puzzle) {

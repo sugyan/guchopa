@@ -3,13 +3,14 @@
 
 use guchopa_core::{Cell, Edge, Hands, Puzzle, Rules, Solution};
 use guchopa_generator::{
-    Draw, GameRng, GeneratorParams, MAX_ATTEMPTS, Style, generate_seeded, reduce, reduce_within,
-    sample_solution,
+    Draw, GameRng, GeneratorParams, MAX_ATTEMPTS, MAX_WHAT_IF_STEPS, Style, generate_seeded,
+    reduce, reduce_within, sample_solution,
 };
 use guchopa_solver::ExactSolver;
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Technique};
 
 /// The rules of the two-hand game.
+#[cfg(test)]
 pub const TWO: Rules = Rules { hands: Hands::Two };
 
 /// The rules of the three-hand game.
@@ -83,48 +84,73 @@ pub fn generated(seed: u64, params: &GeneratorParams) -> Option<Made> {
     })
 }
 
-/// The puzzle of the two-hand game that the generator would make of `seed`
-/// if it did not ask its easy and its medium puzzles to be comfortable:
-/// attempts like those of `generate`, with [`reduce_without_comfort`] as the
-/// removal.
+/// What a removal asks of a puzzle besides its single solution: that the
+/// logic solver solves it within some limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Demands {
+    /// The limits of the solver. Its highest tier is the cap of the removal.
+    pub config: LogicConfig,
+    /// How many steps of `what-if-short` the solver may take, or `None` for
+    /// any number.
+    pub what_ifs: Option<u32>,
+}
+
+impl Demands {
+    /// What `reduce_within` asks for in a game under the cap `cap`, but for
+    /// the comfort.
+    pub fn of_the_generator(rules: Rules, cap: Difficulty) -> Demands {
+        let few_what_ifs = rules.hands == Hands::Three && cap == Difficulty::Expert;
+        Demands {
+            config: capped(cap).config(),
+            what_ifs: few_what_ifs.then_some(MAX_WHAT_IF_STEPS),
+        }
+    }
+
+    /// Whether `solver`, which has the limits of `config`, solves the puzzle
+    /// with few enough what-ifs.
+    fn are_met(&self, solver: &LogicSolver, puzzle: &Puzzle) -> bool {
+        let counts = match self.what_ifs {
+            None => solver.count_steps(puzzle),
+            Some(most) => solver.count_steps_up_to(puzzle, Technique::WhatIfShort, most),
+        };
+        counts.expect("the solver knows both games").solved
+    }
+}
+
+/// The puzzle that the generator would make of `seed` for a request if it did
+/// not ask its easy and its medium puzzles to be comfortable: attempts like
+/// those of `generate`, with [`reduce_with`] as the removal.
 pub fn generated_without_comfort(
     seed: u64,
+    rules: Rules,
     size: u8,
     style: Style,
     difficulty: Difficulty,
 ) -> Option<Made> {
     let rater = LogicSolver::default();
+    let demands = Demands::of_the_generator(rules, difficulty);
     let mut rng = GameRng::new(seed);
     (1..=MAX_ATTEMPTS).find_map(|attempts| {
-        let solution = full_board(&mut rng, TWO, size);
-        let puzzle = reduce_without_comfort(&mut rng, &solution, style, difficulty);
+        let solution = full_board(&mut rng, rules, size);
+        let puzzle = reduce_with(&mut rng, &solution, style, &demands);
         (rating(&rater, &puzzle) == Some(difficulty)).then_some(Made { puzzle, attempts })
     })
 }
 
-/// The removal of `reduce_within` with its first two tests alone: one
-/// solution, and a solution within reach of the techniques up to
-/// `max_tier`.
+/// The removal of `reduce_within` without its test of the comfort.
 ///
-/// `reduce_within` also asks for comfort under the caps easy and medium,
-/// and what that does to the puzzles can only be measured against the
-/// removal without it. That removal has no use outside of this
-/// measurement, so it is written here, out of the public parts of the
-/// generator, rather than as a choice that the generator would have to
-/// offer. The order of the clues and the random numbers are those of
-/// `reduce_within`: the tests hold the two to each other, under the caps
-/// without comfort as they are and under the others with the condition
-/// added here.
-fn reduce_without_comfort(
-    rng: &mut GameRng,
-    solution: &Solution,
-    style: Style,
-    max_tier: Difficulty,
-) -> Puzzle {
+/// What the comfort does to the puzzles can only be measured against the
+/// removal without it. That removal has no use outside of this measurement,
+/// so it is written here, out of the public parts of the generator, rather
+/// than as a choice that the generator would have to offer. The order of the
+/// clues and the random numbers are those of `reduce_within`: the tests hold
+/// the two to each other, under the caps without comfort as they are and
+/// under the others with the condition added here.
+fn reduce_with(rng: &mut GameRng, solution: &Solution, style: Style, demands: &Demands) -> Puzzle {
     let exact = ExactSolver::new();
-    let logic = capped(max_tier);
+    let logic = LogicSolver::new(demands.config);
     reduce_while(rng, solution, style, |puzzle| {
-        exact.count(puzzle, 2) == 1 && logic.solvable(puzzle) == Ok(true)
+        exact.count(puzzle, 2) == 1 && demands.are_met(&logic, puzzle)
     })
 }
 
@@ -197,19 +223,26 @@ mod tests {
         rating(&LogicSolver::default(), puzzle)
     }
 
-    /// The sizes of the comparisons, with the number of seeds of each.
-    const SEEDS: [(u8, u64); 3] = [(4, 12), (6, 6), (8, 1)];
+    /// The boards of the comparisons, with the number of seeds of each.
+    const SEEDS: [(Rules, u8, u64); 5] = [
+        (TWO, 4, 12),
+        (TWO, 6, 6),
+        (TWO, 8, 1),
+        (THREE, 6, 4),
+        (THREE, 9, 1),
+    ];
 
     #[test]
     fn the_removal_without_comfort_is_that_of_the_generator_where_it_asks_for_none() {
-        for (size, seeds) in SEEDS {
+        for (rules, size, seeds) in SEEDS {
             for style in Style::ALL {
                 for cap in [Difficulty::Hard, Difficulty::Expert, Difficulty::Master] {
+                    let demands = Demands::of_the_generator(rules, cap);
                     for seed in 0..seeds {
                         let mut rng = GameRng::new(seed);
-                        let solution = full_board(&mut rng, TWO, size);
+                        let solution = full_board(&mut rng, rules, size);
                         let mut same = rng.clone();
-                        let plain = reduce_without_comfort(&mut rng, &solution, style, cap);
+                        let plain = reduce_with(&mut rng, &solution, style, &demands);
                         let puzzle = reduce_within(&mut same, &solution, style, cap).unwrap();
                         assert_eq!(plain, puzzle, "size {size}, {style}, {cap}, seed {seed}");
                         // Both leave the generator at the same place, so
@@ -224,37 +257,38 @@ mod tests {
     #[test]
     fn the_removal_without_comfort_lacks_the_comfort_and_nothing_else() {
         let exact = ExactSolver::new();
-        let mut without = 0;
-        for (size, seeds) in SEEDS {
+        let mut without = [0; 2];
+        for (rules, size, seeds) in SEEDS {
             for style in Style::ALL {
                 for cap in [Difficulty::Easy, Difficulty::Medium] {
+                    let demands = Demands::of_the_generator(rules, cap);
                     let logic = capped(cap);
                     for seed in 0..seeds {
                         let context = format!("size {size}, {style}, {cap}, seed {seed}");
                         let mut rng = GameRng::new(seed);
-                        let solution = full_board(&mut rng, TWO, size);
+                        let solution = full_board(&mut rng, rules, size);
                         let start = rng.clone();
 
                         // With the condition added, it is the removal of
                         // the generator.
                         let added = reduce_while(&mut rng, &solution, style, |puzzle| {
                             exact.count(puzzle, 2) == 1
-                                && logic.solvable(puzzle) == Ok(true)
+                                && demands.are_met(&logic, puzzle)
                                 && logic.comfortable(puzzle) == Ok(true)
                         });
                         let puzzle = reduce_within(&mut start.clone(), &solution, style, cap);
                         assert_eq!(Ok(added), puzzle, "{context}");
 
-                        let plain =
-                            reduce_without_comfort(&mut start.clone(), &solution, style, cap);
+                        let plain = reduce_with(&mut start.clone(), &solution, style, &demands);
                         assert_eq!(exact.count(&plain, 2), 1, "{context}");
                         assert_eq!(logic.solvable(&plain), Ok(true), "{context}");
-                        without += u32::from(logic.comfortable(&plain) == Ok(false));
+                        let game = usize::from(rules == THREE);
+                        without[game] += u32::from(logic.comfortable(&plain) == Ok(false));
                     }
                 }
             }
         }
-        assert!(without > 20, "{without} puzzles are not comfortable");
+        assert!(without[0] > 20 && without[1] > 5, "{without:?}");
     }
 
     #[test]
@@ -289,7 +323,7 @@ mod tests {
     fn a_request_without_comfort_repeats_its_attempts_until_the_rating_fits() {
         let mut most = 0;
         for seed in 0..12 {
-            let made = generated_without_comfort(seed, 6, Style::Classic, Difficulty::Medium)
+            let made = generated_without_comfort(seed, TWO, 6, Style::Classic, Difficulty::Medium)
                 .expect("medium is within reach");
             assert_eq!(rated(&made.puzzle), Some(Difficulty::Medium));
             most = most.max(made.attempts);
@@ -301,7 +335,7 @@ mod tests {
                 difficulty: Some(Difficulty::Hard),
                 ..GeneratorParams::new(TWO, 6)
             };
-            let made = generated_without_comfort(seed, 6, Style::SignHeavy, Difficulty::Hard);
+            let made = generated_without_comfort(seed, TWO, 6, Style::SignHeavy, Difficulty::Hard);
             assert_eq!(made, generated(seed, &hard), "seed {seed}");
         }
         assert!(most > 1);

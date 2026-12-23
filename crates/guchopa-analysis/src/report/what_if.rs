@@ -57,10 +57,10 @@ pub fn part(samples: &Samples<'_>) -> String {
         let all = || chains_of(made);
         let mut row = request_cells(&made.request);
         row.push(all().count().to_string());
-        let long = all().filter(|chain| chain.length() > u64::from(limits.short_chain));
+        let long = all().filter(|chain| chain.length > u64::from(limits.short_chain));
         row.push(percent(long.count() as u64, all().count() as u64));
         row.extend(lengths.clone().map(|length| {
-            let count = all().filter(|chain| chain.length() == length).count();
+            let count = all().filter(|chain| chain.length == length).count();
             count.to_string()
         }));
         chains.row(row);
@@ -70,12 +70,9 @@ pub fn part(samples: &Samples<'_>) -> String {
         let or_nothing = |number: Option<u64>| {
             number.map_or_else(|| String::from(NOTHING), |number| number.to_string())
         };
-        let most = made
-            .puzzles
-            .iter()
-            .map(|(_, profile)| profile.chains.len() as u64);
+        let most = made.profiles().map(|profile| profile.chains.len() as u64);
         row.push(or_nothing(most.max()));
-        row.push(or_nothing(all().map(Chain::length).max()));
+        row.push(or_nothing(all().map(|chain| chain.length).max()));
         for number in 0..=COUNTED {
             let having = made.having(|profile| profile.chains.len() == number);
             row.push(percent(having, made.count()));
@@ -159,7 +156,7 @@ fn beside_a_line(requests: &[&Generated], max_completions: u8) -> String {
 
 /// The chains of the what-if steps in the puzzles of a request.
 fn chains_of(made: &Generated) -> impl Iterator<Item = &Chain> {
-    made.puzzles.iter().flat_map(|(_, profile)| &profile.chains)
+    made.profiles().flat_map(|profile| &profile.chains)
 }
 
 /// Two tables on the deductions of the chains, with a column for every
@@ -187,7 +184,7 @@ fn inside(requests: &[&Generated], long_chain: u8) -> String {
     for length in 1..=u64::from(long_chain) {
         let mut row = vec![length.to_string()];
         row.extend(chains.iter().map(|chains| {
-            let filled = chains.iter().filter(|chain| chain.length() == length);
+            let filled = chains.iter().filter(|chain| chain.length == length);
             let filled: Vec<u64> = filled.map(|chain| chain.cells).collect();
             match (filled.iter().min(), filled.iter().max()) {
                 (Some(least), Some(most)) => {

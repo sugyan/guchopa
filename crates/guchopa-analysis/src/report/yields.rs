@@ -8,7 +8,7 @@ use guchopa_solver::logic::{Difficulty, LogicConfig, Technique};
 use super::{first_seed, request_cells, yes_or_no};
 use crate::markdown::{Align, NOTHING, Table, board, enumerated, mean, percent, wrapped};
 use crate::rule::{SHARE, is_enough, is_held_back};
-use crate::samples::{Attempts, Samples, Tries};
+use crate::samples::{Attempts, Generated, Samples};
 
 /// Makes the part of the report.
 pub fn part(samples: &Samples<'_>) -> String {
@@ -29,14 +29,16 @@ pub fn part(samples: &Samples<'_>) -> String {
     ]);
     let mut table = Table::new(columns);
     let all = samples.attempts();
-    let tries = samples.tries();
+    let generated = samples.generated();
     for attempts in all {
         let mut row = request_cells(&attempts.request);
         row.push(percent(attempts.reached(), attempts.all()));
         row.extend(attempts.rated.map(|count| count.to_string()));
         row.push(yes_or_no(is_enough(attempts.reached(), attempts.all())));
         row.push(yes_or_no(attempts.request.is_offered()));
-        let made = tries.iter().find(|made| made.request == attempts.request);
+        let made = generated
+            .iter()
+            .find(|made| made.request == attempts.request);
         row.extend(made.map_or_else(|| [NOTHING; 2].map(String::from), attempts_of));
         table.row(row);
     }
@@ -67,7 +69,7 @@ pub fn part(samples: &Samples<'_>) -> String {
     let mut part = format!("### Yield of every difficulty\n\n{text}\n{table}");
     part.push('\n');
     part += &wrapped(&agreement(all));
-    if let Some(failures) = failures(&tries) {
+    if let Some(failures) = failures(generated) {
         part.push('\n');
         part += &wrapped(&failures);
     }
@@ -127,10 +129,11 @@ fn masters(all: &[Attempts], hands: Hands) -> String {
 }
 
 /// The mean and the largest number of attempts of `generate`.
-fn attempts_of(made: &Tries) -> [String; 2] {
-    let most = made.attempts.iter().max();
+fn attempts_of(made: &Generated) -> [String; 2] {
+    let attempts = made.puzzles.iter().map(|puzzle| puzzle.attempts);
+    let most = attempts.clone().max();
     [
-        mean(made.attempts.iter().sum(), made.puzzles()),
+        mean(attempts.sum(), made.count()),
         most.map_or_else(|| String::from(NOTHING), |most| most.to_string()),
     ]
 }
@@ -205,12 +208,12 @@ pub fn name_of(request: &GeneratorParams) -> String {
 }
 
 /// The requests that ran out of attempts, in words, if there are any.
-fn failures(all: &[Tries]) -> Option<String> {
+fn failures(all: &[Generated]) -> Option<String> {
     let failed: Vec<String> = all
         .iter()
-        .filter(|made| made.puzzles() < made.seeds)
+        .filter(|made| made.count() < made.seeds)
         .map(|made| {
-            let (failed, seeds) = (made.seeds - made.puzzles(), made.seeds);
+            let (failed, seeds) = (made.seeds - made.count(), made.seeds);
             format!("{} ({failed} of {seeds})", name_of(&made.request))
         })
         .collect();

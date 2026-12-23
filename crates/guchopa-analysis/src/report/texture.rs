@@ -1,6 +1,8 @@
 //! What a puzzle of each difficulty is like: its clues, its steps and the
 //! places to look on the way.
 
+use guchopa_core::{Hands, Rules};
+
 use super::{first_seed, request_cells, shown};
 use crate::markdown::{Align, NOTHING, Table, mean, wrapped};
 use crate::profile::Profile;
@@ -9,7 +11,7 @@ use crate::samples::{Generated, Samples};
 /// Makes the part of the report.
 pub fn part(samples: &Samples<'_>) -> String {
     let scope = samples.scope;
-    let mut table = table(["Size", "Style", "Difficulty"]);
+    let mut table = table(scope.rules, ["Size", "Style", "Difficulty"]);
     for made in samples.generated() {
         let mut row = request_cells(&made.request);
         row.extend(cells(made));
@@ -33,30 +35,21 @@ pub fn part(samples: &Samples<'_>) -> String {
 }
 
 /// The table without a row. `names` are the columns in front of the
-/// numbers.
-pub fn table<const N: usize>(names: [&str; N]) -> Table {
-    let names = names.map(|name| (name, Align::Left));
-    let numbers = [
-        "Givens",
-        "Signs",
-        "Steps",
-        "Of the tier",
-        "Width: givens",
-        "All boards",
-        "Smallest",
-        "Single places",
-    ];
-    Table::new(
-        names
-            .into_iter()
-            .chain(numbers.map(|name| (name, Align::Right))),
-    )
+/// numbers. Only the three-hand game has steps that fill no cell.
+pub fn table<const N: usize>(rules: Rules, names: [&str; N]) -> Table {
+    let mut numbers = vec!["Givens", "Signs", "Steps", "Of the tier"];
+    if rules.hands == Hands::Three {
+        numbers.push("Ruling out");
+    }
+    numbers.extend(["Width: givens", "All boards", "Smallest", "Single places"]);
+    let names = names.map(|name| (name, Align::Left)).into_iter();
+    Table::new(names.chain(numbers.into_iter().map(|name| (name, Align::Right))))
 }
 
 /// The numbers of a row.
 fn cells(made: &Generated) -> Vec<String> {
     let range = |number: &dyn Fn(&Profile) -> u64| {
-        let all = made.puzzles.iter().map(|(_, profile)| number(profile));
+        let all = made.profiles().map(number);
         let (Some(least), Some(most)) = (all.clone().min(), all.clone().max()) else {
             return String::from(NOTHING);
         };

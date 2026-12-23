@@ -2,28 +2,22 @@
 
 use std::collections::BTreeSet;
 
-use guchopa_core::{Cell, Grid, Puzzle};
+use guchopa_core::{Cell, Grid, Hands, Puzzle, Rules};
 use guchopa_solver::logic::{
-    Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, chain_length, deductions,
+    Action, Contradiction, Difficulty, Excluded, LogicConfig, LogicSolver, Marks, Reason, Step,
+    Technique, chain_length, deductions,
 };
 
-use crate::making::{TWO, capped};
+use crate::making::capped;
 
-/// The number of techniques.
-pub const TECHNIQUES: usize = Technique::LADDER.len();
-
-/// The place of a technique on the ladder of the two-hand game, from 0 on.
-/// The type has the techniques of the three-hand game as well, so its own
-/// numbers are not these places.
-///
-/// # Panics
-///
-/// Panics if the technique belongs to the three-hand game alone.
-pub fn rung(technique: Technique) -> usize {
-    Technique::LADDER
-        .into_iter()
-        .position(|listed| listed == technique)
-        .expect("a technique of the two-hand game")
+/// The techniques of a game in the order in which the solver tries them.
+/// The type has the techniques of the other game as well, so a table goes
+/// over this list and not over all of them.
+pub fn ladder(rules: Rules) -> &'static [Technique] {
+    match rules.hands {
+        Hands::Two => &Technique::LADDER,
+        Hands::Three => &Technique::THREE_HAND_LADDER,
+    }
 }
 
 /// The measurements of one puzzle.
@@ -35,9 +29,9 @@ pub struct Profile {
     pub givens: u64,
     /// The signs.
     pub signs: u64,
-    /// The steps of each technique, in the order of the ladder. For a
-    /// puzzle that the solver gives up, these are the steps up to there.
-    pub steps: [u64; TECHNIQUES],
+    /// The steps of the solver, in their order. For a puzzle that the solver
+    /// gives up, these are the steps up to there.
+    pub steps: Vec<Taken>,
     /// The chain of every what-if step, in the order of the steps.
     pub chains: Vec<Chain>,
     /// How many places to look the boards on the way have.
@@ -48,23 +42,77 @@ pub struct Profile {
     pub comfortable: bool,
 }
 
+/// What the tables need to know of a step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    /// The technique.
+    pub technique: Technique,
+    /// The number of cells that the step fills.
+    pub fills: usize,
+    /// The number of hands that the step rules out in cells that it leaves
+    /// empty. Only the three-hand game has such steps.
+    pub rules_out: usize,
+    /// The largest number of signs that an exclusion of a `last-hand` or a
+    /// `last-place` in any of its forms looks through, and 0 for any other
+    /// technique.
+    pub reach: usize,
+}
+
+impl Taken {
+    /// Looks at a step.
+    pub fn of(step: &Step) -> Taken {
+        let fills = |action: &&Action| matches!(action, Action::Place { .. });
+        let fills = step.actions.iter().filter(fills).count();
+        Taken {
+            technique: step.technique,
+            fills,
+            rules_out: step.actions.len() - fills,
+            reach: reach_of(&step.reason),
+        }
+    }
+}
+
 /// The chain of a what-if step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chain {
+    /// The length by which the limits of the solver go. It is the number of
+    /// the deductions, and with three hands one more for some ends.
+    pub length: u64,
     /// The technique of every deduction, in the order of the chain.
     pub deductions: Vec<Technique>,
     /// The number of cells that the deductions fill.
     pub cells: u64,
-    /// Whether a single line of the board forces a cell all the same. The
-    /// line then has more completions than a `line-enumeration` lists, or
-    /// the solver would not have come to a what-if.
+    /// What the chain ends in.
+    pub end: End,
+    /// Whether a single line of the board has something to say all the same:
+    /// with two hands that it forces a cell. The line then has more
+    /// completions, or with three hands more ways to put a hand into it,
+    /// than a step lists, or the solver would not have come to a what-if.
     pub line_decides: bool,
 }
 
-impl Chain {
-    /// The length of the chain, which is the number of its deductions.
-    pub fn length(&self) -> u64 {
-        self.deductions.len() as u64
+/// The kind of a contradiction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// Different hands for one cell.
+    Conflict,
+    /// A broken rule.
+    Rule,
+    /// A cell that cannot hold any hand, with three hands.
+    NoHand,
+    /// A line without enough places for a hand, with three hands.
+    NoPlace,
+}
+
+impl End {
+    /// The kind of a contradiction.
+    fn of(contradiction: &Contradiction) -> End {
+        match contradiction {
+            Contradiction::Conflict { .. } => End::Conflict,
+            Contradiction::Rule { .. } => End::Rule,
+            Contradiction::NoHand { .. } => End::NoHand,
+            Contradiction::NoPlace { .. } => End::NoPlace,
+        }
     }
 }
 
@@ -75,79 +123,86 @@ pub struct Path {
     /// The number of these boards.
     pub boards: u64,
     /// The sum of their widths. The *width* of a board is the number of
-    /// cells that at least one instance of a technique of a line fills,
-    /// for the techniques up to the rating of the puzzle. It is zero where
-    /// only a what-if goes on.
+    /// cells to which at least one instance does something, for the
+    /// techniques up to the rating of the puzzle and without the what-if. It
+    /// is zero where only a what-if goes on.
     pub widths: u64,
     /// The width of the givens.
     pub first: u64,
     /// The smallest width.
     pub least: u64,
-    /// The boards with a single place to look: every instance fills the
-    /// same cells, and there is one.
+    /// The boards with a single place to look: every instance does something
+    /// to the same cells, and there is one.
     pub single: u64,
 }
 
 impl Profile {
-    /// Measures a puzzle of the two-hand game.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the puzzle is one of the three-hand game.
+    /// Measures a puzzle of either game.
     pub fn of(puzzle: &Puzzle) -> Profile {
-        // The solver serves both games, and they share the technique `sign`.
-        assert_eq!(puzzle.rules(), TWO, "a puzzle of the two-hand game");
         let result = LogicSolver::default()
             .solve_with_difficulty(puzzle)
-            .expect("a puzzle of the two-hand game");
-        let mut profile = Profile {
-            rating: result.difficulty,
-            givens: puzzle.givens().count() as u64,
-            signs: puzzle.signs().count() as u64,
-            steps: [0; TECHNIQUES],
-            chains: Vec::new(),
-            path: Path::along(puzzle, result.difficulty, &result.steps),
-            comfortable: capped(result.difficulty.unwrap_or(Difficulty::Master))
-                .comfortable(puzzle)
-                .expect("a puzzle of the two-hand game"),
-        };
-        // The techniques of a line with the largest limit there is.
+            .expect("the solver knows both games");
+        // The techniques of a board as it is with the largest limits there
+        // are on what a step lists.
         let any_number = LogicSolver::new(LogicConfig {
             max_tier: Difficulty::Hard,
             max_completions: u8::MAX,
+            max_fits: u8::MAX,
             ..LogicConfig::default()
         });
-        let mut placed = puzzle.givens().clone();
+        let mut chains = Vec::new();
+        let mut position = Position::new(puzzle);
         for step in &result.steps {
-            profile.steps[rung(step.technique)] += 1;
-            if let Reason::WhatIf { chain, .. } = &step.reason {
-                profile.chains.push(Chain {
+            if let Reason::WhatIf {
+                chain,
+                contradiction,
+                ..
+            } = &step.reason
+            {
+                chains.push(Chain {
+                    length: chain_length(chain, contradiction) as u64,
                     deductions: deductions(chain)
                         .map(|deduction| technique_of(&deduction[0].reason))
                         .collect(),
                     cells: chain.len() as u64,
-                    line_decides: !instances(&any_number, puzzle, &placed).is_empty(),
+                    end: End::of(contradiction),
+                    line_decides: !position.instances(&any_number).is_empty(),
                 });
             }
-            apply(&mut placed, step);
+            position.apply(step);
         }
-        profile
+        Profile {
+            rating: result.difficulty,
+            givens: puzzle.givens().count() as u64,
+            signs: puzzle.signs().count() as u64,
+            steps: result.steps.iter().map(Taken::of).collect(),
+            chains,
+            path: Path::along(puzzle, result.difficulty, &result.steps),
+            comfortable: capped(result.difficulty.unwrap_or(Difficulty::Master))
+                .comfortable(puzzle)
+                .expect("the solver knows both games"),
+        }
     }
 
     /// The number of steps.
     pub fn all_steps(&self) -> u64 {
-        self.steps.iter().sum()
+        self.steps.len() as u64
+    }
+
+    /// The number of steps of a technique.
+    pub fn steps_by(&self, technique: Technique) -> u64 {
+        self.steps_with(|step| step.technique == technique)
     }
 
     /// The number of steps by the techniques of the tier that the puzzle
     /// is rated with.
     pub fn steps_of_the_tier(&self) -> u64 {
-        let tiers = Technique::LADDER.map(|technique| Some(technique.difficulty()));
-        let steps = tiers.iter().zip(&self.steps);
-        steps
-            .filter(|&(&tier, _)| tier == self.rating)
-            .map(|(_, &steps)| steps)
-            .sum()
+        self.steps_with(|step| Some(step.technique.difficulty()) == self.rating)
+    }
+
+    /// The number of steps that have a property.
+    pub fn steps_with(&self, property: impl Fn(&Taken) -> bool) -> u64 {
+        self.steps.iter().filter(|&step| property(step)).count() as u64
     }
 }
 
@@ -155,11 +210,11 @@ impl Path {
     /// Follows `steps` from the givens of `puzzle`.
     fn along(puzzle: &Puzzle, rating: Option<Difficulty>, steps: &[Step]) -> Path {
         let solver = capped(rating.unwrap_or(Difficulty::Master));
-        let mut placed = puzzle.givens().clone();
+        let mut position = Position::new(puzzle);
         let mut path = Path::default();
         for step in steps {
-            if empty_cells(&placed) >= 2 {
-                let places = places(&instances(&solver, puzzle, &placed));
+            if position.empty_cells() >= 2 {
+                let places = places(&position.instances(&solver));
                 let width = width(&places);
                 if path.boards == 0 {
                     (path.first, path.least) = (width, width);
@@ -169,9 +224,54 @@ impl Path {
                 path.least = path.least.min(width);
                 path.single += u64::from(places.len() == 1);
             }
-            apply(&mut placed, step);
+            position.apply(step);
         }
         path
+    }
+}
+
+/// A board on the way through a puzzle: its filled cells and, with three
+/// hands, what earlier steps have ruled out in the empty ones.
+#[derive(Debug, Clone)]
+pub struct Position<'a> {
+    puzzle: &'a Puzzle,
+    /// The filled cells.
+    placed: Grid,
+    /// The hands that are ruled out. There are none with two hands.
+    marks: Marks,
+}
+
+impl<'a> Position<'a> {
+    /// The board that a puzzle starts with.
+    pub fn new(puzzle: &'a Puzzle) -> Position<'a> {
+        Position {
+            puzzle,
+            placed: puzzle.givens().clone(),
+            marks: Marks::new(puzzle.size()),
+        }
+    }
+
+    /// The number of cells that nobody has filled.
+    pub fn empty_cells(&self) -> usize {
+        Cell::count(self.placed.size()) - self.placed.count()
+    }
+
+    /// Does what a step says.
+    pub fn apply(&mut self, step: &Step) {
+        for action in &step.actions {
+            if let Action::Place { cell, hand } = *action {
+                self.placed.set(cell, Some(hand));
+            }
+        }
+        self.marks.record(step);
+    }
+
+    /// The instances of the techniques that conclude from the board as it is,
+    /// in the order of the solver: all but the what-if.
+    pub fn instances(&self, solver: &LogicSolver) -> Vec<Step> {
+        solver
+            .instances_with_marks(self.puzzle, &self.placed, &self.marks)
+            .expect("the solver knows both games")
     }
 }
 
@@ -189,13 +289,24 @@ pub fn chain_lengths(steps: &[Step]) -> Vec<usize> {
     lengths.collect()
 }
 
+/// The largest number of signs that an exclusion of a `last-hand` or a
+/// `last-place` looks through, and 0 for any other reason.
+fn reach_of(reason: &Reason) -> usize {
+    let excluded: &[Excluded] = match reason {
+        Reason::LastHand { excluded, .. } => excluded,
+        Reason::LastPlace { blocked, .. } => blocked,
+        _ => &[],
+    };
+    let reaches = excluded.iter().map(|excluded| excluded.why.reach());
+    reaches.max().unwrap_or(0)
+}
+
 /// The technique whose reason `reason` is. The two what-if techniques
 /// share one; a deduction of a chain is never of that kind.
-///
-/// # Panics
-///
-/// Panics if the reason belongs to the three-hand game alone.
 pub fn technique_of(reason: &Reason) -> Technique {
+    // The three forms of a technique of the three-hand game differ in how far
+    // the exclusions of the reason reach.
+    let form = |forms: [Technique; 3]| forms[reach_of(reason).min(2)];
     match reason {
         Reason::Pair { .. } => Technique::Pair,
         Reason::Sandwich { .. } => Technique::Sandwich,
@@ -209,37 +320,25 @@ pub fn technique_of(reason: &Reason) -> Technique {
         Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
+        Reason::LastHand { .. } => form([
+            Technique::LastHand,
+            Technique::LinkedLastHand,
+            Technique::ChainedLastHand,
+        ]),
+        Reason::LastPlace { .. } => form([
+            Technique::LastPlace,
+            Technique::LinkedLastPlace,
+            Technique::ChainedLastPlace,
+        ]),
+        Reason::LineCount { .. } => Technique::LineCount,
+        Reason::HandFit { .. } => Technique::HandFit,
+        Reason::LineFit { .. } => Technique::LineFit,
         Reason::WhatIf { .. } => Technique::WhatIfShort,
-        Reason::LastHand { .. }
-        | Reason::LastPlace { .. }
-        | Reason::LineCount { .. }
-        | Reason::HandFit { .. }
-        | Reason::LineFit { .. } => panic!("a reason of the three-hand game"),
     }
 }
 
-/// The number of cells of a board that nobody has filled.
-pub fn empty_cells(placed: &Grid) -> usize {
-    usize::from(placed.size()) * usize::from(placed.size()) - placed.count()
-}
-
-/// Fills the cells of a step.
-pub fn apply(placed: &mut Grid, step: &Step) {
-    for action in &step.actions {
-        placed.set(action.cell(), Some(action.hand()));
-    }
-}
-
-/// The instances of the techniques of a line on a board, in the order of
-/// the solver.
-pub fn instances(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid) -> Vec<Step> {
-    solver
-        .instances(puzzle, placed)
-        .expect("a puzzle of the two-hand game")
-}
-
-/// The places to look on a board: the sets of cells that its instances
-/// fill, each set once.
+/// The places to look on a board: the sets of cells to which its instances do
+/// something, each set once.
 pub fn places(instances: &[Step]) -> BTreeSet<BTreeSet<Cell>> {
     let cells = |step: &Step| step.actions.iter().map(|action| action.cell()).collect();
     instances.iter().map(cells).collect()
@@ -253,10 +352,9 @@ pub fn width(places: &BTreeSet<BTreeSet<Cell>>) -> u64 {
 #[cfg(test)]
 mod tests {
     use guchopa_generator::{GeneratorParams, Style};
-    use guchopa_solver::logic::Contradiction;
 
     use super::*;
-    use crate::making::{THREE, attempt, generated};
+    use crate::making::{THREE, TWO, attempt, generated};
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")
@@ -291,69 +389,110 @@ mod tests {
 
     #[test]
     fn the_numbers_of_a_puzzle_fit_together() {
-        let mut chains = 0;
-        for size in [4, 6] {
+        for (rules, size, seeds) in [(TWO, 4, 15), (TWO, 6, 15), (THREE, 6, 8)] {
+            let mut chains = 0;
             for style in Style::ALL {
-                for seed in 0..15 {
-                    let puzzle = attempt(seed, TWO, size, style, Difficulty::Master);
+                for seed in 0..seeds {
+                    let puzzle = attempt(seed, rules, size, style, Difficulty::Master);
                     let profile = Profile::of(&puzzle);
                     let context = format!("size {size}, {style}, seed {seed}:\n{puzzle}");
-                    let whatifs = profile.steps[12] + profile.steps[13];
-                    assert_eq!(whatifs, profile.chains.len() as u64, "{context}");
-                    let short = profile.chains.iter().filter(|chain| chain.length() <= 4);
-                    assert_eq!(profile.steps[12], short.count() as u64, "{context}");
+                    let [short, long] = [Technique::WhatIfShort, Technique::WhatIfLong]
+                        .map(|technique| profile.steps_by(technique));
+                    let what_ifs = short + long;
+                    assert_eq!(what_ifs, profile.chains.len() as u64, "{context}");
+                    let limit = u64::from(LogicConfig::default().short_chain);
+                    let within = profile.chains.iter().filter(|chain| chain.length <= limit);
+                    assert_eq!(short, within.count() as u64, "{context}");
                     for chain in &profile.chains {
+                        let deductions = chain.deductions.len() as u64;
+                        let nothing_left = matches!(chain.end, End::NoHand | End::NoPlace);
+                        let length = deductions + u64::from(nothing_left);
+                        assert_eq!(chain.length, length, "{context}");
                         // A deduction of a chain fills a cell or more.
-                        assert!(chain.cells >= chain.length(), "{context}");
+                        assert!(chain.cells >= deductions, "{context}");
                         let mut techniques = chain.deductions.iter();
                         assert!(techniques.all(|technique| technique.is_followed()));
-                        // The limit on the completions leaves nothing to a
-                        // what-if on the boards of these two sizes.
-                        assert!(!chain.line_decides, "{context}");
+                        if rules == TWO {
+                            assert!(!nothing_left, "{context}");
+                            // The limit on the completions leaves nothing to
+                            // a what-if on the boards of these two sizes.
+                            assert!(!chain.line_decides, "{context}");
+                        }
                     }
                     assert!(profile.steps_of_the_tier() >= 1, "{context}");
+                    let steps = ladder(rules).iter();
+                    let steps = steps.map(|&technique| profile.steps_by(technique));
+                    assert_eq!(steps.sum::<u64>(), profile.all_steps(), "{context}");
+                    // The steps fill the board.
+                    let filled: usize = profile.steps.iter().map(|step| step.fills).sum();
+                    let empty = Cell::count(size) - puzzle.givens().count();
+                    assert_eq!(filled, empty, "{context}");
 
                     let path = &profile.path;
                     assert!(path.boards <= profile.all_steps(), "{context}");
                     assert!(path.least <= path.first, "{context}");
                     assert!(path.least * path.boards <= path.widths, "{context}");
                     // Only a board where a what-if goes on has no place.
-                    assert_eq!(path.least == 0, whatifs > 0, "{context}");
+                    assert_eq!(path.least == 0, what_ifs > 0, "{context}");
                     chains += profile.chains.len();
                 }
             }
+            assert!(size == 4 || chains > 10, "{chains} what-if steps");
         }
-        assert!(chains > 10, "{chains} what-if steps");
     }
 
     #[test]
-    fn a_chain_of_three_hands_is_one_longer_where_nothing_is_left() {
+    fn a_step_of_three_hands_fills_cells_or_rules_hands_out() {
+        let mut only_out = 0;
+        for seed in 0..8 {
+            let puzzle = attempt(seed, THREE, 6, Style::SignHeavy, Difficulty::Expert);
+            for step in &Profile::of(&puzzle).steps {
+                let Taken {
+                    technique,
+                    fills,
+                    rules_out,
+                    reach,
+                } = *step;
+                let context = format!("seed {seed}: {step:?}");
+                match technique {
+                    Technique::WhatIfShort => assert_eq!((fills, rules_out), (0, 1), "{context}"),
+                    Technique::LineCount | Technique::HandFit | Technique::LineFit => {
+                        assert!(fills + rules_out > 0, "{context}");
+                        only_out += u32::from(fills == 0);
+                    }
+                    _ => assert!(fills > 0 && rules_out == 0, "{context}"),
+                }
+                // The names of the forms say how far the exclusions reach.
+                let expected = match technique {
+                    Technique::LinkedLastHand | Technique::LinkedLastPlace => 1..=1,
+                    Technique::ChainedLastHand | Technique::ChainedLastPlace => 2..=usize::MAX,
+                    _ => 0..=0,
+                };
+                assert!(expected.contains(&reach), "{context}");
+            }
+        }
+        assert!(only_out > 0);
+    }
+
+    #[test]
+    fn a_what_if_of_three_hands_is_one_longer_where_nothing_is_left() {
         // A puzzle whose longest chain has four deductions and is a long one
         // all the same.
         let puzzle = attempt(4, THREE, 6, Style::SignHeavy, Difficulty::Master);
-        let result = LogicSolver::default()
-            .solve_with_difficulty(&puzzle)
-            .expect("the solver knows both games");
-        assert_eq!(result.difficulty, Some(Difficulty::Master));
-        let chains = result.steps.iter().filter_map(|step| match &step.reason {
-            Reason::WhatIf {
-                chain,
-                contradiction,
-                ..
-            } => {
-                let nothing_left = matches!(
-                    contradiction,
-                    Contradiction::NoHand { .. } | Contradiction::NoPlace { .. }
-                );
-                Some((deductions(chain).count(), usize::from(nothing_left)))
-            }
-            _ => None,
-        });
-        let chains: Vec<(usize, usize)> = chains.collect();
-        let lengths: Vec<usize> = chains.iter().map(|(count, more)| count + more).collect();
-        assert_eq!(chain_lengths(&result.steps), lengths);
+        let profile = Profile::of(&puzzle);
+        assert_eq!(profile.rating, Some(Difficulty::Master));
+        let longest = profile.chains.iter().max_by_key(|chain| chain.length);
+        let longest = longest.expect("a master puzzle has a what-if");
         let short = usize::from(LogicConfig::default().short_chain);
-        assert_eq!(chains.iter().max(), Some(&(short, 1)));
+        assert_eq!(longest.deductions.len(), short);
+        assert_eq!(longest.length, short as u64 + 1);
+        assert!(matches!(longest.end, End::NoHand | End::NoPlace));
+
+        // The lengths alone are the same ones.
+        let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+        let lengths = chain_lengths(&result.expect("the solver knows both games").steps);
+        let all = profile.chains.iter().map(|chain| chain.length as usize);
+        assert_eq!(lengths, all.collect::<Vec<usize>>());
     }
 
     #[test]
@@ -413,7 +552,7 @@ mod tests {
             | . . . . . . |
             +-------------+",
         );
-        let found = instances(&capped(Difficulty::Easy), &puzzle, puzzle.givens());
+        let found = Position::new(&puzzle).instances(&capped(Difficulty::Easy));
         assert_eq!(found.len(), 2, "{found:?}");
         let places = places(&found);
         assert_eq!(places.len(), 1);
