@@ -979,7 +979,7 @@ more to say here. (What is said of a row holds for a column as well.)
 | `long_chain`, the border between master and unrated | a length of 12 | the same | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1) |
 | `max_completions` of a `line-fit` and `max_fits` of a `hand-fit` | 3 each | the same | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1), [What-ifs](#what-ifs-1) |
 | `MAX_WHAT_IF_STEPS`, the what-ifs in an expert puzzle that is made | at most 3 on the way of the solver | `lib.rs` of the generator | [the argument](#at-most-three-what-ifs), [Ratings under other limits](#ratings-under-other-limits-1) |
-| Comfort | asked of a puzzle that is requested as easy or medium, and not of a hard one | `logic/three/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort-1); it does not carry the decision for [hard puzzles with many signs](#comfort-with-three-hands) |
+| Comfort | asked of a puzzle that is requested as easy or medium, and of no harder one | `logic/three/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort-1); it does not carry the decision for [hard puzzles with many signs](#comfort-with-three-hands) |
 | Master puzzles | rated and explained, never made | `capability.rs` of the generator | [the argument](#why-no-master-puzzle-is-made), [Ratings under other limits](#ratings-under-other-limits-1) |
 | The signs of a puzzle that is made | `=`, `<` and `>`, never an `x` | `puzzle.rs` of the core | [an argument](#why-no-puzzle-that-is-made-has-an-x), no table |
 | What is offered | the capability table, with a rule as its reason | `capability.rs` of the generator | [the rule](#the-rule-with-three-hands), [Yield](#yield-of-every-difficulty-1), [Times](#times-1) |
@@ -1065,8 +1065,8 @@ and no column goes on. At 6x6 it is rare, with 1.2 % of the what-ifs and 6.0 % w
 
 A what-if of this game takes one hand away from one cell, so a spot can take several of them.
 Without a limit on their number the removal goes as far as it can. An expert puzzle of 6x6 with
-mixed clues would then need 4.32 what-ifs on average and at most 16, and one of 9x9 would need 7.83
-and at most 27. More than five would be in 30.0 % of the puzzles at 6x6 and in 64.0 % at 9x9. The
+mixed clues would then need 4.32 what-ifs on average and up to 16, and one of 9x9 would need 7.83
+and up to 27. More than five would be in 30.0 % of the puzzles at 6x6 and in 64.0 % at 9x9. The
 fourth what-if is no harder idea than the first one, only more of the same. So the removal keeps a
 clue when the solver would need a fourth one without it.
 

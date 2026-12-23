@@ -700,9 +700,10 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
 The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches each
 difficulty and the time per puzzle, which are the two numbers of the rule behind the capability
 table, the numbers of clues and the attempts of every request, and what the comfort condition does.
-For the three-hand game it measures the two numbers of the rule. Run it after a change to the
-removal, to the ladder of the logic solver or to one of its limits. A line on which the rule and the
-table disagree is something to report and to decide, not something to fix in the table on the spot:
+With `--hands 3` it does so for the three-hand game, and also shows what the generator would make
+with other limits. Run it after a change to the removal, to the ladder of the logic solver or to one
+of its limits. A line on which the rule and the table disagree is something to report and to
+decide, not something to fix in the table on the spot:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times
