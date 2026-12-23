@@ -355,10 +355,10 @@ This goes for both games.
 You choose what the puzzle starts with. The names are those of the app; the name in brackets is
 the one that links and the command-line tool use.
 
-- **Mixed** (`mixed`): some hands and some signs. On the smallest board it happens now and then
-  that no sign is left.
+- **Mixed** (`mixed`): some hands and some signs. On a board of 4x4 it happens now and then that no
+  sign is left.
 - **Mostly signs** (`sign-heavy`): many signs and hardly any hands. Nearly always there is a
-  single hand. An easy puzzle now and then has two.
+  single hand. An easy puzzle now and then has two, and with three hands a medium one can as well.
 - **Hands only** (`classic`): no signs at all, and more hands.
 
 ## The five difficulties
@@ -448,9 +448,9 @@ Some combinations are missing, each for a reason. With two hands:
 
 With three hands:
 
-- **No master puzzles.** They would be easy to make. But on average, one of 6x6 would make you ask
-  "what if?" eight or nine times, and one of 9x9 about sixteen times. That is a lot of work, so the
-  game leaves them out.
+- **No master puzzles.** With signs they would be easy to make. But on average, one of 6x6 would make
+  you ask "what if?" eight or nine times, and one of 9x9 more than sixteen times. That is a lot of
+  work, so the game leaves them out. With hands only they are rare anyway.
 - **No medium puzzles with hands only.** What makes a puzzle medium is a look through a sign, and
   here there is none.
 - **Hands only is easy at 6x6.** Harder ones exist, but among thousands of puzzles not one came up.
