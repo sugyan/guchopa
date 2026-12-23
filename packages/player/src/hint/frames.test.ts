@@ -1,6 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { deductionsOf } from "../engine/deductions.js";
-import type { Action, Cell, Hand, Implication, Line, Step } from "../engine/types.js";
+import type {
+  Action,
+  Cell,
+  Contradiction,
+  Excluded,
+  Hand,
+  Implication,
+  Line,
+  Reason,
+  Step,
+  TwoHandTechnique,
+} from "../engine/types.js";
 import { sameValue } from "../engine/equal.js";
 import { defaultMessages } from "../messages.js";
 import { cellKey, edgeEnds, handAt, lineCells } from "../state/geometry.js";
@@ -12,7 +23,8 @@ import { reordered } from "../testing/reorder.js";
 import { allSampleSteps, sampleSteps, type SampleStep } from "../testing/steps.js";
 import { parseGrid } from "../testing/text.js";
 import { verifyImplication } from "../testing/verify-step.js";
-import { hasHints, hintFrames, stuckFrame, type HintFrame, type HintPiece } from "./frames.js";
+import type { HintFrame, HintPiece } from "./frame.js";
+import { hintFrames, stuckFrame } from "./frames.js";
 
 function framesOf(sample: SampleStep, step: Step = sample.step): HintFrame[] {
   return hintFrames(step, {
@@ -33,7 +45,10 @@ function texts(frame: HintFrame): string[] {
       case "list":
         return piece.items;
       case "completions":
+      case "fits":
         return piece.rows.map((row) => row.label);
+      case "units":
+        return piece.units.flatMap(({ ways }) => ways.map((way) => way.label));
     }
   });
 }
@@ -105,7 +120,8 @@ function shown(sample: SampleStep, frame: HintFrame): (Hand | null)[][] {
 describe("every hint", () => {
   test.each(allSampleSteps)("$name starts with a nudge that keeps the answer back", (sample) => {
     const [nudge] = framesOf(sample);
-    const { name, description } = defaultMessages.hints.technique[sample.step.technique];
+    const technique = sample.step.technique as TwoHandTechnique;
+    const { name, description } = defaultMessages.hints.technique[technique];
     expect(nudge?.kind).toBe("nudge");
     expect(nudge?.title).toBe(name);
     expect(texts(defined(nudge))[0]).toBe(description);
@@ -350,6 +366,8 @@ describe("simple steps", () => {
   test.each(allSampleSteps)("$name names nothing twice in a list of a highlight", (sample) => {
     for (const frame of framesOf(sample)) {
       for (const [list, entries] of Object.entries(frame.highlight)) {
+        // The assumed cell is one cell and no list.
+        if (!Array.isArray(entries)) continue;
         const keys = (entries as readonly unknown[]).map((entry) => JSON.stringify(entry));
         expect(new Set(keys).size, `${frame.title}, ${list}`).toBe(keys.length);
       }
@@ -449,10 +467,17 @@ describe("what-if steps", () => {
         "contradiction",
         "conclusion",
       ]);
-      expect(frames[0]?.highlight).toEqual({ cells: [reason.cell] });
+      // The assumed cell is told from the cells that the chain fills, in every frame.
+      const assumed = reason.cell;
+      for (const frame of frames) expect(frame.highlight.assumed).toEqual(assumed);
+      expect(frames[0]?.highlight).toEqual({ cells: [reason.cell], assumed });
 
       const assumption: Action = { kind: "place", cell: reason.cell, hand: reason.assumed };
-      expect(frames[1]?.highlight).toEqual({ targets: [reason.cell], ghosts: [assumption] });
+      expect(frames[1]?.highlight).toEqual({
+        targets: [reason.cell],
+        ghosts: [assumption],
+        assumed,
+      });
 
       moves.forEach((implications, index) => {
         const frame = defined(frames[index + 2]);
@@ -558,6 +583,7 @@ describe("what-if steps", () => {
       expect(conclusion?.highlight).toEqual({
         targets: [reason.cell],
         ghosts: sample.step.actions,
+        assumed,
       });
     },
   );
@@ -773,6 +799,7 @@ describe("what-if steps", () => {
     expect(contradiction?.marks).toEqual({ cells: [at(2, 1)], edges: [] });
     expect(contradiction?.highlight).toEqual({
       ghosts: [{ kind: "place", cell: at(1, 1), hand: 0 }],
+      assumed: at(1, 1),
     });
   });
 
@@ -1182,24 +1209,6 @@ describe("names and limits", () => {
     ]);
   });
 
-  test("hasHints tells which games are covered", () => {
-    expect(hasHints({ hands: 2 })).toBe(true);
-    expect(hasHints({ hands: 3 })).toBe(false);
-  });
-
-  test("the three-hand game has no hints", () => {
-    const { puzzle } = fixtures.threeHands6;
-    const { step } = sampleSteps.pair;
-    expect(() =>
-      hintFrames(step, {
-        puzzle,
-        cells: puzzle.givens,
-        symbols: handSymbols,
-        messages: defaultMessages,
-      }),
-    ).toThrow("guchopa: hints do not cover the three-hand game");
-  });
-
   test("eliminations and win signs are rejected, not explained wrongly", () => {
     const { pair, sign } = sampleSteps;
     const eliminating: Step = {
@@ -1211,6 +1220,62 @@ describe("names and limits", () => {
     if (sign.step.reason.kind !== "sign") throw new Error("not a sign");
     const winning: Step = { ...sign.step, reason: { ...sign.step.reason, sign: "first-wins" } };
     expect(() => framesOf(sign, winning)).toThrow("guchopa: hints do not cover win signs");
+  });
+
+  describe("what belongs to the three-hand game is rejected, not explained wrongly", () => {
+    const { pair, whatIfTriple } = sampleSteps;
+    const line = { row: 2 };
+    const out = (hand: Hand): Excluded => ({ cell: at(2, 2), hand, why: { kind: "noted" } });
+    const reasons: Reason[] = [
+      { kind: "last-hand", cell: at(2, 2), hand: 0, excluded: [out(1), out(2)] },
+      { kind: "last-place", line, hand: 0, cells: [], blocked: [out(0)] },
+      { kind: "line-count", line, hand: 0, need: 1, cells: [], units: [] },
+      { kind: "hand-fit", line, hand: 0, need: 1, cells: [], units: [], fits: [] },
+      { kind: "line-fit", line, total: 0, completions: [], excluded: [] },
+    ];
+
+    test.each(reasons)("the reason $kind", (reason) => {
+      expect(() => framesOf(pair, { ...pair.step, reason })).toThrow(
+        `guchopa: hints do not cover the reason ${reason.kind}`,
+      );
+    });
+
+    test("such a reason inside a what-if", () => {
+      const step = structuredClone(whatIfTriple.step);
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      defined(step.reason.chain[0]).reason = defined(reasons[0]);
+      expect(() => framesOf(whatIfTriple, step)).toThrow(
+        "guchopa: hints do not cover the reason last-hand",
+      );
+    });
+
+    test.each([
+      { kind: "no-hand", cell: at(2, 2), excluded: [out(0), out(1), out(2)] },
+      { kind: "no-place", line, hand: 0, cells: [], blocked: [out(0)] },
+    ] satisfies Contradiction[])("the contradiction $kind", (contradiction) => {
+      const step = structuredClone(whatIfTriple.step);
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      step.reason.contradiction = contradiction;
+      expect(() => framesOf(whatIfTriple, step)).toThrow(
+        `guchopa: hints do not cover the contradiction ${contradiction.kind}`,
+      );
+    });
+
+    test("a technique without a name in the messages", () => {
+      const named: Partial<typeof defaultMessages.hints.technique> = {
+        ...defaultMessages.hints.technique,
+      };
+      delete named.pair;
+      const technique = named as typeof defaultMessages.hints.technique;
+      expect(() =>
+        hintFrames(pair.step, {
+          puzzle: pair.fixture.puzzle,
+          cells: pair.cells,
+          symbols: handSymbols,
+          messages: { ...defaultMessages, hints: { ...defaultMessages.hints, technique } },
+        }),
+      ).toThrow("guchopa: hints do not cover the technique pair");
+    });
   });
 });
 
@@ -1430,6 +1495,7 @@ describe("a last-pair", () => {
         { kind: "place", cell: at(4, 0), hand: 0 },
         { kind: "place", cell: at(5, 0), hand: 0 },
       ],
+      assumed: at(0, 0),
     });
     expect(move.marks).toBeUndefined();
     const named = texts(move).flatMap((text) => cellsNamed({ col: 0 }, 6, text));
@@ -1683,6 +1749,7 @@ describe("a group-count", () => {
         { kind: "place", cell: at(0, 0), hand: 1 },
         { kind: "place", cell: at(2, 3), hand: 0 },
       ],
+      assumed: at(0, 0),
     });
   });
 

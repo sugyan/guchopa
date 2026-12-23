@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fixtures } from "../testing/fixtures.js";
 import { Player } from "./Player.js";
 
-const { easy4 } = fixtures;
+const { easy4, threeHands6 } = fixtures;
 
 function cellAt(row: number, col: number): HTMLElement {
   return screen.getByRole("gridcell", { name: new RegExp(`^Row ${row + 1}, column ${col + 1},`) });
@@ -37,6 +37,28 @@ describe("touch input", () => {
     expect(content(0, 2)).toBe("paper");
     tap(cellAt(0, 2));
     expect(content(0, 2)).toBe("empty");
+  });
+
+  it("selects a cell with three hands, and fills it from the palette", () => {
+    render(<Player puzzle={threeHands6.puzzle} solution={threeHands6.solution} />);
+    tap(cellAt(0, 1));
+    expect(content(0, 1)).toBe("empty");
+    expect(cellAt(0, 1)).toHaveAttribute("data-selected");
+    // Also without a pause between the taps.
+    tap(screen.getByRole("button", { name: "Scissors" }));
+    tap(screen.getByRole("button", { name: "Paper" }));
+    expect(content(0, 1)).toBe("paper");
+    tap(cellAt(0, 0));
+    tap(screen.getByRole("switch", { name: "Notes" }));
+    tap(screen.getByRole("button", { name: "Note rock" }));
+    tap(screen.getByRole("button", { name: "Note paper" }));
+    expect(content(0, 0)).toBe("empty, candidates rock and paper");
+  });
+
+  it("says why a button of the palette does nothing when it is tapped", () => {
+    render(<Player puzzle={threeHands6.puzzle} solution={threeHands6.solution} />);
+    tap(screen.getByRole("button", { name: "Rock" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Select a cell first.");
   });
 
   it("does not lose taps that follow each other on different cells", () => {

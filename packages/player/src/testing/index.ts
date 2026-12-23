@@ -4,9 +4,10 @@
  * readers for the text format of puzzles. Nothing in here is needed to play
  * a puzzle.
  */
-export { deductionsOf, type Deduction } from "../engine/deductions.js";
+export { chainLength, deductionsOf, type Deduction } from "../engine/deductions.js";
 export { createFixtureEngine, type FixtureEngineOptions } from "./fixture-engine.js";
 export { allFixtures, fixtures, type Fixture } from "./fixtures.js";
 export { parseGrid, parsePuzzle, parseSolution } from "./text.js";
 export { allSampleSteps, samplePuzzle, sampleSteps, type SampleStep } from "./steps.js";
+export { threeHandSampleSteps } from "./three-hand-samples.js";
 export { verifyImplication, verifyStep } from "./verify-step.js";

@@ -1,5 +1,6 @@
 import type {
   Action,
+  Board,
   Cell,
   Edge,
   Hand,
@@ -9,14 +10,15 @@ import type {
   Reason,
   Sign,
   Step,
-  Technique,
+  TwoHandTechnique,
 } from "../engine/types.js";
 import { sameValue } from "../engine/equal.js";
 import { cellKey, edgeEnds, handAt, lineCells, sameCell, type Grid } from "../state/geometry.js";
 import { quota, signAt, violations } from "../state/rules.js";
+import { verifyThreeHandImplication, verifyThreeHandStep } from "./verify-three-hands.js";
 
-/** The reason kind that every technique gives. */
-const REASON_KINDS: Record<Technique, Reason["kind"]> = {
+/** The reason kind that every technique of the two-hand game gives. */
+const REASON_KINDS: Record<TwoHandTechnique, Reason["kind"]> = {
   pair: "pair",
   sandwich: "sandwich",
   sign: "sign",
@@ -417,6 +419,12 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
           : [];
       });
     }
+    case "last-hand":
+    case "last-place":
+    case "line-count":
+    case "hand-fit":
+    case "line-fit":
+      throw new Error(`hint step: a ${reason.kind} belongs to the three-hand game`);
     case "what-if": {
       demand(!nested, "a what-if chain uses a what-if");
       demand(handAt(grid, reason.cell) === null, "the assumed cell is not empty");
@@ -472,6 +480,10 @@ function follows(puzzle: Puzzle, grid: Grid, reason: Reason, nested: boolean): A
           "there is no conflict on the cell",
         );
       } else {
+        demand(
+          reason.contradiction.kind === "rule",
+          `the contradiction ${reason.contradiction.kind} belongs to the three-hand game`,
+        );
         const { violation } = reason.contradiction;
         demand(
           violations(puzzle, state).some((item) => sameValue(item, violation)),
@@ -500,13 +512,19 @@ function implied(puzzle: Puzzle, grid: Grid, { round, action, reason }: Implicat
  * board of a move is the board of the hint with the assumed hand and the
  * moves of the earlier rounds; the other moves of its own round are not on
  * it. A reason may give further actions on that board: a chain lists only
- * the moves that its contradiction rests on.
+ * the moves that its contradiction rests on. `notes` are those of the board
+ * that the hint was computed on, as for `verifyStep`.
  *
  * Throws an error that names the first flaw it finds.
  */
-export function verifyImplication(puzzle: Puzzle, cells: Grid, implication: Implication): void {
-  demand(puzzle.rules.hands === 2, "only the two-hand game has hint steps");
-  implied(puzzle, cells, implication);
+export function verifyImplication(
+  puzzle: Puzzle,
+  cells: Grid,
+  implication: Implication,
+  notes?: Board["notes"],
+): void {
+  if (puzzle.rules.hands === 3) verifyThreeHandImplication(puzzle, cells, notes, implication);
+  else implied(puzzle, cells, implication);
 }
 
 /**
@@ -517,20 +535,40 @@ export function verifyImplication(puzzle: Puzzle, cells: Grid, implication: Impl
  * the implications of earlier rounds, and the contradiction has to be real
  * at the end.
  *
- * The check is about what a step says and not about the order of its
- * lists, which the engine contract fixes as well: the cells of a pair, the
- * cells that hold a hand, blocked and free cells, the completions and the
- * actions of a step are accepted in any order. A chain has to be sorted by
- * round.
+ * In the three-hand game a reason also tells why cells cannot hold a hand.
+ * Each of these exclusions is checked by its own fields, down to the one
+ * that it rests on, and so is how far they reach, which tells the techniques
+ * of a family apart. An exclusion that calls a hand `noted` has to be shown
+ * by the note of its cell: pass as `notes` those that the engine was asked
+ * with. For a step of a list that the engine solves a puzzle by, where no
+ * player has written notes, they are the hands that the eliminations of the
+ * earlier steps have left. The units, the fits and the completions of a line
+ * are found anew and compared.
  *
- * The check shares no code with a solver. It covers the two-hand game.
+ * The check is about what a step says. For the two-hand game the order of
+ * its lists, which the engine contract fixes as well, is left out: the cells
+ * of a pair, the cells that hold a hand, blocked and free cells, the
+ * completions and the actions of a step are accepted in any order. The lists
+ * of a three-hand step have to be in the order of the contract. A chain has
+ * to be sorted by round in both. In the three-hand game the implications of
+ * one deduction have to follow each other as well, because the length of the
+ * chain counts them as one. In which order the deductions of a round come is
+ * left out: that takes a comparison with the answer of the engine.
+ *
+ * The check shares no code with a solver, and none with the frames that tell
+ * a step to the player. What it has in common with them are the plain helpers
+ * for the cells, the signs and the rules of a board.
  *
  * Throws an error that names the first flaw it finds.
  */
-export function verifyStep(puzzle: Puzzle, cells: Grid, step: Step): void {
-  demand(puzzle.rules.hands === 2, "only the two-hand game has hint steps");
+export function verifyStep(puzzle: Puzzle, cells: Grid, step: Step, notes?: Board["notes"]): void {
+  if (puzzle.rules.hands === 3) {
+    verifyThreeHandStep(puzzle, cells, notes, step);
+    return;
+  }
   demand(
-    REASON_KINDS[step.technique] === step.reason.kind,
+    step.technique in REASON_KINDS &&
+      REASON_KINDS[step.technique as TwoHandTechnique] === step.reason.kind,
     `the technique ${step.technique} does not give a ${step.reason.kind} reason`,
   );
   const expected = follows(puzzle, cells, step.reason, false);

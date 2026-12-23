@@ -250,6 +250,7 @@ describe("sample steps", () => {
         expect(torn).toEqual([]);
         expect(violations(puzzle, cells)).toEqual([contradiction.violation]);
       } else {
+        if (contradiction.kind !== "conflict") throw new Error("not of the two-hand game");
         expect(torn).toEqual([`${contradiction.cell.row},${contradiction.cell.col}`]);
         expect(violations(puzzle, cells)).toEqual([]);
       }
@@ -558,11 +559,30 @@ describe("verifyStep", () => {
     expect(check(whatIfConflict, nested)).toThrow("a what-if chain uses a what-if");
   });
 
-  test("covers the two-hand game only", () => {
+  test("keeps what belongs to one game out of the other", () => {
     const { puzzle } = sampleSteps.pair.fixture;
     expect(() => {
       verifyStep({ ...puzzle, rules: { hands: 3 } }, pair.cells, pair.step);
-    }).toThrow("only the two-hand game has hint steps");
+    }).toThrow("pair is not of the three-hand game");
+
+    const techniqueOnly = structuredClone(pair.step);
+    techniqueOnly.technique = "line-count";
+    expect(check(pair, techniqueOnly)).toThrow("line-count does not give a pair reason");
+    const ending = structuredClone(sampleSteps.whatIfTriple.step);
+    if (ending.reason.kind !== "what-if") throw new Error("not a what-if");
+    const line = { row: 0 };
+    ending.reason.contradiction = { kind: "no-place", line, hand: 0, cells: [], blocked: [] };
+    expect(check(sampleSteps.whatIfTriple, ending)).toThrow(
+      "the contradiction no-place belongs to the three-hand game",
+    );
+    const inside = structuredClone(sampleSteps.whatIfTriple.step);
+    if (inside.reason.kind !== "what-if") throw new Error("not a what-if");
+    const [move] = inside.reason.chain;
+    if (move === undefined) throw new Error("the chain is empty");
+    move.reason = { kind: "last-place", line, hand: 0, cells: [], blocked: [] };
+    expect(check(sampleSteps.whatIfTriple, inside)).toThrow(
+      "a last-place belongs to the three-hand game",
+    );
   });
 });
 
@@ -612,9 +632,9 @@ describe("verifyImplication", () => {
     }).toThrow("does not give its action");
   });
 
-  test("covers the two-hand game only", () => {
+  test("refuses a move that the chains of the other game do not have", () => {
     expect(() => {
       verifyImplication({ ...fixture.puzzle, rules: { hands: 3 } }, board(), pair);
-    }).toThrow("only the two-hand game has hint steps");
+    }).toThrow("a what-if chain uses a pair");
   });
 });

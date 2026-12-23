@@ -9,7 +9,6 @@
 import {
   createGame,
   gameReducer,
-  hasHints,
   toBoard,
   type Difficulty,
   type Step,
@@ -47,7 +46,7 @@ describe("the fixture engine of the player", () => {
   });
 });
 
-describe.each(allFixtures.filter(({ puzzle }) => hasHints(puzzle.rules)))(
+describe.each(allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 2))(
   "the fixture $name",
   ({ puzzle, solution, difficulty }) => {
     it("has its one solution, which the hints of the engine reach", () => {
@@ -71,13 +70,13 @@ describe.each(allFixtures.filter(({ puzzle }) => hasHints(puzzle.rules)))(
   },
 );
 
-describe.each(allFixtures.filter(({ puzzle }) => !hasHints(puzzle.rules)))(
+describe.each(allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 3))(
   "the fixture $name",
   ({ puzzle }) => {
-    it("is of a game that the engine has no hints for either", () => {
-      expect(() => engine.hint(puzzle, { cells: puzzle.givens })).toThrow(
-        expect.objectContaining({ code: "unsupported" }),
-      );
+    it("is of a game that the module refuses to solve and has no hints for", () => {
+      const unsupported = expect.objectContaining({ code: "unsupported" }) as Error;
+      expect(() => engine.solve(puzzle)).toThrow(unsupported);
+      expect(() => engine.hint(puzzle, { cells: puzzle.givens })).toThrow(unsupported);
     });
   },
 );

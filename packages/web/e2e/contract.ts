@@ -200,14 +200,22 @@ export function offeredDifficulties(size: number, style: Style): Difficulty[] {
 /** The size that the form starts with where the engine offers it. */
 const FAVOURITE_SIZE = 6;
 
+/** The settings of the form, with the difficulties that go with the size and the style. */
+export interface StartSettings {
+  size: number;
+  style: Style;
+  difficulty: Difficulty;
+  difficulties: Difficulty[];
+}
+
 /**
- * The settings that the form starts with, with the difficulties that go
- * with them: the size nearest to the favourite one, of two that are equally
- * near the one that the engine lists first, and its mixed puzzles or, where
- * it has none, those of its first style. Sizes and styles without a
- * difficulty do not count.
+ * The settings that the form starts with: the size nearest to the favourite
+ * one, of two that are equally near the one that the engine lists first, and
+ * its mixed puzzles or, where it has none, those of its first style, in the
+ * easiest difficulty that these have. Sizes and styles without a difficulty
+ * do not count.
  */
-export function startSettings(): { size: number; style: Style; difficulties: Difficulty[] } {
+export function startSettings(): StartSettings {
   const playable = offeredSizes()
     .map(({ size, styles }) => ({
       size,
@@ -221,7 +229,20 @@ export function startSettings(): { size: number; style: Style; difficulties: Dif
   );
   const { style, difficulties } =
     styles.find((item) => item.style === "mixed") ?? first(styles, "style");
-  return { size, style, difficulties };
+  const difficulty = first(difficulties, "difficulty for the first settings");
+  return { size, style, difficulty, difficulties };
+}
+
+/** The difficulties, easiest first. */
+export const TIERS: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
+
+/**
+ * The difficulty that takes the place of one that a size and a style do not
+ * offer: the hardest offered one below it, or else the easiest one.
+ */
+export function nearestDifficulty(offered: readonly Difficulty[], wanted: Difficulty): Difficulty {
+  const below = offered.filter((tier) => TIERS.indexOf(tier) < TIERS.indexOf(wanted));
+  return below.at(-1) ?? first(offered, "difficulty in what the engine offers");
 }
 
 /** The cell of the board on show at a place. */
@@ -281,6 +302,7 @@ export function cellName(puzzle: Puzzle, cell: Cell, entered?: Hand | null): str
   return defaultMessages.cellLabel({
     ...cell,
     hand: hand === null ? null : HAND_NAMES[hand],
+    candidates: [],
     given: given !== null,
     flagged: false,
     conflict: false,

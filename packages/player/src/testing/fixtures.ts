@@ -1,5 +1,6 @@
-import type { Difficulty, Hand, Puzzle } from "../engine/types.js";
+import type { Difficulty, Hand, Puzzle, Step, Style } from "../engine/types.js";
 import { parsePuzzle, parseSolution } from "./text.js";
+import { threeHandFixtures } from "./three-hands.js";
 
 /** A canned puzzle with its unique solution. */
 export interface Fixture {
@@ -8,15 +9,23 @@ export interface Fixture {
   puzzle: Puzzle;
   solution: Hand[][];
   /**
-   * The difficulty the puzzle is presented with, which is the rating of the
-   * engine; `guchopa rate` of the command-line tool prints it. `easy` means
-   * that the four easy techniques (pair, sandwich, sign, full quota) solve
-   * the puzzle, which the tests of this module verify. The ratings above
-   * that need the engine: the tests of the web app hold them to the module.
-   * A fixture without a difficulty exists to exercise rendering, and
-   * `generate` of the fixture engine never serves it.
+   * The difficulty the puzzle is presented with, which is its rating, as
+   * `guchopa rate` of the command-line tool prints it. With two hands, `easy`
+   * means that the four easy techniques (pair, sandwich, sign, full quota)
+   * solve the puzzle, which the tests of this module verify. The ratings
+   * above that need the engine: the tests of the web app hold them to the
+   * module. A three-hand puzzle has the rating of its `steps`. `generate` of
+   * the fixture engine never serves a fixture without a difficulty.
    */
   difficulty?: Difficulty;
+  /** The style that the puzzle is served as. Omitted = "mixed". */
+  style?: Style;
+  /**
+   * The hints of a game that is played by its hints alone, from the givens to
+   * the solution. Every three-hand fixture has them. For the two-hand game
+   * there are sample steps instead.
+   */
+  steps?: readonly Step[];
 }
 
 /** The smallest board: 4x4 with two givens and three signs. */
@@ -231,28 +240,6 @@ const easy10: Fixture = {
   `),
 };
 
-/** A three-hand puzzle with ties and win signs in both directions. */
-const threeHands6: Fixture = {
-  name: "6x6 three hands",
-  puzzle: parsePuzzle(`
-    hands=3
-    +-------------+
-    | . . .=. . . |
-    |     ^       |
-    | . . . . . . |
-    |       ^   = |
-    | . . . S . . |
-    |       v     |
-    | . . . .=. S |
-    | =           |
-    | . R . . . . |
-    |             |
-    | R>. . . S . |
-    +-------------+
-  `),
-  solution: parseSolution("RPSSRP / PSRPSR / PPSSRR / SRRPPS / SRPRPS / RSPRSP"),
-};
-
 /** The canned puzzles by name. Every one of them has exactly one solution. */
 export const fixtures = {
   easy4,
@@ -263,8 +250,8 @@ export const fixtures = {
   easy8,
   groupCount8,
   easy10,
-  threeHands6,
+  ...threeHandFixtures,
 };
 
-/** The canned puzzles as a list, smallest board first. */
+/** The canned puzzles as a list: those of each game together, the smallest board first. */
 export const allFixtures: readonly Fixture[] = Object.values(fixtures);

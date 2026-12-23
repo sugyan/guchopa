@@ -14,7 +14,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { Button } from "./Button.js";
 import { GenerateForm } from "./GenerateForm.js";
-import { hasHowToPlay, HowToPlay } from "./HowToPlay.js";
+import { HowToPlay } from "./HowToPlay.js";
 import { Player, type PlayerProps } from "./Player.js";
 import { classNames, Root, type Theme } from "./root.js";
 
@@ -167,6 +167,9 @@ function failureText({ code, request, fixedSeed }: Failure, messages: Messages):
  * initial request is held to the same list: what the engine does not offer
  * gives way to the nearest thing that it offers.
  *
+ * The player of a three-hand puzzle starts with automatic candidates when they
+ * were on at the end of the one before.
+ *
  * The app never touches the address bar or any storage. A host that wants
  * links to puzzles passes `initialRequest` and listens to `onGenerated` and
  * `onCleared`.
@@ -200,6 +203,8 @@ export function PuzzleApp({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [helping, setHelping] = useState(false);
+  /** Whether the next puzzle with three hands starts with automatic candidates: as the last one ended. */
+  const [autoCandidates, setAutoCandidates] = useState(false);
 
   const root = useRef<HTMLDivElement>(null);
   const seedField = useRef<HTMLInputElement>(null);
@@ -399,6 +404,8 @@ export function PuzzleApp({
           engine={engine}
           hintPlacement={hintPlacement}
           onNewPuzzle={newPuzzle}
+          autoCandidates={autoCandidates}
+          onAutoCandidatesChange={setAutoCandidates}
           symbols={symbols}
           messages={messages}
         />
@@ -488,13 +495,9 @@ export function PuzzleApp({
         error={failure === null ? null : failureText(failure, messages)}
         onGenerate={generate}
         onCancel={cancel}
-        onHelp={
-          hasHowToPlay({ hands: settings.hands })
-            ? () => {
-                setHelping(true);
-              }
-            : undefined
-        }
+        onHelp={() => {
+          setHelping(true);
+        }}
         symbols={symbols}
         messages={messages}
         seedRef={seedField}

@@ -2,17 +2,47 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { Activity, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEngineError } from "../engine/errors.js";
 import type { Engine, Hand, Hint } from "../engine/types.js";
+import { handsOf, shownNotes } from "../state/notes.js";
 import { createGame, gameReducer } from "../state/reducer.js";
 import type { GameAction } from "../state/types.js";
+import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
 import { sampleSteps } from "../testing/steps.js";
 import { Player, type PlayerProps, type SolveResult } from "./Player.js";
 
-const { easy4, easy6, threeHands6 } = fixtures;
+const { easy4, easy6, threeHands6, threeSignsHard6 } = fixtures;
 
 /** The first hint on the 6x6 puzzle. */
 const step: Hint = { kind: "step", step: sampleSteps.pair.step };
+
+/** The games, by the number of their hands, in which the player sends each kind of action. */
+const SENT_IN = {
+  applyHint: [2, 3],
+  check: [2, 3],
+  clear: [2, 3],
+  countHint: [2, 3],
+  cycle: [2, 3],
+  move: [2, 3],
+  place: [2],
+  redo: [2, 3],
+  reset: [2, 3],
+  reveal: [2, 3],
+  select: [2, 3],
+  setAutoCandidates: [3],
+  toggleHand: [3],
+  toggleNote: [3],
+  undo: [2, 3],
+} satisfies Record<GameAction["type"], readonly (2 | 3)[]>;
+
+/** Holds the actions of a game to those kinds: none of them is missing from it. */
+function expectEveryKind(actions: readonly GameAction[], hands: 2 | 3) {
+  const kinds = Object.entries<readonly number[]>(SENT_IN).flatMap(([kind, games]) =>
+    games.includes(hands) ? [kind] : [],
+  );
+  expect([...new Set(actions.map(({ type }) => type))].sort()).toEqual(kinds);
+}
 
 /** An engine whose answers the test gives by hand, always to the latest request. */
 function waiting() {
@@ -63,17 +93,42 @@ function button(name: string): HTMLElement {
   return screen.getByRole("button", { name });
 }
 
+function toggle(name: string): HTMLElement {
+  return screen.getByRole("switch", { name });
+}
+
 function hintIsOpen(): boolean {
   return screen.queryByRole("region", { name: "Hint" }) !== null;
 }
 
+/**
+ * Reads something out of the label of every cell, in the shape of the board.
+ * A recorded game does this after every input, which is too often for a
+ * search by role through the whole page.
+ */
+function readCells<T>(size: number, read: (label: string) => T): T[][] {
+  const cells = document.querySelectorAll('[role="gridcell"]');
+  const found = Array.from(cells, (cell) => read(cell.getAttribute("aria-label") ?? ""));
+  return Array.from({ length: size }, (_, row) => found.slice(row * size, (row + 1) * size));
+}
+
+const NAMES = ["rock", "paper", "scissors"] as const;
+
 /** The hands on the board, as the labels of its cells tell them. */
 function handsOnShow(size: number): (Hand | null)[][] {
-  const hands = screen.getAllByRole("gridcell").map((cell): Hand | null => {
-    const [, , content] = (cell.getAttribute("aria-label") ?? "").split(/[,;] /);
-    return content === "rock" ? 0 : content === "paper" ? 1 : null;
+  return readCells(size, (label) => {
+    const [, , content] = label.split(/[,;] /);
+    const hand = NAMES.findIndex((name) => name === content);
+    return hand === -1 ? null : (hand as Hand);
   });
-  return Array.from({ length: size }, (_, row) => hands.slice(row * size, (row + 1) * size));
+}
+
+/** The candidates of the empty cells, as their labels tell them. */
+function candidatesOnShow(size: number): Hand[][][] {
+  return readCells(size, (label) => {
+    const [, listed = ""] = /, candidates? ([^;]*)/.exec(label) ?? [];
+    return NAMES.flatMap((name, hand) => (listed.includes(name) ? [hand as Hand] : []));
+  });
 }
 
 afterEach(() => {
@@ -172,25 +227,116 @@ describe("onAction", () => {
     expect(status).toBe("solved");
     expect(assists).toEqual({ checks: 1, hints: 2 });
     expect(onSolved.mock.calls).toEqual([[{ assists }]]);
-    // No kind of action is missing from this game.
-    const kinds = new Set(actions.map(({ type }) => type));
-    expect([...kinds].sort()).toEqual([
-      "applyHint",
-      "check",
-      "clear",
-      "countHint",
-      "cycle",
-      "move",
-      "place",
-      "redo",
-      "reset",
-      "reveal",
-      "select",
-      "undo",
-    ]);
+    expectEveryKind(actions, 2);
     // A whole game with a replay after every input takes a second or two, and
     // several times that on a busy machine.
   }, 30_000);
+
+  it("hears enough to play the same three-hand game again", async () => {
+    const { puzzle, solution, steps = [] } = threeSignsHard6;
+    const actions: GameAction[] = [];
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const { user } = setup(threeSignsHard6, {
+      engine: createFixtureEngine(),
+      autoCandidates: true,
+      onAction: (action) => actions.push(action),
+      onSolved,
+    });
+    const replay = () =>
+      actions.reduce(gameReducer, createGame(puzzle, solution, { autoCandidates: true }));
+    /** Holds the replayed game to the one on show: its hands, its candidates and the switch. */
+    const compare = () => {
+      const game = replay();
+      expect({
+        cells: game.cells,
+        candidates: shownNotes(game).map((row) => row.map(handsOf)),
+        automatic: String(game.autoCandidates),
+      }).toEqual({
+        cells: handsOnShow(puzzle.size),
+        candidates: candidatesOnShow(puzzle.size),
+        automatic: toggle("Auto candidates").getAttribute("aria-checked"),
+      });
+    };
+    const press = async (...names: string[]) => {
+      for (const name of names) {
+        await user.click(button(name));
+        compare();
+      }
+    };
+    const switchOver = async (name: string) => {
+      await user.click(toggle(name));
+      compare();
+    };
+    const type = async (...keys: string[]) => {
+      for (const key of keys) {
+        await user.keyboard(key);
+        compare();
+      }
+    };
+    const tap = async (row: number, col: number) => {
+      await user.click(cellAt(row, col));
+      compare();
+    };
+    /** Asks for a hint and goes through it up to its last frame. */
+    const openHint = async () => {
+      await press("Hint");
+      await screen.findByRole("region", { name: "Hint" });
+      compare();
+      while (screen.queryByRole("button", { name: "Next" }) !== null) await press("Next");
+    };
+
+    // The first steps of the engine rule hands out and fill no cell. The next hint needs the notes
+    // that they leave, with and without automatic candidates.
+    const kinds = steps.slice(0, 2).flatMap(({ actions }) => actions.map(({ kind }) => kind));
+    expect(new Set(kinds)).toEqual(new Set(["eliminate"]));
+    compare();
+    await openHint();
+    await press("Apply", "Undo", "Redo");
+    await switchOver("Auto candidates");
+    await openHint();
+    await press("Apply");
+    expect(replay().cells).toEqual(puzzle.givens);
+    expect(
+      shownNotes(replay())
+        .flat()
+        .some((note) => note !== 0),
+    ).toBe(true);
+
+    // Notes by the palette and by the keys, and hands in their place.
+    await tap(0, 0);
+    await switchOver("Notes");
+    await press("Note rock", "Note scissors", "Note rock", "Erase", "Undo");
+    await switchOver("Auto candidates");
+    await type("{ArrowRight}", "2", "n", "3", "{Backspace}", " ", "{Escape}", "{ArrowDown}");
+    await press("Undo", "Redo", "Check", "Reset");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset" }));
+    compare();
+    expect(toggle("Auto candidates")).toHaveAttribute("aria-checked", "true");
+
+    // The cell is paper. A wrong hand turns the request into a check.
+    await tap(0, 0);
+    await press("Rock", "Hint");
+    await screen.findByText(/^1 entry is incorrect/);
+    compare();
+    expect(actions.at(-1)).toEqual({ type: "check" });
+    // A right hand that its steps have not placed yet: the engine finds nothing on this board.
+    await press("Rock", "Paper", "Hint");
+    await screen.findByRole("region", { name: "Hint" });
+    await press("Reveal the cell");
+    for (const [row, hands] of solution.entries()) {
+      for (const [col, hand] of hands.entries()) {
+        if (handsOnShow(puzzle.size)[row]?.[col] !== null) continue;
+        await tap(row, col);
+        await press(["Rock", "Paper", "Scissors"][hand] ?? "");
+      }
+    }
+
+    const { status, assists } = replay();
+    expect(status).toBe("solved");
+    expect(assists).toEqual({ checks: 2, hints: 3 });
+    expect(onSolved.mock.calls).toEqual([[{ assists }]]);
+    expectEveryKind(actions, 3);
+  }, 60_000);
 });
 
 describe("onHintRequest", () => {
@@ -211,9 +357,13 @@ describe("onHintRequest", () => {
     expect(engine.hint).toHaveBeenCalledTimes(2);
   });
 
-  it("hears of a request in a game that has no hints", async () => {
-    const { user, news } = setup(threeHands6, { engine: waiting().engine });
+  it("hears of a request that the engine turns down for the game", async () => {
+    const hint = vi.fn<Engine["hint"]>(() =>
+      Promise.reject(createEngineError("unsupported", "two hands only")),
+    );
+    const { user, news } = setup(threeHands6, { engine: { hint } });
     await user.click(button("Hint"));
+    expect(await screen.findByText("Hints are not available for this puzzle.")).toBeInTheDocument();
     expect(news()).toEqual(["asked"]);
   });
 });
@@ -285,6 +435,48 @@ describe("assist", () => {
     rerender(player());
     expect(hintIsOpen()).toBe(false);
     expect(handsOnShow(6)[0]?.slice(0, 2)).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["hint", ["Undo", "Redo", "Reset", "Check", "Hint"]],
+    ["check", ["Undo", "Redo", "Reset", "Check"]],
+    ["none", ["Undo", "Redo", "Reset"]],
+  ] as const)("leaves the three-hand game its palette and its notes: %s", async (assist, left) => {
+    const { user } = setup(threeHands6, { engine: waiting().engine, assist });
+    expect(names()).toEqual(left);
+    expect(await described(user)).toEqual({ check: assist !== "none", hint: assist === "hint" });
+
+    await user.click(cellAt(0, 1));
+    await user.click(button("Paper"));
+    expect(handsOnShow(6)[0]?.[1]).toBe(1);
+    await user.click(button("Erase"));
+    await user.click(toggle("Auto candidates"));
+    await user.click(toggle("Notes"));
+    await user.click(button("Note rock"));
+    expect(candidatesOnShow(6)[0]?.[1]).toEqual([1, 2]);
+  });
+
+  it("can take the hints of the three-hand game away with all that they draw", async () => {
+    const engine = createFixtureEngine();
+    const { user, player, rerender, container } = setup(threeSignsHard6, { engine });
+    const struck = () => container.querySelectorAll(".guchopa-hand[data-struck]").length;
+    const drawn = () => container.querySelectorAll(".guchopa-note").length;
+    await user.click(button("Hint"));
+    await screen.findByRole("region", { name: "Hint" });
+    while (screen.queryByRole("button", { name: "Next" }) !== null) {
+      await user.click(button("Next"));
+    }
+    expect(struck()).toBeGreaterThan(0);
+
+    rerender(player({ assist: "check" }));
+    expect(hintIsOpen()).toBe(false);
+    expect(struck()).toBe(0);
+    expect(drawn()).toBe(0);
+    expect(container.querySelector("[data-highlight]")).toBeNull();
+    // Nothing of the step has reached the game.
+    rerender(player());
+    expect(hintIsOpen()).toBe(false);
+    expect(candidatesOnShow(6).flat(2)).toEqual([]);
   });
 
   it("gives up a hint in the making when it takes the hints away", async () => {

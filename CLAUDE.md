@@ -23,9 +23,9 @@ Two games share the engine:
   joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
-  for "this side wins". The core types support this game from the start, and the logic solver
-  solves and rates it; a component that does not implement it yet must reject it with an explicit
-  error and never answer wrongly.
+  for "this side wins". The core types support this game from the start, the logic solver solves
+  and rates it, and the components of the player can play it and explain its hints; a component that
+  does not implement it yet must reject it with an explicit error and never answer wrongly.
 
 ## Architecture
 
@@ -171,10 +171,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   it (`is_followed`, answered by the `IN_CHAIN` of either game), `Action`, `Step` and `Reason`
   with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`, `Contradiction`, and for
   three hands `Excluded`, `Exclusion`, `Unit`, `UnitState` and `UnitStatus`). The types follow the
-  engine contract of the player field by field; the player does not read those of the three-hand
-  game yet. A new technique is declared where both ladders keep ascending. The tiers, the default
-  limits of `LogicConfig` and the reach that a technique of the medium tier looks at are constants
-  at the top of this file and nowhere else.
+  engine contract of the player field by field, in both games. A new technique is declared where
+  both ladders keep ascending. The tiers, the default limits of `LogicConfig` and the reach that a
+  technique of the medium tier looks at are constants at the top of this file and nowhere else.
 - `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
   empty.
 - `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of
@@ -637,22 +636,38 @@ An npm workspace with two packages; both have a README.
 
 - `packages/player` (`guchopa-player`): the React components for playing a puzzle and the game
   state as a pure reducer. `Player` combines the board, the controls, the hint panel and the
-  dialog that describes the rules (`HowToPlay`); `PuzzleApp` puts the form that asks an engine
-  for a new puzzle around it. `hintFrames` (`src/hint/frames.ts`) turns a step of the engine
-  into the frames that the hint panel walks through: a nudge and an explanation, several
-  explanations for a `last-pair` and a `group-count`, and one frame per deduction for a
-  what-if. What a frame says has to be true of the board that it is shown with, and it marks
-  what it speaks of. `Player` sends every action of a game through its function `send`, which also
-  tells the host (`onAction`), because a host replays the game from what it was told; nothing
-  else calls `dispatch`. `src/messages.ts` holds every text of the user interface and of the hints,
+  dialog that describes the rules (`HowToPlay`), with three hands also the palette that fills the
+  selected cell and writes its note; `PuzzleApp` puts the form that asks an engine
+  for a new puzzle around it. `Player` sends every action of a game through its function `send`,
+  which also tells the host (`onAction`), because a host replays the game from what it was told;
+  nothing else calls `dispatch`. What an empty cell shows of the hands that it can still take has one
+  answer, `shownNote` (`src/state/notes.ts`); the comment at the top of that file tells the stored
+  note, the automatic candidates and the shown note apart, and why the page may leave out no more
+  than it does. `src/messages.ts` holds every text of the user interface and of the hints,
   so that a host can replace them; the command-line tool tells the same hints in texts of its
   own (`explain.rs`), so a change to one side is a reason to look at the other. The package
   also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
-  that a puzzle generator implements. `guchopa-player/testing` has fixture puzzles with the
-  rating of the engine, a sample step for every kind of reason, an engine that serves both
-  without WebAssembly, `verifyStep` and `verifyImplication`, which check a hint as a
-  certificate, and `deductionsOf`, which splits a chain into the deductions that its length
-  counts.
+  that a puzzle generator implements.
+- `src/hint/` of the player turns a step of the engine into the frames that the hint panel walks
+  through. `frames.ts` has `hintFrames` with the rules that hold for both games, `frame.ts` the
+  shape of a frame, `chain.ts` what the board shows while the moves of a what-if are told, and
+  `two-hands.ts` and `three-hands.ts` tell the reasons of their game. Every hint starts with a
+  nudge. With two hands an explanation follows, in several frames for a `last-pair` and a
+  `group-count`, and a what-if has one frame per deduction. With three hands nearly every argument
+  has stages: a frame holds at most one exclusion that looks through a sign, so a deduction of a
+  what-if can have several frames, which share its number. What a frame says has to be true of the
+  board that it is shown with, and it marks what it speaks of. The hands that it speaks of are
+  drawn in their cells and crossed out where they are out, so a hint can be read without notes. For
+  the three-hand game `src/testing/claims.ts` holds the sentences to the board, in the words of the
+  default messages: a new or changed sentence about the board belongs in there as well.
+- `guchopa-player/testing` has fixture puzzles with the
+  rating of the engine, those of the three-hand game with every step from the givens to the
+  solution; a sample step for every kind of reason (`steps.ts`, `three-hand-samples.ts`), an
+  engine that serves both without WebAssembly, `verifyStep` and `verifyImplication`, which check a
+  hint as a certificate, `deductionsOf`, which splits a chain into the deductions that its length
+  counts, and `chainLength`. The two readers, `verify-step.ts` and `verify-three-hands.ts`, are the
+  second opinion on a step: all they have in common with `src/hint/` are the helpers for the cells,
+  the signs and the rules of a board (not `deductionsOf`), and it has to stay that way.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
   player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
   module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
@@ -669,7 +684,9 @@ An npm workspace with two packages; both have a README.
   the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
   the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
   `GENERATOR_VERSION`. The tests in `contract/` and `e2e/` fail until they are taken from the
-  engine anew; the comments there say how.
+  engine anew; the comments there say how. The steps of the three-hand fixtures and samples
+  (`three-hand-steps.ts` and `three-hand-samples.ts` next to them) are those of the logic solver as
+  well, but no test compares the two for as long as the module does not serve that game.
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it. The

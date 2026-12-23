@@ -17,9 +17,38 @@
  * Between two instances of one technique in one line the contract goes on
  * to the order in which the solver finds them; that part is left to the
  * tests of the Rust side.
+ *
+ * The check covers the two-hand game, the only one that the module gives
+ * hints for; it refuses a reason of the three-hand game.
  */
-import type { Action, Cell, Edge, Line, Reason, Step, Technique } from "guchopa-player";
+import type {
+  Action,
+  Cell,
+  Edge,
+  Line,
+  Reason,
+  Step,
+  Technique,
+  ThreeHandReason,
+} from "guchopa-player";
 import { isDeepStrictEqual } from "node:util";
+
+/** A reason about a single line of the two-hand game. */
+type LineReason = Exclude<Reason, { kind: "what-if" } | ThreeHandReason>;
+
+/** The reason as one about a single line of the two-hand game; throws for one of the three-hand game. */
+function ofTwoHands(reason: Exclude<Reason, { kind: "what-if" }>): LineReason {
+  switch (reason.kind) {
+    case "last-hand":
+    case "last-place":
+    case "line-count":
+    case "hand-fit":
+    case "line-fit":
+      throw new Error(`the order of a ${reason.kind} is not checked`);
+    default:
+      return reason;
+  }
+}
 
 /** The position of a cell in a line. */
 function positionIn(line: Line, cell: Cell): number {
@@ -27,7 +56,7 @@ function positionIn(line: Line, cell: Cell): number {
 }
 
 /** The line that a reason of a single line is about; a sign lies in the line of its edge. */
-function lineOf(reason: Exclude<Reason, { kind: "what-if" }>): Line {
+function lineOf(reason: LineReason): Line {
   if (reason.kind !== "sign") return reason.line;
   return reason.edge.dir === "right" ? { row: reason.edge.row } : { col: reason.edge.col };
 }
@@ -51,7 +80,7 @@ function before(first: readonly number[], second: readonly number[]): boolean {
 }
 
 /** What is out of order in the lists of a reason of a single line. */
-function reasonFlaws(reason: Exclude<Reason, { kind: "what-if" }>): string[] {
+function reasonFlaws(reason: LineReason): string[] {
   const line = lineOf(reason);
   const flaws: string[] = [];
   const cells = (name: string, list: readonly Cell[]) => {
@@ -133,8 +162,8 @@ function actionsAscend(line: Line, actions: readonly Action[]): boolean {
  * the engine, cheapest first, and `size` the side of the board.
  */
 export function orderFlaws(step: Step, ladder: readonly Technique[], size: number): string[] {
-  const { reason } = step;
-  if (reason.kind !== "what-if") {
+  if (step.reason.kind !== "what-if") {
+    const reason = ofTwoHands(step.reason);
     const flaws = reasonFlaws(reason);
     if (!actionsAscend(lineOf(reason), step.actions)) {
       flaws.push(`the actions of a ${reason.kind} do not ascend along the line`);
@@ -148,11 +177,12 @@ export function orderFlaws(step: Step, ladder: readonly Technique[], size: numbe
   let last: { rank: [number, number, number]; reason?: Reason; action?: Action } = {
     rank: [0, 0, 0],
   };
-  for (const { round, action, reason: why } of reason.chain) {
-    if (why.kind === "what-if") {
+  for (const { round, action, reason } of step.reason.chain) {
+    if (reason.kind === "what-if") {
       flaws.push("a chain holds a what-if");
       continue;
     }
+    const why = ofTwoHands(reason);
     flaws.push(...reasonFlaws(why));
     // Inside a chain the kind of a reason is the name of its technique.
     const line = lineOf(why);

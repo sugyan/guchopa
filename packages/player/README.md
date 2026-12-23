@@ -2,10 +2,10 @@
 
 React components for playing [guchopa](../../README.md) puzzles: a board with pointer, touch and
 keyboard input, undo and redo, live rule feedback, a check against the solution, hints that explain
-the next step, a description of the rules, and a completion banner. `PuzzleApp` puts a form for
-new puzzles around the player. The package also holds the engine contract, the JSON shapes and the
-`Engine` interface that a puzzle generator implements, so a host can connect any engine to the
-player.
+the next step, a description of the rules, and a completion banner. The game with three hands adds
+notes and automatic candidates. `PuzzleApp` puts a form for new puzzles around the player. The
+package also holds the engine contract, the JSON shapes and the `Engine` interface that a puzzle
+generator implements, so a host can connect any engine to the player.
 
 ## Installing
 
@@ -99,13 +99,23 @@ function Game({ engine }: { engine: Engine }) {
 `PuzzleApp` asks the engine what it offers and builds a form from the answer: the size of the
 board, the clue style, the difficulty and an optional seed. It offers only what the engine lists
 for the chosen size and style, and the choice of the game appears when the engine lists more than
-one. The difficulties of that list are those that can be asked for. A puzzle that is asked for
+one. The form starts with the easiest puzzles of 6 by 6 cells with mixed clues, or what comes
+nearest to them. Where another size or style does not have the chosen difficulty, the hardest one
+below it takes its place, or the easiest one when none is below it.
+
+The difficulties of that list are those that can be asked for. A puzzle that is asked for
 without one, with the choice "Any", has whatever rating came up, and that can be a rating that
 the list does not hold: the badge above the board then shows it, and the form stays as it was.
-"Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it;
-"New puzzle" returns to the form with the settings kept and the seed field empty, so the next
-puzzle is another one. When the engine turns a request down, the form says why, in the place of
-the help text under the seed field, so the button that sends the form stays where it is.
+"Any" is chosen only by a person or by an initial request without a difficulty, never by the form
+itself: the generator of this project makes a puzzle comfortable, in the way that
+[How to play](../../docs/rules.md#the-five-difficulties) describes, only when an easy or a medium
+one is asked for.
+
+"Generate" shows the puzzle in a `Player`, with the seed and the settings in a line under it; "New
+puzzle" returns to the form with the settings kept and the seed field empty, so the next puzzle is
+another one. The automatic candidates of the three-hand game stay on or off from one puzzle to the
+next. When the engine turns a request down, the form says why, in the place of the help text under
+the seed field, so the button that sends the form stays where it is.
 
 While the engine works on a request, the button of the form is busy and a Cancel button stands
 next to it; the rest of the form stays usable. Cancel withdraws the request, and so does any
@@ -143,8 +153,9 @@ An initial request is generated as soon as the engine has said what it offers, a
 that list like the form: where the engine does not offer its game, its size, its style or its
 difficulty, the nearest request that the engine offers is generated in its place, with the same
 seed. The nearest size is taken, mixed clues or else the first style in place of a style that the
-size does not have, and any difficulty in place of one that the size and style do not offer.
-`onGenerated` reports the request that was generated.
+size does not have, and for a difficulty that the size and style do not offer the hardest one
+below it, or the easiest one. A request without a difficulty stays one, so an old link leads to
+the puzzle that it always led to. `onGenerated` reports the request that was generated.
 
 The app keeps nothing outside itself: it never reads or writes the address bar or the storage of
 the browser. A host that wants links to puzzles passes the request of a link as `initialRequest`
@@ -188,53 +199,84 @@ so the board and the buttons stay where they are when the last cell is filled.
 
 ### Properties of `Player`
 
-| Property        | Type                              | Meaning                                                                                                                                                              |
-| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `puzzle`        | `Puzzle`                          | The puzzle to play.                                                                                                                                                  |
-| `solution`      | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
-| `difficulty`    | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
-| `engine`        | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
-| `assist`        | `"hint"` \| `"check"` \| `"none"` | Optional. The buttons for help: `hint` (default) for Check and Hint, `check` for Check alone, `none` for neither; see [Hints](#hints).                               |
-| `hintPlacement` | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
-| `onNewPuzzle`   | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
-| `howToPlay`     | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
-| `onSolved`      | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
-| `onAction`      | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
-| `onHintRequest` | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
-| `symbols`       | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
-| `messages`      | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
-| `ruleFeedback`  | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
-| `theme`         | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                  |
-| `className`     | `string`                          | Optional. An additional class for the outer element.                                                                                                                 |
+| Property                 | Type                              | Meaning                                                                                                                                                              |
+| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `puzzle`                 | `Puzzle`                          | The puzzle to play.                                                                                                                                                  |
+| `solution`               | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
+| `difficulty`             | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
+| `engine`                 | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
+| `assist`                 | `"hint"` \| `"check"` \| `"none"` | Optional. The buttons for help: `hint` (default) for Check and Hint, `check` for Check alone, `none` for neither; see [Hints](#hints).                               |
+| `hintPlacement`          | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
+| `onNewPuzzle`            | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
+| `howToPlay`              | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
+| `autoCandidates`         | `boolean`                         | Optional. Three-hand game only: whether a game starts with [automatic candidates](#notes-and-automatic-candidates). Default: `false`. Read when a game starts.       |
+| `onAutoCandidatesChange` | `(on) => void`                    | Optional. The switch of the automatic candidates was used, for a host that keeps the choice from one puzzle to the next.                                             |
+| `onSolved`               | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
+| `onAction`               | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
+| `onHintRequest`          | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
+| `symbols`                | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
+| `messages`               | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
+| `ruleFeedback`           | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
+| `theme`                  | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                  |
+| `className`              | `string`                          | Optional. An additional class for the outer element.                                                                                                                 |
 
 ### Input
 
-A tap or click selects a cell and advances it to its next hand: empty, rock, paper (scissors with
-three hands) and empty again. Givens can be selected but never change.
+With two hands, a tap or click selects a cell and advances it to its next hand: empty, rock, paper
+and empty again. Givens can be selected but never change.
+
+With three hands, a tap or click only selects the cell. A palette under the board fills it: a
+button for every hand and one to erase. A hand replaces what the cell holds, and pressed once more
+it is taken back. A button that would do nothing, because no cell is selected or the hand of the
+cell is given, is disabled. Its description tells assistive technology why, and pressing it writes
+the reason under the buttons.
 
 The keyboard works while the focus is inside the player, so several players can share a page.
 
-| Key                                 | Action                                                        |
-| ----------------------------------- | ------------------------------------------------------------- |
-| Arrow keys                          | Move the selection.                                           |
-| `1` or `R`, `2` or `P`, `3` or `S`  | Place rock, paper, scissors (scissors only with three hands). |
-| `0`, Backspace, Delete              | Empty the cell.                                               |
-| Space, Enter                        | Advance the cell like a tap.                                  |
-| Ctrl+Z or Cmd+Z                     | Undo.                                                         |
-| Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                         |
-| `H`                                 | Ask for a hint, when the player offers hints.                 |
-| Escape                              | Close an open hint; otherwise remove the selection.           |
+| Key                                 | Action                                                                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Arrow keys                          | Move the selection.                                                                                               |
+| `1` or `R`, `2` or `P`, `3` or `S`  | Place rock, paper, scissors (scissors only with three hands). With three hands, the same key takes the hand back. |
+| `N`                                 | Turn the notes on or off, with three hands only. While they are on, the keys of the hands write notes.            |
+| `0`, Backspace, Delete              | Empty the cell, or clear the note of an empty one.                                                                |
+| Space, Enter                        | Advance the cell through empty, every hand and empty again.                                                       |
+| Ctrl+Z or Cmd+Z                     | Undo.                                                                                                             |
+| Ctrl+Shift+Z, Cmd+Shift+Z or Ctrl+Y | Redo.                                                                                                             |
+| `H`                                 | Ask for a hint, when the player offers hints.                                                                     |
+| Escape                              | Close an open hint; otherwise remove the selection.                                                               |
+
+### Notes and automatic candidates
+
+The harder puzzles with three hands ask for a list of the hands that a cell can still take. The
+palette has two switches for that; both belong to the three-hand game only.
+
+- **Notes** turns the hands of the palette, and their keys, into parts of the note of the selected
+  empty cell: a hand is added, or taken out when the cell shows it already. Every change is a move
+  for undo. A hand that is put into the cell clears its note, and undo brings the note back. A
+  check never looks at notes.
+- **Auto candidates** shows in every empty cell the hands that the filled cells leave to it. The
+  page leaves out a hand when the row or the column of the cell has all it may of it, when it
+  would be the third equal hand in a row, or when a neighbour behind a "differ" sign holds it. It
+  looks through no other sign, which is left to the player and to the hints. With the notes on, a
+  candidate can be struck out and brought back, except the last one of a cell and one that the
+  filled cells rule out: those buttons are disabled. The switch is no move, so undo, redo and
+  reset leave it as it is, and turning it off shows the notes as they were written.
+
+The board draws the hands of an empty cell small, each in a place of its own: rock at the lower
+left, paper above the middle and scissors at the lower right. The label of the cell names them as
+its candidates.
+
+What a cell shows is also what the engine is told when a hint is asked for, and a change of it
+closes an open hint like any other change of the board.
 
 ### How to play
 
 A "?" button above the board opens a description of the game in a dialog: the rules, each with a
-small board as its picture, the two signs, how to enter hands by tap and by keyboard, and what the
-check and the hints do. It mentions the check and the hints only when the player offers them, and
-the live marks only with `ruleFeedback="live"`. The button comes before the board in the order of
-the Tab key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
-
-The description covers the two-hand game. A three-hand puzzle has no button, because there is no
-text for that game yet.
+small board as its picture, what the signs mean, how to enter hands by tap and by keyboard, and what
+the check and the hints do. For three hands it also says which hand beats which and explains the
+notes and the automatic candidates. It mentions the check and the hints only when the player offers
+them, and the live marks only with `ruleFeedback="live"`. The button comes before the board in the
+order of the Tab key. `howToPlay={false}` removes it, for a host that explains the game elsewhere.
 
 ### Hints
 
@@ -253,8 +295,8 @@ acts on the answer:
 
 A frame marks on the board what its text speaks of, and draws the hands that follow small. The
 texts name cells by row and column, so the empty cells of the row or column that a frame marks
-carry their number in a corner. Most steps have one frame of explanation. These have more to
-show:
+carry their number in a corner. With two hands most steps have one frame of explanation. These
+have more to show:
 
 - **A pair that is tried out** (`last-pair`), where a line needs two more of a hand and has two
   empty cells under an `=`. One frame shows what the line needs and the pair. The next one tries
@@ -273,7 +315,9 @@ show:
   contradiction and the conclusion, while the board collects the hands. A move is one deduction,
   a use of one technique, and has one frame for all the cells that it fills. A puzzle is rated
   with chains of 12 deductions at most, but the hint for a board that right entries have brought
-  about can have a longer one, and the panel has a frame for each of them.
+  about can have a longer one, and the panel has a frame for each of them. The assumed cell wears a
+  border of two lines and a question mark in every one of these frames, so it can be told from the
+  cells that the chain has filled.
 
 The frames of a what-if are true of the board that they are shown with. Moves that follow from
 the same board are told one after the other; where one of them fills a cell that the next one
@@ -285,6 +329,43 @@ where no cell at all can take the hand, the frame shows what stops it in every e
 line and adds that the line cannot be completed. A move by an empty pair under an `=` is argued
 for both cells of the pair; where the chain needs only one of them, the board outlines the pair
 and the frame says that the other cell takes the same hand, unless a move of the chain fills it.
+
+#### Hints of the three-hand game
+
+With three hands most steps are about the hands that a cell can still take, so nearly every
+argument has several frames. A hint can be read without a note on the board: a frame that speaks
+of the hands of a cell draws them there for as long as it is shown, and crosses out those that it
+or a frame before it has ruled out.
+
+- **A hand is ruled out** by what stops it in the cell itself, such as a row that holds all it may of
+  it, or by what it would force behind a sign. The first kind shares a frame. The second kind has a
+  frame to itself, which follows the signs from the cell to the one that could not answer, with
+  every sign on the way marked and every hand on the way crossed out in its cell. A hand that an
+  earlier hint or the player has struck out before is told as just that.
+- **The last hand of a cell** (`last-hand` and the two techniques that look through one sign or
+  along several) goes through the two other hands and shows the one that is left. **The last
+  places of a hand in a line** (`last-place` and its two further forms) says how many the line
+  needs, goes through the cells that cannot take it, and shows the ones that are left.
+- **Counting ways** (`line-count`) is about groups of empty cells that signs join, so that one hand
+  decides the others; an empty cell without such a sign is a group of its own. The board outlines
+  them, and the panel lists the three ways to fill each with the number of the counted hand. A
+  frame each then tells the ways that are out from the
+  start, the ways that do not add up to what the line needs, with the numbers that say so, and what
+  is left. **Fitting one hand** (`hand-fit`) goes the same way, but shows all arrangements of the
+  hand in the line, which are three at most, and names what goes with none of them.
+- **Fitting a whole line** (`line-fit`) first tells which hands are out in the line, because the list
+  of its completions is complete only without them, and then shows the list.
+- **A what-if** rules out the hand that it assumed. It can end in a cell that has no hand left or in
+  a line that has too few places for a hand; both are told like the steps above. A cell in which it
+  ends with two different hands stays empty and shows both of them small. A move that looks
+  through several signs has a frame for each of them, all with the number of the move, and the
+  hand comes with the last one.
+
+A step can rule hands out instead of filling cells, also some of each. Its last frame shows such a
+hand crossed out in its cell, and applying the step writes the hands that are left into the note
+of the cell, as one move for undo. The next hint goes on from there.
+
+#### Around a hint
 
 Any change of the board closes an open hint, and an answer that arrives for a board that has
 changed in the meantime is dropped. `assists.hints` counts the hints that were shown, once per
@@ -300,14 +381,15 @@ wide, so a large board and its explanation are visible together. Beside the boar
 outside the column of the player, on the side where a line of text ends: a host that asks for it
 keeps 21rem free there.
 
-The hints cover the two-hand game. For a three-hand puzzle the player says that hints are not
-available, without asking the engine; it never explains a step that it does not fully understand.
+The player never explains a step that it does not fully understand: it says that hints are not
+available, as it does for an engine that has none for the game.
 
 A host that ranks games by the help that was used can offer less of it. `assist="check"` takes the
 Hint button away and `assist="none"` the Check button as well, together with their texts in the
 description of the game. There are no hints without checks, because a hint on a board with wrong
 entries is a check. `assist` may change during a game: hints that are taken away leave nothing
-behind, neither an open one nor one that the engine still works on.
+behind, neither an open one nor one that the engine still works on. The notes and the automatic
+candidates of the three-hand game do not use the solution and are there in every case.
 
 ### Recording a game
 
@@ -330,6 +412,13 @@ for (const action of actions) {
   show(game.cells);
 }
 ```
+
+`createGame` has to start the game as the player did: with the same puzzle and solution and, for a
+three-hand game, with the value that the property `autoCandidates` had at that moment, as in
+`createGame(puzzle, solution, { autoCandidates })`. From then on the switch of the automatic
+candidates is an action like any other. The switch of the notes is none, because the actions say
+themselves whether a hand went into a cell or into its note. For a three-hand game,
+`shownNotes(game)` tells what the empty cells show.
 
 The actions are plain data. Some change nothing, such as a hand that is placed where it stands
 already. Only a `cycle` carries a time, that of `performance.now()`, because quick taps on one cell
@@ -388,71 +477,99 @@ to left. The text around the board follows the direction of the page.
 The player is assembled from parts that a host can also use on its own.
 
 - `Board` draws a puzzle as an accessible grid and reports taps and focus. It shows what it is
-  given: the hands, a selection, flagged entries, rule violations (`marks`) and a `highlight` of
-  lines, cells, signs, groups of cells, target cells and small "ghost" hands, for example to
-  illustrate a hint. The empty cells of a highlighted line carry their number along it, and
-  every group has one outline around its cells, so that two groups side by side can be told
-  apart. With `interactive={false}` it is a picture without input, which assistive technology
-  reads as one image with the `label` as its name.
-- `HowToPlay` is the dialog that describes the game, for a host that opens it from a place of its
-  own. `hasHowToPlay` tells whether there is a description for a game; the dialog throws for a
-  game without one.
+  given: the hands, the candidates of the empty cells (`notes`), a selection, flagged entries, rule
+  violations (`marks`) and a `highlight` of lines, cells, signs, groups of cells, target cells,
+  small "ghost" hands, hands to draw and to cross out in an empty cell (`candidates`) and the cell
+  that a what-if assumes (`assumed`), for example to illustrate a hint. The ghost of an elimination
+  is the crossed out hand in the note of its cell. The empty cells of a highlighted line carry
+  their number along it, and every group has one outline around its cells, so that two groups side
+  by side can be told apart. With `interactive={false}` it is a picture without input, which
+  assistive technology reads as one image with the `label` as its name.
+- `HowToPlay` is the dialog that describes a game, for a host that opens it from a place of its
+  own.
 - `hintFrames` turns a `Step` of the engine into the frames of a hint: each has a title, pieces
   of text and the `highlight` that the board shows with it, and some have `marks`, a broken rule
   that the board shows with them: the contradiction of a what-if and the trial of a `last-pair`.
   A highlight marks what the text of its frame speaks of, and names nothing twice; the frames
   that count pairs, blocks or groups of cells list these as `groups` there, and so does a move of
-  a what-if that fills one cell of an `=` pair. A step has a
+  a what-if that fills one cell of an `=` pair, and those that speak of the groups of a line of the
+  three-hand game. A step of the two-hand game has a
   nudge and then one explanation, except a `last-pair`, which has three, and a `group-count`,
-  which has one for every kind of group and one for the count; all of them have the kind
-  `explanation`. It is a pure function that takes its
-  texts from the `messages`, and it throws for a step that it does not cover; `hasHints` tells
-  whether it covers a game. `stuckFrame` is the frame for a board without a step.
+  which has one for every kind of group and one for the count; with three hands most steps have
+  several. All of them have the kind
+  `explanation`. The pieces of a frame are paragraphs, lists and three kinds of drawings: the
+  completions of a line (`completions`), the ways to place one hand in it (`fits`) and its groups
+  with their ways (`units`), each row with a `label` that says the same in words. It is a pure
+  function that takes its
+  texts from the `messages`, and it throws for a step that it does not understand.
+  `stuckFrame` is the frame for a board without a step.
 - `HintPanel` shows such frames one at a time, with buttons to step, to apply and to close, and
   announces every frame to assistive technology.
-- `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, selection,
-  undo and redo, the entries flagged by a check, and how much help was used. The reducer is pure;
-  actions carry their own timestamps. `revealTarget` picks the cell that a reveal fills.
+- `createGame` and `gameReducer` hold a game as plain, serialisable state: entries, notes,
+  selection, undo and redo, the entries flagged by a check, whether automatic candidates are on,
+  and how much help was used. The reducer is pure; actions carry their own timestamps.
+  `revealTarget` picks the cell that a reveal fills, and `entryRefusal` says why a hand would do
+  nothing to the selected cell.
+- `shownNote` tells which hands a cell shows as those it can still take, and `shownNotes` tells it
+  for the whole board, in the shape that `Board` takes; `handsOf` lists the hands of such a mask.
+  `GameState.notes` alone is only what was written down. `toBoard` gives a game in the shape that
+  `Engine.hint` takes, with the notes as they are shown, and the reducer applies the actions of a
+  hint such that the notes show every hand that the hint has eliminated. `sameBoard` tells whether
+  a hint still belongs to the board that it was asked for.
 - `violations` lists the rule breaks among the filled cells of a board in a fixed order, and
   `violationMarks` turns them into the cells and signs to mark.
 - `handSymbols` and `letterSymbols` are the built-in symbol sets.
 - The engine contract: `Engine`, `Puzzle`, `GenerateRequest`, `GenerateResult`, `Hint`, `Step` and
-  the other shapes, with `engineErrorCode` to read the error code of a rejected call, and
-  `isSeed`, `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also
-  fixes the order of every list inside a step, which the documentation of the types states, so
-  an engine gives the same step as the same JSON every time. `Technique` names the fourteen
-  techniques of the ladder, and `Reason` has the premise of each. The length of a what-if is the
-  number of its deductions, the runs of implications of one round that share a reason, and not
-  `chain.length`, which counts filled cells; `deductionsOf` of `guchopa-player/testing` splits a
-  chain into them.
+  the other shapes, with `engineErrorCode` to read the error code of a rejected call, and `isSeed`,
+  `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also fixes the
+  order of every list inside a step, which the documentation of the types states, so an engine gives
+  the same step as the same JSON every time. `Technique` names the fourteen techniques of the
+  two-hand game and the nine that only the three-hand game has, and `Reason` has the premise of
+  each. The premise of a step with three hands is mostly a list of hands that cells cannot take,
+  each with its `Exclusion`, a certificate that can be checked on the board alone. The length of a
+  what-if is the number of its deductions, the runs of implications of one round that share a
+  reason, and not `chain.length`, which counts filled cells; `deductionsOf` of
+  `guchopa-player/testing` splits a chain into them.
 
 Every string of the user interface is part of `Messages`: those of the hints under `hints`, those
-of the description of the game under `help`, and those of the form of `PuzzleApp` under `app`.
+of the description of the game under `help`, those of the palette of the three-hand game under
+`palette`, and those of the form of `PuzzleApp` under `app`.
 The texts with variable parts are functions of structured parameters such as lines, cells and the
 names of hands, so a translation can reword them freely.
 
-`hints.technique` holds the name and the description of every technique, and most reasons are told
-by one further member of `hints`. Three of them have more to say. `lastPair`, `lastPairTrial` and
-`lastPairRefuted` are the stages of a `last-pair`; the trial is given what breaks as a `HintFlaw`,
-three equal hands in a row or a sign. `cappedPairs` and `emptyTriples` introduce the groups of a
-`group-count` that have no sign, the first with a `HintCappedPair` for every pair and the filled
-cell next to it, `crossPairs` tells the pairs under an `x`, there as in the other counts, and
-`groupCount` counts all of them against the quota of the line. `lineEnumeration` is given what
-limits the completions, how many cells each hand still needs and a `HintSign` for every sign with
-an empty end, and in how many cells they agree. The three types are exported. `pairRest` follows a
-move of a what-if that fills one cell of an `=` pair, and tells of the other one.
+`hints.technique` holds the name and the description of every technique of both games. Most reasons
+of the two-hand game are told by one further member of `hints`. Three of them have more to say. `lastPair`,
+`lastPairTrial` and `lastPairRefuted` are the stages of a `last-pair`; the trial is given what
+breaks as a `HintFlaw`, three equal hands in a row or a sign. `cappedPairs` and `emptyTriples`
+introduce the groups of a `group-count` that have no sign, the first with a `HintCappedPair` for
+every pair and the filled cell next to it, `crossPairs` tells the pairs under an `x`, there as in
+the other counts, and `groupCount` counts all of them against the quota of the line.
+`lineEnumeration` is given what limits the completions, how many cells each hand still needs and a
+`HintSign` for every sign with an empty end, and in how many cells they agree. The three types are
+exported. `pairRest` follows a move of a what-if that fills one cell of an `=` pair, and tells of
+the other one.
+
+`hints.threeHands` holds what only the hints of the three-hand game say. The reason why a hand is out
+in a cell is one text, `excluded`, which is given a `HintExclusion`: the cells and the hand, a
+`HintLink` for every sign that is followed and the `HintBar` that stops the hand at the end. Where
+two and more signs are followed, the frame lists the links one by one, with `excludedLead` before
+and `excludedEnd` after them. `about` says what the frame is talking about, a cell, a hand or a
+line, so that a text need not repeat it.
 
 `guchopa-player/testing` has support for tests and demos:
 
-- `fixtures`, a handful of puzzles with their solutions, each two-hand puzzle with the difficulty
-  that the engine of the project rates it with. The three-hand puzzle has none, because the engine
-  does not rate that game yet; it is there to be drawn. Three of the two-hand puzzles carry the
-  sample steps that the others have no board for: `lastPair6` and `groupCount8` those of
-  `last-pair` and `group-count`, and `master6` those that are answers of the engine;
-- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. Its `info` lists the
-  fourteen techniques with their tiers. Its `hint` reports
-  wrong entries, answers with a sample step on a board it has one for, and otherwise finds no
-  step; it rejects a three-hand puzzle as unsupported. The options `steps` and `hint` script it;
+- `fixtures`, puzzles with their solutions and their ratings, which are those of the logic solver of
+  the project: a handful for two hands, and one for three hands for every combination of a size, a
+  style and a difficulty that the fixture engine offers. Three of the two-hand puzzles carry the
+  sample steps that the others have no board for: `lastPair6` and `groupCount8` those of `last-pair`
+  and `group-count`, and `master6` those that are answers of the engine. The three-hand puzzles come
+  with their `steps`, the hints that lead from the givens to the solution;
+- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves the three-hand
+  game as well, which the WebAssembly module of the project does not do yet. Its `info` lists the
+  techniques of both games with their tiers. Its `hint` reports wrong entries, answers with a
+  sample step on a board it has one for, and follows the `steps` of a three-hand puzzle as long as
+  the board is one that these steps lead over; otherwise it finds no step. The options `steps` and
+  `hint` script it;
 - `sampleSteps`, a hand-built step for every kind of reason, each with the board it is valid on,
   and `samplePuzzle`, which poses that board as a puzzle. The steps are valid, but not always the
   first step a solver would find on their board. A `last-pair` has three samples, in a row, in
@@ -463,6 +580,10 @@ move of a what-if that fills one cell of an `=` pair, and tells of the other one
   are answers of the engine, kept because no hand-built board shows the same: a chain of thirteen
   deductions, more than a rating follows, and a chain that ends in a column whose last missing
   hand fits no cell;
+- `threeHandSampleSteps`, the samples of the three-hand game: every technique, every kind of
+  exclusion and every way in which a what-if ends. Most of them are steps of the games of the
+  fixtures, and the others stand on puzzles of their own. A sample has the `notes` of its board
+  where hands were struck out before;
 - `verifyStep`, which checks that a step follows from a board by its own reason, without a
   solver. It judges what a step says: it accepts the lists of a step in any order, except that
   the moves of a what-if have to come round by round. `verifyImplication` checks one move of a
@@ -470,9 +591,16 @@ move of a what-if that fills one cell of an `=` pair, and tells of the other one
   its trial does and finding the break that it names; a `group-count` by its groups, which have
   to be disjoint and of the kinds it says, and by its count. A `group-count` as a move of a
   what-if is refused, because a chain never uses one, and so is a `line-enumeration` with more
-  than three completions;
-- `deductionsOf`, which splits the chain of a what-if into its deductions, and the type
-  `Deduction`;
+  than three completions. For the three-hand game both functions take the `notes` that the engine
+  was asked with as a last argument, because a reason can rest on a hand that they show to be out.
+  Every exclusion is checked by its own fields down to the one that it rests on, the technique by
+  how far they reach, and the groups, the arrangements and the completions of a line are found
+  anew. The lists of such a step have to be in the order of the contract, and the implications of
+  one deduction have to stand together; in which order the deductions of a round come is left to a
+  comparison with the engine;
+- `deductionsOf`, which splits the chain of a what-if into its deductions, with the type
+  `Deduction`, and `chainLength`, the length of a what-if as the solver counts it: its deductions,
+  and one more for a contradiction that has to be worked out;
 - `parsePuzzle` and `parseSolution`, which read the text format of the project.
 
 ## Development

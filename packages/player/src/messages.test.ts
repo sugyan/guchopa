@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import techniques from "../../../docs/techniques.md?raw";
-import { defaultMessages as messages, type CellDescription } from "./messages.js";
+import {
+  defaultMessages as messages,
+  type CellDescription,
+  type HintExclusion,
+} from "./messages.js";
+import { allSampleSteps } from "./testing/steps.js";
 
 const cell: CellDescription = {
   row: 1,
   col: 2,
   hand: null,
+  candidates: [],
   given: false,
   flagged: false,
   conflict: false,
@@ -45,6 +51,19 @@ describe("cell labels", () => {
     ).toBe(
       "Row 2, column 3, empty; different from the cell on its left, beats the cell above, loses to the cell below",
     );
+  });
+
+  it("names the hands that an empty cell shows as candidates", () => {
+    expect(messages.cellLabel({ ...cell, candidates: ["rock", "scissors"] })).toBe(
+      "Row 2, column 3, empty, candidates rock and scissors",
+    );
+    expect(
+      messages.cellLabel({
+        ...cell,
+        candidates: ["paper"],
+        signs: [{ relation: "same", neighbour: "right" }],
+      }),
+    ).toBe("Row 2, column 3, empty, candidate paper; same as the cell on its right");
   });
 
   it("says when an entry is wrong or breaks a rule", () => {
@@ -99,7 +118,8 @@ describe("hint texts", () => {
       expect(description).toMatch(/\.$/);
       expect(description).not.toMatch(/rock|paper|scissors/);
     }
-    expect(Object.keys(hints.technique)).toHaveLength(14);
+    // Fourteen for two hands and nine more that only the game with three hands has.
+    expect(Object.keys(hints.technique)).toHaveLength(23);
   });
 
   it("points at rows, columns and cells counted from one", () => {
@@ -534,7 +554,250 @@ describe("the form and the notices of the app", () => {
   });
 });
 
+describe("hint texts of the three-hand game", () => {
+  const { threeHands } = messages.hints;
+  const row = { row: 0 };
+  const col = { col: 5 };
+  const at = (r: number, c: number) => ({ row: r, col: c });
+  const near: Omit<HintExclusion, "bar"> = {
+    cells: [at(0, 2)],
+    hand: "rock",
+    about: { kind: "place", line: row },
+    links: [],
+  };
+
+  it("counts what a line holds and needs", () => {
+    const parts = { line: row, hand: "rock", quota: 3 };
+    expect(threeHands.needs({ ...parts, count: 0, need: 3 })).toBe(
+      "Row 1 holds no rock yet and needs it in 3 cells.",
+    );
+    expect(threeHands.needs({ ...parts, count: 1, need: 2 })).toBe(
+      "Row 1 holds rock in 1 cell and needs it in 2 more.",
+    );
+    expect(threeHands.lookForPlaces({ line: col, hand: "paper", need: 1 })).toBe(
+      "Column 6 needs paper in 1 more cell. Where can it go?",
+    );
+    expect(threeHands.placesLeft({ line: col, cells: [at(3, 5)], hand: "paper" })).toBe(
+      "Only the cell in row 4 is left for paper.",
+    );
+    expect(threeHands.placesRest({ line: row, cells: [at(0, 1), at(0, 4)], hand: "paper" })).toBe(
+      "The cells in columns 2 and 5 take paper as well, but the chain does not need them.",
+    );
+  });
+
+  it("names the cells of an exclusion by what the frame is about", () => {
+    const bar = { kind: "noted", hand: "rock" } as const;
+    expect(threeHands.excluded({ ...near, bar })).toBe(
+      "Not in column 3: it has been struck out there before.",
+    );
+    expect(threeHands.excluded({ ...near, cells: [at(0, 2), at(0, 4)], bar })).toBe(
+      "Not in columns 3 and 5: it has been struck out there before.",
+    );
+    expect(threeHands.excluded({ ...near, about: { kind: "cell" }, bar })).toBe(
+      "Not rock: it has been struck out there before.",
+    );
+    expect(threeHands.excluded({ ...near, about: { kind: "both", line: row }, bar })).toBe(
+      "The cell in column 3 cannot be rock: rock has been struck out there before.",
+    );
+  });
+
+  it("names the cell where the line that crosses there holds the hand", () => {
+    // Column 3 holds rock, so no sentence may say that there is none in it.
+    const bar = { kind: "quota", line: { col: 2 }, hand: "rock", count: 2, quota: 2 } as const;
+    const both = { kind: "both", line: row } as const;
+    expect(threeHands.excluded({ ...near, about: both, bar })).toBe(
+      "The cell in column 3 cannot be rock: column 3 already holds rock in 2 cells, " +
+        "as many as a column may hold.",
+    );
+    const items = [
+      { cell: at(0, 2), hand: "rock" },
+      { cell: at(0, 3), hand: "paper" },
+    ];
+    expect(threeHands.excludedToo({ line: row, items })).toBe(
+      "That also rules out rock for the cell in column 3, and paper for the cell in column 4.",
+    );
+    expect(threeHands.wayLeft({ line: row, cells: [at(0, 2)], hands: ["rock"] })).toBe(
+      "Only rock is left for the cell in column 3.",
+    );
+  });
+
+  it("follows one sign in a sentence and names the cell behind the next one in full", () => {
+    const beside = { cell: at(1, 2), side: "below" } as const;
+    const links = [{ ...beside, relation: "loses", before: "rock", hand: "scissors" }] as const;
+    expect(
+      threeHands.excluded({
+        ...near,
+        links,
+        bar: {
+          kind: "differ",
+          neighbour: { cell: at(1, 3), side: "right" },
+          hand: "scissors",
+        },
+      }),
+    ).toBe(
+      "Not in column 3: if that cell were rock, the cell below would have to lose to it and be " +
+        "scissors. But row 2, column 4 holds scissors, and the ×\u00a0sign between them wants " +
+        "different hands.",
+    );
+    expect(
+      threeHands.excluded({
+        ...near,
+        links: [{ ...beside, relation: "same", before: "rock", hand: "rock" }],
+        bar: {
+          kind: "pair-capped",
+          neighbour: { cell: at(1, 3), side: "right" },
+          line: { row: 1 },
+          cap: at(1, 4),
+          hand: "rock",
+        },
+      }),
+    ).toBe(
+      "Not in column 3: if that cell were rock, the cell below would be rock as well " +
+        "(=\u00a0sign). But row 2, column 4 would be rock as well (=\u00a0sign), and with the cell in column 5 of row 2 " +
+        "that would be three in a row.",
+    );
+    expect(threeHands.excludedLink({ ...links[0], relation: "same" })).toBe(
+      "row 2, column 3 would be scissors as well (=\u00a0sign),",
+    );
+    const bar = { kind: "noted", hand: "rock" } as const;
+    expect(threeHands.excludedLead({ ...near, bar })).toBe(
+      "Not in column 3. Suppose it were rock there, and follow the signs:",
+    );
+    expect(threeHands.excludedLead({ ...near, about: { kind: "both", line: row }, bar })).toBe(
+      "The cell in column 3 cannot be rock. Suppose it were, and follow the signs:",
+    );
+  });
+
+  it("says what a way brings, too much or too little", () => {
+    const parts = { line: row, cells: [at(0, 0)], hand: "rock", need: 2, alone: false };
+    const none = { ...parts, ways: [["paper"], ["scissors"]], count: 0, excess: false };
+    expect(threeHands.miscounted({ ...none, rest: 1 })).toBe(
+      "Paper or scissors in column 1 brings no rock, and the other empty cells at most 1. " +
+        "That makes 1, too few.",
+    );
+    expect(threeHands.miscounted({ ...none, rest: 0 })).toBe(
+      "Paper or scissors in column 1 brings no rock, and the other empty cells cannot bring any. " +
+        "That is too few.",
+    );
+    const three = { ...parts, cells: [at(0, 0), at(0, 1), at(0, 2)] };
+    const one = { ...three, ways: [["rock", "paper", "scissors"]], count: 1 };
+    expect(threeHands.miscounted({ ...one, rest: 0, excess: false, alone: true })).toBe(
+      "Rock-paper-scissors in columns 1 to 3 brings 1 rock, and no other cell is empty. " +
+        "That is too few.",
+    );
+    const two = { ...three, ways: [["rock", "scissors", "rock"]], count: 2, need: 1, excess: true };
+    expect(threeHands.miscounted({ ...two, rest: 1 })).toBe(
+      "Rock-scissors-rock in columns 1 to 3 brings 2 rock, and the other empty cells at least 1. " +
+        "That makes 3, too many.",
+    );
+    for (const alone of [true, false]) {
+      expect(threeHands.miscounted({ ...two, rest: 0, alone })).toBe(
+        "Rock-scissors-rock in columns 1 to 3 brings 2 rock. That alone is too many.",
+      );
+    }
+  });
+
+  it("introduces the groups of a line, those of one cell only where there are any", () => {
+    const parts = { line: row, hand: "rock", groups: [[at(0, 1), at(0, 2), at(0, 3)]] };
+    expect(threeHands.groups({ ...parts, singles: false })).toBe(
+      "Signs join the empty cells in columns 2 to 4: there, one hand decides the others. " +
+        "Every group can be filled in three ways, one for each hand of its first cell. " +
+        "The number behind a way counts its rock.",
+    );
+    expect(threeHands.groups({ ...parts, singles: true })).toContain(
+      "decides the others. An empty cell without such a sign is a group of its own. Every group",
+    );
+  });
+
+  it("speaks of the ways to place a hand, of one and of several", () => {
+    const parts = { line: row, hand: "rock", need: 2, grouped: false, out: false };
+    expect(threeHands.fits({ ...parts, total: 2 })).toBe(
+      "Row 1 needs rock in 2 more cells. Without three in a row, there are only 2 ways:",
+    );
+    expect(threeHands.fits({ ...parts, total: 2, out: true })).toBe(
+      "Row 1 needs rock in 2 more cells. Without the cells where rock is out already and without " +
+        "three in a row, there are only 2 ways:",
+    );
+    // What is left to a group says as much.
+    expect(threeHands.fits({ ...parts, total: 1, grouped: true, out: true })).toBe(
+      "Row 1 needs rock in 2 more cells. Without three in a row, and with the ways that are left " +
+        "to its groups, there is only one way to place them:",
+    );
+    const cells = [at(0, 2), at(0, 4)];
+    expect(threeHands.neverThere({ line: row, cells, hand: "rock", total: 2 })).toBe(
+      "None of them has rock in column 3 or column 5.",
+    );
+    expect(threeHands.alwaysThere({ line: row, cells, hand: "rock", total: 1 })).toBe(
+      "It has rock in columns 3 and 5.",
+    );
+    const group = { line: row, cells: [at(0, 2), at(0, 3)], ways: [["rock", "paper"]] };
+    expect(threeHands.unfitting({ ...group, total: 2 })).toBe(
+      "None of them goes with rock-paper in columns 3 and 4.",
+    );
+  });
+
+  it("names a group and a way for assistive technology", () => {
+    expect(threeHands.groupName({ line: row, cells: [at(0, 2)] })).toBe("Column 3");
+    expect(threeHands.groupName({ line: col, cells: [at(1, 5), at(2, 5), at(3, 5)] })).toBe(
+      "Rows 2–4",
+    );
+    const way = { line: row, cells: [at(0, 2), at(0, 3)], hands: ["rock", "paper"], hand: "rock" };
+    expect(threeHands.way({ ...way, count: 1, status: "possible" })).toBe(
+      "rock, paper: 1 rock, possible",
+    );
+    expect(threeHands.way({ ...way, count: 1, status: "out" })).toBe(
+      "rock, paper: 1 rock, out from the start",
+    );
+    expect(threeHands.way({ ...way, count: 1, status: "refuted" })).toBe(
+      "rock, paper: 1 rock, ruled out",
+    );
+  });
+
+  it("puts what cells take before what they cannot take", () => {
+    expect(
+      threeHands.conclusion({
+        line: row,
+        placements: [{ hand: "rock", cells: [at(0, 1)] }],
+        eliminations: [{ hand: "paper", cells: [at(0, 3), at(0, 4)] }],
+      }),
+    ).toBe(
+      "So the cell in column 2 must be rock, and the cells in columns 4 and 5 cannot be paper.",
+    );
+    expect(
+      threeHands.conclusion({
+        line: col,
+        placements: [],
+        eliminations: [{ hand: "paper", cells: [at(3, 5)] }],
+      }),
+    ).toBe("So the cell in row 4 cannot be paper.");
+  });
+
+  it("says how many completions a line has and where they agree", () => {
+    const parts = { line: row, needs: [{ hand: "rock", count: 1 }], out: false, losing: 0 };
+    expect(threeHands.lineFit({ ...parts, total: 1, signs: true, agreeing: [at(0, 3)] })).toBe(
+      "Row 1 needs 1 more rock. With the marked signs and without three equal hands in a row, " +
+        "it can be completed in one way only.",
+    );
+    expect(
+      threeHands.lineFit({ ...parts, total: 2, signs: false, agreeing: [at(0, 3), at(0, 5)] }),
+    ).toBe(
+      "Row 1 needs 1 more rock. Without three equal hands in a row, it can be completed in 2 " +
+        "ways only. They agree on the cells in columns 4 and 6.",
+    );
+  });
+
+  it("names the cells of an earlier step anywhere on the board", () => {
+    expect(threeHands.shownEmpty({ cells: [at(0, 1), at(2, 3)], steps: 2 })).toBe(
+      "The cells in row 1, column 2, and row 3, column 4 are shown empty again: this step " +
+        "follows from the same board as the steps that filled them.",
+    );
+  });
+});
+
 describe("the names of the techniques", () => {
+  /** The techniques that the sample steps of the two-hand game cover, which are all of them. */
+  const TWO_HANDS: ReadonlySet<string> = new Set(allSampleSteps.map(({ step }) => step.technique));
+
   it("are those of the document that explains them", () => {
     // A heading gives the name and the technique: "5. Blocked = pair (`equal-pair-capped`)". The
     // document writes the sign for different hands as the text format does.
@@ -544,10 +807,13 @@ describe("the names of the techniques", () => {
         name,
       ]),
     );
-    const names = Object.entries(messages.hints.technique).map(([technique, { name }]) => [
-      technique,
-      name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
-    ]);
+    // The document is about the two-hand game.
+    const names = Object.entries(messages.hints.technique)
+      .filter(([technique]) => TWO_HANDS.has(technique))
+      .map(([technique, { name }]) => [
+        technique,
+        name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
+      ]);
     expect(titles).toEqual(names);
   });
 });

@@ -35,6 +35,25 @@ export interface Options {
 /** The size the form starts with where an engine offers it. */
 const FAVOURITE_SIZE = 6;
 
+/** The difficulties, easiest first. */
+const TIERS: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
+
+/**
+ * The difficulty to settle on among those that a size and a style offer:
+ * the wanted one or else the hardest one below it, and the easiest one
+ * where none is below it or none is wanted. `null` wants any difficulty,
+ * and only then is the answer `null`.
+ */
+function settledDifficulty(
+  offered: readonly Difficulty[],
+  wanted: Difficulty | null | undefined,
+): Difficulty | null {
+  if (wanted === null) return null;
+  const tiers = TIERS.filter((tier) => offered.includes(tier));
+  const level = wanted === undefined ? 0 : TIERS.indexOf(wanted);
+  return tiers.findLast((tier) => TIERS.indexOf(tier) <= level) ?? tiers[0] ?? null;
+}
+
 /**
  * What an engine can be asked for: its games without the styles that list
  * no difficulty, the sizes that are left without a style and the games that
@@ -58,7 +77,16 @@ function offered(info: EngineInfo): GameInfo[] {
  * The settings that an engine offers and that come closest to the wanted
  * ones, with the choices next to them. A wanted game or style that is not
  * offered gives way to the first one, a size to the nearest one, and a
- * difficulty to "any". Returns `null` when the engine offers nothing.
+ * difficulty to the hardest one below it, or to the easiest one where the
+ * size and the style offer none below it.
+ *
+ * Where no difficulty is named, which is how the form starts, the easiest
+ * one is taken. Any difficulty is a wish of its own, `null`, and never takes
+ * the place of another one: a generator can choose a puzzle with more care
+ * when it knows that it is to be an easy one, and a puzzle of any difficulty
+ * that turns out to be easy has had no such care.
+ *
+ * Returns `null` when the engine offers nothing.
  */
 export function settle(
   info: EngineInfo,
@@ -79,10 +107,7 @@ export function settle(
     size.styles.find((item) => item.style === (wanted.style ?? "mixed")) ?? size.styles[0];
   if (style === undefined) return null;
 
-  const difficulty =
-    wanted.difficulty != null && style.difficulties.includes(wanted.difficulty)
-      ? wanted.difficulty
-      : null;
+  const difficulty = settledDifficulty(style.difficulties, wanted.difficulty);
 
   return {
     settings: { hands: game.rules.hands, size: size.size, style: style.style, difficulty },
@@ -95,7 +120,7 @@ export function settle(
   };
 }
 
-/** The settings that a request stands for. */
+/** The settings that a request stands for: one without a difficulty asks for any. */
 export function settingsOf(request: GenerateRequest): Settings {
   return {
     hands: request.rules.hands,

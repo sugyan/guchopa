@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { engineErrorCode } from "../engine/errors.js";
 import { isSeed } from "../engine/seed.js";
-import type { Board, GenerateRequest, Hint } from "../engine/types.js";
+import type { Board, Difficulty, GenerateRequest, Hint, Step, Style } from "../engine/types.js";
+import { createGame, gameReducer, toBoard } from "../state/reducer.js";
 import { createFixtureEngine } from "./fixture-engine.js";
-import { fixtures } from "./fixtures.js";
+import { allFixtures, fixtures } from "./fixtures.js";
 import { allSampleSteps, samplePuzzle, sampleSteps } from "./steps.js";
 
 const request = (overrides: Partial<GenerateRequest> = {}): GenerateRequest => ({
@@ -28,7 +29,8 @@ describe("info", () => {
   test("lists what the fixtures can serve", async () => {
     const info = await createFixtureEngine().info();
     expect(info.generatorVersion).toBe(0);
-    expect(info.games).toEqual([
+    expect(info.games).toHaveLength(2);
+    expect(info.games.slice(0, 1)).toStrictEqual([
       {
         rules: { hands: 2 },
         sizes: [
@@ -41,6 +43,46 @@ describe("info", () => {
           { size: 10, styles: [{ style: "mixed", difficulties: ["easy"] }] },
         ],
       },
+    ]);
+  });
+
+  test("lists the three-hand game as an engine offers it, with a ladder of its own", async () => {
+    const { games } = await createFixtureEngine().info();
+    const offer = (style: Style, ...difficulties: Difficulty[]) => ({ style, difficulties });
+    expect(games[1]).toMatchObject({
+      rules: { hands: 3 },
+      sizes: [
+        {
+          size: 6,
+          styles: [
+            offer("mixed", "easy", "medium", "hard", "expert"),
+            offer("sign-heavy", "easy", "medium", "hard", "expert"),
+            offer("classic", "easy"),
+          ],
+        },
+        {
+          size: 9,
+          styles: [
+            offer("mixed", "easy", "medium", "hard", "expert"),
+            offer("sign-heavy", "easy", "medium", "hard"),
+            offer("classic", "easy", "hard", "expert"),
+          ],
+        },
+      ],
+    });
+    expect(games[1]?.techniques?.map((rung) => `${rung.technique} ${rung.difficulty}`)).toEqual([
+      "sign easy",
+      "last-hand easy",
+      "last-place easy",
+      "linked-last-hand medium",
+      "linked-last-place medium",
+      "chained-last-hand hard",
+      "chained-last-place hard",
+      "line-count hard",
+      "hand-fit hard",
+      "line-fit hard",
+      "what-if-short expert",
+      "what-if-long master",
     ]);
   });
 
@@ -118,7 +160,28 @@ describe("generate", () => {
     expect(await rejection(engine.generate(request({ size: 12 })))).toBe("unsupported");
     expect(await rejection(engine.generate(request({ difficulty: "hard" })))).toBe("unsupported");
     expect(await rejection(engine.generate(request({ style: "classic" })))).toBe("unsupported");
-    expect(await rejection(engine.generate(request({ rules: { hands: 3 } })))).toBe("unsupported");
+    const three = request({ rules: { hands: 3 } });
+    expect(await rejection(engine.generate({ ...three, size: 12 }))).toBe("unsupported");
+    expect(await rejection(engine.generate({ ...three, difficulty: "master" }))).toBe(
+      "unsupported",
+    );
+    expect(
+      await rejection(engine.generate({ ...three, style: "classic", difficulty: "hard" })),
+    ).toBe("unsupported");
+  });
+
+  test("serves a puzzle for everything that it lists", async () => {
+    const engine = createFixtureEngine();
+    for (const { rules, sizes } of (await engine.info()).games) {
+      for (const { size, styles } of sizes) {
+        for (const { style, difficulties } of styles) {
+          for (const difficulty of difficulties) {
+            const result = await engine.generate({ rules, size, style, difficulty, seed: "9" });
+            expect(result).toMatchObject({ style, difficulty, puzzle: { rules, size } });
+          }
+        }
+      }
+    }
   });
 
   test("serves only the fixtures it is given", async () => {
@@ -247,14 +310,6 @@ describe("hint", () => {
     expect(await rejection(only.hint(puzzle, board()))).toBe("unsupported");
   });
 
-  test("rejects the three-hand game, which it has no hints for", async () => {
-    const { puzzle: three, solution } = fixtures.threeHands6;
-    const engine = createFixtureEngine();
-    // Not stuck, not solved, no mistakes: any of these would be an answer.
-    expect(await rejection(engine.hint(three, { cells: three.givens }))).toBe("unsupported");
-    expect(await rejection(engine.hint(three, { cells: solution }))).toBe("unsupported");
-  });
-
   test("can be scripted", async () => {
     const scripted: Hint = {
       kind: "step",
@@ -279,6 +334,95 @@ describe("hint", () => {
     });
     expect(await engine.hint(puzzle, board())).toBe(scripted);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("hint along a game that is played by hints", () => {
+  const engine = createFixtureEngine();
+  const threeHands = allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 3);
+
+  describe.each([false, true])("with automatic candidates %s", (autoCandidates) => {
+    test.each(threeHands)("$name: the hints are the steps of the fixture", async (fixture) => {
+      const { puzzle, solution, steps = [] } = fixture;
+      let game = createGame(puzzle, solution, { autoCandidates });
+      const given: Step[] = [];
+      for (;;) {
+        const hint = await engine.hint(puzzle, toBoard(game));
+        if (hint.kind !== "step") {
+          expect(hint).toEqual({ kind: "solved" });
+          break;
+        }
+        given.push(hint.step);
+        const next = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
+        expect(next).not.toBe(game);
+        game = next;
+      }
+      expect(given).toEqual(steps);
+      expect(game.status).toBe("solved");
+      expect(game.past).toHaveLength(steps.length);
+    });
+  });
+
+  // The game of this fixture up to the first hint that only takes a hand away.
+  const { puzzle, solution, steps = [] } = fixtures.threeMixedExpert6;
+  const at = steps.findIndex(({ actions }) => actions.every(({ kind }) => kind === "eliminate"));
+  const before = steps
+    .slice(0, at)
+    .reduce(
+      (game, { actions }) => gameReducer(game, { type: "applyHint", actions }),
+      createGame(puzzle, solution),
+    );
+  const elimination = steps[at];
+
+  test("an elimination is repeated until the notes show it", async () => {
+    if (elimination === undefined) throw new Error("the game has no elimination");
+    const { cells } = toBoard(before);
+    const [action] = elimination.actions;
+    if (action === undefined) throw new Error("the step has no action");
+    const { cell, hand } = action;
+    const withNote = (note: Board["cells"][number]) => ({
+      cells,
+      notes: cells.map((row, r) =>
+        row.map((_, c) =>
+          r === cell.row && c === cell.col ? note.filter((item) => item !== null) : [],
+        ),
+      ),
+    });
+    const others = ([0, 1, 2] as const).filter((item) => item !== hand);
+    // Without notes at all, with an empty note, and with one that still holds the hand.
+    expect(await engine.hint(puzzle, { cells })).toEqual({ kind: "step", step: elimination });
+    expect(await engine.hint(puzzle, withNote([]))).toEqual({ kind: "step", step: elimination });
+    expect(await engine.hint(puzzle, withNote([0, 1, 2]))).toEqual({
+      kind: "step",
+      step: elimination,
+    });
+    // Once the note shows the elimination, the game goes on.
+    expect(elimination.actions).toHaveLength(1);
+    expect(await engine.hint(puzzle, withNote(others))).toEqual({
+      kind: "step",
+      step: steps[at + 1],
+    });
+  });
+
+  test("a board that the hints do not lead over has no step", async () => {
+    // The last cell that the hints fill, filled first.
+    const last = steps.at(-1)?.actions.at(-1);
+    if (last === undefined) throw new Error("the game has no steps");
+    const { cell, hand } = last;
+    const ahead = gameReducer(createGame(puzzle, solution), { type: "place", cell, hand });
+    expect(await engine.hint(puzzle, toBoard(ahead))).toEqual({ kind: "stuck" });
+  });
+
+  test("notes that are no notes of the board are refused, and wrong ones are no mistakes", async () => {
+    const { cells, notes = [] } = toBoard(before);
+    const refused = async (wrong: unknown) =>
+      rejection(engine.hint(puzzle, { cells, notes: wrong } as Board));
+    expect(await refused(notes.slice(1))).toBe("invalid-request");
+    expect(await refused(notes.map((row) => row.slice(1)))).toBe("invalid-request");
+    expect(await refused(notes.map((row) => row.map(() => [3])))).toBe("invalid-request");
+    // A note that has lost the hand of the solution.
+    const wrong = solution.map((row) => row.map((hand) => [((hand + 1) % 3) as 0 | 1 | 2]));
+    expect((await engine.hint(puzzle, { cells, notes: wrong })).kind).not.toBe("mistakes");
   });
 });
 

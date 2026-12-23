@@ -66,12 +66,12 @@ row copies the rock at its left end to the next cell, and two papers complete th
 
 ## The three-hand game
 
-A second game with scissors (`S`) is planned and cannot be played yet: every row and column holds
-each of the three hands equally often, and a sign says either that two neighbours tie or which of
-them wins. The board types, the text format, the exact solver and the logic solver know this game
-already, the generator can draw its full boards, and the command-line tool solves and rates its
-puzzles and gives hints for them. The function that makes the puzzles, the WebAssembly module and
-the analysis program refuse it with a message that says so.
+A second game with scissors (`S`) is planned and cannot be played in the web app yet: every row and
+column holds each of the three hands equally often, and a sign says either that two neighbours tie
+or which of them wins. The board types, the text format, the exact solver, the logic solver and the
+components of the player know this game already, the generator can draw its full boards, and the
+command-line tool solves and rates its puzzles and gives hints for them. The function that makes the
+puzzles, the WebAssembly module and the analysis program refuse it with a message that says so.
 
 ## Repository layout
 

@@ -8,7 +8,7 @@ import type { SymbolSet } from "../symbols/types.js";
 import { Board } from "./Board.js";
 import { Button } from "./Button.js";
 import { Modal, type ModalHandle } from "./Modal.js";
-import { Root, type Theme } from "./root.js";
+import { classNames, Root, type Theme } from "./root.js";
 
 /** The properties of `HowToPlay`. */
 export interface HowToPlayProps {
@@ -31,18 +31,11 @@ export interface HowToPlayProps {
   onClose: () => void;
 }
 
-/** Whether `HowToPlay` can explain a game. So far it explains the two-hand game. */
-export function hasHowToPlay(rules: Rules): boolean {
-  return helpRules(rules, handSymbols, defaultMessages) !== null;
-}
-
 /**
  * A modal dialog that explains a game: its rules, each with a small picture
- * of a board, how hands are entered, and what the buttons for help do.
- * Render it while it is open and remove it in `onClose`.
- *
- * Throws while rendering for a game without a description; `hasHowToPlay`
- * tells beforehand.
+ * of a board, how hands are entered, with three hands also how notes are
+ * written, and what the buttons for help do. Render it while it is open and
+ * remove it in `onClose`.
  */
 export function HowToPlay({
   rules,
@@ -58,17 +51,14 @@ export function HowToPlay({
   const body = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const { help } = messages;
-  const described = helpRules(rules, symbols, messages);
-  if (described === null) {
-    throw new Error(`There is no description of the game with ${rules.hands} hands.`);
-  }
   const hands = handsInPlay(rules).map((hand) => symbols.hands[hand].label);
+  const threeHands = rules.hands === 3;
 
   return (
     <Root theme={theme} className="guchopa-help-root">
       <Modal
         ref={modal}
-        className="guchopa-help"
+        className={classNames("guchopa-help", threeHands && "guchopa-help-three")}
         labelledBy={titleId}
         // The text takes the focus, so that the keyboard can scroll it.
         initialFocus={body}
@@ -81,7 +71,7 @@ export function HowToPlay({
           <p>{help.goal(hands)}</p>
           <h3 className="guchopa-help-heading">{help.rulesTitle}</h3>
           <ol className="guchopa-help-rules">
-            {described.map(({ id, text, picture }) => (
+            {helpRules(rules, symbols, messages).map(({ id, text, picture }) => (
               <li key={id} className="guchopa-help-rule">
                 <p>{text}</p>
                 <figure className="guchopa-help-picture">
@@ -102,15 +92,29 @@ export function HowToPlay({
             ))}
           </ol>
           <h3 className="guchopa-help-heading">{help.playTitle}</h3>
-          <p>{help.tap(hands)}</p>
+          <p>{threeHands ? help.select : help.tap(hands)}</p>
           <p>{help.givens}</p>
-          <p>{help.keyboard(hands)}</p>
+          {threeHands && (
+            <>
+              <p>{help.notes(hands)}</p>
+              <p>{help.autoCandidates}</p>
+            </>
+          )}
+          <p>
+            {help.keyboard(hands)}
+            {threeHands && ` ${help.notesKeyboard}`}
+          </p>
           {(liveFeedback || checks || hints) && (
             <h3 className="guchopa-help-heading">{help.assistTitle}</h3>
           )}
           {liveFeedback && <p>{help.liveFeedback}</p>}
           {checks && <p>{help.check}</p>}
-          {hints && <p>{help.hint}</p>}
+          {hints && (
+            <p>
+              {help.hint}
+              {threeHands && ` ${help.hintNotes}`}
+            </p>
+          )}
         </div>
         <div className="guchopa-dialog-actions guchopa-help-actions">
           <Button
