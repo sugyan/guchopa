@@ -75,11 +75,27 @@ describe("HowToPlay", () => {
   });
 
   it("leaves out what the player does not offer", () => {
-    setup({ hints: false, liveFeedback: false });
-    const text = dialog().textContent;
+    const { unmount } = setup({ hints: false, liveFeedback: false });
+    let text = dialog().textContent;
     expect(text).not.toContain("Hint explains");
     expect(text).not.toContain("are marked while you play");
     expect(text).toContain("Check marks every entry");
+    unmount();
+
+    setup({ checks: false, hints: false });
+    text = dialog().textContent;
+    expect(text).not.toContain("Check marks every entry");
+    expect(text).toContain("are marked while you play");
+  });
+
+  it("has no heading for help where there is none", () => {
+    setup({ checks: false, hints: false, liveFeedback: false });
+    const headings = within(dialog()).getAllByRole("heading");
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "How to play",
+      "Rules",
+      "Playing",
+    ]);
   });
 
   it("starts with the focus on its text, which the keyboard can scroll", () => {

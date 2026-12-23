@@ -14,6 +14,8 @@ import { Root, type Theme } from "./root.js";
 export interface HowToPlayProps {
   /** The game to explain. */
   rules: Rules;
+  /** Whether the Check button is explained. Default: `true`. */
+  checks?: boolean | undefined;
   /** Whether the Hint button is explained. Default: `true`. */
   hints?: boolean | undefined;
   /**
@@ -44,6 +46,7 @@ export function hasHowToPlay(rules: Rules): boolean {
  */
 export function HowToPlay({
   rules,
+  checks = true,
   hints = true,
   liveFeedback = true,
   symbols = handSymbols,
@@ -102,9 +105,11 @@ export function HowToPlay({
           <p>{help.tap(hands)}</p>
           <p>{help.givens}</p>
           <p>{help.keyboard(hands)}</p>
-          <h3 className="guchopa-help-heading">{help.assistTitle}</h3>
+          {(liveFeedback || checks || hints) && (
+            <h3 className="guchopa-help-heading">{help.assistTitle}</h3>
+          )}
           {liveFeedback && <p>{help.liveFeedback}</p>}
-          <p>{help.check}</p>
+          {checks && <p>{help.check}</p>}
           {hints && <p>{help.hint}</p>}
         </div>
         <div className="guchopa-dialog-actions guchopa-help-actions">

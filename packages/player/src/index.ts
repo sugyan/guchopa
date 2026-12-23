@@ -40,7 +40,8 @@ export type {
   HintPiece,
 } from "./hint/frames.js";
 
-// The game state, for hosts that build their own player around the board.
+// The game state, for hosts that build their own player around the board and for
+// those that replay a game from what `Player` reports through `onAction`.
 export {
   createGame,
   CYCLE_MERGE_MS,

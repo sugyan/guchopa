@@ -218,6 +218,21 @@ describe("the style sheet", () => {
     expect(sheet.styles.filter((entry) => entry.important > 0)).toEqual([]);
   });
 
+  it("sets itself what the reset of a host may take from its dialogs and lists", () => {
+    // A reset in an earlier layer has a say only where this sheet has none.
+    const sets = (name: string, property: string) =>
+      sheet.styles.some(
+        (entry) =>
+          entry.media.length === 0 &&
+          entry.selectors.includes(`.${ROOT} .${name}`) &&
+          entry.declarations.some((declaration) => propertyOf(declaration) === property),
+      );
+    expect(sets("guchopa-dialog", "margin")).toBe(true);
+    for (const list of ["guchopa-help-rules", "guchopa-hint-list", "guchopa-app-summary"]) {
+      expect(sets(list, "list-style"), list).toBe(true);
+    }
+  });
+
   it("only reads custom properties that it defines", () => {
     const defined = new Set(sheet.styles.flatMap(customProperties));
     // Set by the components as inline styles.

@@ -12,6 +12,10 @@ import { loadModule } from "./module.js";
 
 const module = loadModule();
 const calls = Object.entries(readContract());
+/** The calls that the app makes through its worker. */
+const passedOn = calls.flatMap(([name, call]) =>
+  call.method === "solve" ? [] : [[name, call] as const],
+);
 
 /** Makes a call and tells what came back and what was thrown. */
 function make(method: string, params: unknown): { result?: unknown; thrown?: unknown } {
@@ -23,6 +27,8 @@ function make(method: string, params: unknown): { result?: unknown; thrown?: unk
         return { result: module.generate(params) };
       case "hint":
         return { result: module.hint(params) };
+      case "solve":
+        return { result: module.solve(params) };
       default:
         throw new Error(`the module has no function ${method}`);
     }
@@ -40,6 +46,8 @@ describe("the contract file on the WebAssembly module", () => {
       "hint false",
       "hint true",
       "info true",
+      "solve false",
+      "solve true",
     ]);
   });
 
@@ -67,7 +75,7 @@ describe("the contract file on the WebAssembly module", () => {
     }
   });
 
-  it.each(calls)("%s, as the worker answers it", (_name, call) => {
+  it.each(passedOn)("%s, as the worker answers it", (_name, call) => {
     const response = serve(module, { id: 7, method: call.method, params: call.params });
     if ("result" in call) {
       expect(response).toStrictEqual({ id: 7, ok: true, result: call.result });
