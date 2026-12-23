@@ -303,25 +303,6 @@ function Game({
     solvedHandler.current = onSolved;
     actionHandler.current = onAction;
   });
-  const reported = useRef(solved);
-  useEffect(() => {
-    if (solved && !reported.current) {
-      show(outcome.current);
-      solvedHandler.current?.({ assists: state.assists });
-    }
-    reported.current = solved;
-  }, [solved, state.assists]);
-
-  // The answer to a press of a button or a key stands under the controls,
-  // where a low window may not reach. The page scrolls to it, but not so far
-  // that what has the focus, such as the selected cell, goes out of view.
-  const noticeId = notice?.id;
-  useEffect(() => {
-    if (noticeId === undefined) return;
-    show(outcome.current);
-    const active = document.activeElement;
-    if (root.current?.contains(active) === true) show(active);
-  }, [noticeId]);
 
   const marks = useMemo(() => {
     const found = violations(state.puzzle, state.cells);
@@ -402,6 +383,27 @@ function Game({
     if (!hintOpen || element === null) return;
     if (element.getBoundingClientRect().height <= window.innerHeight) show(element);
   }, [hintOpen, hintIndex]);
+
+  // What the player has to say stands under the controls, where a low window
+  // may not reach. The page scrolls to the banner of a solved board, and to
+  // the answer to a press of a button or a key, but there not so far that
+  // what has the focus, such as the selected cell, goes out of view. This
+  // comes after the effects above, which can give the focus back to a cell.
+  const reported = useRef(solved);
+  useEffect(() => {
+    if (solved && !reported.current) {
+      show(outcome.current);
+      solvedHandler.current?.({ assists: state.assists });
+    }
+    reported.current = solved;
+  }, [solved, state.assists]);
+  const noticeId = notice?.id;
+  useEffect(() => {
+    if (noticeId === undefined) return;
+    show(outcome.current);
+    const active = document.activeElement;
+    if (root.current?.contains(active) === true) show(active);
+  }, [noticeId]);
 
   useEffect(() => {
     if (!searching) return;

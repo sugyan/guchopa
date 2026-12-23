@@ -626,7 +626,9 @@ test.describe("the page of a game", { tag: LAYOUT }, () => {
   test.describe("in a window that is lower than the board and the controls", () => {
     test.use({ viewport: { width: 740, height: 360 } });
 
-    test("keeps the cell that has the focus in view while a key is answered", async ({ page }) => {
+    test("keeps the cell that has the focus in view while a key is answered, and ends at the banner", async ({
+      page,
+    }) => {
       await page.goto(medium.link);
       const corner = cellAt(page, { row: 0, col: 0 });
       await corner.focus();
@@ -638,9 +640,23 @@ test.describe("the page of a game", { tag: LAYOUT }, () => {
       // The end of the game is what counts then, wherever the last cell was.
       await page.keyboard.press("n");
       await typeSolution(page, medium.solution);
-      await expect(page.getByRole("button", { name: "New puzzle" }).last()).toBeInViewport({
-        ratio: 1,
-      });
+      const next = page.getByRole("button", { name: "New puzzle" }).last();
+      await expect(next).toBeInViewport({ ratio: 1 });
+
+      // A hint fills that cell once more, and gives the focus back to the cell it came from.
+      await page.keyboard.press("Control+z");
+      for (let step = 1; step < medium.puzzle.size; step += 1) {
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("ArrowLeft");
+      }
+      await expect(corner).toBeFocused();
+      await page.keyboard.press("h");
+      await expect(hintPanel(page)).toBeVisible();
+      await stepThrough(page, undefined, () => page.keyboard.press("Enter"));
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Solved!")).toBeVisible();
+      await expect(corner).toBeFocused();
+      await expect(next).toBeInViewport({ ratio: 1 });
     });
   });
 
