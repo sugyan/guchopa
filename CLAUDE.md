@@ -721,7 +721,9 @@ An npm workspace with two packages; both have a README.
   so the page scrolls to them. The hint panel never gets lower while a hint is open, so that its
   buttons stay where they are from frame to frame (`HintPanel.tsx`), and the page makes room for the
   longest frame when the hint opens, so that the board does not move while the hint is read
-  (`Player.tsx`). The browser tests measure all of this.
+  (`Player.tsx`). A host can put the player into a box that scrolls by itself, so what is in view is
+  asked of `viewOf` and never of the window, and the player scrolls through `show` alone, which does
+  not wait for a page that scrolls smoothly (`view.ts`). The browser tests measure all of this.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.

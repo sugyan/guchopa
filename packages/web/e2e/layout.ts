@@ -8,9 +8,25 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** The tag of the tests that measure where things are, how large they are and whether they fit. */
 export const LAYOUT = "@layout";
 
-/** What another site can do to the page around the player, as the rules of a style sheet. */
+/**
+ * What another site can do to the page around the player, as the rules of a
+ * style sheet: put it into a box that scrolls by itself under a bar, let a bar
+ * lie over the page and say so with a `scroll-padding`, or scroll smoothly.
+ */
 export const HOSTS = {
-  /** It scrolls smoothly. */
+  /** The height of the bars, in pixels. */
+  bar: 56,
+  app: `
+    html, body { height: 100%; overflow: hidden; }
+    body { display: grid; grid-template-rows: 56px minmax(0, 1fr); }
+    body::before { content: ""; background: gray; }
+    #root { overflow: auto; }`,
+  sticky: `
+    html { scroll-padding-top: 56px; }
+    body::before {
+      content: ""; display: block; position: sticky; top: 0; z-index: 9; height: 56px;
+      background: gray;
+    }`,
   smooth: "html { scroll-behavior: smooth; }",
 };
 

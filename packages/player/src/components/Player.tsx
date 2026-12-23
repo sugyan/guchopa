@@ -52,7 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
-import { focusInView, show } from "./view.js";
+import { focusInView, show, viewOf, type View } from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -346,62 +346,79 @@ function Game({
     }
   }, [hintOpen]);
 
-  // An open hint may be as high as the window leaves beside what lies above
-  // it, so that the board it talks about stays in view with it.
+  // An open hint may be as high as the view leaves beside what lies above it,
+  // so that the board it talks about stays in view with it.
+  const viewHeight = useRef(NaN);
   useLayoutEffect(() => {
     const element = stage.current;
+    const end = outcome.current;
     const below = element?.querySelector<HTMLElement>(":scope > .guchopa-hint");
-    if (!hintOpen || element == null || below == null) return;
-    /** Gives the panel its room, and returns how far down the stage it can reach. */
-    const measure = (): number => {
+    if (!hintOpen || element == null || below == null || end === null) return;
+    /** Gives the panel its room in the view, and returns how far down the stage it can reach. */
+    const measure = ({ free }: View): number => {
+      viewHeight.current = free;
+      const most = free - 2 * STAGE_MARGIN;
+      element.style.setProperty("--guchopa-hint-view", `${most}px`);
       // The place of the panel in the stage, wherever a transition draws it meanwhile.
       const above = below.offsetParent === element ? below.offsetTop : 0;
-      const room = Math.floor(window.innerHeight - above - 2 * STAGE_MARGIN);
-      // A window that cannot show the least of a hint under the board holds
-      // the panel to nothing: the page scrolls instead.
-      if (above + HINT_MIN_ROOM > window.innerHeight) {
+      // A view that cannot show the least of a hint under the board holds the
+      // panel to nothing: the page scrolls instead.
+      if (above + HINT_MIN_ROOM > free) {
         element.style.removeProperty("--guchopa-hint-room");
         return 0;
       }
-      const height = Math.max(room, HINT_MIN_ROOM);
+      const height = Math.max(Math.floor(most - above), HINT_MIN_ROOM);
       element.style.setProperty("--guchopa-hint-room", `${height}px`);
       return above + Math.min(height, panel.current?.fullHeight() ?? NaN);
+    };
+    /**
+     * Looks at the page while it goes on far below the controls. What scrolls
+     * then is what will scroll when the panel has grown, and it can scroll as
+     * far as it has to. Nothing of this is drawn.
+     */
+    const onLongPage = <Seen,>(look: (length: number) => Seen): Seen => {
+      const length = 2 * window.innerHeight;
+      const before = end.style.getPropertyValue("margin-block-end");
+      end.style.setProperty("margin-block-end", `${length}px`);
+      const seen = look(length);
+      end.style.setProperty("margin-block-end", before);
+      return seen;
     };
     // The panel grows with the longer frames of the hint. The page makes room
     // for the longest one now, so that the board does not move while the hint
     // is read.
-    const end = outcome.current;
-    const growth = measure() - element.getBoundingClientRect().height;
-    if (growth > 0) {
+    const lacking = onLongPage((length) => {
+      const view = viewOf(element);
+      const growth = measure(view) - element.getBoundingClientRect().height;
+      if (!(growth > 0)) return 0;
       element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
       show(element);
-      // The page may be too short to scroll that far before the panel has
-      // grown. It gets what it lacks of that length under the controls.
-      const lowest = element.getBoundingClientRect().bottom + growth + STAGE_MARGIN;
-      if (end !== null && lowest > window.innerHeight) {
-        end.style.setProperty("margin-block-end", `${growth}px`);
-        show(element);
-        const { scrollHeight } = document.documentElement;
-        const unused = scrollHeight - window.innerHeight - window.scrollY;
-        end.style.setProperty("margin-block-end", `${Math.max(0, growth - unused)}px`);
-      }
       element.style.removeProperty("scroll-margin-block-end");
-    }
-    window.addEventListener("resize", measure);
+      const { scrollTop, scrollHeight } = view.scroller;
+      return scrollTop > 0 ? Math.ceil(scrollTop + view.shown - (scrollHeight - length)) : 0;
+    });
+    // A page that ends too early to stay there before the panel has grown
+    // gets what it lacks under the controls.
+    if (lacking > 0) end.style.setProperty("margin-block-end", `${lacking}px`);
+    const resized = () => {
+      onLongPage(() => measure(viewOf(element)));
+    };
+    window.addEventListener("resize", resized);
     return () => {
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", resized);
+      element.style.removeProperty("--guchopa-hint-view");
       element.style.removeProperty("--guchopa-hint-room");
-      end?.style.removeProperty("margin-block-end");
+      end.style.removeProperty("margin-block-end");
     };
   }, [hintOpen]);
 
   // The panel has scrolled itself into view. Where the board fits into the
-  // window together with it, the page shows both.
+  // view together with it, the page shows both.
   const hintIndex = hint?.index;
   useEffect(() => {
     const element = stage.current;
     if (!hintOpen || element === null) return;
-    if (element.getBoundingClientRect().height <= window.innerHeight) show(element);
+    if (element.getBoundingClientRect().height <= viewHeight.current) show(element);
   }, [hintOpen, hintIndex]);
 
   // What the player has to say stands under the controls, where a low window

@@ -33,11 +33,11 @@
   }
 
   /*
-   * In the player the panel is at most as high as the window leaves beside
-   * the board, which the player measures, so that the board stays in view
-   * with it. A text that needs more scrolls inside the panel, above the
-   * buttons. Where the window leaves next to nothing, the panel is as high
-   * as its text and the page scrolls.
+   * In the player the panel is at most as high as the view leaves beside the
+   * board, which the player measures, so that the board stays in view with
+   * it. A text that needs more scrolls inside the panel, above the buttons.
+   * Where the view leaves next to nothing, the panel is as high as its text
+   * and the page scrolls.
    */
   .guchopa-player .guchopa-stage > .guchopa-hint[data-open] {
     max-height: var(--guchopa-hint-room, none);
@@ -46,13 +46,17 @@
   /*
    * While a hint is open the panel never gets shorter, so its buttons stay
    * where they are from a long text to a short one. The panel measures the
-   * height that it keeps, `--guchopa-hint-kept`. It takes no more than the
-   * window has room for: where the page scrolls instead, that is the height
-   * of the window, so that a short text and the buttons are in view together.
+   * height that it keeps, `--guchopa-hint-kept`. It takes no more than there
+   * is room for: where the page scrolls instead, that is the height of the
+   * view, which the player measures as well, so that a short text and the
+   * buttons are in view together.
    */
   .guchopa-player.guchopa-hint[data-open],
   .guchopa-player .guchopa-hint[data-open] {
-    min-height: min(var(--guchopa-hint-kept, 0px), var(--guchopa-hint-room, 100dvh - 1rem));
+    min-height: min(
+      var(--guchopa-hint-kept, 0px),
+      var(--guchopa-hint-room, var(--guchopa-hint-view, 100dvh - 1rem))
+    );
   }
 
   .guchopa-player .guchopa-hint-text {

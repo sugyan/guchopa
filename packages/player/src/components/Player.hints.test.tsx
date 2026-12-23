@@ -241,13 +241,23 @@ describe("the hint button", () => {
     const [STAGE, PANEL] = [132, 336];
     const WINDOW = 740;
     const { innerHeight } = window;
+    /** Gives back what a page laid out by hand has taken from its scroller. */
+    let restore: () => void = () => undefined;
 
     /**
      * A page laid out by hand: the panel is as high as the frame on show asks
-     * for and at least as high as it is told to be, and `rest` pixels follow
-     * the stage. Returns what the page does.
+     * for, at least as high as it is told to be and at most as high as it has
+     * room, and `rest` pixels follow the stage. The window scrolls, or with `box` an element around the
+     * player that shows so many pixels of it. Returns what the page does.
      */
-    function layOut(container: HTMLElement, heights: Record<string, number>, rest: number) {
+    function layOut(
+      container: HTMLElement,
+      heights: Record<string, number>,
+      rest: number,
+      box?: number,
+    ) {
+      const scroller = box === undefined ? document.documentElement : container;
+      const shown = box ?? WINDOW;
       const find = (selector: string) => {
         const element = container.querySelector<HTMLElement>(selector);
         if (element === null) throw new Error(`no ${selector}`);
@@ -264,12 +274,13 @@ describe("the hint button", () => {
       const pixels = (length: string) => Number.parseFloat(length) || 0;
       const panelHeight = () => {
         if (!hint.hasAttribute("data-open")) return 0;
-        const kept = hint.style.getPropertyValue("--guchopa-hint-kept");
-        return Math.max(heightOf(hint), pixels(kept));
+        const kept = pixels(hint.style.getPropertyValue("--guchopa-hint-kept"));
+        const room = pixels(stage.style.getPropertyValue("--guchopa-hint-room")) || Infinity;
+        return Math.min(Math.max(heightOf(hint), kept), room);
       };
       const pageHeight = () =>
         STAGE + PANEL + panelHeight() + rest + pixels(end.style.marginBlockEnd);
-      const overhang = () => pageHeight() - WINDOW;
+      const overhang = () => pageHeight() - shown;
 
       window.innerHeight = WINDOW;
       Object.defineProperty(hint, "offsetParent", { value: stage });
@@ -291,15 +302,22 @@ describe("the hint button", () => {
       vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
         () => new DOMRect(0, STAGE - scrolled, 328, PANEL + panelHeight()),
       );
-      vi.spyOn(document.documentElement, "scrollHeight", "get").mockImplementation(() =>
-        Math.max(WINDOW, pageHeight()),
-      );
-      vi.spyOn(window, "scrollY", "get").mockImplementation(() => scrolled);
+      if (box !== undefined) container.style.overflowY = "auto";
+      Object.defineProperties(scroller, {
+        clientHeight: { configurable: true, get: () => shown },
+        scrollHeight: { configurable: true, get: () => Math.max(shown, pageHeight()) },
+        scrollTop: { configurable: true, get: () => scrolled },
+      });
+      restore = () => {
+        for (const name of ["clientHeight", "scrollHeight", "scrollTop"]) {
+          Reflect.deleteProperty(scroller, name);
+        }
+      };
       vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
         if (this !== stage) return;
         const margin = pixels(stage.style.scrollMarginBlockEnd) || 8;
         const { bottom } = stage.getBoundingClientRect();
-        const wanted = scrolled + Math.max(0, bottom + margin - WINDOW);
+        const wanted = scrolled + Math.max(0, bottom + margin - shown);
         scrolled = Math.min(wanted, Math.max(0, overhang()));
       });
       return { scrolled: () => scrolled, stage, end };
@@ -307,6 +325,7 @@ describe("the hint button", () => {
 
     afterEach(() => {
       window.innerHeight = innerHeight;
+      restore();
     });
 
     const HEIGHTS = {
@@ -318,18 +337,25 @@ describe("the hint button", () => {
       Conclusion: 150,
     };
 
-    // A page that is long enough from the start, and one that ends right under the panel.
-    for (const [rest, margin] of [
-      [220, ""],
-      [100, "92px"],
+    // A page that is long enough from the start, and one that ends right under the panel. In the
+    // window, and in the part of an app that scrolls by itself under a bar of 60 pixels.
+    for (const [where, rest, margin, box] of [
+      ["window", 220, "", undefined],
+      ["window", 100, "92px", undefined],
+      ["box", 220, "", WINDOW - 60],
+      ["box", 100, "60px", WINDOW - 60],
     ] as const) {
-      it(`moves once for the longest frame of a hint, with ${rest} pixels under it`, async () => {
+      it(`moves once for the longest frame of a hint in a ${where}, with ${rest} pixels under it`, async () => {
         const { user, container } = setupSample(sampleSteps.whatIfTriple);
-        const page = layOut(container, HEIGHTS, rest);
+        const page = layOut(container, HEIGHTS, rest, box);
         await user.click(button("Hint"));
         await panel();
-        // The longest frame ends eight pixels above the edge of the window.
-        const place = STAGE + PANEL + 360 + 8 - WINDOW;
+        // The panel gets what the board leaves of the view, and the longest frame at most that.
+        const view = box ?? WINDOW;
+        const room = view - PANEL - 16;
+        expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
+        // The longest frame ends eight pixels above the edge of the view.
+        const place = STAGE + PANEL + Math.min(360, room) + 8 - view;
         expect(page.scrolled()).toBe(place);
         expect(page.stage.style.scrollMarginBlockEnd).toBe("");
         expect(page.end.style.marginBlockEnd).toBe(margin);

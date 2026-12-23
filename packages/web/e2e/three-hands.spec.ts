@@ -879,6 +879,43 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     }
   }
 
+  for (const [host, rules] of [
+    ["in an app that scrolls under a bar of its own", HOSTS.app],
+    ["on a site with a bar that lies over the page", HOSTS.sticky],
+  ] as const) {
+    test.describe(host, () => {
+      test.use({ viewport: { width: 390, height: 844 } });
+
+      test("leaves the board where it is, whole and under the bar", async ({ page }) => {
+        await inHost(page, rules);
+        await games["three hands"](page);
+        const seen: Places[] = [];
+        await stepThrough(
+          page,
+          async () => {
+            seen.push(await placesOf(page));
+          },
+          tap,
+        );
+        const [opened] = seen;
+        for (const now of seen) {
+          expect(now.board).toEqual(opened?.board);
+          expect(now.board.top).toBeGreaterThanOrEqual(HOSTS.bar);
+          expect(now.buttons.bottom).toBeLessThanOrEqual(844);
+        }
+        expect(Math.max(...seen.map(({ panel }) => panel))).toBeGreaterThan(
+          (opened?.panel ?? NaN) + 100,
+        );
+        // Room under the controls is there only as far as the page lacks it for that.
+        const spare = await page.evaluate(() => {
+          const end = document.querySelector<HTMLElement>(".guchopa-outcome");
+          return Number.parseFloat(end?.style.marginBlockEnd ?? "") || 0;
+        });
+        expect(spare).toBeLessThan(50);
+      });
+    });
+  }
+
   test("opens a panel on its own as high as its first text needs, too", async ({ page }) => {
     await games["two hands"](page);
     // A panel outside the player is an element of both classes. The frames that a new hint is

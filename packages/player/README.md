@@ -380,15 +380,22 @@ board however often the hint is opened, and the cells that were revealed.
 
 The panel lies under the board. When a hint opens, the page scrolls just far enough to keep both in
 view with the longest frame of the hint, and then it stays where it is while the hint is read. (On a
-page that is too short to scroll that far, the player leaves some room under its controls until the
-hint closes.) The panel is at most as high as the window leaves under the board, so the cells that a
-hint marks stay visible on a short phone as well; a text that needs more scrolls inside the panel,
-above its buttons. Only a window that is too low for the board and a few lines of text lets the panel
-grow and the page scroll. While a hint is open the panel grows with a longer frame and never shrinks
-with a shorter one: it keeps the largest height that a frame of this hint has had so far, so Back and
-Next do not wander under the finger, and gives it up when the hint closes. With
-`hintPlacement="beside"` it lies next to the board instead where the window is at least 80rem
-wide, so a large board and its explanation are visible together. Beside the board the panel is
+page that is too short to scroll that far, the player leaves the room that it lacks under its
+controls until the hint closes.) The panel is at most as high as the window leaves under the board,
+so the cells that a hint marks stay visible on a short phone as well; a text that needs more scrolls
+inside the panel, above its buttons. Only a window that is too low for the board and a few lines of
+text lets the panel grow and the page scroll. While a hint is open the panel grows with a longer frame
+and never shrinks with a shorter one: it keeps the largest height that a frame of this hint has had so
+far, so Back and Next do not wander under the finger, and gives it up when the hint closes.
+
+Where the player lies in an element of the host that scrolls by itself, all of this holds for that
+element instead of the window. A bar of the host that lies over the page, such as a header with
+`position: sticky`, would cover a part of the board or of the panel: give the element that scrolls
+(for the window that is `html`) the height of the bar as its `scroll-padding`, and the player leaves
+it free.
+
+With `hintPlacement="beside"` the panel lies next to the board instead where the window is at least
+80rem wide, so a large board and its explanation are visible together. Beside the board the panel is
 outside the column of the player, on the side where a line of text ends: a host that asks for it
 keeps 21rem free there.
 
