@@ -716,8 +716,11 @@ An npm workspace with two packages; both have a README.
 - The board is as large as the window allows (`--guchopa-board-max` in `packages/web/src/app.css`),
   and with three hands it leaves room for the palette under it: in a window of 360 by 740 pixels
   everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be at
-  least 32 pixels wide. The hint panel never gets lower while a hint is open, so that its buttons stay
-  where they are from frame to frame (`HintPanel.tsx`). The browser tests measure all of this.
+  least 32 pixels wide, one of a 6x6 board 44. What the player has to say, and the banner of a solved
+  board, appear under the controls (`guchopa-outcome` in `Player.tsx`); a window can end above them,
+  so the page scrolls to them. The hint panel never gets lower while a hint is open, so that its
+  buttons stay where they are from frame to frame (`HintPanel.tsx`). The browser tests measure all of
+  this.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.

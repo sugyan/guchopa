@@ -101,3 +101,12 @@ body {
 .app .guchopa-game[data-hands="3"] {
   --guchopa-board-max: min(35rem, max(20rem, 100dvh - 26rem));
 }
+
+/*
+ * The cells of the small board are large enough for a finger, 44 pixels, on
+ * a board that is lower still. So a phone that shows the bars of its browser
+ * has room for the line that answers a tap as well.
+ */
+.app .guchopa-game[data-hands="3"][data-size="6"] {
+  --guchopa-board-max: min(35rem, max(17.75rem, 100dvh - 26rem));
+}

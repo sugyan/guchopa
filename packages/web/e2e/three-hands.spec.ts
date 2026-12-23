@@ -537,6 +537,9 @@ for (const width of [320, 360, 390]) {
   });
 }
 
+/** The browser scrolls by whole pixels, so what follows the scrolling can be off by less than one. */
+const PIXEL = 1;
+
 /** The edges of the first element that matches a selector, in the window. */
 function edges(page: Page, selector: string): Promise<{ top: number; bottom: number }> {
   return page
@@ -581,8 +584,82 @@ test.describe("the page of a game", { tag: LAYOUT }, () => {
     });
   }
 
+  // What a phone leaves under the bars of its browser, and the window on a common laptop.
+  for (const [width, height, hasTouch] of [
+    [360, 612, true],
+    [1366, 641, false],
+  ] as const) {
+    test.describe(`in a low window of ${width} by ${height}`, () => {
+      test.use({ hasTouch, viewport: { width, height } });
+
+      test("shows the line that answers a tap, and the banner under a board that stays whole", async ({
+        page,
+      }) => {
+        for (const { link, solution, puzzle } of [medium, largest]) {
+          await page.goto(link);
+          await expect(page.getByRole("grid")).toBeVisible();
+          // Cells for a finger on the small board, and the least that the large one may have.
+          const cell = await page.getByRole("gridcell").first().boundingBox();
+          expect(cell?.width).toBeGreaterThanOrEqual(puzzle.size === 6 ? 44 : 32);
+
+          // Nothing is selected: the palette refuses a hand and says why, in view.
+          await paletteOf(page).hand(0).click({ force: true });
+          await expect(page.getByRole("status")).toHaveText("Select a cell first.");
+          const line = await edges(page, ".guchopa-status");
+          expect(line.top).toBeGreaterThanOrEqual(0);
+          expect(line.bottom).toBeLessThan(height + PIXEL);
+
+          await typeSolution(page, solution);
+          await expect(page.getByText("Solved!")).toBeVisible();
+          await expect
+            .poll(async () => (await edges(page, ".guchopa-banner")).bottom)
+            .toBeLessThan(height + PIXEL);
+          await expect(page.getByRole("button", { name: "New puzzle" }).last()).toBeInViewport({
+            ratio: 1,
+          });
+          expect((await edges(page, ".guchopa-board")).top).toBeGreaterThanOrEqual(0);
+        }
+      });
+    });
+  }
+
+  test.describe("in a window that is lower than the board and the controls", () => {
+    test.use({ viewport: { width: 740, height: 360 } });
+
+    test("keeps the cell that has the focus in view while a key is answered", async ({ page }) => {
+      await page.goto(medium.link);
+      const corner = cellAt(page, { row: 0, col: 0 });
+      await corner.focus();
+      await page.keyboard.press("n");
+      await expect(page.getByRole("status")).toHaveText("Notes are on: hands are written small.");
+      await expect(corner).toBeFocused();
+      // The page scrolls by whole pixels, so an edge of the cell can be off by less than one.
+      await expect(corner).toBeInViewport({ ratio: 0.95 });
+      // The end of the game is what counts then, wherever the last cell was.
+      await page.keyboard.press("n");
+      await typeSolution(page, medium.solution);
+      await expect(page.getByRole("button", { name: "New puzzle" }).last()).toBeInViewport({
+        ratio: 1,
+      });
+    });
+  });
+
   test.describe("on a phone", () => {
     test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+    test.describe("with its animations", () => {
+      test.use({ reducedMotion: "no-preference" });
+
+      test("does not scroll to a banner that fits, however it is drawn on its way", async ({
+        page,
+      }) => {
+        await page.goto(largest.link);
+        await expect(page.getByRole("grid")).toBeVisible();
+        await typeSolution(page, largest.solution);
+        await expect(page.getByText("Solved!")).toBeVisible();
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      });
+    });
 
     test("shows the candidates of the largest board, each in its place", async ({ page }) => {
       await page.goto(largest.link);
@@ -661,9 +738,6 @@ function placesOf(page: Page): Promise<Places> {
     };
   });
 }
-
-/** The browser scrolls by whole pixels, so what follows the scrolling can be off by less than one. */
-const PIXEL = 1;
 
 /** Expects a frame to have left everything but its text where the frame before had it. */
 function expectSamePlaces(now: Places, before: Places) {
@@ -801,8 +875,8 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
       // The last frame is one sentence under the height of the longest one.
       const { panel: high, text } = await placesOf(page);
       expect(high).toBeGreaterThan(text + 150);
-      // The board gets a little smaller with the window, and the panel narrower.
-      await page.setViewportSize({ width: 360, height: 684 });
+      // The board gets a little smaller with the window, and the panel lower.
+      await page.setViewportSize({ width: 360, height: 660 });
       await expect.poll(async () => (await placesOf(page)).panel).toBeLessThan(high - 30);
       await page.setViewportSize({ width: 360, height: 740 });
       await expect.poll(async () => (await placesOf(page)).panel).toBeCloseTo(high, 1);

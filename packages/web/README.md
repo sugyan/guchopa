@@ -52,11 +52,19 @@ can be told apart in the history and in the tabs of the browser.
 
 ## Room on the page
 
-`src/app.css` fits the board to the height of the window (`--guchopa-board-max`), so that the whole
-player is in view on a desktop screen, also with the banner of a solved board. The board of the
-three-hand game leaves room for the palette under it as well. On a phone with a window of 360 by 740
-pixels both games show everything from the board to the controls without scrolling, and the form
-shows everything down to its button.
+`src/app.css` fits the board to the height of the window (`--guchopa-board-max`), so that everything
+from the board to the controls is in view on a desktop screen. The board of the three-hand game leaves
+room for the palette under it as well. On a phone with a window of 360 by 740 pixels both games show
+everything from the board to the controls without scrolling, and the form shows everything down to its
+button.
+
+The board has a least size, which keeps its cells large enough wherever the window is wide enough
+for it: with three hands 44 pixels for a cell of 6 by 6 and 32 pixels for one of 9 by 9. The line
+that answers a press stands under the controls, and the banner of a solved board, which is higher,
+takes its place. A window of 740 pixels has room for the banner in both games. In a lower one, such
+as that of a small laptop or of a phone that shows the bars of its browser, the page scrolls just
+far enough to show the line or the banner when it appears, and the board stays in view with it down
+to a height of about 610 pixels.
 
 ## The engine
 

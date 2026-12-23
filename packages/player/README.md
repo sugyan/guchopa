@@ -199,7 +199,10 @@ A new `puzzle` or `solution` object starts a new game, so keep both stable while
 progress.
 
 The completion banner appears under the controls, in the place of the line that reports a check,
-so the board and the buttons stay where they are when the last cell is filled.
+so the board and the buttons stay where they are when the last cell is filled. Where the window ends
+above that place, the page scrolls just far enough to show the banner, and the line whenever it has
+something new to say; for the line it never scrolls so far that the cell or the button that has the
+focus goes out of view.
 
 ### Properties of `Player`
 
@@ -471,9 +474,11 @@ you pass as `className`:
 | `--guchopa-color-error`                                                     | Rule violations and wrong entries.                                             |
 | `--guchopa-color-success`                                                   | The completion banner.                                                         |
 
-The element of the class `guchopa-game` has the attribute `data-hands`, `2` or `3`. With three hands
-the palette stands under the board and is 96 pixels high, so a host that fits the board to the height
-of the window gives it a smaller `--guchopa-board-max` there, as the web app of this repository does.
+The element of the class `guchopa-game` has the attributes `data-hands`, `2` or `3`, and `data-size`,
+the number of cells on a side of the board. With three hands the palette stands under the board and is
+96 pixels high, so a host that fits the board to the height of the window gives it a smaller
+`--guchopa-board-max` there, as the web app of this repository does, and lets a board of few cells get
+smaller than one of many.
 
 The colours have a light and a dark palette. The dark one applies when the system prefers a dark
 colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run

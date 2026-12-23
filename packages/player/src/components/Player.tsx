@@ -186,6 +186,11 @@ const STAGE_MARGIN = 8;
 /** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
 const HINT_MIN_ROOM = 160;
 
+/** Scrolls the page as little as it takes to show an element. */
+function show(element: Element | null) {
+  element?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 function start({
   puzzle,
   solution,
@@ -273,6 +278,7 @@ function Game({
   const stage = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle>(null);
   const panel = useRef<HintPanelHandle>(null);
+  const outcome = useRef<HTMLDivElement>(null);
   const helpId = useId();
   const solved = state.status === "solved";
 
@@ -299,9 +305,23 @@ function Game({
   });
   const reported = useRef(solved);
   useEffect(() => {
-    if (solved && !reported.current) solvedHandler.current?.({ assists: state.assists });
+    if (solved && !reported.current) {
+      show(outcome.current);
+      solvedHandler.current?.({ assists: state.assists });
+    }
     reported.current = solved;
   }, [solved, state.assists]);
+
+  // The answer to a press of a button or a key stands under the controls,
+  // where a low window may not reach. The page scrolls to it, but not so far
+  // that what has the focus, such as the selected cell, goes out of view.
+  const noticeId = notice?.id;
+  useEffect(() => {
+    if (noticeId === undefined) return;
+    show(outcome.current);
+    const active = document.activeElement;
+    if (root.current?.contains(active) === true) show(active);
+  }, [noticeId]);
 
   const marks = useMemo(() => {
     const found = violations(state.puzzle, state.cells);
@@ -380,9 +400,7 @@ function Game({
   useEffect(() => {
     const element = stage.current;
     if (!hintOpen || element === null) return;
-    if (element.getBoundingClientRect().height <= window.innerHeight) {
-      element.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
+    if (element.getBoundingClientRect().height <= window.innerHeight) show(element);
   }, [hintOpen, hintIndex]);
 
   useEffect(() => {
@@ -638,6 +656,7 @@ function Game({
       theme={theme}
       className={classNames("guchopa-game", className)}
       data-hands={state.puzzle.rules.hands}
+      data-size={state.puzzle.size}
       onKeyDown={handleKeyDown}
     >
       {(difficulty !== undefined || onNewPuzzle !== undefined || howToPlay) && (
@@ -769,21 +788,23 @@ function Game({
         The banner has the place of the line that reports a check, under the
         controls: nothing above it moves when the board becomes solved.
       */}
-      {solved && (
-        <CompletionBanner
-          messages={messages}
-          assists={offersCheck ? state.assists : undefined}
-          onNewPuzzle={onNewPuzzle}
-        />
-      )}
-      <p
-        className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
-        role="status"
-      >
-        {solved
-          ? messages.solvedAnnouncement
-          : notice !== null && <span key={notice.id}>{notice.text}</span>}
-      </p>
+      <div ref={outcome} className="guchopa-outcome">
+        {solved && (
+          <CompletionBanner
+            messages={messages}
+            assists={offersCheck ? state.assists : undefined}
+            onNewPuzzle={onNewPuzzle}
+          />
+        )}
+        <p
+          className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
+          role="status"
+        >
+          {solved
+            ? messages.solvedAnnouncement
+            : notice !== null && <span key={notice.id}>{notice.text}</span>}
+        </p>
+      </div>
       {resetting && (
         <ConfirmDialog
           title={messages.resetTitle}
