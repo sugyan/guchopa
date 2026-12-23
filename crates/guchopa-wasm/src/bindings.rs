@@ -10,12 +10,12 @@
 //! A request is plain data, as `postMessage` delivers it. Before a request
 //! is read, [`check`] makes sure of what the reader of JavaScript values
 //! would get wrong: that the request and every object that belongs into it
-//! are objects and no lists, and that reading it does not throw.
+//! are plain objects and no lists, and that reading it does not throw.
 //!
 //! Hardly anything else happens here, so that everything else can be
 //! tested without WebAssembly.
 
-use js_sys::{Array, Error, JSON, Reflect, Symbol};
+use js_sys::{Error, JSON, Reflect, Symbol};
 use serde_wasm_bindgen::{Deserializer, Serializer};
 use wasm_bindgen::prelude::*;
 
@@ -54,29 +54,37 @@ fn report_panics() {
     console_error_panic_hook::set_once();
 }
 
-/// Whether an object can be iterated, as a list, a `Map` and a `Set` can.
-fn is_iterable(object: &JsValue) -> bool {
-    Reflect::has(object, &Symbol::iterator()).unwrap_or(true)
+/// Whether a value is an object as `JSON.parse` returns one: no function,
+/// nothing that can be iterated, as a list, a `Map` and a `Set` can, and
+/// nothing with a `toJSON`, which `JSON.stringify` would call instead of
+/// reading the fields. An exception, as from a proxy that has been revoked,
+/// comes back as a value.
+fn is_plain(value: &JsValue) -> Result<bool, JsValue> {
+    Ok(value.is_object()
+        && !Reflect::has(value, &Symbol::iterator())?
+        && !Reflect::get(value, &JsValue::from_str("toJSON"))?.is_function())
 }
 
 /// Checks what has to hold before the request of a call is read. `what`
 /// says what a request is.
 ///
 /// Where an object belongs, the reader takes anything that can be iterated
-/// for a map of pairs. It looks into every pair without asking what it is,
-/// so `[null]` in such a place throws right through the module. A list, a
-/// `Map` and a `Set` are therefore refused here, for the request like every
-/// value that is no object, and at the places of [`OBJECTS`], where the
-/// reader itself refuses all other values.
+/// for a map of pairs, also a function. It looks into every pair without
+/// asking what it is, so `[null]` in such a place throws right through the
+/// module. So the request has to be a plain object, and so has every object
+/// and every function at the places of [`OBJECTS`], where the reader itself
+/// refuses all other values.
 ///
 /// Reading a value can also run code of the caller, a getter or the trap of
 /// a proxy. An exception that passes through the module leaves its stack
 /// where it was; after some thousand of them the module is of no use any
 /// more. So the request is written out as JSON once, by JavaScript, which
-/// visits everything that the reader will visit, and an exception from that
-/// comes back as a value.
+/// reads every field that the reader will read, and an exception from that
+/// comes back as a value. This is enough for data. Code that answers in
+/// another way the second time, or a list with a `toJSON`, can still throw
+/// in the hands of the reader.
 fn check(request: &JsValue, what: &str) -> Result<(), EngineError> {
-    if !request.is_object() || Array::is_array(request) || is_iterable(request) {
+    if !is_plain(request).map_err(|thrown| refusal(&thrown))? {
         return Err(EngineError::invalid(what));
     }
     JSON::stringify(request).map_err(|thrown| refusal(&thrown))?;
@@ -88,9 +96,11 @@ fn check(request: &JsValue, what: &str) -> Result<(), EngineError> {
                     .map_err(|thrown| refusal(&thrown))?;
             }
         }
-        if value.is_object() && is_iterable(&value) {
+        let is_other = !value.is_object() && !value.is_function();
+        if !is_other && !is_plain(&value).map_err(|thrown| refusal(&thrown))? {
             return Err(EngineError::invalid(format_args!(
-                "{} is a list or can be iterated like one, where an object belongs",
+                "{} is no plain object: it is a list or can be iterated like one, is a \
+                 function, or has a toJSON",
                 path.join(".")
             )));
         }
