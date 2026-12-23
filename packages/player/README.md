@@ -469,6 +469,10 @@ you pass as `className`:
 | `--guchopa-color-error`                                                     | Rule violations and wrong entries.                                             |
 | `--guchopa-color-success`                                                   | The completion banner.                                                         |
 
+The element of the class `guchopa-game` has the attribute `data-hands`, `2` or `3`. With three hands
+the palette stands under the board and is 96 pixels high, so a host that fits the board to the height
+of the window gives it a smaller `--guchopa-board-max` there, as the web app of this repository does.
+
 The colours have a light and a dark palette. The dark one applies when the system prefers a dark
 colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run
 only when the system has no preference for reduced motion.

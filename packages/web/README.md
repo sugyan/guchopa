@@ -49,6 +49,14 @@ of the address again; it starts fresh. The title of the page names the puzzle on
 `6 × 6 Hard, seed 123 · guchopa` or `6 × 6 Hard with three hands, seed 123 · guchopa`, so the entries
 can be told apart in the history and in the tabs of the browser.
 
+## Room on the page
+
+`src/app.css` fits the board to the height of the window (`--guchopa-board-max`), so that the whole
+player is in view on a desktop screen, also with the banner of a solved board. The board of the
+three-hand game leaves room for the palette under it as well. On a phone with a window of 360 by 740
+pixels both games show everything from the board to the controls without scrolling, and the form
+shows everything down to its button.
+
 ## The engine
 
 The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine

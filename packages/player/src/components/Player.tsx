@@ -637,6 +637,7 @@ function Game({
       ref={root}
       theme={theme}
       className={classNames("guchopa-game", className)}
+      data-hands={state.puzzle.rules.hands}
       onKeyDown={handleKeyDown}
     >
       {(difficulty !== undefined || onNewPuzzle !== undefined || howToPlay) && (

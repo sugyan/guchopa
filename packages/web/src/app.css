@@ -90,3 +90,14 @@ body {
 .app .guchopa-player {
   --guchopa-board-max: min(35rem, max(18rem, 100dvh - 20rem));
 }
+
+/*
+ * With three hands the palette with its switches stands under the board and
+ * takes most of the 6rem that this board is lower than the other one. It
+ * never gets smaller than 20rem for that, which gives a cell of the largest
+ * board 32 pixels. In a window of 360 by 740 pixels everything from the board
+ * to the controls is in view, and so is the banner of a solved board.
+ */
+.app .guchopa-game[data-hands="3"] {
+  --guchopa-board-max: min(35rem, max(20rem, 100dvh - 26rem));
+}
