@@ -74,8 +74,9 @@ cargo run --release -p guchopa-analysis -- report --times --write docs/logic-sol
 ```
 
 [`docs/logic-solver-analysis.md`](../../docs/logic-solver-analysis.md) is that document: the record
-of the calibration, with this report in its middle. A test refuses it when its tables are those of
-another version of the generator.
+of the calibration, with the report on each game in the middle of its part. A test refuses it when
+its tables are those of another version of the generator or of another ladder. The samples behind
+the part on three hands are those that [the section on that game](#three-hands) names.
 
 **What is covered.** The sizes are those of the capability table of the generator, so a size that
 the generator offers later is in the tables without a change here. `--sizes` takes any size of
@@ -122,11 +123,11 @@ These tables are there for this game alone:
 
 The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. At 9x9 the defaults
 are the numbers for the larger boards in the table above, which are small. This is the report with
-samples in which a share is good to a point or two:
+samples in which a share is good to a point or two, those of the record:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --hands 3 --times \
-    --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100,100
+    --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100
 ```
 
 With the defaults the report takes about eleven minutes of processor time, and with these samples
@@ -255,9 +256,9 @@ cargo test --release -p guchopa-analysis -- --include-ignored
 ```
 
 A line on which the rule and the table disagree is something to report and to decide, not
-something to change in the table on the spot. The
-[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
-gives the reasons for the rule.
+something to change in the table on the spot. The record of the calibration gives the reasons for
+the rule, for [two hands](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table) and
+for [three](../../docs/logic-solver-analysis.md#the-rule-with-three-hands).
 
 ## How the comfort condition is measured
 

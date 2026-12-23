@@ -13,7 +13,7 @@ five difficulties, with hints that explain every step. A
 |---|---|
 | [How to play](docs/rules.md) | The rules with an example, what every puzzle promises, and what the difficulties mean. For players. |
 | [The techniques](docs/techniques.md) | The fourteen ways of reasoning that the puzzles are made for, each with a board to follow. For players who are stuck, or curious about a hint. |
-| [How the difficulty tiers were calibrated](docs/logic-solver-analysis.md) | The measurements behind the difficulties, and why every limit is where it is. For contributors. |
+| [How the difficulty tiers were calibrated](docs/logic-solver-analysis.md) | The measurements behind the difficulties of both games, and why every limit is where it is. For contributors. |
 
 ## Playing
 

@@ -224,8 +224,8 @@ number of fits. All questions are answered for both games.
 The program `guchopa-analysis` measures the solver on puzzles of both games: how it rates puzzles
 from which no clue can be removed, how often each technique makes a step, how long the chains of
 the what-if steps are and how long a call takes. The
-[record of the calibration](../../docs/logic-solver-analysis.md) has its tables for the two-hand
-game and the reasons for the tiers and the limits. The command `report minimal` gives these ratings
+[record of the calibration](../../docs/logic-solver-analysis.md) has its tables for each game and
+the reasons for the tiers and the limits. The command `report minimal` gives these ratings
 for two-hand puzzles with hands and signs that were made without asking the solver, 3,000 at 6x6 and
 1,000 at 8x8:
 
@@ -519,9 +519,10 @@ It skips the hands of a solution as with two hands, as long as the marks are tru
 
 A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
 
-With `--hands 3`, the program `guchopa-analysis` measures the solver on puzzles of this game. These
-are the ratings of puzzles with hands and signs from which no clue can be removed, 3,000 of each
-size:
+With `--hands 3`, the program `guchopa-analysis` measures the solver on puzzles of this game. The
+[record of the calibration](../../docs/logic-solver-analysis.md#the-three-hand-game-the-decisions)
+has its tables and tells what follows from them. These are the ratings of puzzles with hands and
+signs from which no clue can be removed, 3,000 of each size:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
