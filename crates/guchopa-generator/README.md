@@ -135,34 +135,31 @@ program that shows the rating of a puzzle must not look it up in the list.
 
 ### The lists of three hands
 
-These are the numbers of the rule for the three-hand game: the share of the attempts that reach a
-difficulty under it as the cap, and the time of a puzzle in milliseconds. The shares are those of
-5,000 attempts at size 6 and of 3,000 at size 9 for every cap. The times rest on 200 attempts at
-size 6 and 100 at size 9, on a machine that other programs used as well.
+The
+[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-with-three-hands)
+has the rule and the numbers of every line of the three-hand game as well. These are its shares of
+the attempts that reach a difficulty under it as the cap, out of 5,000 attempts at size 6 and 3,000
+at size 9 for every cap:
 
 | Size | Style | `easy` | `medium` | `hard` | `expert` |
 |---|---|---|---|---|---|
-| 6 | `mixed` | 100.0 %, 3 ms | 94.6 %, 4 ms | 61.3 %, 5 ms | 45.7 %, 8 ms |
-| 6 | `sign-heavy` | 100.0 %, 3 ms | 99.1 %, 3 ms | 89.7 %, 3 ms | 77.5 %, 7 ms |
-| 6 | `classic` | 100.0 %, 2 ms | 0.0 % | 0.0 % | 0.0 % |
-| 9 | `mixed` | 100.0 %, 7 ms | 99.8 %, 8 ms | 98.1 %, 6 ms | 80.4 %, 14 ms |
-| 9 | `sign-heavy` | 100.0 %, 14 ms | 100.0 %, 14 ms | 99.9 %, 15 ms | 94.0 %, 41 ms |
-| 9 | `classic` | 100.0 %, 2 ms | 0.0 % | 74.7 %, 3 ms | 13.2 %, 16 ms |
+| 6 | `mixed` | 100.0 % | 94.6 % | 61.3 % | 45.7 % |
+| 6 | `sign-heavy` | 100.0 % | 99.1 % | 89.7 % | 77.5 % |
+| 6 | `classic` | 100.0 % | 0.0 % | 0.0 % | 0.0 % |
+| 9 | `mixed` | 100.0 % | 99.8 % | 98.1 % | 80.4 % |
+| 9 | `sign-heavy` | 100.0 % | 100.0 % | 99.9 % | 94.0 % |
+| 9 | `classic` | 100.0 % | 0.0 % | 74.7 % | 13.2 % |
 
 No time comes near its limit, so the shares alone decide this table. Without a sign no attempt is
 medium, because every technique of that tier looks through a sign. At size 6 none of these classic
 attempts was harder than easy; such puzzles exist, but they are very rare. The difficulty `master`,
 which the game holds back, would pass the rule in both styles with signs: it was reached by 24.4 %
 of the mixed and by 80.1 % of the sign-heavy attempts at size 6, and by 80.4 % and 98.5 % at size 9.
-Without signs it was 2.8 % at size 9 and none at size 6.
+Without signs it was 2.8 % at size 9 and none at size 6. The record tells
+[why no such puzzle is made](../../docs/logic-solver-analysis.md#why-no-master-puzzle-is-made).
 
 A three-hand puzzle that is made without a difficulty is never harder than the last difficulty of
-its list. This command measures the shares and the times again:
-
-```bash
-cargo run --release -p guchopa-analysis -- report --hands 3 --times \
-    --attempts 5000,1000,3000 --timed 200,100,100
-```
+its list.
 
 ## How a puzzle is made
 
@@ -231,7 +228,8 @@ medium, and 91.7 % and 83.0 % of these are not comfortable.
 
 This and the numbers below are about the two-hand game. The condition is the same with three hands,
 and there it also holds for a request without a difficulty where the list of the table ends at
-`easy`.
+`easy`. The record of the calibration has
+[the numbers of that game](../../docs/logic-solver-analysis.md#comfort-with-three-hands).
 
 A puzzle that is minimal for the easy techniques often leaves exactly one place to look at a
 time, and the next one only after that: the solver gets through, but a player has to find the
@@ -309,12 +307,13 @@ full board. A whole call of `generate` took less than 50 milliseconds on average
 The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
 longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mixed style.
 
-With three hands, an attempt under a cap that is offered took 2 to 5 milliseconds on average at 6x6
-and 2 to 39 at 9x9, on a machine that was as busy. The slowest request is the one for an expert
-puzzle of 9x9 with many signs, for which a whole call of `generate` took 38 milliseconds on average.
-The longest call of that sample took 0.11 seconds, for an expert puzzle of 9x9 without signs, which
-takes between seven and eight attempts on average. The first board of 9x9 that a process draws takes
-about 0.08 seconds more, once: the squares of that size are counted then.
+With three hands, the [table of times](../../docs/logic-solver-analysis.md#times-1) of that game was
+made on a machine that was as busy. An attempt under a cap that is offered took 2 to 5 milliseconds
+on average at 6x6 and 2 to 25 at 9x9. The slowest request is the one for an expert puzzle of 9x9
+with many signs, for which a whole call of `generate` took 27 milliseconds on average. The longest
+call of the sample took 0.08 seconds, for an expert puzzle of 9x9 without signs, which takes between
+seven and eight attempts on average. The first board of 9x9 that a process draws takes about 0.08
+seconds more, once: the squares of that size are counted then.
 
 ## Full boards
 
@@ -702,9 +701,10 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
 The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches each
 difficulty and the time per puzzle, which are the two numbers of the rule behind the capability
 table, the numbers of clues and the attempts of every request, and what the comfort condition does.
-For the three-hand game it measures the two numbers of the rule. Run it after a change to the
-removal, to the ladder of the logic solver or to one of its limits. A line on which the rule and the
-table disagree is something to report and to decide, not something to fix in the table on the spot:
+With `--hands 3` it does so for the three-hand game, and also shows what the generator would make
+with other limits. Run it after a change to the removal, to the ladder of the logic solver or to one
+of its limits. A line on which the rule and the table disagree is something to report and to
+decide, not something to fix in the table on the spot:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times

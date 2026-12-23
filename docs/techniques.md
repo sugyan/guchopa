@@ -1,11 +1,15 @@
 # The techniques
 
-These are the fourteen ways of reasoning that guchopa puzzles are made for, from the simplest to
-the longest. The hints of the game use them under the same names, and the difficulty of a puzzle is
-that of the hardest one it needs. If you do not know the rules yet, start with
-[How to play](rules.md).
+These are the ways of reasoning that guchopa puzzles are made for, from the simplest to the longest.
+The hints of the game use them under the same names, and the difficulty of a puzzle is that of the
+hardest one it needs. If you do not know the rules yet, start with [How to play](rules.md).
 
-## How to read this page
+Each game has techniques of its own, and you can read the part about one without the other:
+
+- [two hands](#two-hands-how-to-read-this-part), with fourteen techniques;
+- [three hands](#three-hands-how-to-read-this-part), with twelve.
+
+## Two hands: how to read this part
 
 - `R` is a rock, `P` is a paper and a dot is an empty cell. `=` joins two equal hands and `x`
   joins two different ones. (The app draws the `x` as `×`.)
@@ -19,16 +23,16 @@ that of the hardest one it needs. If you do not know the rules yet, start with
   board four times. A row is *full* of a hand when it holds it that often.
 
 Every example is a board with a step below it. It is the first step that the solver, the program
-behind the hints, takes there. Most of these boards are almost empty, so that nothing distracts
-from the cells that matter; they are not whole puzzles. The name in brackets behind each title is
-the one that the command-line tool prints. A hint, from the tool or in the app, needs a puzzle with
-exactly one solution. Of these boards only the two in the last section are such puzzles, so the tool
-gives a hint for them and refuses the others.
+behind the hints, takes there. Most of these boards are almost empty, so that nothing distracts from
+the cells that matter; they are not whole puzzles. The name in brackets behind each title is the one
+that the command-line tool prints. A hint, from the tool or in the app, needs a puzzle with exactly
+one solution. Of these boards only the two under [expert and master](#two-hands-expert-and-master)
+are such puzzles, so the tool gives a hint for them and refuses the others.
 
 The solver always takes the first technique of this list that works anywhere on the board. You can
 use them in any order.
 
-## Easy
+## Two hands: easy
 
 ### 1. Pair (`pair`)
 
@@ -135,7 +139,7 @@ quota-full: r1c2=P r1c3=P
 Row 1 has a rock in column 1 and one in column 4. Two are all that a row of four may hold. The
 cells in columns 2 and 3 are paper.
 
-## Medium
+## Two hands: medium
 
 Now you count, or you look at two empty cells at once.
 
@@ -273,7 +277,7 @@ Row 1 has one rock, in column 6, and needs two more. The `=` joins columns 1 and
 rocks, columns 3 and 4 would be paper, and with the paper in column 5 that makes three in a row.
 So columns 1 and 2 are paper.
 
-## Hard
+## Two hands: hard
 
 Now you look at a whole row or column at once. All that you need still stands in this one row or
 column.
@@ -378,7 +382,7 @@ The pair in columns 1 and 2 of row 1 is either rock or paper.
 
 Column 5 is a rock both times.
 
-## Expert and master
+## Two hands: expert and master
 
 ### 13. What if? (`what-if-short`) and 14. What if? Long chain (`what-if-long`)
 
@@ -486,3 +490,707 @@ four deductions in an expert puzzle, or one of more than twelve in a master puzz
 belongs to the way that the solver takes. When you have filled in cells in another order, even the
 shortest chain of your board can now and then be longer. The puzzle is still solvable from where you
 are, and the hint shows the shortest chain that there is.
+
+## Three hands: how to read this part
+
+- `R` is a rock, `P` is a paper, `S` is scissors, and a dot is an empty cell.
+- `=` joins two equal hands. Every other sign is open towards the winner: `>` and `v` say that the
+  left or the upper cell wins, `<` and `^` that the right or the lower one does. Rock beats
+  scissors, scissors beat paper, and paper beats rock.
+- Rows are counted from the top and columns from the left. `r1c4=P` is a paper in row 1, column 4.
+  `r1c4!=P` says that this cell is not a paper. It stays empty, and you [write
+  down](rules.md#when-a-step-fills-no-cell) what it can still be.
+- **Every example stands for its mirror images as well.** What is said about a row holds for a
+  column. Left and right can be swapped, if you turn the signs around: `>` becomes `<`. The hands
+  can be exchanged in a circle: put paper for rock, scissors for paper and rock for scissors, and
+  every hand still beats the one that it beat before.
+- A row of a 6x6 board holds each hand twice, and one of a 9x9 board three times. A row is *full* of
+  a hand when it holds it that often.
+- The line `hands=3` above a board says which game it belongs to.
+
+Below every board stands the step that the solver, the program behind the hints, takes first there.
+Where two steps stand below it, the solver takes one after the other. Most of these boards are
+almost empty, so that nothing distracts from the cells that matter; they are not whole puzzles. The
+name in brackets behind each title is the one that the command-line tool prints. A hint, from the
+tool or in the app, needs a puzzle with exactly one solution. Of these boards only the three in the
+last section are such puzzles, so the tool gives a hint for them and refuses the others.
+
+The solver always takes the first technique of this list that works anywhere on the board. You can
+use them in any order.
+
+## Three hands: why a cell cannot hold a hand
+
+A cell of this game that is not a rock can still be a paper or scissors. So most of the time you
+find out what a cell *cannot* hold. That alone is not a step yet. But nearly every technique below
+rests on such reasons, and there are seven of them. The lines below this board are examples of the
+first six:
+
+```text
+hands=3
++-------------------+
+| R R . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . S . S . . S . |
+| ^                 |
+| . . . . . . . . . |
+| =                 |
+| . . P . P . . .=. |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . R .=. . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
++-------------------+
+r3c1!=S: full count
+r1c3!=R: three in a row
+r5c8!=P: pair without room
+r7c5!=R: capped pair
+r4c1!=R: look through one sign
+r5c1!=R: look along two signs
+```
+
+- **A full count.** Row 3 has its three scissors. So the cell in column 1 of this row is not
+  scissors, and neither is any other empty cell of the row.
+- **Three in a row.** The cells in columns 1 and 2 of row 1 are rocks. A rock in column 3 would make
+  three in a row. On a 6x6 board you never need this reason: there, a row with two rocks is full of
+  them.
+- **A pair without room.** The `=` in row 5 joins the empty cells in columns 8 and 9. If one of them
+  were a paper, the other one would be a paper as well. But the row has two papers, and room for
+  only one more. So neither of the two is a paper.
+- **A capped pair.** The `=` in row 7 joins the empty cells in columns 5 and 6, and the cell next to
+  them, in column 4, is a rock. If the two were rocks, that would make three in a row. So neither is
+  a rock. On a 6x6 board the row has no room for such a pair anyway.
+- **A look through a sign.** The `^` in column 1 stands between rows 3 and 4, and the cell in row 4
+  wins. If it were a rock, the cell in row 3 would have to lose to it and be scissors. But row 3 is
+  full of scissors. So the cell in row 4 is not a rock. You can look through an `=` in the same way:
+  if one of its cells were a rock, the other one would have to be a rock as well.
+- **A look along several signs.** Go on from there. The `=` in column 1 joins rows 4 and 5. If the
+  cell in row 5 were a rock, the one in row 4 would be a rock as well, and the one in row 3
+  scissors. So the cell in row 5 is not a rock either. This look goes along two signs, and it can go
+  along more.
+- **A note.** An earlier step has ruled the hand out, and you have written that down.
+
+How far you have to look makes the difference between the difficulties. For the easy techniques, a
+full count and three in a row are enough. For the medium ones you also look through one sign, and
+the two kinds of pairs belong there. For the hard ones you look along as many signs as it takes. A
+note counts for all of them, because there is nothing to look for: you have written it down.
+
+## Three hands: easy
+
+Every step fills a cell. In an easy puzzle it needs only what stands on the board. In a hard or an
+expert one these techniques also use what you have written down.
+
+### 1. Sign (`sign`)
+
+One end of a sign is filled. Then you know the other end. An `=` has the same hand there. Any other
+sign is open towards the winner, and only one hand fits: the one that wins against the hand you see,
+or the one that loses to it.
+
+```text
+hands=3
++-------------+
+| . P>. . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+sign: r1c3=R
+```
+
+The `>` in row 1 is open towards column 2, so the paper there wins. Paper beats rock: the cell in
+column 3 is a rock.
+
+```text
+hands=3
++-------------+
+| . . . . . . |
+|             |
+| . . S . . . |
+|     ^       |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+sign: r3c3=R
+```
+
+The `^` in column 3 is open towards row 3, so the cell there wins against the scissors in row 2.
+Rock beats scissors: the cell in row 3 is a rock.
+
+### 2. Last hand (`last-hand`)
+
+Two of the three hands are ruled out in a cell. It takes the third one.
+
+```text
+hands=3
++-------------+
+| . . P . . . |
+|             |
+| R . . . R . |
+|             |
+| . . . . . . |
+|             |
+| . . P . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+last-hand: r2c3=S
+```
+
+Look at the cell in row 2, column 3. Row 2 has its two rocks, so the cell is not a rock. Column 3
+has its two papers, so the cell is not a paper. It is scissors.
+
+### 3. Last places (`last-place`)
+
+A row still needs a hand, and it has only as many cells left for it as it needs. They all take it.
+
+```text
+hands=3
++-------------+
+| R P . . . . |
+|             |
+| . . S . . . |
+|             |
+| . . . . S . |
+|             |
+| . . . . . . |
+|             |
+| . . S . . . |
+|             |
+| . . . . S . |
++-------------+
+last-place: r1c4=S r1c6=S
+```
+
+Row 1 has no scissors yet and needs two. The cell in column 3 is not scissors, because column 3 has
+its two scissors already. The cell in column 5 is not scissors for the same reason. Two cells are
+left for two scissors, in columns 4 and 6, and both take them. (The cells in columns 3 and 5 stay
+empty. One is a rock and one is a paper, but you do not know which.)
+
+## Three hands: medium
+
+These are the last two techniques again. Now you also look through a sign, at the empty cell behind
+it. You look through one sign and no further, and every step still fills a cell.
+
+### 4. Last hand through a sign (`linked-last-hand`)
+
+Two hands are ruled out in a cell, and at least one of them because of the empty cell behind a sign.
+
+```text
+hands=3
++-------------+
+| . . .>. . . |
+|             |
+| . . S . . . |
+|             |
+| . . . R . . |
+|             |
+| . . . . . . |
+|             |
+| . . S . . . |
+|             |
+| . . . R . . |
++-------------+
+linked-last-hand: r1c3=R
+```
+
+Look at the cell in row 1, column 3.
+
+- It is not scissors: column 3 has its two scissors.
+- It is not a paper. The `>` says that it wins against the cell on its right. If it were a paper,
+  that one would have to be a rock. But that one is in column 4, which has its two rocks.
+
+So it is a rock.
+
+In the next example you look at a pair.
+
+```text
+hands=3
++-------------+
+| R . . .=. . |
+|             |
+| . . . . . . |
+|             |
+| . . . P . . |
+|             |
+| . . . . . . |
+|             |
+| . . . P . . |
+|             |
+| . . . . . . |
++-------------+
+linked-last-hand: r1c4=S
+```
+
+Look at the cell in row 1, column 4. The `=` joins it with the cell in column 5.
+
+- It is not a rock. If it were, the cell in column 5 would be a rock as well. But row 1 has one rock
+  and room for only one more.
+- It is not a paper: column 4 has its two papers.
+
+So it is scissors.
+
+### 5. Last places through a sign (`linked-last-place`)
+
+A row has only as many cells left for a hand as it needs, and at least one of the others is ruled
+out because of the empty cell behind a sign.
+
+```text
+hands=3
++-------------+
+| R P . . . . |
+|         v   |
+| P . P . . . |
+|             |
+| . . S . . . |
+|             |
+| . . . . . . |
+|             |
+| . . S . . . |
+|             |
+| . . . . . . |
++-------------+
+linked-last-place: r1c4=S r1c6=S
+```
+
+Row 1 has no scissors yet and needs two.
+
+- The cell in column 3 is not scissors: column 3 has its two scissors.
+- The cell in column 5 is not scissors. The `v` says that it wins against the cell below it. If it
+  were scissors, that one would have to be a paper. But row 2 has its two papers.
+
+Two cells are left, in columns 4 and 6. Both are scissors.
+
+## Three hands: hard
+
+Now you write down what the empty cells can still be. You look along any number of signs, or at a
+whole row at once. The last three of these techniques can also rule a hand out and leave the cell
+empty.
+
+### 6. Last hand along a chain of signs (`chained-last-hand`)
+
+This is the last hand once more. For at least one of the two hands you have to follow two signs or
+more.
+
+```text
+hands=3
++-------------+
+| . . .>.>. . |
+|     =       |
+| S . . . S . |
+|             |
+| . . . . P . |
+|             |
+| . . . . . . |
+|             |
+| . . . . P . |
+|             |
+| . . . . . . |
++-------------+
+chained-last-hand: r1c3=P
+```
+
+Look at the cell in row 1, column 3.
+
+- It is not a rock. Follow the two signs to the right. If it were a rock, the cell in column 4 would
+  have to lose to it and be scissors. Then the cell in column 5 would have to lose to those and be a
+  paper. But column 5 has its two papers.
+- It is not scissors. If it were, the `=` would make the cell below it scissors as well. But that
+  one is in row 2, which has its two scissors.
+
+So it is a paper.
+
+### 7. Last places along a chain of signs (`chained-last-place`)
+
+These are the last places once more. For at least one of the cells that are ruled out you have to
+follow two signs or more.
+
+```text
+hands=3
++-------------+
+| R P . . . . |
+|         v   |
+| . . . . .>. |
+|             |
+| . . S . . . |
+|             |
+| . . . . . R |
+|             |
+| . . S . . . |
+|             |
+| . . . . . R |
++-------------+
+chained-last-place: r1c4=S r1c6=S
+```
+
+Row 1 has no scissors yet and needs two.
+
+- The cell in column 3 is not scissors: column 3 has its two scissors.
+- The cell in column 5 is not scissors. Follow the signs. If it were scissors, the cell below it, in
+  row 2, would have to lose to it and be a paper. Then the cell on the right of that one, in
+  column 6, would have to lose to the paper and be a rock. But column 6 has its two rocks.
+
+Two cells are left, in columns 4 and 6. Both are scissors.
+
+### 8. Counting ways (`line-count`)
+
+Signs join the empty cells of a row into *groups*. In a group, one hand decides all the others. So
+there are only three ways to fill it, one for each hand of its first cell. An empty cell without a
+sign to another empty cell of the row is a group of its own.
+
+Now take one hand, and count how often every way brings it. You know how often the row still needs
+this hand. A way is out when it brings too many, even if all the other groups bring as few as they
+can. It is also out when it brings too few, even if all the others bring as many as they can.
+
+```text
+hands=3
++-------------+
+| . . P . . . |
+|             |
+| . . . . . . |
+|     v       |
+| . . . . . . |
+|     v       |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . R . . . |
++-------------+
+line-count: r5c3!=R
+line-count: r5c3=S
+```
+
+In column 3, the cells in rows 2, 3 and 4 are a group. Each of the first two wins against the cell
+below it. So the three ways are, from top to bottom, `R S P`, `P R S` and `S P R`. Every one of them
+has each hand exactly once.
+
+- Count the rocks. The column has one, in row 6, and needs one more. The group brings it, whichever
+  way it is filled. So the cell in row 5 is not a rock. This is the first step, and it fills no
+  cell. You write it down.
+- Count the papers. The column has one, in row 1, and the group brings the other one. So the cell in
+  row 5 is not a paper either. With your note that leaves scissors.
+
+A count can also decide a whole group:
+
+```text
+hands=3
++-------------+
+| .<. .=.<. P |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+line-count: r1c3=S r1c4=S r1c5=R
+```
+
+Row 1 has no scissors yet and needs two. The cells in columns 1 and 2 are one group, and those in
+columns 3, 4 and 5 are another.
+
+- The cells in columns 1 and 2 do not tie, so they bring one scissors at most.
+- In the other group, the first two cells are the same, and the third one wins against them. So its
+  ways are `R R P`, `P P S` and `S S R`. The second one is out from the start: the row has one paper
+  and room for only one more.
+- `R R P` brings no scissors. Together with the one, at most, from columns 1 and 2, that is too few.
+
+Only `S S R` is left.
+
+### 9. Fitting one hand (`hand-fit`)
+
+A row still needs a hand a few times. Look for every way to place it: as often as the row needs it,
+never three in a row, and in every group as one of its ways has it. If there are only a few ways to
+place it, look at what they share. A cell that has the hand in all of them takes it. A way of a
+group that goes with none of them is out. The solver does this only when there are at most three
+ways to place the hand.
+
+```text
+hands=3
++-------------+
+| .=. .=.<. . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . S |
+|             |
+| . . . . . . |
+|             |
+| . . . . . S |
+|             |
+| . . . . . . |
++-------------+
+hand-fit: r1c3!=P r1c4!=P r1c5!=S
+```
+
+Row 1 has no scissors yet and needs two. The cell in column 6 is not scissors, because column 6 has
+its two scissors. In columns 1 and 2, both cells are scissors or neither is. The group in columns 3,
+4 and 5 has the ways `R R P` without scissors, `P P S` with one, and `S S R` with two.
+
+So there are only two ways to place the two scissors: in columns 1 and 2, or in columns 3 and 4.
+Neither of them goes with `P P S`, which has scissors in column 5. So this way is out. The cells in
+columns 3 and 4 are not paper, and the one in column 5 is not scissors.
+
+In puzzles without signs you need this technique more than any other hard one. There, every empty
+cell is a group of its own:
+
+```text
+hands=3
++-------------------+
+| P . . . S P S . S |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
++-------------------+
+hand-fit: r1c8=R
+```
+
+Row 1 has no rock yet and needs three. Four cells are empty, in columns 2, 3, 4 and 8. Rocks in
+columns 2, 3 and 4 would be three in a row. So there are three ways to place the rocks: in columns
+2, 3 and 8, in columns 2, 4 and 8, or in columns 3, 4 and 8. All of them have a rock in column 8.
+
+### 10. Fitting a whole line (`line-fit`)
+
+Sometimes a row can be completed in a few ways only. Write them all down. A cell that is the same in
+every one of them is certain. A hand that a cell has in none of them is out there. The solver does
+this only when there are at most three ways.
+
+```text
+hands=3
++-------------+
+| . P .=. .>. |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+line-fit: r1c1!=P r1c5!=R r1c6!=S
+```
+
+The `=` in row 1 joins the cells in columns 3 and 4. They are not papers, because the row has one
+paper and room for only one more.
+
+- If they are rocks, the row still needs one paper and two scissors. The cell in column 5 wins
+  against the one in column 6, so the two are scissors and paper. The other scissors are in
+  column 1: `S P R R S P`.
+- If they are scissors, the row still needs two rocks and one paper. The cell in column 5 wins
+  against the one in column 6, so the two are paper and rock. The other rock is in column 1:
+  `R P S S P R`.
+
+No cell is the same both times. But the cell in column 1 is never a paper, the one in column 5 is
+never a rock, and the one in column 6 is never scissors.
+
+## Three hands: expert and master
+
+### 11. What if? (`what-if-short`) and 12. What if? Long chain (`what-if-long`)
+
+Now none of the ten techniques above gets you any further. So you ask: what if this cell were a
+rock? You follow what that forces, step by step, until something breaks. Then the cell is not a
+rock. This is no guess. You do not hope that you were right; you prove that you would be wrong.
+
+A "what if?" never fills a cell. It rules out one hand in one cell. You write that down, and often
+it is just what an easier technique was waiting for.
+
+Above all on a board of 9x9, you may still find a row that gives something away here: there are more
+than three ways to complete it, and all of them agree on something. Nobody asks you to list that
+many. If you do it all the same, you need no "what if?" at this point.
+
+```text
+hands=3
++-------------+
+| . . . P S S |
+|             |
+| .=.>. . . . |
+|   =     =   |
+| . .>. R . . |
+|             |
+| . . P R . . |
+|             |
+| . .>. . . . |
+| ^           |
+| . . . S . . |
++-------------+
+what-if-short: r2c2!=S (chain of 3)
+```
+
+Suppose the cell in row 2, column 2 is **scissors**.
+
+- **Round 1.** In row 2, the `>` says that this cell wins against the one in column 3. Scissors beat
+  paper, so that one is a paper (*sign*). In column 2, the `=` joins the cells in rows 2 and 3, so
+  the one in row 3 is scissors as well (*sign*).
+- **Round 2.** In row 3, the `>` says that these scissors win against the cell in column 3. So that
+  one is a paper, too (*sign*).
+- **The end.** Column 3 has papers in rows 2 and 3 now, and there is one in row 4. That is three in
+  a row, which cannot be.
+
+So the cell in row 2, column 2 is not scissors. It is a rock or a paper, and you write that down. In
+short:
+
+```text
+suppose r2c2=S
+round 1, sign: r2c3=P
+round 1, sign: r3c2=S
+round 2, sign: r3c3=P
+contradiction: paper three times in a row in column 3, from row 2 to row 4
+```
+
+**Rounds.** In every round you look at the board as the round before left it, and you fill in
+everything that is needed from there. The steps of one round do not need each other, so you can take
+them in any order. Inside a chain only the techniques 1 to 5 are used. All of them fill cells, so
+there is nothing to write down on the way. You never suppose a second thing inside the first.
+
+**How a chain ends.** Something breaks in one of these ways:
+
+- A rule is broken: a hand stands three times in a row, a row has too many of it, or a sign does not
+  hold.
+- A cell would have to be two hands at once.
+- An empty cell has no hand left. All three are ruled out there.
+- A row needs a hand more often than it has places left for it.
+
+The first two stand on the board. The other two are easy to miss, and you have to look for them.
+
+This chain ends in a cell without a hand:
+
+```text
+hands=3
++-------------+
+| . .>. . . . |
+|           = |
+| . . S . . . |
+|             |
+| .<. S . .>. |
+|   v     =   |
+| . . . . . R |
+|             |
+| . . . .>. . |
+|       ^ v   |
+| . .<. . . . |
++-------------+
+what-if-short: r3c5!=R (chain of 3)
+```
+
+Suppose the cell in row 3, column 5 is a **rock**.
+
+- **Round 1.** In row 3, the `>` says that this cell wins against the one in column 6, which is
+  therefore scissors (*sign*). In column 5, the `=` joins the cells in rows 3 and 4, so the one in
+  row 4 is a rock as well (*sign*).
+- **The end.** Now look at the cell in row 3, column 2. No hand is left for it:
+  - It is not a rock. The `<` says that it wins against the cell on its left. If it were a rock,
+    that one would have to be scissors. But row 3 has its two scissors now, in columns 3 and 6.
+  - It is not a paper. The `v` says that it wins against the cell below it. If it were a paper, that
+    one would have to be a rock. But row 4 has its two rocks now, in columns 5 and 6.
+  - It is not scissors: row 3 has its two scissors.
+
+So the cell in row 3, column 5 is not a rock.
+
+```text
+suppose r3c5=R
+round 1, sign: r3c6=S
+round 1, sign: r4c5=R
+contradiction: r3c2 has no hand left
+```
+
+**How long is a chain?** Its length is the number of its steps of reasoning, the *deductions*. It is
+not the number of cells: a technique that fills two cells at once counts once. Only what the
+contradiction needs is counted. When a chain ends in a cell without a hand, or in a row with too few
+places, you still have to see that, and it counts as one more. So the chain above has two deductions
+and a length of three.
+
+- A length of up to **four** makes a *what if?*, which is an expert step.
+- A length of **five to twelve** makes a *what if? with a long chain*, which is a master step.
+
+The solver tries every hand that an empty cell can still hold, in every empty cell, and takes the
+shortest chain of the whole board.
+
+Here is a longer one:
+
+```text
+hands=3
++-------------+
+| . .<.>. . . |
+| v   =       |
+| . .=. P . . |
+|           = |
+| . . . . . . |
+|       ^     |
+| . .<. . . . |
+|   ^         |
+| . . . .<. . |
+| ^           |
+| . . . . R . |
++-------------+
+what-if-long: r1c1!=P (chain of 5)
+```
+
+Suppose the cell in row 1, column 1 is a **paper**.
+
+- **Round 1.** In column 1, the `v` says that this cell wins against the one in row 2, which is
+  therefore a rock (*sign*).
+- **Round 2.** In row 2, the `=` joins the cells in columns 2 and 3. They are not rocks, because the
+  row has one now and room for only one more. They are not papers either: the row has one of those
+  as well, in column 4. So the cell in column 3 is scissors (*last hand through a sign*). The one in
+  column 2 is scissors, too, but the chain does not need it.
+- **Round 3.** In column 3, the `=` joins the cells in rows 1 and 2, so the one in row 1 is scissors
+  as well (*sign*).
+- **Round 4.** In row 1, these scissors win against the cells on both sides of them. So the cell in
+  column 2 is a paper (*sign*), and the one in column 4 is a paper (*sign*).
+- **The end.** Row 1 has papers in columns 1, 2 and 4 now. That is one more than it may hold.
+
+So the cell in row 1, column 1 is not a paper. The chain has five deductions:
+
+```text
+suppose r1c1=P
+round 1, sign: r2c1=R
+round 2, linked-last-hand: r2c3=S
+round 3, sign: r1c3=S
+round 4, sign: r1c2=P
+round 4, sign: r1c4=P
+contradiction: paper 3 times in row 1, more than the quota allows
+```
+
+No puzzle with three hands is made that needs a long chain. But a hint can show one all the same.
+The difficulty of a puzzle belongs to the way that the solver takes. When you have filled in cells
+in another order, even the shortest chain of your board can now and then be longer than four. The
+puzzle is still solvable from where you are, and the hint shows the shortest chain that there is.

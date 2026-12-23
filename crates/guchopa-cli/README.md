@@ -281,8 +281,8 @@ So in row 4, columns 3 and 6 are paper.
 ```
 
 The first line names the technique and its tier, the lines after it tell what the step rests on and
-what follows; [The techniques](../../docs/techniques.md) explains those of the two-hand game, each
-with an example. Rows and columns are counted from 1. A what-if is told round by round and deduction
+what follows; [The techniques](../../docs/techniques.md) explains those of both games, each with an
+example. Rows and columns are counted from 1. A what-if is told round by round and deduction
 by deduction. A deduction is one use of a technique, told once with all the cells that it fills, and
 the chain is as long as it has deductions. The deductions of a round follow from the assumed hand
 and from the rounds before it, so within a round none relies on another. Each of them speaks of the

@@ -6,12 +6,14 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use guchopa_core::{Grid, Hands, Puzzle, Rules, Signs};
-use guchopa_generator::{GeneratorParams, capabilities, generate_seeded, supported_sizes};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Reason, Technique, deductions};
-
-const BEGIN: &str = "<!-- guchopa-analysis report: begin -->";
-const END: &str = "<!-- guchopa-analysis report: end -->";
+use guchopa_core::{Hands, Puzzle, Rules};
+use guchopa_generator::{
+    GameRng, GeneratorParams, MAX_WHAT_IF_STEPS, Style, capabilities, generate_seeded, reduce,
+    sample_solution, supported_sizes,
+};
+use guchopa_solver::logic::{
+    Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length, deductions,
+};
 
 /// The rules of the two-hand game.
 const TWO: Rules = Rules { hands: Hands::Two };
@@ -108,6 +110,15 @@ fn rows(section: &Section) -> Vec<usize> {
     section.tables.iter().map(|table| table.len() - 1).collect()
 }
 
+/// The cells of the column of a table with the given name, the first one if
+/// there are several, in the rows whose cells fit `chosen`.
+fn column(table: &[Vec<String>], name: &str, chosen: impl Fn(&[String]) -> bool) -> Vec<String> {
+    let index = table[0].iter().position(|column| column == name);
+    let index = index.unwrap_or_else(|| panic!("no column {name}: {:?}", table[0]));
+    let rows = table[1..].iter().filter(|row| chosen(row));
+    rows.map(|row| row[index].clone()).collect()
+}
+
 /// Checks that the quick report has the same bytes on one thread and on
 /// four, and on a second run.
 fn same_on_every_run(arguments: &[&str]) {
@@ -135,8 +146,8 @@ fn the_report_on_every_size_does_not_depend_on_the_number_of_threads() {
 
 #[test]
 fn the_report_on_three_hands_does_not_depend_on_the_number_of_threads() {
-    let few = ["--attempts", "2", "--puzzles", "1"];
-    same_on_every_run(&[&["--hands", "3", "--sizes", "6"], &few[..]].concat());
+    let few = "--hands 3 --sizes 6 --minimal 2 --attempts 1 --puzzles 1 --played 1";
+    same_on_every_run(&few.split(' ').collect::<Vec<_>>());
 }
 
 #[test]
@@ -145,43 +156,137 @@ fn the_report_on_every_size_of_three_hands_does_not_depend_on_the_number_of_thre
     same_on_every_run(&["--hands", "3"]);
 }
 
-/// How many difficulties the generator lists in a game at some sizes.
-fn listed(rules: Rules, sizes: &[u8]) -> usize {
-    let table = capabilities().iter();
-    let lines = table.filter(|entry| entry.rules == rules && sizes.contains(&entry.size));
-    lines.map(|entry| entry.difficulties.len()).sum()
+/// How many of the difficulties that the generator lists in a game are
+/// among some.
+fn listed(rules: Rules, chosen: impl Fn(Difficulty) -> bool) -> usize {
+    let table = capabilities().iter().filter(|entry| entry.rules == rules);
+    let difficulties = table.flat_map(|entry| entry.difficulties);
+    difficulties
+        .filter(|&&difficulty| chosen(difficulty))
+        .count()
 }
 
 #[test]
-fn the_report_on_three_hands_has_the_yield_and_the_times() {
-    let arguments = "report --hands 3 --times --attempts 1 --puzzles 1 --timed 1";
+fn the_quick_report_on_three_hands_has_every_table() {
+    // As many attempts as puzzles, so that the tables on other limits are
+    // about the attempts of the table on the yield.
+    let arguments = "report --hands 3 --times --minimal 2,1 --attempts 3,1 --puzzles 3,1 \
+                     --played 2,1 --timed 1 --orders 2";
     let report = printed(&arguments.split(' ').collect::<Vec<_>>());
     assert!(report.starts_with("The tables below are about the three-hand game."));
     assert!(report.contains(&format!("-- {arguments}\n")), "{report}");
     let sections = sections(&report);
     let headings: Vec<&str> = sections.iter().map(|part| part.heading.as_str()).collect();
-    assert_eq!(headings, ["Yield of every difficulty", "Times"]);
-
-    let sizes = supported_sizes(THREE);
-    let (yields, times) = (&sections[0], &sections[1]);
-    assert_eq!(rows(yields), [15 * sizes.len(), 3 * sizes.len()]);
-    assert_eq!(rows(times)[0], 15 * sizes.len());
-    let column = |table: &[Vec<String>], name: &str| -> Vec<String> {
-        let index = table[0].iter().position(|column| column == name);
-        let index = index.expect("the table has the column");
-        table[1..].iter().map(|row| row[index].clone()).collect()
+    assert_eq!(
+        headings,
+        [
+            "The ladder",
+            "Minimal puzzles",
+            "Ratings under other limits",
+            "Yield of every difficulty",
+            "Use of the techniques",
+            "What-ifs",
+            "Comfort",
+            "Texture",
+            "Hints",
+            "Times",
+        ]
+    );
+    let [
+        ladder,
+        minimal,
+        limits,
+        yields,
+        techniques,
+        what_ifs,
+        comfort,
+        texture,
+        hints,
+        times,
+    ] = &sections[..]
+    else {
+        panic!("ten sections");
     };
-    let (yields, times) = (&yields.tables[0], &times.tables[0]);
-    for table in [yields, times] {
-        let marked = column(table, "Listed").into_iter();
-        let marked = marked.filter(|answer| answer == "yes").count();
-        assert_eq!(marked, listed(THREE, sizes));
+
+    // The rows follow from what the generator offers of the game.
+    let sizes = supported_sizes(THREE).len();
+    let table = capabilities().iter().filter(|entry| entry.rules == THREE);
+    let lines = table.count();
+    let [easy, medium, hard, expert, master] =
+        Difficulty::ALL.map(|tier| listed(THREE, |difficulty| difficulty == tier));
+    assert_eq!(master, 0);
+    let rungs = Technique::THREE_HAND_LADDER.len();
+    let followed = Technique::THREE_HAND_LADDER.into_iter();
+    let followed = followed.filter(|technique| technique.is_followed()).count();
+    let short = usize::from(LogicConfig::default().short_chain);
+    assert_eq!(rows(ladder), [rungs]);
+    assert_eq!(rows(minimal), [3 * sizes]);
+    assert_eq!(
+        rows(limits)[1..],
+        [3 * sizes, 9 * hard, 4 * expert, expert, lines]
+    );
+    assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
+    let mut expected = vec![rungs; sizes];
+    expected.extend([easy, hard, hard]);
+    assert_eq!(rows(techniques), expected);
+    let may_try = lines + expert;
+    assert_eq!(
+        rows(what_ifs),
+        [may_try, may_try, may_try, short, followed, 4 * sizes]
+    );
+    let played = 2 * (easy + medium + hard);
+    assert_eq!(rows(comfort), [played, played, 2 * lines]);
+    assert_eq!(rows(texture), [lines + easy + medium + hard + expert]);
+    assert_eq!(rows(hints), [hard + expert, 3 * expert]);
+    assert_eq!(rows(times)[0], 15 * sizes);
+
+    // Every combination that the generator offers is marked as listed.
+    let every = |_: &[String]| true;
+    for table in [&yields.tables[0], &times.tables[0]] {
+        let marked = column(table, "Listed", |row| row.contains(&String::from("yes")));
+        let marked = marked.iter().filter(|&answer| answer == "yes").count();
+        assert_eq!(marked, listed(THREE, |_| true));
     }
+
+    // With the limits of today, the attempts under other limits are those of
+    // the table on the yield.
+    let reached = |difficulty: Difficulty| {
+        let is_listed = |row: &[String]| row[2] == difficulty.name() && row[10] == "yes";
+        column(&yields.tables[0], "Reached", is_listed)
+    };
+    let as_they_are = column(&limits.tables[2], "Reached", |row| row[2] == "as they are");
+    assert_eq!(as_they_are, reached(Difficulty::Hard));
+    let today = format!("at most {MAX_WHAT_IF_STEPS}");
+    let few_what_ifs = column(&limits.tables[3], "Reached", |row| row[2] == today);
+    assert_eq!(few_what_ifs, reached(Difficulty::Expert));
+    let today = format!("`short_chain` {short}");
+    let short_ones = column(&limits.tables[4], &today, every);
+    assert_eq!(short_ones, reached(Difficulty::Expert));
+
+    // The master puzzles are those of the same table, although the generator
+    // makes none.
+    let masters = column(&limits.tables[5], "Reached", every);
+    let of_the_yield = column(&yields.tables[0], "Reached", |row| row[2] == "master");
+    assert_eq!(masters, of_the_yield);
+
+    // With comfort, the givens of a puzzle open three cells or more, also
+    // those of a hard one.
+    let least = column(&comfort.tables[0], "Least", |row| row[3] == "with");
+    assert_eq!(least.len(), easy + medium + hard);
+    for least in least {
+        assert!(least.parse::<u32>().expect("a number") >= 3, "{least}");
+    }
+
+    // The hints of the solver never leave the way of the rating.
+    let on_the_path = column(&hints.tables[0], "Notes: as rated", every);
+    assert!(on_the_path.iter().all(|share| share == "100.0 %"));
+    let above = column(&hints.tables[0], "Notes: above", every);
+    assert!(above.iter().all(|games| games == "0"), "{above:?}");
 
     // The rule is not asked about the master puzzles, which the game holds
     // back.
-    let verdicts = column(times, "The rule").into_iter();
-    for (verdict, difficulty) in verdicts.zip(column(times, "Difficulty")) {
+    let verdicts = column(&times.tables[0], "The rule", every).into_iter();
+    for (verdict, difficulty) in verdicts.zip(column(&times.tables[0], "Difficulty", every)) {
         assert_eq!(verdict == "held back", difficulty == "master");
     }
     assert!(report.contains("at most 400 ms on average"));
@@ -199,26 +304,23 @@ fn the_report_on_three_hands_has_the_yield_and_the_times() {
 }
 
 #[test]
-fn a_part_that_three_hands_do_not_have_is_refused() {
-    for part in [
-        "ladder",
-        "minimal",
-        "limits",
-        "techniques",
-        "what-if",
-        "comfort",
-        "texture",
-    ] {
-        // Without `--quick`: the parts are looked at before the work starts.
-        let message = refused(&["report", part, "--hands", "3"], "");
-        assert_eq!(
-            message,
-            format!(
-                "guchopa-analysis: the part {part} is not made with 3 hands yet; the parts are \
-                 yield and times\n"
-            )
-        );
-    }
+fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
+    let arguments = "report yield techniques what-if comfort texture hints --hands 3 --sizes 12 \
+                     --styles classic --attempts 1";
+    let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
+    let sections = sections(&report);
+    let tables: Vec<usize> = sections.iter().map(|part| part.tables.len()).collect();
+    assert_eq!(tables, [2, 0, 0, 0, 0, 0]);
+    let none = "The generator offers none of the sizes and the styles.";
+    assert!(report.matches(none).count() >= 5, "{report}");
+}
+
+#[test]
+fn the_two_hand_game_has_no_part_on_hints() {
+    // Without `--quick`: the parts are looked at before the work starts.
+    let message = refused(&["report", "hints"], "");
+    let start = "guchopa-analysis: the part hints is not made with 2 hands; the parts are ladder";
+    assert!(message.starts_with(start), "{message}");
 }
 
 #[test]
@@ -251,13 +353,8 @@ fn the_quick_report_has_every_table() {
     // The rows follow from what the generator offers of the two-hand game.
     let sizes = supported_sizes(TWO).len();
     let table = capabilities().iter().filter(|entry| entry.rules == TWO);
-    let lines = table.clone().count();
-    let listed = |chosen: &dyn Fn(Difficulty) -> bool| -> usize {
-        let difficulties = table.clone().flat_map(|entry| entry.difficulties);
-        difficulties
-            .filter(|&&difficulty| chosen(difficulty))
-            .count()
-    };
+    let lines = table.count();
+    let listed = |chosen: &dyn Fn(Difficulty) -> bool| listed(TWO, chosen);
     let [
         ladder,
         minimal,
@@ -292,19 +389,10 @@ fn the_quick_report_has_every_table() {
     // Under the limit as it is, the master puzzles of the second table are
     // those of the first.
     let short = LogicConfig::default().short_chain;
-    let limits = &yields.tables[1][0];
-    let column = limits
-        .iter()
-        .position(|name| *name == format!("`short_chain` {short}"));
-    let column = column.expect("the limit has a column");
-    let masters: Vec<&String> = yields.tables[1][1..]
-        .iter()
-        .map(|row| &row[column])
-        .collect();
-    let reached = yields.tables[0][1..]
-        .iter()
-        .filter(|row| row[2] == "master");
-    assert_eq!(masters, reached.map(|row| &row[3]).collect::<Vec<_>>());
+    let name = format!("`short_chain` {short}");
+    let masters = column(&yields.tables[1], &name, |_| true);
+    let reached = column(&yields.tables[0], "Reached", |row| row[2] == "master");
+    assert_eq!(masters, reached);
 
     // Every combination that the generator offers is marked as listed.
     let marked = yields.tables[0][1..]
@@ -346,18 +434,34 @@ fn a_part_of_the_report_is_what_the_whole_report_has() {
 }
 
 #[test]
-fn the_report_goes_between_the_markers_of_a_document() {
+fn the_report_goes_between_the_markers_of_its_game_in_a_document() {
     let path = scratch("report-document.md");
     let name = path.to_str().expect("the path is text");
-    let document = |part: &str| format!("# Record\n\nBefore.\n\n{BEGIN}\n{part}{END}\n\nAfter.\n");
-    fs::write(&path, document("old\n")).expect("the file can be written");
-    let arguments = ["report", "--quick", "--sizes", "4"];
-    let report = printed(&arguments);
-    for _ in 0..2 {
+    let document = |two: &str, three: &str| {
+        format!(
+            "# Record\n\nBefore.\n\n\
+             <!-- guchopa-analysis report: begin -->\n{two}<!-- guchopa-analysis report: end -->\n\n\
+             Between.\n\n\
+             <!-- guchopa-analysis report --hands 3: begin -->\n{three}\
+             <!-- guchopa-analysis report --hands 3: end -->\n\nAfter.\n"
+        )
+    };
+    fs::write(&path, document("old\n", "old\n")).expect("the file can be written");
+    let two = "report --quick --sizes 4";
+    let three = "report --hands 3 --sizes 6 --styles classic --minimal 1 --attempts 1 --puzzles 1 \
+                 --played 1";
+    let [two, three] = [two, three].map(|text| text.split_whitespace().collect::<Vec<&str>>());
+    let part = |arguments: &[&str]| format!("\n{}\n", printed(arguments));
+    let parts = [part(&two), part(&three)];
+    for (arguments, expected) in [
+        (&three, document("old\n", &parts[1])),
+        (&two, document(&parts[0], &parts[1])),
+        (&three, document(&parts[0], &parts[1])),
+    ] {
         let printed = printed(&[&arguments[..], &["--write", name]].concat());
         assert_eq!(printed, "");
         let written = fs::read_to_string(&path).expect("the file is there");
-        assert_eq!(written, document(&format!("\n{report}\n")));
+        assert_eq!(written, expected);
     }
     fs::remove_file(&path).expect("the file can be removed");
 }
@@ -368,8 +472,10 @@ fn a_document_without_markers_is_left_alone() {
     let name = path.to_str().expect("the path is text");
     fs::write(&path, "# Record\n").expect("the file can be written");
     // Without `--quick`: the document is looked at before the work starts.
-    let message = refused(&["report", "--write", name], "");
-    assert!(message.contains("there is no line"), "{message}");
+    for hands in ["2", "3"] {
+        let message = refused(&["report", "--hands", hands, "--write", name], "");
+        assert!(message.contains("there is no line"), "{message}");
+    }
     assert_eq!(fs::read_to_string(&path).unwrap(), "# Record\n");
     fs::remove_file(&path).expect("the file can be removed");
 
@@ -411,10 +517,10 @@ fn wrong_arguments_are_refused_with_what_is_right() {
 }
 
 /// The puzzle of a seed, with the given size and difficulty.
-fn puzzle(size: u8, seed: u64, difficulty: Difficulty) -> Puzzle {
+fn puzzle(rules: Rules, size: u8, seed: u64, difficulty: Difficulty) -> Puzzle {
     let params = GeneratorParams {
         difficulty: Some(difficulty),
-        ..GeneratorParams::new(TWO, size)
+        ..GeneratorParams::new(rules, size)
     };
     generate_seeded(seed, &params)
         .expect("the request is offered")
@@ -423,19 +529,24 @@ fn puzzle(size: u8, seed: u64, difficulty: Difficulty) -> Puzzle {
 
 #[test]
 fn a_puzzle_is_described_with_every_chain() {
-    for (seed, difficulty) in [
-        (1, Difficulty::Easy),
-        (1, Difficulty::Expert),
-        (2, Difficulty::Master),
+    let (mut one_more, mut plain) = (0, 0);
+    for (rules, seed, difficulty) in [
+        (TWO, 1, Difficulty::Easy),
+        (TWO, 1, Difficulty::Expert),
+        (TWO, 2, Difficulty::Master),
+        (THREE, 1, Difficulty::Easy),
+        (THREE, 1, Difficulty::Hard),
+        (THREE, 2, Difficulty::Expert),
+        (THREE, 9, Difficulty::Expert),
     ] {
-        let puzzle = puzzle(6, seed, difficulty);
+        let puzzle = puzzle(rules, 6, seed, difficulty);
         let output = run(&["puzzle"], &puzzle.to_string());
         assert!(output.status.success());
         let text = String::from_utf8(output.stdout).expect("the description is text");
 
         let result = LogicSolver::default()
             .solve_with_difficulty(&puzzle)
-            .expect("a puzzle of the two-hand game");
+            .expect("the solver knows both games");
         let row = text.lines().nth(2).expect("the first table has a row");
         let cells: Vec<&str> = row.split('|').map(str::trim).collect();
         let givens = puzzle.givens().count().to_string();
@@ -446,42 +557,68 @@ fn a_puzzle_is_described_with_every_chain() {
             ["6x6", difficulty.name(), &givens, &signs, &steps]
         );
 
-        let chains: Vec<usize> = result
+        let chains: Vec<(usize, usize)> = result
             .steps
             .iter()
             .filter_map(|step| match &step.reason {
-                Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+                Reason::WhatIf {
+                    chain,
+                    contradiction,
+                    ..
+                } => {
+                    let count = deductions(chain).count();
+                    Some((count, chain_length(chain, contradiction)))
+                }
                 _ => None,
             })
             .collect();
         let told: Vec<&str> = text.split("\nStep ").skip(1).collect();
         assert_eq!(told.len(), chains.len(), "{text}");
-        assert_eq!(told.is_empty(), difficulty == Difficulty::Easy);
-        for (told, length) in told.iter().zip(chains) {
+        assert_eq!(told.is_empty(), difficulty < Difficulty::Expert);
+        for (told, (count, length)) in told.iter().zip(chains) {
             assert!(
-                told.contains(&format!("fails after {length} deduction")),
+                told.contains(&format!("fails after {count} deduction")),
                 "{told}"
             );
             let lines = told.lines().filter(|line| line.starts_with("- round"));
-            assert_eq!(lines.count(), length, "{told}");
+            assert_eq!(lines.count(), count, "{told}");
             assert_eq!(told.matches("- contradiction: ").count(), 1, "{told}");
+            // The length is told where it is another number.
+            let is_told = told.contains(&format!("counts one more: the length is {length}."));
+            assert_eq!(is_told, length > count, "{told}");
+            // With three hands the assumed hand is ruled out.
+            assert_eq!(told.contains("!="), rules == THREE, "{told}");
+            if length > count {
+                one_more += 1;
+            } else {
+                plain += u32::from(rules == THREE);
+            }
         }
     }
+    assert!(one_more > 0 && plain > 0, "{one_more}, {plain}");
 }
 
 #[test]
-fn the_example_of_the_readme_is_what_the_program_prints() {
+fn the_examples_of_the_readme_are_what_the_program_prints() {
     let readme = include_str!("../README.md");
-    let puzzle = puzzle(4, 3, Difficulty::Expert).to_string();
-    assert!(readme.contains(&puzzle), "{puzzle}");
-    let output = run(&["puzzle"], &puzzle);
+    let two = puzzle(TWO, 4, 3, Difficulty::Expert).to_string();
+    assert!(readme.contains(&two), "{two}");
+    let output = run(&["puzzle"], &two);
     let text = String::from_utf8(output.stdout).expect("the description is text");
     assert!(readme.contains(&text), "{text}");
+
+    // The second example is told without its tables.
+    let three = puzzle(THREE, 6, 9, Difficulty::Expert).to_string();
+    assert!(readme.contains(&three), "{three}");
+    let output = run(&["puzzle"], &three);
+    let text = String::from_utf8(output.stdout).expect("the description is text");
+    let steps = text.find("Step ").expect("the puzzle needs a what-if");
+    assert!(readme.contains(&text[steps..]), "{text}");
 }
 
 #[test]
 fn a_puzzle_is_read_from_a_file_or_from_standard_input() {
-    let puzzle = puzzle(6, 3, Difficulty::Expert).to_string();
+    let puzzle = puzzle(TWO, 6, 3, Difficulty::Expert).to_string();
     let path = scratch("one-puzzle.txt");
     fs::write(&path, &puzzle).expect("the file can be written");
     let name = path.to_str().expect("the path is text");
@@ -510,31 +647,25 @@ fn what_is_no_puzzle_with_one_solution_is_refused() {
 }
 
 #[test]
-fn a_puzzle_of_the_three_hand_game_is_refused_although_the_solver_rates_it() {
-    let rated = "hands=3
-        +-------------+
-        | . . . S=S . |
-        |             |
-        | . . P . . . |
-        |             |
-        | . . . . . . |
-        |   v     ^   |
-        | . . . . .<. |
-        |     ^ ^ ^ v |
-        | .=. . . . . |
-        | v           |
-        | . . . . R=R |
-        +-------------+";
-    let puzzle: Puzzle = rated.parse().expect("the text is a puzzle");
-    let result = LogicSolver::default().solve_with_difficulty(&puzzle);
-    let rating = result.expect("the solver knows the game").difficulty;
-    assert!(rating.is_some());
-    // The game is what is wrong, also with a puzzle that has many solutions.
-    let blank = Puzzle::new(puzzle.rules(), Grid::new(6), Signs::new(6));
-    let blank = blank.expect("a size of the game").to_string();
-    for text in [rated, &blank] {
-        let message = refused(&["puzzle"], text);
-        let expected = "guchopa-analysis: puzzles with 3 hands are not supported yet\n";
-        assert_eq!(message, expected);
-    }
+fn a_puzzle_of_three_hands_beyond_the_techniques_is_described_as_far_as_they_go() {
+    // The generator makes no such puzzle, but the removal without the logic
+    // solver does.
+    let solver = LogicSolver::default();
+    let unrated = (0..40).find_map(|seed| {
+        let mut rng = GameRng::new(seed);
+        let solution = sample_solution(&mut rng, THREE, 6).expect("the size is sampled");
+        let puzzle = reduce(&mut rng, &solution, Style::SignHeavy);
+        let result = solver.solve_with_difficulty(&puzzle);
+        let result = result.expect("the solver knows both games");
+        match result.difficulty {
+            None => Some((puzzle, result.steps.len())),
+            Some(_) => None,
+        }
+    });
+    let (puzzle, steps) = unrated.expect("many such puzzles are unrated");
+    let output = run(&["puzzle"], &puzzle.to_string());
+    let text = String::from_utf8(output.stdout).expect("the description is text");
+    let row = text.lines().nth(2).expect("the first table has a row");
+    let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+    assert_eq!((cells[2], cells[5]), ("unrated", &*steps.to_string()));
 }

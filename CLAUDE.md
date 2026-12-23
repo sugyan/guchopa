@@ -333,10 +333,6 @@ caller comes in as a callback, so the crate needs no random number generator.
   makes the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`,
   and not with `generate`: they are minimal for the uniqueness alone, so some of them are
   beyond the techniques, which the tests need and which `generate` never returns.
-- `examples/logic_stats.rs`: how the solver rates minimal puzzles of the three-hand game, how often
-  each technique makes a step, how long the what-if steps are, and the time per puzzle by rating.
-  Run it in release mode before and after a change to the three-hand search or to a limit. The
-  two-hand game is measured by `guchopa-analysis`.
 - `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or its
   hints for the boards of another file, or compares them with such lines of another
   implementation. After a change to the three-hand solver, compare it on many puzzles.
@@ -417,8 +413,8 @@ never add `rand` or `getrandom` to it.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
   every game, size and style. The table is a decision, and a rule is its reason: enough
   attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
-  `docs/logic-solver-analysis.md` has the rule with its numbers for the two-hand game, and the
-  README of the crate those of the three-hand game and the time that the rule allows in each game.
+  `docs/logic-solver-analysis.md` has the rule with the numbers of both games, and the README of the
+  crate the time that the rule allows in each game and the shares of the three-hand game.
   `guchopa-analysis report yield --times`, with `--hands 3` for three hands, measures both parts
   of the rule. Nobody changes the table on the strength of a measurement alone: a line on which
   the rule and the table disagree is reported and decided first. The three-hand game never lists
@@ -592,16 +588,16 @@ depends on it. Its README describes the commands. `report` prints tables in Mark
 them between two marker lines of a document; `puzzle` prints the same measurements for one
 puzzle. Run it in release mode after a change to the removal, to a technique, to a limit of
 `LogicConfig` or to the comfort condition: `report --quick` for a look, `report` for the
-numbers.
+numbers. Before and after a change to a search of the logic solver, the part `times` shows what the
+change does to the time of a rating.
 
-A number about the tiers that a document of the repository states comes from here. `report` is about
-the two-hand game unless it gets `--hands 3`. For the three-hand game it has the parts `yield` and
-`times`, on which the capability table rests, and refuses every other one (`Part::serves`), and
-`puzzle` refuses a puzzle of that game itself, whatever the logic solver knows of it. The parts that
-are refused go over `Technique::LADDER`, never over `Technique::ALL`, and find the numbers of a
-technique by its place on that ladder (`rung`), because the type has the techniques of the other
-game as well. A part that is carried over must not say anything about a three-hand puzzle that is
-only true of the other game.
+A number about the tiers that a document or a README of the repository states comes from here.
+`report` is about the two-hand game unless it gets `--hands 3`. Both games go through the same
+modules: a table goes over the ladder of its game (`profile::ladder`), never over
+`Technique::ALL`, and where the games differ the module has a text for each. A text must not say
+anything about a three-hand puzzle that is only true of the other game. The part `hints` and
+some tables of the other parts belong to the three-hand game alone; the README lists them. A
+change for one game leaves the bytes of the other alone.
 
 The report is the same on every machine and for any number of threads, but for its last part, the
 times, which is only made with `--times`. Keep it so: a result is a function of its seed, sums are
@@ -614,26 +610,35 @@ itself.
   samples: the defaults of the full and of the quick report are its constants. A number of puzzles
   is a `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
 - `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
-- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal without the comfort
-  condition. That removal is written a second time here, on the public parts of the generator,
-  so that the generator needs no switch for a measurement; the tests hold it to `reduce_within`.
+- `src/limits.rs`: `Limit`, a limit of the solver or of the removal with a value, and the other
+  values of the limits that the minimal puzzles are rated with.
+- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal with other limits,
+  without the comfort condition or with it under a cap that does not ask for it (`Demands`). That
+  removal is written a second time here, on the public parts of the generator, so that the generator
+  needs no switch for a measurement; the tests hold it to `reduce_within` in both games.
 - `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
-  width of the boards, and random orders of play. Both ask `LogicSolver::instances`.
+  width of the boards, and random orders of play. Both go from board to board with `Position`,
+  which carries the marks of the three-hand game along.
+- `src/rungs.rs`: which puzzles of the three-hand game would have another rating if a technique
+  stood on another rung of the ladder, found out with the instances of the solver.
+- `src/games.rs`: games with hints on puzzles of the three-hand game, with hints that read the
+  notes and with hints that do not. The way to a hint is written a second time here for the
+  comparison, and a test holds the first kind to `LogicSolver::hint`.
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
-  table asks for it. The attempts and the numbers of attempts of `generate` (`tries`) serve both
-  games, the other samples the two-hand game.
+  table asks for it.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
-  tables. The texts state what was measured and how; what follows from it belongs in the
-  document around them. `src/markdown.rs` lays out tables and numbers, and `src/document.rs`
-  replaces what stands between the markers.
+  tables, and `changed.rs` and `rungs.rs` for tables that only the three-hand game has. The texts
+  state what was measured and how; what follows from it belongs in the document around them.
+  `src/markdown.rs` lays out tables and numbers, and `src/document.rs` replaces what stands
+  between the markers, of which each game has its own two.
 - `src/rule.rs`: the rule of the capability table, with the limit on the time for each game
   (`limit`) and what a game holds back whatever the rule says (`is_held_back`). Its two ignored
   tests, one for each game, hold the table to the part of the rule that does not depend on the
   machine and name the combinations that are left out for their time alone. When one fails, the
   disagreement is reported and decided; the table is not changed to make it pass.
 - `src/case.rs`: the text of `puzzle`.
-- `tests/program.rs` runs the built program: the tables of the quick report, the same bytes on one
-  thread and on four, the document, and the refusals.
+- `tests/program.rs` runs the built program: the tables of the quick report of each game, the same
+  bytes on one thread and on four, the document, the description of a puzzle, and the refusals.
 - `tests/documents.rs` holds the documents to the engine; the next section describes it.
 
 ### Documents (`docs/`)
@@ -642,24 +647,41 @@ Three documents, each for one reader. What they say about the engine is checked 
 from the report, and a new claim needs one of the two.
 
 - `rules.md` is for somebody who has never seen the puzzle and will not read code: short
-  sentences, one worked example, and nothing about the implementation.
+  sentences, one worked example for each game, and nothing about the implementation. Either game has
+  a part of its own with the board, the rules and the example, and the sections after them are about
+  both. The part on three hands also shows a step that fills no cell, which is what the notes are for.
 - `techniques.md` is read next to a board. It explains the fourteen techniques of the two-hand game
-  in the order of the ladder, under the names that the hints of the player show. Below every board
-  of an example stands the step that the solver takes first there, and below every what-if its
-  chain.
+  and then the twelve of the three-hand game, each in the order of its ladder, under the names that
+  the hints of the player show. The headings of the sections name the game and the tier. Below every
+  board of an example stand the first step or steps that the solver takes there, and below every
+  what-if its chain. The part on three hands starts with the reasons why a cell cannot hold a hand,
+  on one board with a line for each. A board is as small as it can be, and the step to show is the
+  first one there. A sentence about a cell names the cell and not its line, because the line can well
+  hold the hand that the cell cannot.
 - `logic-solver-analysis.md` is the record of the calibration, for somebody who wants to change a
   tier, a limit or the capability table: every decision with the table that carries it, what was
-  not adopted, and how far the method reaches. The text between its two markers is generated by
-  `guchopa-analysis report --times --write docs/logic-solver-analysis.md` and never edited by
-  hand; the numbers in the text around it are taken from there by hand.
+  not adopted, and how far the method reaches. Where a table does not carry a decision, the text
+  says so. Each game has its own part, and the headings of the sections name it. The text between
+  the two markers of a game is generated by `guchopa-analysis report --times --write` and never
+  edited by hand; the last section of the document has the command for each game with the samples
+  that belong to it. The numbers in the text around the tables are taken from there by hand. The two
+  reports have equal headings, so a link to a table of the three-hand game ends in `-1`.
 
 `crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
-out of the Markdown files and compares them with the solver and the generator, refuses the record
-when it was made with another `GENERATOR_VERSION` or another ladder or when its text has a number
-that its tables lack, and follows every relative link of the documents and the READMEs. A test of
-the player holds the names of the techniques to its messages. So a change that raises
-`GENERATOR_VERSION` also makes the tables of the record anew, and the text around them has to be
-read again.
+out of the Markdown files and compares them with the solver and the generator. It solves every board
+by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
+against the solver and what a step concludes against the solutions of its board, asks that no clue
+of an example is spare, and holds the worked examples to the seeds that the page names. It refuses
+the record when the tables of a game were made with another `GENERATOR_VERSION` or another ladder.
+Of the text on a game it takes every percentage, every number with a decimal point and every whole
+number from 100 on, and asks that it stands somewhere in the tables of that game; it does not know
+in which cell, and a wrong percentage is often in there as well. The smaller counts that were
+measured are looked up in their cells, each with its sentence, so such a sentence needs an entry in
+the test. It looks up in the same tables what the READMEs of the generator and of the solver take
+from them, and follows every relative link of the documents and the READMEs. What the prose says
+about a board is not read by any test. A test of the player holds the names of the techniques of
+both games to its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the
+record anew, and the text around them has to be read again.
 
 ### Web packages (`packages/`)
 

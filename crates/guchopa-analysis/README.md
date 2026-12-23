@@ -4,8 +4,8 @@ The measurements behind the difficulty tiers of guchopa logic puzzles: how often
 reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
 chains of a what-if are, and what the comfort condition is worth. The program is made for the
 development of the generator and the solver. Nothing depends on it, and it changes nothing about
-the puzzles. It measures the two-hand game and, with `--hands 3`, what the capability table of the
-[three-hand game](#three-hands) rests on.
+the puzzles. It measures the two-hand game and, with `--hands 3`, the
+[three-hand game](#three-hands).
 
 | Command | What it does |
 |---|---|
@@ -42,10 +42,12 @@ guchopa-analysis report [PART]... [--hands <2|3>] [--times] [--write <FILE>] [--
 | `what-if` | The lengths of the chains, in deductions, the number of what-if steps in a puzzle, how many of them stand on a board where a single line decides a cell but has too many completions to list, the cells that a chain fills, and the techniques of the deductions. |
 | `comfort` | The easy and the medium puzzles with the comfort condition and without it: what it costs, how often a random order of play still meets a board with a single place to look, and how many of the easy and the medium puzzles that were made without a difficulty are not comfortable. |
 | `texture` | Clues, steps and places to look on the way of the solver, for every request. |
+| `hints` | Three hands only: games with the hints of the solver, which read the notes, and with hints that do not, and what a hint is after moves of the player. |
 | `times` | The times, and the whole rule of the capability table, which asks for one. |
 
-Without a part, the report has all of them but `times`, which `--times` adds. It is about the
-two-hand game unless it is asked for the other one with `--hands 3`.
+Without a part, the report has all that the game has but `times`, which `--times` adds. It is about
+the two-hand game unless it is asked for the other one with `--hands 3`. For that game some parts
+have more tables, which [a section below](#three-hands) lists.
 
 **The report is reproducible.** The same arguments give the same bytes on every machine and with
 any number of threads: a puzzle depends on its seed alone, and the results are put back into the
@@ -54,22 +56,32 @@ at the end, says so itself, and is only there when it is asked for. The report s
 command that prints it again. How long each sample took goes to standard error.
 
 **In a document.** `--write` puts the report into a document instead of printing it, between
-these two lines, which have to be there once each:
+two lines that have to be there once each. Every game has its own:
 
 ```text
 <!-- guchopa-analysis report: begin -->
 <!-- guchopa-analysis report: end -->
+
+<!-- guchopa-analysis report --hands 3: begin -->
+<!-- guchopa-analysis report --hands 3: end -->
 ```
 
-Whatever stands between them is replaced, and the rest of the document stays as it is:
+Whatever stands between the two lines of the game is replaced, and the rest of the document stays as
+it is, with the part of the other game:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times --write docs/logic-solver-analysis.md
 ```
 
 [`docs/logic-solver-analysis.md`](../../docs/logic-solver-analysis.md) is that document: the record
-of the calibration, with this report in its middle. A test refuses it when its tables are those of
-another version of the generator.
+of the calibration, with the report on each game in the middle of its part. A test refuses it when
+its tables are those of another version of the generator or of another ladder. The samples behind
+the part on three hands are those that [the section on that game](#three-hands) names.
+
+**The pages for players** are held to the engine by the same tests:
+[How to play](../../docs/rules.md) and [The techniques](../../docs/techniques.md). Every board there
+is solved by trying every hand. The steps and the chain below a board are those that the solver takes
+there, and the table of the puzzles that there are is the capability table of the generator.
 
 **What is covered.** The sizes are those of the capability table of the generator, so a size that
 the generator offers later is in the tables without a change here. `--sizes` takes any size of
@@ -97,22 +109,35 @@ one thread and add two or three. The quick report takes one or two seconds.
 
 ### Three hands
 
-With `--hands 3` the report is about the three-hand game. It has the parts `yield` and `times`,
-which are what a decision about the capability table of that game needs:
+With `--hands 3` the report is about the three-hand game. It has every part of the two-hand report, in
+the terms of this game: the length of a what-if counts one more for some of its ends, a step can rule
+a hand out in place of filling a cell, and no request goes beyond expert. The attempts are those of
+the generator, so under the cap `expert` the solver may need three what-ifs at most. The cap
+`master` is measured for the record only: the game holds it back, whatever the rule would say.
+
+These tables are there for this game alone:
+
+| Part | What it adds |
+|---|---|
+| `limits` | The limit `max_fits`. The attempts for hard puzzles with other limits on the lists of a step, and with the shares of the techniques that look at a whole line. The attempts for expert puzzles with other limits on the number of the what-ifs, and with other values of `short_chain`. How many what-ifs a master puzzle needs, which the generator does not make. |
+| `techniques` | What would move in the easy and the hard puzzles if a technique stood on another rung of the ladder: a `last-place` that fills several cells, a medium tier that looks through more than one sign, and a `line-count` that only fills cells. |
+| `what-if` | What the what-ifs end in. |
+| `comfort` | The hard puzzles, which the generator does not ask for comfort, as they are and with that condition, and the share of all boards that leave a single place to look. |
+| `texture` | The number of steps that fill no cell. |
+| `hints` | The whole part. |
+
+The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. At 9x9 the defaults
+are the numbers for the larger boards in the table above, which are small. This is the report with
+samples in which a share is good to a point or two, those of the record:
 
 ```bash
-cargo run --release -p guchopa-analysis -- report yield --hands 3 --times
+cargo run --release -p guchopa-analysis -- report --hands 3 --times \
+    --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100
 ```
 
-The attempts are those of the generator: under the caps `easy` and `medium` the puzzle has to be
-comfortable, and under `expert` the solver may need three what-ifs at most. The cap `master` is
-measured as well, but only for the record: the game holds it back, whatever the rule would say.
-The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. The report with
-its times takes about nine minutes of processor time.
-
-The other parts are not made for this game yet and are refused, because they count the steps of the
-two-hand ladder or speak of what its techniques do. How the solver rates minimal puzzles of the
-three-hand game is measured by [an example of the solver](../guchopa-solver/README.md#three-hands).
+With the defaults the report takes about eleven minutes of processor time, and with these samples
+about forty. The threads share them: on four cores that other work used as well, it was there after
+five and after twelve minutes. The times are taken on one thread and add two or three.
 
 ## `guchopa-analysis puzzle`
 
@@ -123,8 +148,8 @@ guchopa-analysis puzzle [FILE]
 Reads a puzzle in the text format of `guchopa-core` from a file, or from standard input, and
 prints what the report averages over many puzzles for this one: the line of the table on
 texture, the steps of every technique, and every what-if step with its chain, one deduction on a
-line. The puzzle has to have exactly one solution, and a puzzle of the three-hand game is refused.
-In the chains, `r3c5=P` is a paper in the third row and the fifth column.
+line. It takes puzzles of both games. The puzzle has to have exactly one solution. In the chains,
+`r3c5=P` is a paper in the third row and the fifth column, and `r3c5!=P` says that there is none.
 
 This puzzle comes from
 `guchopa generate --size 4 --seed 3 --difficulty expert`:
@@ -164,18 +189,55 @@ Step 1 is a `what-if-short`: r1c2=R fails after 3 deductions in 2 rounds, so r1c
 - contradiction: rock three times in a row in column 1, from row 2 to row 4
 ```
 
+With three hands a what-if rules the assumed hand out. One that ends in a cell without a hand, or in
+a line without enough places for one, has a length of one more than its deductions. This puzzle needs
+one of each kind:
+
+```text
+hands=3
++-------------+
+| P . . . S P |
+|             |
+| P . R . . . |
+|   = =       |
+| . . . . . . |
+| v       =   |
+| . . . . . . |
+|             |
+| . .<. . . . |
+|       =     |
+| . . . . S . |
++-------------+
+```
+
+```text
+Step 12 is a `what-if-short`: r2c6=P fails after 2 deductions in 1 round, so r2c6!=P. What it ends in counts one more: the length is 3.
+
+- round 1, `last-hand`: r2c4=S
+- round 1, `linked-last-place`: r3c4=P
+- contradiction: no hand is left for a cell: r5c4!=R r5c4!=P r5c4!=S
+
+Step 14 is a `what-if-short`: r3c2=P fails after 2 deductions in 1 round, so r3c2!=P. What it ends in counts one more: the length is 3.
+
+- round 1, `sign`: r2c2=P
+- round 1, `last-place`: r3c4=S r3c6=S
+- contradiction: row 5 holds scissors 0 times and has too few places for more: r5c2!=S r5c3!=S r5c4!=S r5c6!=S
+```
+
 ## What the words mean
 
 - An *attempt* is one round of the generator: a full board, and the removal of its clues under the
   difficulty that was asked for as the *cap*. It *reaches* the difficulty when the solver rates
   the puzzle with it. `generate` makes attempts until one does.
-- An *instance* is one place on a board where a technique of a single line applies, with all the
-  cells that it fills: what a player sees as one deduction.
-- The *width* of a board is the number of cells that at least one instance fills. A board with two
-  or more empty cells leaves a *single place to look* when all of its instances fill the same
-  cells.
+- An *instance* is one place on a board where a technique other than the what-if applies, with all
+  the cells that it fills or, with three hands, in which it rules a hand out: what a player sees as
+  one deduction.
+- The *width* of a board is the number of cells to which at least one instance does something. A
+  board with two or more empty cells leaves a *single place to look* when all of its instances do
+  something to the same cells.
 - The *length* of a chain is the number of its deductions. A deduction counts once, however many
-  cells it fills.
+  cells it fills. With three hands a chain that ends in a cell without a hand, or in a line without
+  enough places for one, is one longer.
 
 ## The rule of the capability table
 
@@ -199,14 +261,16 @@ cargo test --release -p guchopa-analysis -- --include-ignored
 ```
 
 A line on which the rule and the table disagree is something to report and to decide, not
-something to change in the table on the spot. The
-[record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
-gives the reasons for the rule.
+something to change in the table on the spot. The record of the calibration gives the reasons for
+the rule, for [two hands](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table) and
+for [three](../../docs/logic-solver-analysis.md#the-rule-with-three-hands).
 
 ## How the comfort condition is measured
 
 The removal of the generator asks for comfort under the caps `easy` and `medium` and has no switch
 to turn that off. The puzzles without it come from a removal of this crate, which makes the same
-tests but this one, on the same boards and with the same random numbers. The tests compare it with
-the removal of the generator: under the other caps the two give the same puzzles, and under these
-two they do as soon as the condition is added.
+tests but this one, on the same boards and with the same random numbers. It takes what it asks for
+as an argument: the limits of the solver, the number of what-ifs, and comfort or none. So the hard
+puzzles of the three-hand game with comfort and the tables of that game with other limits come from
+it as well. The tests compare it with the removal of the generator, in both games: when it asks for
+the same, the two give the same puzzles under every cap.
