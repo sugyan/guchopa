@@ -537,9 +537,10 @@ follows a what-if of any length. This command prints these tables:
 cargo run --release -p guchopa-analysis -- report minimal limits --hands 3 --minimal 3000
 ```
 
-Its part `times` has the time of a call. On such puzzles of all styles, a call takes ten to twenty
-microseconds on average at 6x6 and twenty to fifty at 9x9 when no what-if is needed. An expert puzzle
-takes 0.3 milliseconds at 6x6 and 0.6 at 9x9, and a master puzzle 1.0 and 2.3.
+Its part `times` has the time of a call, on such puzzles of all styles and on a machine that other
+work used as well. When no what-if is needed, a call takes ten to thirty microseconds on average at
+6x6 and at most about seventy at 9x9. An expert puzzle takes less than half a millisecond at 6x6 and
+less than one at 9x9, and a master puzzle up to one and a half and about two and a half.
 
 #### Hints and notes with three hands
 
