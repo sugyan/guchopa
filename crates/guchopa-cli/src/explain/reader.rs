@@ -9,9 +9,10 @@
 //!
 //! The reader sees the puzzle, the board and the text. It takes nothing
 //! from the reason of the step, and of the modules that write the words it
-//! uses none. Only the end is held to the step: the name of the technique,
-//! what the last sentence says follows, and how many signs the text looks
-//! through, which is what the forms of a technique differ in.
+//! uses none. Only the frame is held to the step: the name of the technique,
+//! what the last sentence says follows, how many signs the text looks
+//! through, which is what the forms of a technique differ in, and how many
+//! deductions a what-if has.
 //!
 //! What a sentence says about the cell of another one is read in the order
 //! of the text: `it` is the cell of the sentence before, and what is left
@@ -29,8 +30,9 @@
 //! has to be the number of the deductions that the text tells.
 //!
 //! [`reasons`], [`exclusions`], [`lines`] and [`completions`] have the sentences
-//! of what a step rests on, and [`what_if`] has the lines of a what-if. This module has the frame of a text around them, its
-//! last lines, and what the reader knows of the board.
+//! of what a step rests on, and [`what_if`] has the lines of a what-if. This
+//! module has the frame of a text around them, its last lines, and what the
+//! reader knows of the board.
 
 use std::collections::{BTreeMap, BTreeSet};
 
