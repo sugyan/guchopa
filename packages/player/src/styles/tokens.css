@@ -45,6 +45,17 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /*
+   * On a page in Japanese no line starts with a long vowel mark or a small
+   * kana, and lines end between phrases where the browser can tell them. A
+   * phrase that is wider than its box breaks inside, so it widens no box.
+   */
+  .guchopa-player:lang(ja) {
+    line-break: strict;
+    word-break: auto-phrase;
+    overflow-wrap: anywhere;
+  }
+
   @media (prefers-color-scheme: dark) {
     .guchopa-player:not([data-theme="light"]) {
       --guchopa-color-bg: #14161b;
