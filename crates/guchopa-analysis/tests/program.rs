@@ -15,9 +15,6 @@ use guchopa_solver::logic::{
     Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length, deductions,
 };
 
-const BEGIN: &str = "<!-- guchopa-analysis report: begin -->";
-const END: &str = "<!-- guchopa-analysis report: end -->";
-
 /// The rules of the two-hand game.
 const TWO: Rules = Rules { hands: Hands::Two };
 
@@ -420,18 +417,34 @@ fn a_part_of_the_report_is_what_the_whole_report_has() {
 }
 
 #[test]
-fn the_report_goes_between_the_markers_of_a_document() {
+fn the_report_goes_between_the_markers_of_its_game_in_a_document() {
     let path = scratch("report-document.md");
     let name = path.to_str().expect("the path is text");
-    let document = |part: &str| format!("# Record\n\nBefore.\n\n{BEGIN}\n{part}{END}\n\nAfter.\n");
-    fs::write(&path, document("old\n")).expect("the file can be written");
-    let arguments = ["report", "--quick", "--sizes", "4"];
-    let report = printed(&arguments);
-    for _ in 0..2 {
+    let document = |two: &str, three: &str| {
+        format!(
+            "# Record\n\nBefore.\n\n\
+             <!-- guchopa-analysis report: begin -->\n{two}<!-- guchopa-analysis report: end -->\n\n\
+             Between.\n\n\
+             <!-- guchopa-analysis report --hands 3: begin -->\n{three}\
+             <!-- guchopa-analysis report --hands 3: end -->\n\nAfter.\n"
+        )
+    };
+    fs::write(&path, document("old\n", "old\n")).expect("the file can be written");
+    let two = "report --quick --sizes 4";
+    let three = "report --hands 3 --sizes 6 --styles classic --minimal 1 --attempts 1 --puzzles 1 \
+                 --played 1";
+    let [two, three] = [two, three].map(|text| text.split_whitespace().collect::<Vec<&str>>());
+    let part = |arguments: &[&str]| format!("\n{}\n", printed(arguments));
+    let parts = [part(&two), part(&three)];
+    for (arguments, expected) in [
+        (&three, document("old\n", &parts[1])),
+        (&two, document(&parts[0], &parts[1])),
+        (&three, document(&parts[0], &parts[1])),
+    ] {
         let printed = printed(&[&arguments[..], &["--write", name]].concat());
         assert_eq!(printed, "");
         let written = fs::read_to_string(&path).expect("the file is there");
-        assert_eq!(written, document(&format!("\n{report}\n")));
+        assert_eq!(written, expected);
     }
     fs::remove_file(&path).expect("the file can be removed");
 }
@@ -442,8 +455,10 @@ fn a_document_without_markers_is_left_alone() {
     let name = path.to_str().expect("the path is text");
     fs::write(&path, "# Record\n").expect("the file can be written");
     // Without `--quick`: the document is looked at before the work starts.
-    let message = refused(&["report", "--write", name], "");
-    assert!(message.contains("there is no line"), "{message}");
+    for hands in ["2", "3"] {
+        let message = refused(&["report", "--hands", hands, "--write", name], "");
+        assert!(message.contains("there is no line"), "{message}");
+    }
     assert_eq!(fs::read_to_string(&path).unwrap(), "# Record\n");
     fs::remove_file(&path).expect("the file can be removed");
 

@@ -56,14 +56,18 @@ at the end, says so itself, and is only there when it is asked for. The report s
 command that prints it again. How long each sample took goes to standard error.
 
 **In a document.** `--write` puts the report into a document instead of printing it, between
-these two lines, which have to be there once each:
+two lines that have to be there once each. Every game has its own:
 
 ```text
 <!-- guchopa-analysis report: begin -->
 <!-- guchopa-analysis report: end -->
+
+<!-- guchopa-analysis report --hands 3: begin -->
+<!-- guchopa-analysis report --hands 3: end -->
 ```
 
-Whatever stands between them is replaced, and the rest of the document stays as it is:
+Whatever stands between the two lines of the game is replaced, and the rest of the document stays as
+it is, with the part of the other game:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times --write docs/logic-solver-analysis.md
@@ -124,6 +128,10 @@ samples in which a share is good to a point or two:
 cargo run --release -p guchopa-analysis -- report --hands 3 --times \
     --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100,100
 ```
+
+With the defaults the report takes about eleven minutes of processor time, and with these samples
+about forty. The threads share them: on four cores that other work used as well, it was there after
+five and after twelve minutes. The times are taken on one thread and add two or three.
 
 ## `guchopa-analysis puzzle`
 

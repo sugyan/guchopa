@@ -62,8 +62,8 @@ struct ReportArgs {
     #[arg(long)]
     times: bool,
 
-    /// Write the report between the two marker lines of a document instead
-    /// of to standard output
+    /// Write the report between the two marker lines that a document has for
+    /// the game instead of to standard output
     #[arg(long, value_name = "FILE", conflicts_with = "parts")]
     write: Option<PathBuf>,
 
@@ -337,8 +337,9 @@ fn report(args: &ReportArgs) -> Result<(), AnalysisError> {
     let read = |path: &Path| {
         fs::read_to_string(path).map_err(|error| AnalysisError::Io(name.clone(), error))
     };
+    let markers = document::markers(args.hands);
     let insert = |document: &str, part: &str| {
-        document::with_part(document, part)
+        document::with_part(document, markers, part)
             .map_err(|error| AnalysisError::Document(name.clone(), error))
     };
     // A document without the markers is refused before minutes of work.
