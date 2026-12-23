@@ -110,6 +110,7 @@ These tables are there for this game alone:
 | Part | What it adds |
 |---|---|
 | `limits` | The limit `max_fits`. The attempts for hard puzzles with other limits on the lists of a step, and with the shares of the techniques that look at a whole line. The attempts for expert puzzles with other limits on the number of the what-ifs, and with other values of `short_chain`. |
+| `techniques` | What would move in the easy and the hard puzzles if a technique stood on another rung of the ladder: a `last-place` that fills several cells, a medium tier that looks through more than one sign, and a `line-count` that only fills cells. |
 | `what-if` | What the what-ifs end in. |
 | `comfort` | The hard puzzles, which have no such condition, next to the easy and the medium ones, and the share of all boards that leave a single place to look. |
 | `texture` | The number of steps that fill no cell. |

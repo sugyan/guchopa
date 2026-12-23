@@ -1,9 +1,10 @@
 //! How often each technique makes a step in the puzzles of the generator.
 
+use guchopa_core::Hands;
 use guchopa_generator::Style;
 use guchopa_solver::logic::{Difficulty, Technique};
 
-use super::{NOT_OFFERED, first_seed};
+use super::{NOT_OFFERED, first_seed, rungs};
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
 use crate::profile::ladder;
 use crate::samples::{Generated, Samples};
@@ -45,6 +46,9 @@ pub fn part(samples: &Samples<'_>) -> String {
             table.row(row);
         }
         part += &format!("\nAt {}:\n\n{table}", board(size));
+    }
+    if scope.rules.hands == Hands::Three {
+        part += &format!("\n{}", rungs::part(samples));
     }
     part
 }

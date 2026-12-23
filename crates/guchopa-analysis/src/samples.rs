@@ -20,6 +20,7 @@ use crate::making::{
 use crate::orders::Orders;
 use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
+use crate::rungs::Rung;
 use crate::scope::Scope;
 
 /// Minimal puzzles of one size and style: the removal asked for one solution
@@ -164,6 +165,18 @@ const ON_WHAT_IFS: [Option<Limit>; 7] = [
     Some(Limit::ShortChain(6)),
 ];
 
+/// How many of the puzzles of a request of the three-hand game would be
+/// solved with the techniques below or up to their tier if a technique stood
+/// on another rung.
+#[derive(Debug, Clone)]
+pub struct Moved {
+    /// The number of puzzles.
+    pub puzzles: u64,
+    /// Each other place of a technique that says something about these
+    /// puzzles, with the number of the puzzles that are solved.
+    pub solved: Vec<(Rung, u64)>,
+}
+
 /// The hints of the three-hand game on the puzzles of a request.
 #[derive(Debug, Clone)]
 pub struct Hinted {
@@ -266,6 +279,15 @@ impl Samples<'_> {
         timed("expert puzzles under other limits", || {
             self.make_changed(Difficulty::Expert, &ON_WHAT_IFS)
         })
+    }
+
+    /// The puzzles of the generator that would move if a technique of the
+    /// three-hand game stood on another rung: one entry for each of
+    /// [`generated`](Self::generated), which is empty where no technique that
+    /// is looked at decides the rating.
+    pub fn moved(&self) -> Vec<Moved> {
+        self.generated();
+        timed("techniques on other rungs", || self.make_moved())
     }
 
     /// Games with hints on the hard and the expert puzzles of the three-hand
@@ -550,6 +572,28 @@ impl Samples<'_> {
             let place = usize::try_from(place).expect("the puzzles are in a list");
             work(&made.request, &made.puzzles[place])
         })
+    }
+
+    fn make_moved(&self) -> Vec<Moved> {
+        let results = self.over_puzzles(|request, made| {
+            let rungs = Rung::about(request.difficulty).iter();
+            rungs.map(|rung| rung.solves(&made.puzzle)).collect()
+        });
+        self.generated()
+            .iter()
+            .zip(results)
+            .map(|(made, results): (&Generated, Vec<Vec<bool>>)| {
+                let rungs = Rung::about(made.request.difficulty).iter().enumerate();
+                let solved = rungs.map(|(place, &rung)| {
+                    let solved = results.iter().filter(|solved| solved[place]);
+                    (rung, solved.count() as u64)
+                });
+                Moved {
+                    puzzles: made.count(),
+                    solved: solved.collect(),
+                }
+            })
+            .collect()
     }
 
     fn make_hinted(&self) -> Vec<Hinted> {

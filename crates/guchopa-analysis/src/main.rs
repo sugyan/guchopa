@@ -26,6 +26,7 @@ mod parallel;
 mod profile;
 mod report;
 mod rule;
+mod rungs;
 mod samples;
 mod scope;
 

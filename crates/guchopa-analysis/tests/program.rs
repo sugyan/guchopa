@@ -226,7 +226,9 @@ fn the_quick_report_on_three_hands_has_every_table() {
     assert_eq!(rows(minimal), [3 * sizes]);
     assert_eq!(rows(limits)[1..], [3 * sizes, 9 * hard, 4 * expert, expert]);
     assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
-    assert_eq!(rows(techniques), vec![rungs; sizes]);
+    let mut expected = vec![rungs; sizes];
+    expected.extend([easy, hard, hard]);
+    assert_eq!(rows(techniques), expected);
     let may_try = lines + expert;
     assert_eq!(
         rows(what_ifs),
