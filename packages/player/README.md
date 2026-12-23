@@ -202,8 +202,9 @@ The completion banner appears under the controls, in the place of the line that 
 so the board and the buttons stay where they are when the last cell is filled. Both lie in the element
 of the class `guchopa-outcome` under the controls. Where the window ends above that place, the page
 scrolls just far enough to show the banner, and the line whenever it has something new to say; for
-the line it never scrolls so far that the cell or the button that has the focus goes out of view. The
-page scrolls to both at once, and so it does to make room for a hint, also where it asks for smooth
+the line it never scrolls so far that the cell or the button that has the focus goes out of view,
+unless the player stands in a shadow tree, where it does not learn what has the focus. The page
+scrolls to both at once, and so it does to make room for a hint, also where it asks for smooth
 scrolling. To a cell that is reached with the arrow keys the browser scrolls, in the way the page asks
 for.
 
@@ -394,10 +395,10 @@ and never shrinks with a shorter one: it keeps the largest height that a frame o
 far, so Back and Next do not wander under the finger, and gives it up when the hint closes.
 
 Where the player lies in an element of the host that scrolls by itself, all of this holds for that
-element instead of the window, under two conditions. The element fits into the window, and it is in
-the same document tree as the player: the player does not look for it beyond a shadow root. In an
-element that is too low for the board and a few lines of text, the panel may be as high as the window
-would leave it, up to the height of the element, which then scrolls to a longer frame.
+element instead of the window, as long as the element fits into the window. It can also lie beyond an
+open shadow root. In an element that is too low for the board and a few lines of text, the panel may
+be as high as the window would leave it, up to the height of the element, which then scrolls to a
+longer frame.
 
 A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
 part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the

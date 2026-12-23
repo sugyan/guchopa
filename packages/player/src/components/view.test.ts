@@ -71,6 +71,27 @@ describe("the view of an element", () => {
     expect(viewOf(box(outer, ""))).toEqual(cut);
   });
 
+  it("is that of a box beyond the shadow tree in which the element stands", () => {
+    window.innerHeight = 740;
+    const outer = box(body, "overflow-y: auto");
+    measures(outer, 684, 1200);
+    const host = box(outer, "");
+    const root = host.attachShadow({ mode: "open" });
+    const inner = document.createElement("div");
+    root.append(inner);
+    expect(viewOf(inner).scroller).toBe(outer);
+    // The box can also be in there, around the slot for what the host has as its content.
+    const around = document.createElement("div");
+    around.style.overflowY = "auto";
+    measures(around, 400, 1200);
+    const slot = document.createElement("slot");
+    around.append(slot);
+    root.append(around);
+    const content = box(host, "");
+    Object.defineProperty(content, "assignedSlot", { value: slot });
+    expect(viewOf(content).scroller).toBe(around);
+  });
+
   it("is the window around a box with a fixed place, unless that box scrolls itself", () => {
     window.innerHeight = 740;
     const outer = box(body, "overflow-y: auto");
@@ -171,6 +192,10 @@ describe("the reach of an element", () => {
     // What is placed in a part of the page scrolls with it.
     placedIn(around, box(body, ""));
     expect(inReach(element, 160)).toBe(true);
+    // The way to such a box leads out of a shadow tree.
+    placedIn(around, null);
+    box(around, "").attachShadow({ mode: "open" }).append(element);
+    expect(inReach(element, 160)).toBe(false);
   });
 
   it("ends where a box cuts off what is too much", () => {

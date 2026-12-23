@@ -48,11 +48,18 @@ function viewIn(scroller: Element, shown: number, styled = scroller): View {
   return { scroller, shown, height, free };
 }
 
+/** What an element lies in on the page. In a shadow tree that can be an element outside of it. */
+function parentOf(element: Element): Element | null {
+  const root = element.getRootNode();
+  const host = root instanceof ShadowRoot ? root.host : null;
+  return element.assignedSlot ?? element.parentElement ?? host;
+}
+
 /** The boxes around an element whose overflow is their own, from the inside to the outside. */
 function boxesAround(element: Element): Element[] {
   const { documentElement: page, body } = document;
   const boxes: Element[] = [];
-  for (let box = element.parentElement; box !== null && box !== page; box = box.parentElement) {
+  for (let box = parentOf(element); box !== null && box !== page; box = parentOf(box)) {
     // The window takes the overflow of the body, unless the page has one of its own.
     if (box === body && getComputedStyle(page).overflow === "visible") break;
     boxes.push(box);
