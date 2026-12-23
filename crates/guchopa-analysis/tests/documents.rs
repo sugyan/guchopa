@@ -5,18 +5,23 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Board, Cell, Hand, Hands, Puzzle, Rules};
+use guchopa_core::{Board, Cell, Grid, Hand, Hands, Puzzle, Rules, violations};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::{
-    Action, Contradiction, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Step, Technique,
-    deductions,
+    Action, Contradiction, Difficulty, Hint, LogicConfig, LogicSolver, Marks, Reason, Step,
+    Technique, chain_length, deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
 /// The rules of the two-hand game.
 const TWO: Rules = Rules { hands: Hands::Two };
+
+/// The rules of the three-hand game.
+const THREE: Rules = Rules {
+    hands: Hands::Three,
+};
 
 /// The root of the repository.
 fn root() -> PathBuf {
@@ -66,12 +71,58 @@ fn board(lines: &[&str]) -> Puzzle {
         .unwrap_or_else(|error| panic!("{error}:\n{drawn}"))
 }
 
+/// The puzzle with one more hand on its board.
+fn with(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Puzzle {
+    let mut givens = puzzle.givens().clone();
+    givens.set(cell, Some(hand));
+    Puzzle::new(puzzle.rules(), givens, puzzle.signs().clone()).expect("the hand is in the game")
+}
+
+/// Fills the empty cells from the `from`th cell on in every way that breaks
+/// no rule on the way, until `limit` full boards are found, and returns how
+/// many there are. It knows nothing about the game but [`violations`].
+fn fillings(puzzle: &Puzzle, cells: &mut Grid, from: usize, limit: usize) -> usize {
+    let next = Cell::all(puzzle.size())
+        .enumerate()
+        .skip(from)
+        .find(|(_, cell)| cells.get(*cell).is_none());
+    let Some((index, cell)) = next else {
+        return 1;
+    };
+    let mut found = 0;
+    for hand in puzzle.rules().hands {
+        if found == limit {
+            break;
+        }
+        cells.set(cell, Some(hand));
+        // A rule that is broken among the filled cells stays broken.
+        if violations(puzzle, cells).is_empty() {
+            found += fillings(puzzle, cells, index + 1, limit - found);
+        }
+    }
+    cells.set(cell, None);
+    found
+}
+
+/// The number of solutions of a board, counted to two by trying every hand
+/// in every empty cell. The exact solver has to agree.
+fn solutions(puzzle: &Puzzle) -> usize {
+    let found = fillings(puzzle, &mut puzzle.givens().clone(), 0, 2);
+    assert_eq!(found, ExactSolver::new().count(puzzle, 2), "{puzzle}");
+    found
+}
+
 /// The cells and hands of some actions, as the command-line tool lists
 /// them.
 fn cells(actions: &[Action]) -> String {
     let cells = actions.iter().map(|action| {
         let (cell, hand) = (action.cell(), action.hand());
-        format!("r{}c{}={}", cell.row + 1, cell.col + 1, hand.letter())
+        let relation = match action {
+            Action::Place { .. } => "=",
+            Action::Eliminate { .. } => "!=",
+        };
+        let (row, col) = (cell.row + 1, cell.col + 1);
+        format!("r{row}c{col}{relation}{}", hand.letter())
     });
     cells.collect::<Vec<String>>().join(" ")
 }
@@ -79,8 +130,13 @@ fn cells(actions: &[Action]) -> String {
 /// A step as `docs/techniques.md` writes it below a board.
 fn step_line(step: &Step) -> String {
     let mut line = format!("{}: {}", step.technique, cells(&step.actions));
-    if let Reason::WhatIf { chain, .. } = &step.reason {
-        line += &format!(" (chain of {})", deductions(chain).count());
+    if let Reason::WhatIf {
+        chain,
+        contradiction,
+        ..
+    } = &step.reason
+    {
+        line += &format!(" (chain of {})", chain_length(chain, contradiction));
     }
     line
 }
@@ -124,6 +180,35 @@ fn chain_lines(step: &Step) -> Vec<String> {
         }
     });
     lines
+}
+
+/// The sections of a page whose headings of the second level start with
+/// `start`, each as the rest of its heading and the text below it.
+fn sections<'a>(page: &'a str, start: &str) -> Vec<(&'a str, &'a str)> {
+    let sections = page.split("\n## ").skip(1);
+    sections
+        .filter_map(|section| section.strip_prefix(start))
+        .map(|section| section.split_once('\n').expect("a heading ends"))
+        .collect()
+}
+
+/// Checks that a step follows from its board: a hand that it places is the
+/// only one that a solution of the board has there, and one that it rules
+/// out is in none.
+fn check_soundness(puzzle: &Puzzle, step: &Step) {
+    let exact = ExactSolver::new();
+    for action in &step.actions {
+        for hand in puzzle.rules().hands {
+            let is_out = match action {
+                Action::Place { .. } => hand != action.hand(),
+                Action::Eliminate { .. } => hand == action.hand(),
+            };
+            if is_out {
+                let tried = with(puzzle, action.cell(), hand);
+                assert_eq!(exact.count(&tried, 1), 0, "{action:?}: {puzzle}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -224,25 +309,22 @@ fn a_hint_can_show_a_longer_chain_than_the_difficulty_lets_expect() {
     );
 }
 
-#[test]
-fn the_puzzle_of_the_rules_is_solved_as_the_page_tells() {
-    let document = document("rules.md");
-    let boards: Vec<Puzzle> = blocks(&document).iter().map(|block| board(block)).collect();
+/// Checks the boards on which `docs/rules.md` solves a puzzle from start to
+/// end: the first one is the easy puzzle of a seed with mixed clues, every
+/// other one has the same signs and more cells of the only solution, and the
+/// last one has them all.
+fn check_solved_puzzle(boards: &[Puzzle], rules: Rules, size: u8, seed: u64) {
     assert!(boards.len() > 2);
-
-    // The first board is the puzzle of the seed that the page names.
     let params = GeneratorParams {
         difficulty: Some(Difficulty::Easy),
-        ..GeneratorParams::new(TWO, 4)
+        ..GeneratorParams::new(rules, size)
     };
     assert_eq!(params.style, Style::Mixed);
-    let generated = generate_seeded(13, &params).expect("the request is offered");
+    let generated = generate_seeded(seed, &params).expect("the request is offered");
     assert_eq!(boards[0], generated.puzzle);
-    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
-    assert!(words.contains("the easy 4x4 puzzle with mixed clues and the seed 13."));
+    assert_eq!(generated.difficulty, Difficulty::Easy);
 
-    // Every other board has the same signs and more cells of the only
-    // solution, and the last one has them all.
+    assert_eq!(solutions(&boards[0]), 1);
     let solution = match ExactSolver::new().uniqueness(&boards[0]) {
         Uniqueness::Unique(solution) => solution,
         other => panic!("{other:?}"),
@@ -256,8 +338,54 @@ fn the_puzzle_of_the_rules_is_solved_as_the_page_tells() {
         }
         assert!(solution.satisfies(after), "{after}");
     }
-    let last = boards.last().expect("there are boards").givens();
-    assert_eq!(last.count(), 16);
+    assert!(boards.last().expect("there are boards").givens().is_full());
+}
+
+/// The heading in `docs/rules.md` above the board with the notes.
+const NOTES: &str = "\n### When a step fills no cell\n";
+
+#[test]
+fn the_puzzles_of_the_rules_are_solved_as_the_page_tells() {
+    let document = document("rules.md");
+    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
+    let boards = |text: &str| -> Vec<Puzzle> {
+        let blocks = blocks(text);
+        blocks.iter().map(|block| board(block)).collect()
+    };
+    let game = |name: &str| {
+        let found = sections(&document, name);
+        assert_eq!(found.len(), 1, "{name}");
+        found[0].1
+    };
+
+    let two = boards(game("The game with two hands"));
+    check_solved_puzzle(&two, TWO, 4, 13);
+    assert!(words.contains("the easy 4x4 puzzle with two hands, mixed clues and the seed 13."));
+
+    let (solved, noted) = game("The game with three hands")
+        .split_once(NOTES)
+        .expect("the section is there");
+    let three = boards(solved);
+    check_solved_puzzle(&three, THREE, 6, 28);
+    assert!(words.contains("is the easy 6x6 puzzle with mixed clues and the seed 28."));
+
+    // Every board of the page belongs to one of the two puzzles, but for
+    // the one that shows what a note is for.
+    let [board] = &boards(noted)[..] else {
+        panic!("one board shows the notes");
+    };
+    assert_eq!(two.len() + three.len() + 1, blocks(&document).len());
+    assert!(solutions(board) > 0);
+    let solver = LogicSolver::default();
+    let mut marks = Marks::new(board.size());
+    for told in ["line-count: r1c2!=R", "line-count: r1c2=P"] {
+        let step = solver.next_step_with_marks(board, board.givens(), &marks);
+        let step = step.expect("the solver knows the game");
+        let step = step.expect("the solver has a step");
+        assert_eq!(step_line(&step), told);
+        check_soundness(board, &step);
+        marks.record(&step);
+    }
 }
 
 #[test]
@@ -282,26 +410,28 @@ fn an_easy_puzzle_of_any_difficulty_is_not_the_easy_puzzle_of_its_seed() {
 fn the_rules_list_what_the_generator_offers() {
     let document = document("rules.md");
     let mut listed = Vec::new();
-    for size in supported_sizes(TWO) {
-        let start = format!("| {size}x{size} | ");
-        let row = document.lines().find_map(|line| line.strip_prefix(&start));
-        let row = row.unwrap_or_else(|| panic!("no line for the size {size}"));
-        let row = row.strip_suffix(" |").expect("the row ends");
-        for (style, difficulties) in Style::ALL.into_iter().zip(row.split(" | ")) {
-            listed.push((*size, style, String::from(difficulties)));
+    for (rules, game) in [(TWO, "Two hands"), (THREE, "Three hands")] {
+        for size in supported_sizes(rules) {
+            let start = format!("| {game} | {size}x{size} | ");
+            let row = document.lines().find_map(|line| line.strip_prefix(&start));
+            let row = row.unwrap_or_else(|| panic!("no line for the size {size}"));
+            let row = row.strip_suffix(" |").expect("the row ends");
+            for (style, difficulties) in Style::ALL.into_iter().zip(row.split(" | ")) {
+                listed.push((rules, *size, style, String::from(difficulties)));
+            }
         }
     }
-    // The page is about the two-hand game.
     let offered: Vec<_> = capabilities()
         .iter()
-        .filter(|entry| entry.rules == TWO)
         .map(|entry| {
             let names = entry.difficulties.iter().map(Difficulty::to_string);
             let names: Vec<String> = names.collect();
-            (entry.size, entry.style, names.join(", "))
+            (entry.rules, entry.size, entry.style, names.join(", "))
         })
         .collect();
     assert_eq!(listed, offered);
+    let rows = document.lines().filter(|line| line.contains(" hands | "));
+    assert_eq!(rows.count() * Style::ALL.len(), offered.len());
 
     // The names of the styles that the command-line tool takes.
     for style in Style::ALL {
@@ -311,12 +441,34 @@ fn the_rules_list_what_the_generator_offers() {
     assert!(document.contains(&version), "{version}");
 }
 
+#[test]
+fn a_puzzle_with_three_hands_of_any_difficulty_is_one_that_the_rules_list() {
+    let words = document("rules.md");
+    let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains(
+        "With three hands it is always one of those that stand in the table for its board and its \
+         clues."
+    ));
+    for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
+        // A board of 9x9 takes this test a while without optimisation.
+        let seeds = if entry.size < 9 { 0..12 } else { 0..2 };
+        for seed in seeds {
+            let params = GeneratorParams {
+                style: entry.style,
+                ..GeneratorParams::new(THREE, entry.size)
+            };
+            let made = generate_seeded(seed, &params).expect("the request is offered");
+            assert!(entry.difficulties.contains(&made.difficulty), "{params:?}");
+        }
+    }
+}
+
 /// The puzzles of the first seeds of 6x6 with mixed clues, asked for with
 /// `difficulty`, that are rated easy or medium, each with its rating.
-fn easy_and_medium(difficulty: Option<Difficulty>) -> Vec<(Puzzle, Difficulty)> {
+fn easy_and_medium(rules: Rules, difficulty: Option<Difficulty>) -> Vec<(Puzzle, Difficulty)> {
     let params = GeneratorParams {
         difficulty,
-        ..GeneratorParams::new(TWO, 6)
+        ..GeneratorParams::new(rules, 6)
     };
     let made = (0..60).map(|seed| generate_seeded(seed, &params).expect("the request is offered"));
     made.map(|made| (made.puzzle, made.difficulty))
@@ -335,24 +487,27 @@ fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
     };
     let words = document("rules.md");
     let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
-
-    assert!(
-        words.contains("When you ask for an easy or a medium puzzle, you get a comfortable one.")
-    );
-    for asked in [Difficulty::Easy, Difficulty::Medium] {
-        let puzzles = easy_and_medium(Some(asked));
-        assert_eq!(puzzles.len(), 60);
-        assert!(puzzles.iter().all(comfortable), "{asked}");
-    }
-
-    // The puzzles of the same ratings that nobody asked for by them.
+    assert!(words.contains(
+        "When you ask for an easy or a medium puzzle, you get a comfortable one.** This is so in \
+         both games."
+    ));
     assert!(words.contains(
         "On a board of 6x6 with mixed clues, most of the easy and medium puzzles that come up \
-         this way are not comfortable."
+         this way are not comfortable, in either game."
     ));
-    let puzzles = easy_and_medium(None);
-    let not = puzzles.iter().filter(|one| !comfortable(one)).count();
-    assert!(2 * not > puzzles.len(), "{not} of {}", puzzles.len());
+
+    for rules in [TWO, THREE] {
+        for asked in [Difficulty::Easy, Difficulty::Medium] {
+            let puzzles = easy_and_medium(rules, Some(asked));
+            assert_eq!(puzzles.len(), 60);
+            assert!(puzzles.iter().all(comfortable), "{rules:?}: {asked}");
+        }
+
+        // The puzzles of the same ratings that nobody asked for by them.
+        let puzzles = easy_and_medium(rules, None);
+        let not = puzzles.iter().filter(|one| !comfortable(one)).count();
+        assert!(2 * not > puzzles.len(), "{not} of {}", puzzles.len());
+    }
 }
 
 /// The numbers in a text that were measured, as far as they can be told
