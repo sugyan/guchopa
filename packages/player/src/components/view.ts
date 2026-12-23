@@ -115,47 +115,73 @@ export function inReach(element: Element, height: number): boolean {
   return true;
 }
 
+/** Where the page around an element is scrolled to, as `placeOf` finds it. */
+interface Place {
+  /** How much content is missing under what is in view there; below zero, how much is left. */
+  beyond: () => number;
+  /** Scrolls there again. Returns how much of the way there is missing, in pixels. */
+  goBack: () => number;
+}
+
 /**
- * Keeps the page around an element where it is scrolled to, with as little
- * room under the content as that takes. So much room is there now, and
- * `leave` gets all that is to be there, in pixels.
- *
- * Only the page itself can say how little that is. What scrolls need not get
- * longer by the room, as when the player stands in a dialog with a fixed
- * place over the page, or not by all of it, as on a page that is zoomed. So
- * the page has to come to its place without any room first, which is the end
- * of it wherever room would change nothing. Then comes a guess, since a
- * content that is lower than what shows it does not tell how much lower it
- * is, and the guess is put right a few times at most. When the place is still
- * out of reach, no room is left.
+ * Remembers where the page around an element is scrolled to. That is a matter
+ * of the nearest box that is scrolled at all, which can be one that only
+ * `show` scrolls, or else of the window.
  */
-export function keepPlace(element: Element, room: number, leave: (room: number) => void) {
-  // The nearest box that is scrolled at all is what the end of the content could push back. That
-  // can be one which only `show` scrolls. A page without a doctype scrolls as its body, and where
-  // that body has an overflow of its own as well, no element stands for the window.
+function placeOf(element: Element): Place {
   const box = boxesAround(element).find(({ scrollTop }) => scrollTop !== 0);
+  // A page without a doctype scrolls as its body. Where that body has an overflow of its own as
+  // well, no element stands for the window.
   const scroller = box ?? document.scrollingElement;
   const shown = box?.clientHeight ?? window.innerHeight;
   const scrolled = () => scroller?.scrollTop ?? window.scrollY;
   /** How far down the content the page can be scrolled. */
   const end = () => (scroller ?? document.documentElement).scrollHeight - shown;
-
   // A list that starts at its end (`column-reverse`) counts from there, below zero. The browser
-  // holds its place while the content grows, but not at the very end.
+  // holds its place while the content grows, but only if that is a pixel away from the very end.
   const top = scrolled();
-  const fromEnd = top < 0;
+  const [fromEnd, away] = top < 0 ? [true, 1] : [false, 0];
   const place = fromEnd ? end() + top : top;
-  let left = Math.max(0, Math.ceil(room + place - end()));
+  const beyond = () => place + away - end();
+  const goBack = () => {
+    const goal = fromEnd ? place - end() : place;
+    (scroller ?? window).scrollTo({ top: goal, behavior: "instant" });
+    return fromEnd ? beyond() : place - scrolled();
+  };
+  return { beyond, goBack };
+}
 
+/**
+ * Shows an element that the page may end too early for. Where it does, room
+ * is left under the content, at most as much as is given and as little as it
+ * takes: `leave` gets all that is to be there, in pixels.
+ *
+ * Only the page itself can say how little that is. What scrolls need not get
+ * longer by the room, as when the player stands in a dialog with a fixed
+ * place over the page, or not by all of it, as on a page that is zoomed. So
+ * the page has to come back to its place without any room first, which is the
+ * end of it wherever room would change nothing. Then comes a guess, since a
+ * content that is lower than what shows it does not tell how much lower it
+ * is, and the guess is put right a few times at most. When the place is still
+ * out of reach, no room is left.
+ */
+export function showWithRoom(element: Element, room: number, leave: (room: number) => void) {
+  // As far as the page goes by itself. A column with the position `sticky` goes along with the page
+  // up to its own end, and each of the two steps brings it nearer to there.
+  show(element);
+  const first = placeOf(element);
+  leave(room);
+  // The browser keeps what is in view in its place, and that can be what the room pushes down.
+  first.goBack();
+  show(element);
+  const place = placeOf(element);
+  let left = Math.max(0, Math.ceil(room + place.beyond()));
   /** Tries so much room: how much more it takes or, below zero, how much of it is not needed. */
   const missing = (tried: number): number => {
     leave(tried);
-    const beyond = place - end();
-    (scroller ?? window).scrollTo({ top: fromEnd ? beyond : place, behavior: "instant" });
-    const short = fromEnd ? beyond + 1 : place - scrolled();
+    const short = place.goBack();
     // The place may be off by the part of a pixel that a page does not scroll by.
-    if (short >= 1) return Math.ceil(short);
-    return Math.min(0, Math.ceil(fromEnd ? short : beyond));
+    return short >= 1 ? Math.ceil(short) : Math.min(0, Math.ceil(place.beyond()));
   };
   if (missing(0) <= 0) return;
   let more = missing(left);

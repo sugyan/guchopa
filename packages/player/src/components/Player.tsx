@@ -52,7 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
-import { focusInView, inReach, keepPlace, show, viewOf, type View } from "./view.js";
+import { focusInView, inReach, show, showWithRoom, viewOf, type View } from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -414,19 +414,13 @@ function Game({
     }
     // The panel grows with the longer frames of the hint. The page goes to
     // where the longest one is in view now, so that the board does not move
-    // while the hint is read: first as far as the page goes by itself, and
-    // then with the room under the controls that it will have by then. (A
-    // column with the position `sticky` goes along with the page up to its
-    // end, and both steps bring it nearer to there.) Of the room there stays
-    // what the page lacks without it.
+    // while the hint is read. Where the page ends too early for that before
+    // the panel has grown, it gets what it lacks under the controls.
     const growth = measureLong() - element.getBoundingClientRect().height;
     if (growth > 0) {
       element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
-      show(element);
-      leave(growth);
-      show(element);
+      showWithRoom(element, growth, leave);
       element.style.removeProperty("scroll-margin-block-end");
-      keepPlace(element, growth, leave);
     }
     // The browser has laid out all of this by now, so nothing is left that a
     // transition could start with.

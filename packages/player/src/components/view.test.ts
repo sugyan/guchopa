@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusInView, inReach, keepPlace, show, viewOf } from "./view.js";
+import { focusInView, inReach, show, showWithRoom, viewOf } from "./view.js";
 
 /** Adds an element with a style to another one. */
 function box(parent: Element, style: string): HTMLElement {
@@ -195,35 +195,31 @@ describe("the reach of an element", () => {
   });
 });
 
-describe("keeping the page where it is", () => {
+describe("showing an element that the page may end too early for", () => {
   /**
    * A box around an element, laid out by hand: it shows 740 pixels of a
    * content that is so many pixels high, and higher by a share of the room
-   * that is left under it, which is `lent` at first. With `fromEnd` it counts
-   * from its end.
+   * that is left under it. The element is in view once the box is scrolled
+   * down by `goal`. With `fromEnd` the box counts from its end, and with
+   * `along` it keeps what the room pushes down in its place.
    */
   function content(
     high: number,
     {
-      at,
-      lent,
+      goal,
       share = 1,
       least = 0,
       fromEnd = false,
-    }: {
-      at: number;
-      lent: number;
-      share?: number;
-      least?: number;
-      fromEnd?: boolean;
-    },
+      along = false,
+    }: { goal: number; share?: number; least?: number; fromEnd?: boolean; along?: boolean },
   ) {
     const scroller = box(body, "");
-    let room = lent;
+    const element = box(scroller, "");
+    let room = 0;
     const height = () => Math.max(740, least, high + share * room);
     const end = () => height() - 740;
     const origin = () => (fromEnd ? end() : 0);
-    let scrolled = at - origin();
+    let scrolled = 0;
     /** The box falls back when its content ends too early for its place. */
     const top = () => {
       scrolled = Math.min(Math.max(scrolled, -origin()), end() - origin());
@@ -238,18 +234,21 @@ describe("keeping the page where it is", () => {
       scrolled = options.top ?? 0;
     });
     Object.assign(scroller, { scrollTo });
-    const rooms: number[] = [];
-    const leave = (pixels: number) => {
-      room = pixels;
-      rooms.push(pixels);
+    vi.spyOn(element, "scrollIntoView").mockImplementation(() => {
+      scrolled = goal - origin();
       top();
-    };
+    });
+    const rooms: number[] = [];
     return {
+      element,
       scroller,
       scrollTo,
       rooms,
-      keep: () => {
-        keepPlace(box(scroller, ""), lent, leave);
+      leave: (pixels: number) => {
+        if (along) scrolled += pixels - room;
+        room = pixels;
+        rooms.push(pixels);
+        top();
       },
       /** How far down the content it is scrolled. */
       at: () => origin() + top(),
@@ -257,30 +256,30 @@ describe("keeping the page where it is", () => {
   }
 
   it("takes no room where the content is long enough without it", () => {
-    const page = content(1000, { at: 260, lent: 200 });
-    page.keep();
-    expect(page.rooms).toEqual([0]);
+    const page = content(1000, { goal: 260 });
+    showWithRoom(page.element, 200, page.leave);
+    expect(page.rooms).toEqual([200, 0]);
     expect(page.at()).toBe(260);
     expect(page.scrollTo).toHaveBeenCalledWith({ top: 260, behavior: "instant" });
   });
 
   it("takes what is missing, also of a content that is far lower than what shows it", () => {
     for (const high of [1000, 740, 420]) {
-      const page = content(high, { at: 300, lent: 700 });
-      page.keep();
-      expect(page.rooms).toEqual([0, 300 + 740 - high]);
+      const page = content(high, { goal: 300 });
+      showWithRoom(page.element, 700, page.leave);
+      expect(page.rooms).toEqual([700, 0, 300 + 740 - high]);
       expect(page.at()).toBe(300);
     }
   });
 
   it("puts right how much it takes where the content is drawn smaller or larger than the room", () => {
-    const small = content(700, { at: 100, lent: 500, share: 0.8 });
-    small.keep();
+    const small = content(700, { goal: 100, share: 0.8 });
+    showWithRoom(small.element, 500, small.leave);
     expect(small.at()).toBe(100);
     expect(small.rooms.at(-1)).toBeGreaterThanOrEqual(175);
     expect(small.rooms.at(-1)).toBeLessThan(180);
-    const large = content(700, { at: 100, lent: 400, share: 1.25 });
-    large.keep();
+    const large = content(700, { goal: 100, share: 1.25 });
+    showWithRoom(large.element, 400, large.leave);
     expect(large.at()).toBe(100);
     expect(large.rooms.at(-1)).toBeGreaterThanOrEqual(112);
     expect(large.rooms.at(-1)).toBeLessThan(120);
@@ -288,75 +287,86 @@ describe("keeping the page where it is", () => {
 
   it("leaves no room that would change nothing", () => {
     // The room lies in a box that has a fixed place over the page ...
-    const page = content(1000, { at: 260, lent: 200, share: 0 });
-    page.keep();
-    expect(page.rooms).toEqual([0]);
+    const page = content(1000, { goal: 300, share: 0 });
+    showWithRoom(page.element, 200, page.leave);
+    expect(page.rooms).toEqual([200, 0]);
+    expect(page.at()).toBe(260);
     // ... and here it ends above the end of the page.
-    const beside = content(700, { at: 260, lent: 200, least: 1000 });
-    beside.keep();
-    expect(beside.rooms).toEqual([0]);
+    const beside = content(700, { goal: 260, least: 1000 });
+    showWithRoom(beside.element, 200, beside.leave);
+    expect(beside.rooms).toEqual([200, 0]);
   });
 
   it("gives up a place that it does not come back to, and the room with it", () => {
-    const page = content(1000, { at: 300, lent: 100 });
+    const page = content(1000, { goal: 300 });
     // Such as a page that stops only at places of its own.
     page.scrollTo.mockImplementation(() => undefined);
-    page.keep();
-    expect(page.rooms.length).toBeGreaterThan(2);
+    showWithRoom(page.element, 100, page.leave);
+    expect(page.rooms.length).toBeGreaterThan(3);
     expect(page.rooms.at(-1)).toBe(0);
   });
 
+  it("stays where it is when the browser follows what the room pushes down", () => {
+    const page = content(1000, { goal: 120, along: true });
+    // The element is in view after the first step already, so the second one does not scroll.
+    vi.spyOn(page.element, "scrollIntoView")
+      .mockImplementationOnce(() => {
+        page.scroller.scrollTo({ top: 120 });
+      })
+      .mockImplementation(() => undefined);
+    showWithRoom(page.element, 200, page.leave);
+    expect(page.at()).toBe(120);
+    expect(page.rooms).toEqual([200, 0]);
+  });
+
   it("stays a pixel away from the end of a list that starts there", () => {
-    const list = content(900, { at: 300, lent: 400, fromEnd: true });
-    expect(list.scroller.scrollTop).toBe(-260);
-    list.keep();
+    const list = content(900, { goal: 300, fromEnd: true });
+    showWithRoom(list.element, 400, list.leave);
     expect(list.at()).toBe(300);
     expect(list.scroller.scrollTop).toBe(-1);
-    expect(list.rooms).toEqual([0, 140, 141]);
+    expect(list.rooms).toEqual([400, 0, 141]);
     // There is enough under the place without any room.
-    const long = content(2000, { at: 300, lent: 400, fromEnd: true });
-    long.keep();
+    const long = content(2000, { goal: 300, fromEnd: true });
+    showWithRoom(long.element, 400, long.leave);
     expect(long.at()).toBe(300);
-    expect(long.rooms).toEqual([0]);
+    expect(long.rooms).toEqual([400, 0]);
   });
 
   it("asks the nearest box that is scrolled, also one that no hand can scroll", () => {
-    const outer = content(1000, { at: 200, lent: 0 });
+    const outer = content(1000, { goal: 200 });
+    outer.scroller.style.overflowY = "hidden";
     const still = box(outer.scroller, "overflow-y: auto");
     measures(still, 740, 1200);
-    const rooms: number[] = [];
-    keepPlace(box(still, ""), 100, (room) => rooms.push(room));
-    expect(outer.scrollTo).toHaveBeenCalledTimes(1);
-    const hidden = content(1000, { at: 300, lent: 100 });
-    hidden.scroller.style.overflowY = "hidden";
-    hidden.keep();
-    expect(hidden.rooms).toEqual([0, 40]);
+    still.append(outer.element);
+    showWithRoom(outer.element, 100, outer.leave);
+    expect(outer.scrollTo).toHaveBeenCalledTimes(2);
+    expect(outer.rooms).toEqual([100, 0]);
   });
 
   it("asks what stands for the window where no box is scrolled, or else the window", () => {
     window.innerHeight = 740;
     const element = box(body, "");
+    vi.spyOn(element, "scrollIntoView").mockImplementation(() => undefined);
     const rooms: number[] = [];
     const leave = (room: number) => rooms.push(room);
-    // The body does so on a page without a doctype.
-    const page = content(1000, { at: 260, lent: 0 });
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    // The body stands for it on a page without a doctype.
+    const page = content(1000, { goal: 260 });
+    page.element.scrollIntoView();
     Object.defineProperty(document, "scrollingElement", {
       configurable: true,
       value: page.scroller,
     });
-    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-    keepPlace(element, 100, leave);
+    showWithRoom(element, 100, leave);
     expect(page.scrollTo).toHaveBeenCalledWith({ top: 260, behavior: "instant" });
     expect(scrollTo).not.toHaveBeenCalled();
-    expect(rooms).toEqual([0]);
+    expect(rooms).toEqual([100, 0]);
     // Nothing does where that body has an overflow of its own as well.
     Object.defineProperty(document, "scrollingElement", { configurable: true, value: null });
-    const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(120);
-    measures(document.documentElement, 740, 860);
-    keepPlace(element, 100, leave);
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(120);
+    showWithRoom(element, 100, leave);
     expect(scrollTo).toHaveBeenCalledWith({ top: 120, behavior: "instant" });
-    expect(rooms).toEqual([0, 0]);
-    scrollY.mockRestore();
+    expect(rooms).toEqual([100, 0, 100, 0]);
   });
 });
 
