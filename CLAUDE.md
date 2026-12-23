@@ -24,9 +24,10 @@ Two games share the engine:
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
   for "this side wins". The core types support this game from the start, the logic solver
-  solves and rates it, and the generator makes puzzles of it; a component that does not implement
-  it yet, which are the WebAssembly module, the command-line tool, the analysis and everything
-  under `packages/`, must reject it with an explicit error and never answer wrongly.
+  solves and rates it, the generator makes puzzles of it, and the analysis measures what the
+  generator can offer; a component that does not implement it yet, which are the WebAssembly
+  module, the command-line tool, the other parts of the analysis and everything under
+  `packages/`, must reject it with an explicit error and never answer wrongly.
 
 ## Architecture
 
@@ -545,11 +546,14 @@ puzzle. Run it in release mode after a change to the removal, to a technique, to
 `LogicConfig` or to the comfort condition: `report --quick` for a look, `report` for the
 numbers.
 
-It serves the two-hand game only, and a number about the tiers of that game that a document of the
-repository states comes from here. Everything in it goes over `Technique::LADDER`, never over
-`Technique::ALL`, and finds the numbers of a technique by its place on that ladder (`rung`), because
-the type has the techniques of the other game as well. `puzzle` refuses a puzzle of the three-hand
-game itself, whatever the logic solver knows of it.
+A number about the tiers that a document of the repository states comes from here. `report` is about
+the two-hand game unless it gets `--hands 3`. For the three-hand game it has the parts `yield` and
+`times`, on which the capability table rests, and refuses every other one (`Part::serves`), and
+`puzzle` refuses a puzzle of that game itself, whatever the logic solver knows of it. The parts that
+are refused go over `Technique::LADDER`, never over `Technique::ALL`, and find the numbers of a
+technique by its place on that ladder (`rung`), because the type has the techniques of the other
+game as well. A part that is carried over must not say anything about a three-hand puzzle that is
+only true of the other game.
 
 The report is the same on every machine and for any number of threads, but for its last part, the
 times, which is only made with `--times`. Keep it so: a result is a function of its seed, sums are
@@ -558,9 +562,9 @@ command line and are written down nowhere else, so a size that the table gets la
 itself.
 
 - `src/main.rs`: the command line and the error messages.
-- `src/scope.rs`: `Scope`, what a report covers, with `Amounts`, the sizes of the samples: the
-  defaults of the full and of the quick report are its constants. A number of puzzles is a
-  `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
+- `src/scope.rs`: `Scope`, the game and what a report covers of it, with `Amounts`, the sizes of the
+  samples: the defaults of the full and of the quick report are its constants. A number of puzzles
+  is a `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
 - `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
 - `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal without the comfort
   condition. That removal is written a second time here, on the public parts of the generator,
@@ -568,15 +572,17 @@ itself.
 - `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
   width of the boards, and random orders of play. Both ask `LogicSolver::instances`.
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
-  table asks for it.
+  table asks for it. The attempts and the numbers of attempts of `generate` (`tries`) serve both
+  games, the other samples the two-hand game.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
   tables. The texts state what was measured and how; what follows from it belongs in the
   document around them. `src/markdown.rs` lays out tables and numbers, and `src/document.rs`
   replaces what stands between the markers.
-- `src/rule.rs`: the rule of the capability table. Its ignored test holds the table to the part of
-  the rule that does not depend on the machine and names the combinations that are left out for
-  their time alone. When it fails, the disagreement is reported and decided; the table is not
-  changed to make it pass.
+- `src/rule.rs`: the rule of the capability table, with the limit on the time for each game
+  (`limit`) and what a game holds back whatever the rule says (`is_held_back`). Its ignored test
+  holds the table of the two-hand game to the part of the rule that does not depend on the machine
+  and names the combinations that are left out for their time alone. When it fails, the
+  disagreement is reported and decided; the table is not changed to make it pass.
 - `src/case.rs`: the text of `puzzle`.
 - `tests/program.rs` runs the built program: the tables of the quick report, the same bytes on one
   thread and on four, the document, and the refusals.

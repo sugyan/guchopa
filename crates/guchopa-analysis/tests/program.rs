@@ -16,6 +16,11 @@ const END: &str = "<!-- guchopa-analysis report: end -->";
 /// The rules of the two-hand game.
 const TWO: Rules = Rules { hands: Hands::Two };
 
+/// The rules of the three-hand game.
+const THREE: Rules = Rules {
+    hands: Hands::Three,
+};
+
 /// Runs the program with `arguments` and with `input` as its standard
 /// input.
 fn run(arguments: &[&str], input: &str) -> Output {
@@ -126,6 +131,101 @@ fn the_report_does_not_depend_on_the_number_of_threads() {
 #[ignore = "draws many boards of 8x8: a minute without optimisation, seconds in release mode"]
 fn the_report_on_every_size_does_not_depend_on_the_number_of_threads() {
     same_on_every_run(&[]);
+}
+
+#[test]
+fn the_report_on_three_hands_does_not_depend_on_the_number_of_threads() {
+    let few = ["--attempts", "2", "--puzzles", "1"];
+    same_on_every_run(&[&["--hands", "3", "--sizes", "6"], &few[..]].concat());
+}
+
+#[test]
+#[ignore = "draws many boards of 9x9: a minute without optimisation, seconds in release mode"]
+fn the_report_on_every_size_of_three_hands_does_not_depend_on_the_number_of_threads() {
+    same_on_every_run(&["--hands", "3"]);
+}
+
+/// How many difficulties the generator lists in a game at some sizes.
+fn listed(rules: Rules, sizes: &[u8]) -> usize {
+    let table = capabilities().iter();
+    let lines = table.filter(|entry| entry.rules == rules && sizes.contains(&entry.size));
+    lines.map(|entry| entry.difficulties.len()).sum()
+}
+
+#[test]
+fn the_report_on_three_hands_has_the_yield_and_the_times() {
+    let arguments = "report --hands 3 --times --attempts 1 --puzzles 1 --timed 1";
+    let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+    assert!(report.starts_with("The tables below are about the three-hand game."));
+    assert!(report.contains(&format!("-- {arguments}\n")), "{report}");
+    let sections = sections(&report);
+    let headings: Vec<&str> = sections.iter().map(|part| part.heading.as_str()).collect();
+    assert_eq!(headings, ["Yield of every difficulty", "Times"]);
+
+    let sizes = supported_sizes(THREE);
+    let (yields, times) = (&sections[0], &sections[1]);
+    assert_eq!(rows(yields), [15 * sizes.len(), 3 * sizes.len()]);
+    assert_eq!(rows(times)[0], 15 * sizes.len());
+    let column = |table: &[Vec<String>], name: &str| -> Vec<String> {
+        let index = table[0].iter().position(|column| column == name);
+        let index = index.expect("the table has the column");
+        table[1..].iter().map(|row| row[index].clone()).collect()
+    };
+    let (yields, times) = (&yields.tables[0], &times.tables[0]);
+    for table in [yields, times] {
+        let marked = column(table, "Listed").into_iter();
+        let marked = marked.filter(|answer| answer == "yes").count();
+        assert_eq!(marked, listed(THREE, sizes));
+    }
+
+    // The rule is not asked about the master puzzles, which the game holds
+    // back.
+    let verdicts = column(times, "The rule").into_iter();
+    for (verdict, difficulty) in verdicts.zip(column(times, "Difficulty")) {
+        assert_eq!(verdict == "held back", difficulty == "master");
+    }
+    assert!(report.contains("at most 400 ms on average"));
+
+    // Nothing in the report speaks of the other game: no technique that
+    // only the two-hand game has, and none of its limits.
+    for technique in Technique::LADDER {
+        if !Technique::THREE_HAND_LADDER.contains(&technique) {
+            assert!(!report.contains(technique.name()), "{technique}");
+        }
+    }
+    for words in ["two-hand", "two hands", "2 hands", "50 ms", "4x4", "8x8"] {
+        assert!(!report.contains(words), "{words}");
+    }
+}
+
+#[test]
+fn a_part_that_three_hands_do_not_have_is_refused() {
+    for part in [
+        "ladder",
+        "minimal",
+        "limits",
+        "techniques",
+        "what-if",
+        "comfort",
+        "texture",
+    ] {
+        // Without `--quick`: the parts are looked at before the work starts.
+        let message = refused(&["report", part, "--hands", "3"], "");
+        assert_eq!(
+            message,
+            format!(
+                "guchopa-analysis: the part {part} is not made with 3 hands yet; the parts are \
+                 yield and times\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_report_on_two_hands_is_the_same_when_the_game_is_named() {
+    let arguments = ["report", "yield", "--quick", "--sizes", "4"];
+    let named = printed(&[&arguments[..], &["--hands", "2"]].concat());
+    assert_eq!(named, printed(&arguments));
 }
 
 #[test]
@@ -286,6 +386,13 @@ fn wrong_arguments_are_refused_with_what_is_right() {
     );
     let message = refused(&["report", "--sizes", "5"], "");
     assert!(message.contains("the sizes are 4, 6, 8"), "{message}");
+    let message = refused(&["report", "--hands", "3", "--sizes", "8"], "");
+    assert!(message.contains("the sizes are 6, 9 and 12"), "{message}");
+    let message = refused(&["report", "--hands", "4"], "");
+    assert!(
+        message.contains("the games have 2 and 3 hands"),
+        "{message}"
+    );
     let message = refused(&["report", "--styles", "plain"], "");
     assert!(message.contains("the styles are mixed"), "{message}");
     let message = refused(&["report", "--attempts", "0"], "");

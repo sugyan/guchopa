@@ -1,6 +1,7 @@
 //! The report: the measurements behind the difficulty tiers as tables in
 //! Markdown.
 
+use guchopa_core::Hands;
 use guchopa_generator::{GENERATOR_VERSION, GeneratorParams};
 use guchopa_solver::logic::Difficulty;
 
@@ -82,8 +83,24 @@ impl Part {
         self == Part::Times
     }
 
+    /// Whether the part can be made for the game with `hands` hands. The
+    /// others count the steps of the two-hand ladder or speak of what its
+    /// techniques do, and are not made for the three-hand game yet.
+    pub fn serves(self, hands: Hands) -> bool {
+        match hands {
+            Hands::Two => true,
+            Hands::Three => matches!(self, Part::Yield | Part::Times),
+        }
+    }
+
     /// Makes the part.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the part does not [serve](Self::serves) the game.
     fn write(self, samples: &Samples<'_>) -> String {
+        let hands = samples.scope.rules.hands;
+        assert!(self.serves(hands), "{} with {hands} hands", self.name());
         match self {
             Part::Ladder => ladder::part(),
             Part::Minimal => minimal::ratings(samples),
@@ -104,6 +121,11 @@ impl Part {
 ///
 /// Without [`Part::Times`] the text depends on nothing but the arguments
 /// and the code: neither the machine nor the number of threads shows.
+///
+/// # Panics
+///
+/// Panics if one of the parts does not [serve](Part::serves) the game of
+/// the scope.
 pub fn report(scope: &Scope, parts: &[Part], arguments: &str) -> String {
     let samples = Samples::new(scope);
     let mut parts = parts.to_vec();
@@ -111,8 +133,12 @@ pub fn report(scope: &Scope, parts: &[Part], arguments: &str) -> String {
     parts.dedup();
 
     let timed = parts.iter().any(|part| part.is_timed());
+    let game = match scope.rules.hands {
+        Hands::Two => "The tables below",
+        Hands::Three => "The tables below are about the three-hand game. They",
+    };
     let mut text = wrapped(&format!(
-        "The tables below are generated, with version {GENERATOR_VERSION} of the generator. This \
+        "{game} are generated, with version {GENERATOR_VERSION} of the generator. This \
          command prints them again, and with `--write` and the path of a document it puts them \
          between the two markers there:"
     ));

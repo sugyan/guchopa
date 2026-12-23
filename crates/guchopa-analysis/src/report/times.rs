@@ -4,14 +4,15 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
+use guchopa_core::Hands;
 use guchopa_generator::{GameRng, generate_seeded, sample_solution};
 use guchopa_solver::logic::{Difficulty, LogicSolver};
 
 use super::yields::name_of;
 use super::{first_seed, request_cells, yes_or_no};
-use crate::making::{TWO, attempt, minimal, rating};
+use crate::making::{attempt, minimal, rating};
 use crate::markdown::{Align, NOTHING, Table, board, enumerated, percent, wrapped};
-use crate::rule::{MARGIN, SHARE, TIME, is_to_be_listed};
+use crate::rule::{Limit, SHARE, is_held_back, is_to_be_listed, limit};
 use crate::samples::{Attempts, Samples};
 
 /// How often every call is timed. The fastest time counts, so that other
@@ -73,7 +74,12 @@ fn printed(millis: f64) -> String {
 /// times are taken, and they are taken on one thread.
 pub fn part(samples: &Samples<'_>) -> String {
     let scope = samples.scope;
+    let rules = scope.rules;
+    let limit = limit(rules);
     // The samples that the tables need are made before anything is timed.
+    // With them a board of every size is drawn, so the tables that a
+    // process makes once, when it draws the first board of a size, are
+    // there and count for no puzzle.
     let all = samples.attempts();
     let start = Instant::now();
     let seeds = |size: u8| {
@@ -98,11 +104,12 @@ pub fn part(samples: &Samples<'_>) -> String {
     for attempts in all {
         let request = attempts.request;
         let times = Times::over(seeds(request.size), |seed| {
-            let puzzle = attempt(seed, request.size, request.style, attempts.cap);
+            let puzzle = attempt(seed, rules, request.size, request.style, attempts.cap);
             black_box(rating(&LogicSolver::default(), &puzzle));
         });
         let per_puzzle = per_puzzle(times.mean(), attempts);
-        let rule = is_to_be_listed(attempts.reached(), attempts.all(), per_puzzle);
+        let held_back = is_held_back(rules, attempts.cap);
+        let rule = is_to_be_listed(limit, attempts.reached(), attempts.all(), per_puzzle);
         let mut row = request_cells(&request);
         row.extend([printed(times.mean()), printed(millis(times.longest))]);
         row.push(percent(attempts.reached(), attempts.all()));
@@ -111,7 +118,11 @@ pub fn part(samples: &Samples<'_>) -> String {
         } else {
             String::from(NOTHING)
         });
-        row.push(rule.map_or_else(|| String::from("open"), yes_or_no));
+        row.push(if held_back {
+            String::from("held back")
+        } else {
+            rule.map_or_else(|| String::from("open"), yes_or_no)
+        });
         row.push(yes_or_no(request.is_offered()));
         row.extend(if request.is_offered() {
             let times = Times::over(seeds(request.size), |seed| {
@@ -122,7 +133,7 @@ pub fn part(samples: &Samples<'_>) -> String {
             [NOTHING; 2].map(String::from)
         });
         table.row(row);
-        if rule.is_none_or(|rule| rule != request.is_offered()) {
+        if !held_back && rule.is_none_or(|rule| rule != request.is_offered()) {
             let time = printed(per_puzzle);
             verdicts.push((rule, format!("{} ({time} ms)", name_of(&request))));
         }
@@ -133,7 +144,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         .iter()
         .map(|&size| {
             let times = Times::over(seeds(size), |seed| {
-                black_box(sample_solution(&mut GameRng::new(seed), TWO, black_box(size)).is_ok());
+                black_box(sample_solution(&mut GameRng::new(seed), rules, black_box(size)).is_ok());
             });
             format!("{:.3} ms at {}", times.mean(), board(size))
         })
@@ -152,16 +163,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         scope.amounts.timed.describe(&scope.sizes, "seeds"),
         first_seed(scope),
     ));
-    let rule = wrapped(&format!(
-        "The rule of the capability table: a difficulty is listed when at least {SHARE} % of the \
-         attempts reach it and a puzzle takes at most {TIME} ms on average, which is the mean \
-         time of an attempt divided by the share. Because the times depend on the machine, the \
-         rule is *open* between {} and {} ms, and the table decides there. The share is that of \
-         the section on the yield. The last two columns are the mean and the longest time of a \
-         whole call of `generate` for what the table lists; a call without a difficulty is one \
-         attempt under the cap master.",
-        MARGIN.0, MARGIN.1,
-    ));
+    let rule = wrapped(&rule_in_words(limit, rules.hands));
     let agreement = wrapped(&agreement(&verdicts));
     let drawing = wrapped(&format!(
         "Drawing the full board, which every attempt starts with, takes {} on average.",
@@ -171,6 +173,37 @@ pub fn part(samples: &Samples<'_>) -> String {
     format!(
         "### Times\n\n{text}\n{rule}\n{table}\n{agreement}\n{drawing}\n{}",
         solver
+    )
+}
+
+/// The rule of the capability table and the columns of its table.
+fn rule_in_words(limit: Limit, hands: Hands) -> String {
+    let Limit { time, margin, .. } = limit;
+    let within = match limit.share_within {
+        None => format!(
+            "the rule is *open* between {} and {} ms, and the table decides there",
+            margin.0, margin.1
+        ),
+        Some(percent) => format!(
+            "a difficulty with a time between {} and {} ms is listed when at least {percent} % \
+             of the attempts reach it, one below is, and one above is not",
+            margin.0, margin.1
+        ),
+    };
+    let without = match hands {
+        Hands::Two => "a call without a difficulty is one attempt under the cap master.",
+        Hands::Three => {
+            "a call without a difficulty is one attempt under the last difficulty of its line. \
+             The game holds its master puzzles back, whatever the rule would say about them."
+        }
+    };
+    format!(
+        "The rule of the capability table: a difficulty is listed when at least {SHARE} % of the \
+         attempts reach it and a puzzle takes at most {time} ms on average, which is the mean \
+         time of an attempt divided by the share. Because the times depend on the machine, \
+         {within}. The share is that of the section on the yield. The last two columns are the \
+         mean and the longest time of a whole call of `generate` for what the table lists; \
+         {without}"
     )
 }
 
@@ -226,7 +259,7 @@ fn solver_table<S: Iterator<Item = u64>>(
         let mut times = [(Times::default(), Times::default()); 6];
         for &style in &samples.scope.styles {
             for seed in seeds(size) {
-                let puzzle = minimal(seed, size, style);
+                let puzzle = minimal(seed, samples.scope.rules, size, style);
                 let rated = rating(&solver, &puzzle).map_or(5, |rating| rating as usize);
                 let (rate, solvable) = &mut times[rated];
                 rate.add(fastest(|| {
@@ -268,6 +301,7 @@ mod tests {
     use guchopa_generator::{GeneratorParams, Style};
 
     use super::*;
+    use crate::making::TWO;
 
     #[test]
     fn a_puzzle_takes_the_time_of_an_attempt_divided_by_the_share() {

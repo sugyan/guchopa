@@ -3,14 +3,16 @@
 use std::fmt;
 use std::str::FromStr;
 
+use guchopa_core::Rules;
 use guchopa_generator::{Style, sampled_sizes, supported_sizes};
 
-use crate::making::TWO;
 use crate::markdown::{board, enumerated, grouped};
 
 /// What the tables of a report are about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope {
+    /// The rules of the game.
+    pub rules: Rules,
     /// The board sizes, in ascending order.
     pub sizes: Vec<u8>,
     /// The styles, in the order of [`Style::ALL`].
@@ -141,22 +143,16 @@ impl FromStr for PerSize {
     }
 }
 
-/// The sizes that a report covers unless it is told otherwise: those of
-/// the capability table.
-pub fn default_sizes() -> &'static [u8] {
-    supported_sizes(TWO)
+/// The sizes that a report on a game covers unless it is told otherwise:
+/// those of the capability table.
+pub fn default_sizes(rules: Rules) -> &'static [u8] {
+    supported_sizes(rules)
 }
 
-/// Reads a board size of which full boards can be drawn.
-pub fn parse_size(text: &str) -> Result<u8, String> {
-    let sizes = sampled_sizes(TWO);
-    text.parse()
-        .ok()
-        .filter(|size| sizes.contains(size))
-        .ok_or_else(|| {
-            let sizes: Vec<String> = sizes.iter().map(u8::to_string).collect();
-            format!("the sizes are {}", enumerated(&sizes))
-        })
+/// Whether full boards of a size can be drawn in a game, so that the size
+/// can be measured.
+pub fn is_measured(rules: Rules, size: u8) -> bool {
+    sampled_sizes(rules).contains(&size)
 }
 
 /// Reads the name of a style.
@@ -170,6 +166,7 @@ pub fn parse_style(text: &str) -> Result<Style, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::making::{THREE, TWO};
 
     #[test]
     fn a_number_per_size_is_read_from_a_list() {
@@ -208,12 +205,21 @@ mod tests {
     }
 
     #[test]
-    fn a_size_and_a_style_are_read_by_what_can_be_measured() {
-        assert_eq!(parse_size("10"), Ok(10));
-        assert_eq!(
-            parse_size("5"),
-            Err(String::from("the sizes are 4, 6, 8, 10, 12, 14 and 16"))
-        );
+    fn a_size_that_a_game_does_not_offer_can_be_measured() {
+        for (rules, larger) in [(TWO, 10), (THREE, 12)] {
+            for &size in default_sizes(rules) {
+                assert!(is_measured(rules, size));
+            }
+            assert!(is_measured(rules, larger));
+            assert!(!default_sizes(rules).contains(&larger));
+            assert!(!is_measured(rules, 5));
+        }
+        assert!(!is_measured(TWO, 9));
+        assert!(!is_measured(THREE, 8));
+    }
+
+    #[test]
+    fn a_style_is_read_by_its_name() {
         assert_eq!(parse_style("sign-heavy"), Ok(Style::SignHeavy));
         assert_eq!(
             parse_style("tango"),

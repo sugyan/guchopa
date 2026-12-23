@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use guchopa_core::{Cell, Grid, Puzzle};
 use guchopa_solver::logic::{
-    Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
+    Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, chain_length, deductions,
 };
 
 use crate::making::{TWO, capped};
@@ -175,10 +175,15 @@ impl Path {
     }
 }
 
-/// The lengths of the chains of the what-ifs among some steps.
+/// The lengths of the chains of the what-ifs among some steps, in either
+/// game.
 pub fn chain_lengths(steps: &[Step]) -> Vec<usize> {
     let lengths = steps.iter().filter_map(|step| match &step.reason {
-        Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+        Reason::WhatIf {
+            chain,
+            contradiction,
+            ..
+        } => Some(chain_length(chain, contradiction)),
         _ => None,
     });
     lengths.collect()
@@ -289,7 +294,7 @@ mod tests {
         for size in [4, 6] {
             for style in Style::ALL {
                 for seed in 0..15 {
-                    let puzzle = attempt(seed, size, style, Difficulty::Master);
+                    let puzzle = attempt(seed, TWO, size, style, Difficulty::Master);
                     let profile = Profile::of(&puzzle);
                     let context = format!("size {size}, {style}, seed {seed}:\n{puzzle}");
                     let whatifs = profile.steps[12] + profile.steps[13];
@@ -338,7 +343,7 @@ mod tests {
     #[test]
     fn only_a_request_for_an_easy_or_a_medium_puzzle_gives_comfort() {
         let rated = |cap: Difficulty, rating: Difficulty| -> Vec<Profile> {
-            let puzzles = (0..40).map(|seed| attempt(seed, 6, Style::Mixed, cap));
+            let puzzles = (0..40).map(|seed| attempt(seed, TWO, 6, Style::Mixed, cap));
             let profiles = puzzles.map(|puzzle| Profile::of(&puzzle));
             profiles
                 .filter(|profile| profile.rating == Some(rating))

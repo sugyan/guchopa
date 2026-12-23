@@ -8,8 +8,8 @@ use std::process::ExitCode;
 use std::thread;
 
 use clap::{Args, Parser, Subcommand};
-use guchopa_core::{Hands, ParseError, Puzzle};
-use guchopa_generator::Style;
+use guchopa_core::{Hands, ParseError, Puzzle, Rules};
+use guchopa_generator::{Style, sampled_sizes};
 use guchopa_solver::{ExactSolver, Uniqueness};
 
 use report::Part;
@@ -46,9 +46,14 @@ enum Command {
 #[derive(Debug, Args)]
 struct ReportArgs {
     /// Parts of the report: ladder, minimal, limits, yield, techniques,
-    /// what-if, comfort, texture or times [default: all but times]
+    /// what-if, comfort, texture or times, of which the three-hand game has
+    /// yield and times [default: all but times]
     #[arg(value_name = "PART", value_parser = parse_part)]
     parts: Vec<Part>,
+
+    /// The game: 2 for rock and paper, 3 for rock, paper and scissors
+    #[arg(long, value_name = "2|3", default_value = "2", value_parser = parse_hands)]
+    hands: Hands,
 
     /// Add the times, which depend on the machine
     #[arg(long)]
@@ -64,7 +69,7 @@ struct ReportArgs {
     quick: bool,
 
     /// Board sizes [default: those that the generator offers]
-    #[arg(long, value_name = "N,...", value_delimiter = ',', value_parser = scope::parse_size)]
+    #[arg(long, value_name = "N,...", value_delimiter = ',')]
     sizes: Vec<u8>,
 
     /// Styles [default: mixed,sign-heavy,classic]
@@ -130,14 +135,36 @@ fn parse_part(text: &str) -> Result<Part, String> {
     })
 }
 
+/// Reads the number of hands of a game.
+fn parse_hands(text: &str) -> Result<Hands, String> {
+    let count = text.parse().ok();
+    count
+        .and_then(Hands::from_count)
+        .ok_or_else(|| String::from("the games have 2 and 3 hands"))
+}
+
 impl ReportArgs {
+    /// Refuses what the game does not have: a size of which no full board
+    /// can be drawn, and a part of the report that is not made for it.
+    fn check(&self) -> Result<(), AnalysisError> {
+        let hands = self.hands;
+        let is_measured = |&size: &u8| scope::is_measured(Rules { hands }, size);
+        if !self.sizes.iter().all(is_measured) {
+            return Err(AnalysisError::Size(hands));
+        }
+        match self.parts.iter().find(|part| !part.serves(hands)) {
+            Some(&part) => Err(AnalysisError::Part(part, hands)),
+            None => Ok(()),
+        }
+    }
+
     /// What the report covers.
     fn scope(&self) -> Scope {
-        let or_default = |sizes: &[u8]| match sizes {
-            [] => scope::default_sizes().to_vec(),
+        let rules = Rules { hands: self.hands };
+        let mut sizes = match &self.sizes[..] {
+            [] => scope::default_sizes(rules).to_vec(),
             sizes => sizes.to_vec(),
         };
-        let mut sizes = or_default(&self.sizes);
         sizes.sort_unstable();
         sizes.dedup();
         let asked = |style: &Style| self.styles.is_empty() || self.styles.contains(style);
@@ -155,6 +182,7 @@ impl ReportArgs {
             timed,
         } = self.amounts;
         Scope {
+            rules,
             sizes,
             styles: Style::ALL.into_iter().filter(asked).collect(),
             first_seed: self.first_seed,
@@ -173,11 +201,13 @@ impl ReportArgs {
         }
     }
 
-    /// The parts of the report.
+    /// The parts of the report. Unless some are named, these are the ones
+    /// that the game has.
     fn parts(&self) -> Vec<Part> {
         let mut parts = self.parts.clone();
         if parts.is_empty() {
-            parts.extend(Part::ALL.into_iter().filter(|part| !part.is_timed()));
+            let untimed = Part::ALL.into_iter().filter(|part| !part.is_timed());
+            parts.extend(untimed.filter(|part| part.serves(self.hands)));
         }
         if self.times {
             parts.extend(Part::ALL.into_iter().filter(|part| part.is_timed()));
@@ -193,6 +223,9 @@ impl ReportArgs {
         let mut add = |argument: &dyn fmt::Display| text += &format!(" {argument}");
         for part in &self.parts {
             add(&part.name());
+        }
+        if self.hands != Hands::Two {
+            add(&format_args!("--hands {}", self.hands));
         }
         if self.times {
             add(&"--times");
@@ -240,7 +273,13 @@ enum AnalysisError {
     Document(String, String),
     /// The input is not a puzzle. The text names the input.
     Parse(String, ParseError),
-    /// The puzzle belongs to a game that the program does not measure.
+    /// No full boards of a size can be drawn in the game with this number of
+    /// hands.
+    Size(Hands),
+    /// A part of the report is not made for the game with this number of
+    /// hands.
+    Part(Part, Hands),
+    /// The puzzle belongs to a game that the program does not describe.
     UnsupportedGame(Hands),
     /// The puzzle contradicts itself.
     NoSolution,
@@ -254,6 +293,21 @@ impl fmt::Display for AnalysisError {
             AnalysisError::Io(name, error) => write!(f, "{name}: {error}"),
             AnalysisError::Document(name, error) => write!(f, "{name}: {error}"),
             AnalysisError::Parse(name, error) => write!(f, "{name}: {error}"),
+            AnalysisError::Size(hands) => {
+                let sizes = sampled_sizes(Rules { hands: *hands });
+                let sizes: Vec<String> = sizes.iter().map(u8::to_string).collect();
+                let sizes = markdown::enumerated(&sizes);
+                write!(f, "the sizes are {sizes} with {hands} hands")
+            }
+            AnalysisError::Part(part, hands) => {
+                let served = Part::ALL.into_iter().filter(|part| part.serves(*hands));
+                let served: Vec<&str> = served.map(Part::name).collect();
+                let (part, served) = (part.name(), markdown::enumerated(&served));
+                write!(
+                    f,
+                    "the part {part} is not made with {hands} hands yet; the parts are {served}"
+                )
+            }
             AnalysisError::UnsupportedGame(hands) => {
                 write!(f, "puzzles with {hands} hands are not supported yet")
             }
@@ -280,6 +334,7 @@ fn main() -> ExitCode {
 
 /// Runs `guchopa-analysis report`.
 fn report(args: &ReportArgs) -> Result<(), AnalysisError> {
+    args.check()?;
     let make = || report::report(&args.scope(), &args.parts(), &args.repeated());
     let Some(path) = &args.write else {
         return print(&make());
@@ -306,7 +361,8 @@ fn puzzle(args: &PuzzleArgs) -> Result<(), AnalysisError> {
     let puzzle: Puzzle = text
         .parse()
         .map_err(|error| AnalysisError::Parse(name, error))?;
-    // The program measures one game, whatever the solver knows.
+    // The description goes by the techniques of the two-hand game, whatever
+    // the solver knows.
     let hands = puzzle.rules().hands;
     if hands != Hands::Two {
         return Err(AnalysisError::UnsupportedGame(hands));
@@ -358,6 +414,7 @@ mod tests {
     use clap::CommandFactory;
 
     use super::*;
+    use crate::making::{THREE, TWO};
 
     /// The arguments of `report` as the program reads them.
     fn report_args(arguments: &str) -> ReportArgs {
@@ -378,7 +435,8 @@ mod tests {
     #[test]
     fn a_report_covers_what_is_offered_unless_it_is_told_otherwise() {
         let scope = report_args("").scope();
-        assert_eq!(scope.sizes, scope::default_sizes());
+        assert_eq!(scope.rules, TWO);
+        assert_eq!(scope.sizes, scope::default_sizes(TWO));
         assert_eq!(scope.styles, Style::ALL);
         assert_eq!(scope.first_seed, 0);
         assert!(scope.threads >= 1);
@@ -399,6 +457,43 @@ mod tests {
     }
 
     #[test]
+    fn the_game_of_a_report_has_two_hands_unless_it_is_told_otherwise() {
+        assert_eq!(report_args("--hands 2").scope(), report_args("").scope());
+        let args = report_args("--hands 3");
+        assert_eq!(args.scope().rules, THREE);
+        assert_eq!(args.scope().sizes, scope::default_sizes(THREE));
+        assert_eq!(args.scope().amounts, Amounts::FULL);
+        // The three-hand game has the part on the yield and the times.
+        assert_eq!(args.parts(), [Part::Yield]);
+        let parts = report_args("--hands 3 --times").parts();
+        assert_eq!(parts, [Part::Yield, Part::Times]);
+    }
+
+    #[test]
+    fn a_report_is_refused_when_the_game_does_not_have_what_it_covers() {
+        let refusal = |arguments: &str| {
+            let refused = report_args(arguments).check();
+            refused.map_err(|error| error.to_string())
+        };
+        assert_eq!(refusal("--sizes 4,6,10,16"), Ok(()));
+        assert_eq!(refusal("--hands 3 --sizes 6,9,12 yield --times"), Ok(()));
+        let sizes = "the sizes are 4, 6, 8, 10, 12, 14 and 16 with 2 hands";
+        assert_eq!(refusal("--sizes 6,9"), Err(String::from(sizes)));
+        let sizes = "the sizes are 6, 9 and 12 with 3 hands";
+        assert_eq!(refusal("--hands 3 --sizes 6,8"), Err(String::from(sizes)));
+        for part in Part::ALL {
+            assert_eq!(refusal(part.name()), Ok(()));
+            let served = [Part::Yield, Part::Times].contains(&part);
+            let expected = format!(
+                "the part {} is not made with 3 hands yet; the parts are yield and times",
+                part.name()
+            );
+            let answer = refusal(&format!("yield {} --hands 3", part.name()));
+            assert_eq!(answer, if served { Ok(()) } else { Err(expected) });
+        }
+    }
+
+    #[test]
     fn the_times_are_only_there_when_they_are_asked_for() {
         assert!(!report_args("").parts().contains(&Part::Times));
         assert_eq!(report_args("").parts().len(), Part::ALL.len() - 1);
@@ -416,6 +511,8 @@ mod tests {
             "what-if yield --quick",
             "--sizes 8,6 --styles classic --first-seed 5",
             "--minimal 9 --attempts 7,5 --puzzles 7,5,3 --played 1,2 --timed 4 --orders 6",
+            "--hands 3 --quick --times",
+            "yield --hands 3 --sizes 9 --attempts 300",
         ] {
             let args = report_args(arguments);
             let again = report_args(&args.repeated());
@@ -423,8 +520,11 @@ mod tests {
             assert_eq!(again.parts(), args.parts(), "{arguments}");
             assert_eq!(again.repeated(), args.repeated());
         }
-        // What does not show in the report is no part of its command.
+        // What does not show in the report is no part of its command, and
+        // neither is the game that a report has anyway.
         assert_eq!(report_args("--threads 3 --write file.md").repeated(), "");
+        assert_eq!(report_args("--hands 2").repeated(), "");
+        assert_eq!(report_args("--hands 3").repeated(), " --hands 3");
     }
 
     #[test]
