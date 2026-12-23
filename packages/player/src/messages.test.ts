@@ -6,6 +6,7 @@ import {
   type HintExclusion,
 } from "./messages.js";
 import { allSampleSteps } from "./testing/steps.js";
+import { threeHandSampleSteps } from "./testing/three-hand-samples.js";
 
 const cell: CellDescription = {
   row: 1,
@@ -795,8 +796,10 @@ describe("hint texts of the three-hand game", () => {
 });
 
 describe("the names of the techniques", () => {
-  /** The techniques that the sample steps of the two-hand game cover, which are all of them. */
-  const TWO_HANDS: ReadonlySet<string> = new Set(allSampleSteps.map(({ step }) => step.technique));
+  /** The techniques of each game: its sample steps cover all of them. */
+  const GAMES = [allSampleSteps, Object.values(threeHandSampleSteps)].map(
+    (samples): ReadonlySet<string> => new Set(samples.map(({ step }) => step.technique)),
+  );
 
   it("are those of the document that explains them", () => {
     // A heading gives the name and the technique: "5. Blocked = pair (`equal-pair-capped`)". The
@@ -807,13 +810,16 @@ describe("the names of the techniques", () => {
         name,
       ]),
     );
-    // The document is about the two-hand game.
-    const names = Object.entries(messages.hints.technique)
-      .filter(([technique]) => TWO_HANDS.has(technique))
-      .map(([technique, { name }]) => [
-        technique,
-        name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
-      ]);
+    // First all techniques of the two-hand game and then all of the other one.
+    const names = GAMES.flatMap((game) =>
+      Object.entries(messages.hints.technique)
+        .filter(([technique]) => game.has(technique))
+        .map(([technique, { name }]) => [
+          technique,
+          name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
+        ]),
+    );
+    expect(names).toHaveLength(14 + 12);
     expect(titles).toEqual(names);
   });
 });

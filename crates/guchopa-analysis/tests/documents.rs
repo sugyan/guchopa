@@ -5,13 +5,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Board, Cell, Grid, Hand, Hands, Puzzle, Rules, violations};
+use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, violations};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::{
-    Action, Contradiction, Difficulty, Hint, LogicConfig, LogicSolver, Marks, Reason, Step,
-    Technique, chain_length, deductions,
+    Action, Contradiction, Difficulty, Excluded, Exclusion, Hint, LogicConfig, LogicSolver, Marks,
+    Reason, Step, Technique, chain_length, deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -69,6 +69,13 @@ fn board(lines: &[&str]) -> Puzzle {
     drawn
         .parse()
         .unwrap_or_else(|error| panic!("{error}:\n{drawn}"))
+}
+
+/// The puzzle that a block draws, and the lines below the board.
+fn board_and_lines<'a>(block: &'a [&'a str]) -> (Puzzle, &'a [&'a str]) {
+    let end = block.iter().rposition(|line| line.starts_with('+'));
+    let (drawn, below) = block.split_at(end.expect("a board has a lower edge") + 1);
+    (board(drawn), below)
 }
 
 /// The puzzle with one more hand on its board.
@@ -141,6 +148,22 @@ fn step_line(step: &Step) -> String {
     line
 }
 
+/// The technique of a deduction of a chain, which has only its reason.
+fn technique_of(reason: &Reason) -> Technique {
+    let reach = |excluded: &[Excluded]| excluded.iter().map(|one| one.why.reach()).max();
+    match reason {
+        Reason::LastHand { excluded, .. } if reach(excluded) > Some(0) => Technique::LinkedLastHand,
+        Reason::LastPlace { blocked, .. } if reach(blocked) > Some(0) => Technique::LinkedLastPlace,
+        // The name of any other reason is that of its technique.
+        _ => {
+            let kind = format!("{reason:?}");
+            let named = |technique: &Technique| kind.starts_with(&format!("{technique:?} "));
+            let technique = Technique::ALL.into_iter().find(named);
+            technique.expect("a chain is made of techniques that need no other chain")
+        }
+    }
+}
+
 /// The chain of a what-if as `docs/techniques.md` writes it, or nothing for
 /// another step.
 fn chain_lines(step: &Step) -> Vec<String> {
@@ -156,16 +179,11 @@ fn chain_lines(step: &Step) -> Vec<String> {
     let place = |cell, hand| cells(&[Action::Place { cell, hand }]);
     let mut lines = vec![format!("suppose {}", place(*cell, *assumed))];
     for deduction in deductions(chain) {
-        // The name of a reason of one line is that of its technique.
-        let technique = Technique::LADDER.into_iter().find(|technique| {
-            let kind = format!("{:?}", deduction[0].reason);
-            kind.starts_with(&format!("{technique:?} "))
-        });
         let actions: Vec<Action> = deduction.iter().map(|link| link.action).collect();
         lines.push(format!(
             "round {}, {}: {}",
             deduction[0].round,
-            technique.expect("a chain is made of techniques of a line"),
+            technique_of(&deduction[0].reason),
             cells(&actions)
         ));
     }
@@ -175,9 +193,11 @@ fn chain_lines(step: &Step) -> Vec<String> {
             format!("contradiction: {rock} and {paper} at once")
         }
         Contradiction::Rule { violation } => format!("contradiction: {violation}"),
-        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
-            panic!("a contradiction of the three-hand game")
+        Contradiction::NoHand { cell, .. } => {
+            let (row, col) = (cell.row + 1, cell.col + 1);
+            format!("contradiction: r{row}c{col} has no hand left")
         }
+        Contradiction::NoPlace { .. } => panic!("no example of the page ends like this"),
     });
     lines
 }
@@ -211,16 +231,79 @@ fn check_soundness(puzzle: &Puzzle, step: &Step) {
     }
 }
 
-#[test]
-fn every_example_of_the_techniques_is_the_step_of_the_solver() {
-    let document = document("techniques.md");
+/// The hands of neighbouring cells that a step goes through one by one, as
+/// the page writes them: the ways to complete a line, and those to fill a
+/// group of three cells or more.
+fn ways(step: &Step) -> Vec<String> {
+    let lists: Vec<&Vec<Hand>> = match &step.reason {
+        Reason::LineEnumeration { completions, .. } | Reason::LineFit { completions, .. } => {
+            completions.iter().collect()
+        }
+        Reason::LineCount { units, .. } | Reason::HandFit { units, .. } => units
+            .iter()
+            .filter(|unit| unit.cells.len() > 2)
+            .flat_map(|unit| unit.states.iter().map(|state| &state.hands))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let written = |hands: &Vec<Hand>| {
+        let letters: Vec<String> = hands.iter().map(|hand| hand.letter().to_string()).collect();
+        format!("`{}`", letters.join(" "))
+    };
+    lists.into_iter().map(written).collect()
+}
+
+/// Holds a block to the solver that shows a board with one or more steps
+/// below it: they are the first ones that the solver takes there. Returns
+/// the steps.
+fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
     let solver = LogicSolver::default();
-    let exact = ExactSolver::new();
+    let (puzzle, below) = board_and_lines(block);
+    assert!(!below.is_empty(), "{heading}: a board has no step");
+    let mut placed = puzzle.givens().clone();
+    let mut marks = Marks::new(puzzle.size());
+    let mut steps = Vec::new();
+    for line in below {
+        let step = solver
+            .next_step_with_marks(&puzzle, &placed, &marks)
+            .expect("the solver knows the game")
+            .unwrap_or_else(|| panic!("{heading}: the solver has no step"));
+        assert_eq!(*line, step_line(&step), "{heading}");
+        check_soundness(&puzzle, &step);
+        marks.record(&step);
+        for action in &step.actions {
+            if let Action::Place { cell, hand } = *action {
+                placed.set(cell, Some(hand));
+            }
+        }
+        steps.push(step);
+    }
+
+    // The board is one that can come up in a game: it can be completed.
+    // Those of the what-ifs, and no others, have a single solution, which a
+    // hint asks for, and the technique is the hardest one that they need.
+    let first = &steps[0];
+    let is_what_if = matches!(first.reason, Reason::WhatIf { .. });
+    let solutions = solutions(&puzzle);
+    assert!(solutions > 0, "{heading}");
+    assert_eq!(solutions == 1, is_what_if, "{heading}");
+    if is_what_if {
+        let solved = solver.solve_with_difficulty(&puzzle);
+        let rating = solved.expect("the solver knows the game").difficulty;
+        assert_eq!(rating, Some(first.technique.difficulty()), "{heading}");
+    }
+    steps
+}
+
+/// Holds the examples of one game in `docs/techniques.md` to the solver.
+/// The headings of the second level that start with `game` name the tiers,
+/// and those of the third level number and name the techniques, which have
+/// to be those of the ladder. Returns every step that the page shows.
+fn check_techniques(game: &str, ladder: &[Technique]) -> Vec<Step> {
+    let document = document("techniques.md");
     let mut described = Vec::new();
-    // The headings of the second level are the tiers, and those of the
-    // third level number and name the techniques.
-    for tier in document.split("\n## ").skip(1) {
-        let (tier, parts) = tier.split_once('\n').expect("a heading ends");
+    let mut steps = Vec::new();
+    for (tier, parts) in sections(&document, game) {
         for part in parts.split("\n### ").skip(1) {
             let (heading, body) = part.split_once('\n').expect("a heading ends");
             let named: Vec<Technique> = heading
@@ -228,10 +311,8 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
                 .skip(1)
                 .map(|name| {
                     let (name, _) = name.split_once("`)").expect("the name ends");
-                    Technique::LADDER
-                        .into_iter()
-                        .find(|technique| technique.to_string() == name)
-                        .unwrap_or_else(|| panic!("{name} is no technique"))
+                    let technique = ladder.iter().find(|one| one.to_string() == name);
+                    *technique.unwrap_or_else(|| panic!("{name} is no technique"))
                 })
                 .collect();
             for technique in &named {
@@ -239,74 +320,172 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
                 let number = described.len();
                 assert!(heading.contains(&format!("{number}. ")), "{heading}");
                 let name = technique.difficulty().to_string();
-                assert!(tier.to_lowercase().contains(&name), "{heading}: {tier}");
+                assert!(tier.contains(&name), "{heading}: {tier}");
             }
 
-            // Every block is a board with its step or the chain of the
+            // Every block is a board with its steps or the chain of the
             // step above it.
             let mut shown = Vec::new();
-            let mut chains: Vec<String> = Vec::new();
+            let mut chain: Vec<String> = Vec::new();
             for block in blocks(body) {
                 if block[0].starts_with("suppose ") {
-                    assert_eq!(block, chains, "{heading}");
-                    chains.clear();
+                    assert_eq!(block, chain, "{heading}");
+                    chain.clear();
                     continue;
                 }
-                assert!(chains.is_empty(), "{heading}: a chain is not told");
-                let (line, drawn) = block.split_last().expect("a block has lines");
-                let puzzle = board(drawn);
-                let step = solver
-                    .next_step(&puzzle, puzzle.givens())
-                    .expect("a puzzle of the two-hand game")
-                    .unwrap_or_else(|| panic!("{heading}: the solver has no step"));
-                assert_eq!(*line, step_line(&step), "{heading}");
-                // The board is one that can come up in a game: it can be
-                // completed. Those of the what-ifs, and no others, have a
-                // single solution, which a hint asks for.
-                let solutions = exact.count(&puzzle, 2);
-                assert!(solutions > 0, "{heading}");
-                let is_what_if = matches!(step.reason, Reason::WhatIf { .. });
-                assert_eq!(solutions == 1, is_what_if, "{heading}");
-                chains = chain_lines(&step);
-                shown.push(step.technique);
+                assert!(chain.is_empty(), "{heading}: a chain is not told");
+                let taken = check_example(heading, &block);
+                chain = chain_lines(taken.last().expect("a board has a step"));
+                for way in taken.iter().flat_map(ways) {
+                    assert!(body.contains(&way), "{heading}: {way} is not told");
+                }
+                shown.extend(taken.iter().map(|step| step.technique));
+                steps.extend(taken);
             }
-            assert!(chains.is_empty(), "{heading}: a chain is not told");
+            assert!(chain.is_empty(), "{heading}: a chain is not told");
             shown.dedup();
             assert_eq!(shown, named, "{heading}");
         }
     }
-    assert_eq!(described, Technique::LADDER);
+    assert_eq!(described, ladder);
+    steps
+}
+
+#[test]
+fn every_example_of_the_techniques_is_the_step_of_the_solver() {
+    check_techniques("Two hands: ", &Technique::LADDER);
+    let steps = check_techniques("Three hands: ", &Technique::THREE_HAND_LADDER);
+    // One of them needs what an earlier step has ruled out.
+    let noted = |step: &Step| format!("{:?}", step.reason).contains("Noted");
+    assert!(steps.iter().any(noted));
+}
+
+/// What `docs/techniques.md` calls a reason why a cell cannot hold a hand.
+fn reason_name(why: &Exclusion) -> &'static str {
+    match why {
+        Exclusion::Noted => "note",
+        Exclusion::Quota { .. } => "full count",
+        Exclusion::Triple { .. } => "three in a row",
+        Exclusion::Differ { .. } => panic!("no puzzle that is made has an x"),
+        Exclusion::PairQuota { .. } => "pair without room",
+        Exclusion::PairCapped { .. } => "capped pair",
+        Exclusion::Linked { .. } => match why.reach() {
+            1 => "look through one sign",
+            2 => "look along two signs",
+            _ => panic!("the page shows no longer look"),
+        },
+    }
+}
+
+#[test]
+fn the_reasons_why_a_cell_cannot_hold_a_hand_are_those_of_the_solver() {
+    let document = document("techniques.md");
+    let found = sections(&document, "Three hands: why a cell cannot hold a hand");
+    let [(_, text)] = found[..] else {
+        panic!("{} sections", found.len());
+    };
+    let shown = blocks(text);
+    let [block] = &shown[..] else {
+        panic!("{} boards", shown.len());
+    };
+    let (puzzle, below) = board_and_lines(block);
+    let solver = LogicSolver::default();
+    let mut names = Vec::new();
+    for line in below {
+        let (claim, name) = line.split_once(": ").expect("a claim has a reason");
+        let eliminate = Cell::all(puzzle.size())
+            .flat_map(|cell| {
+                puzzle
+                    .rules()
+                    .hands
+                    .into_iter()
+                    .map(move |hand| (cell, hand))
+            })
+            .map(|(cell, hand)| Action::Eliminate { cell, hand })
+            .find(|action| cells(&[*action]) == claim);
+        let action = eliminate.unwrap_or_else(|| panic!("{claim} is about no cell"));
+        let (cell, hand) = (action.cell(), action.hand());
+        assert_eq!(ExactSolver::new().count(&with(&puzzle, cell, hand), 1), 0);
+
+        // With another hand ruled out as well, the cell takes the third one,
+        // and the solver has to say what rules out the first.
+        let mut marks = Marks::new(puzzle.size());
+        let mut others = puzzle
+            .rules()
+            .hands
+            .into_iter()
+            .filter(|other| *other != hand);
+        marks.insert(cell, others.next().expect("there are three hands"));
+        let instances = solver.instances_with_marks(&puzzle, puzzle.givens(), &marks);
+        let instances = instances.expect("the solver knows the game");
+        let why = instances.iter().find_map(|step| match &step.reason {
+            Reason::LastHand { excluded, .. } if step.actions[0].cell() == cell => {
+                excluded.iter().find(|one| one.hand == hand)
+            }
+            _ => None,
+        });
+        let why = &why.unwrap_or_else(|| panic!("{claim} does not hold")).why;
+        assert_eq!(name, reason_name(why), "{claim}");
+        names.push(name);
+    }
+    // The board has every reason but a note, which stands on no board, and
+    // the list below it explains them all.
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), 6, "{names:?}");
+    assert_eq!(text.matches("\n- **").count(), 7);
+}
+
+/// Plays a puzzle with nothing but hints after one right entry, and returns
+/// the techniques of the hints. What a hint rules out goes into the notes.
+fn hints_after(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Vec<Technique> {
+    let solver = LogicSolver::default();
+    let mut board = Board::new(puzzle.givens().clone());
+    board.set(cell, Some(hand));
+    let mut techniques = Vec::new();
+    while let Ok(Hint::Step(step)) = solver.hint(puzzle, &board) {
+        for action in &step.actions {
+            match *action {
+                Action::Place { cell, hand } => board.set(cell, Some(hand)),
+                Action::Eliminate { cell, hand } => {
+                    let note = board.note(cell);
+                    let all = HandSet::from_iter(puzzle.rules().hands);
+                    let mut note = if note.is_empty() { all } else { note };
+                    note.remove(hand);
+                    board.set_note(cell, note);
+                }
+            }
+        }
+        techniques.push(step.technique);
+    }
+    assert!(board.cells().is_full());
+    techniques
 }
 
 #[test]
 fn a_hint_can_show_a_longer_chain_than_the_difficulty_lets_expect() {
     let document = document("techniques.md");
-    assert!(document.contains("A hint of the game can show a longer chain than the difficulty"));
-    let params = GeneratorParams {
-        difficulty: Some(Difficulty::Expert),
-        ..GeneratorParams::new(TWO, 6)
-    };
-    let made = generate_seeded(119, &params).expect("the request is offered");
-    assert_eq!(made.difficulty, Difficulty::Expert);
-
-    // One right entry that the solver would not have made yet, and then
-    // nothing but its hints.
-    let solver = LogicSolver::default();
-    let mut board = Board::new(made.puzzle.givens().clone());
-    let cell = Cell { row: 4, col: 1 };
-    board.set(cell, Some(made.solution.get(cell)));
-    let mut techniques = Vec::new();
-    while let Ok(Hint::Step(step)) = solver.hint(&made.puzzle, &board) {
-        for action in &step.actions {
-            board.set(action.cell(), Some(action.hand()));
-        }
-        techniques.push(step.technique);
+    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains("A hint of the game can show a longer chain than the difficulty"));
+    assert!(words.contains("needs a long chain. But a hint can show one all the same."));
+    // One right entry that the solver would not have made yet.
+    for (rules, seed, cell) in [
+        (TWO, 119, Cell { row: 4, col: 1 }),
+        (THREE, 295, Cell { row: 4, col: 1 }),
+    ] {
+        let params = GeneratorParams {
+            difficulty: Some(Difficulty::Expert),
+            ..GeneratorParams::new(rules, 6)
+        };
+        let made = generate_seeded(seed, &params).expect("the request is offered");
+        assert_eq!(made.difficulty, Difficulty::Expert);
+        assert_eq!(made.puzzle.givens().get(cell), None);
+        let techniques = hints_after(&made.puzzle, cell, made.solution.get(cell));
+        assert!(
+            techniques.contains(&Technique::WhatIfLong),
+            "{techniques:?}"
+        );
     }
-    assert!(board.cells().is_full());
-    assert!(
-        techniques.contains(&Technique::WhatIfLong),
-        "{techniques:?}"
-    );
 }
 
 /// Checks the boards on which `docs/rules.md` solves a puzzle from start to
