@@ -42,7 +42,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { Board, type BoardHandle } from "./Board.js";
 import { Button } from "./Button.js";
-import { cellOfElement } from "./CellView.js";
+import { cellOfElement, elementOfCell } from "./CellView.js";
 import { CompletionBanner } from "./CompletionBanner.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Controls } from "./Controls.js";
@@ -52,6 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
+import { focusInView, show } from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -185,11 +186,6 @@ const STAGE_MARGIN = 8;
 
 /** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
 const HINT_MIN_ROOM = 160;
-
-/** Scrolls the page as little as it takes to show an element. */
-function show(element: Element | null) {
-  element?.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
 
 function start({
   puzzle,
@@ -343,8 +339,10 @@ function Game({
       returnFocus.current = false;
       const before = focusBeforeHint.current;
       focusBeforeHint.current = null;
-      if (before?.isConnected === true) before.focus();
-      else board.current?.focusCell(selected.current ?? { row: 0, col: 0 });
+      if (before?.isConnected === true) focusInView(before);
+      else if (stage.current !== null) {
+        focusInView(elementOfCell(stage.current, selected.current ?? { row: 0, col: 0 }));
+      }
     }
   }, [hintOpen]);
 

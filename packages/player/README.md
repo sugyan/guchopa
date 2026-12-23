@@ -202,7 +202,7 @@ The completion banner appears under the controls, in the place of the line that 
 so the board and the buttons stay where they are when the last cell is filled. Where the window ends
 above that place, the page scrolls just far enough to show the banner, and the line whenever it has
 something new to say; for the line it never scrolls so far that the cell or the button that has the
-focus goes out of view.
+focus goes out of view. The player scrolls at once, also on a page that asks for smooth scrolling.
 
 ### Properties of `Player`
 

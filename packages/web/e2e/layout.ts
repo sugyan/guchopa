@@ -8,6 +8,39 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** The tag of the tests that measure where things are, how large they are and whether they fit. */
 export const LAYOUT = "@layout";
 
+/** What another site can do to the page around the player, as the rules of a style sheet. */
+export const HOSTS = {
+  /** It scrolls smoothly. */
+  smooth: "html { scroll-behavior: smooth; }",
+};
+
+/** Puts every page that is opened from now on into a host, which is one of `HOSTS`. */
+export async function inHost(page: Page, rules: string) {
+  await page.addInitScript((text) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = text;
+      document.head.append(style);
+    });
+  }, rules);
+}
+
+/** Waits until a page that scrolls smoothly has come to rest. */
+export async function atRest(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let [place, since] = [window.scrollY, performance.now()];
+        const look = (now: number) => {
+          if (window.scrollY !== place) [place, since] = [window.scrollY, now];
+          if (now - since > 300) resolve();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
+}
+
 /** How far the page is wider than the window, in pixels. */
 export function overflow(page: Page): Promise<number> {
   return page.evaluate(

@@ -769,6 +769,24 @@ describe("the keyboard and the focus", () => {
     expect(button("Hint")).toHaveFocus();
   });
 
+  it("gives the focus back without the scrolling of the browser, which can be slow", async () => {
+    const { user } = setupSample(sampleSteps.pair);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    for (const from of [cellAt(0, 0), null]) {
+      if (from === null) (document.activeElement as HTMLElement).blur();
+      else await user.click(from);
+      // The key only reaches a player that has the focus.
+      if (from === null) fireEvent.click(button("Hint"));
+      else await user.keyboard("h");
+      await panel();
+      focus.mockClear();
+      await user.keyboard("{Escape}");
+      expect(closed()).toBe(true);
+      expect(cellAt(0, 0)).toHaveFocus();
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    }
+  });
+
   it("leaves the focus alone when it is outside the player", async () => {
     const { engine, resolve } = manual();
     const user = userEvent.setup();

@@ -48,7 +48,7 @@ function scrolls(): () => string[] {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
   return () => {
     for (const [options] of scroll.mock.calls) {
-      expect(options).toEqual({ block: "nearest", inline: "nearest" });
+      expect(options).toEqual({ block: "nearest", inline: "nearest", behavior: "instant" });
     }
     const targets = scroll.mock.instances.map((element) =>
       element instanceof Element ? element.className : "",

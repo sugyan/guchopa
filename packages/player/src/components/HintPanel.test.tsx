@@ -137,7 +137,12 @@ describe("HintPanel", () => {
     const { user, container, rerender } = setup(sampleSteps.pair);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.instances[0]).toBe(container.firstElementChild);
-    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+    // At once, whatever the page asks for: what is measured next has to find it where it stays.
+    expect(scroll).toHaveBeenLastCalledWith({
+      block: "nearest",
+      inline: "nearest",
+      behavior: "instant",
+    });
     await user.click(button("Next"));
     expect(scroll).toHaveBeenCalledTimes(2);
     // A closed panel has nothing to show.

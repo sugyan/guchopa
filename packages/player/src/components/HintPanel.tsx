@@ -6,6 +6,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { Button } from "./Button.js";
 import { classNames, customProperties, Root, type Theme } from "./root.js";
+import { show } from "./view.js";
 
 /** What a host can ask of a rendered hint panel. */
 export interface HintPanelHandle {
@@ -332,7 +333,7 @@ export function HintPanel({
   }, [open, frames, position]);
 
   useEffect(() => {
-    if (open) root.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (open) show(root.current);
   }, [open, position]);
 
   return (
