@@ -2099,5 +2099,6 @@ After a change to a technique, to a tier, to a limit or to the comfort condition
    [CLAUDE.md](../CLAUDE.md) lists the files. A test refuses this document until its tables are
    those of the new version.
 3. Make the tables again, of each game that the change touches, and read the text around them. Its
-   numbers are written by hand. A test refuses a percentage or a mean in the text that is in no
-   table of its game, but it does not know which line a sentence speaks of.
+   numbers are written by hand. A test refuses a percentage, a mean or a count from 100 on that is
+   in no table of its game, but it does not know which line a sentence speaks of. The smaller counts
+   it looks up in their lines.

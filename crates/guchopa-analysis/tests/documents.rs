@@ -798,7 +798,9 @@ fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
 /// The numbers in a text that were measured, as far as they can be told
 /// from others: every percentage, every number with a decimal point and
 /// every whole number from 100 on. A percentage keeps its sign, and the
-/// commas between groups of digits are left out.
+/// commas between groups of digits are left out. A smaller whole number is
+/// a size, a limit or a length as often as a count, so the few measured ones
+/// have a test of their own.
 fn measured_numbers(text: &str) -> Vec<String> {
     let mut words = text.split_whitespace().peekable();
     let mut numbers = Vec::new();
@@ -913,7 +915,8 @@ fn the_numbers_in_a_text_are_found() {
 
 /// A number of the text can stand in a table by chance or belong to another
 /// line of it. What this finds is a number that a new report has moved, and
-/// a slip of the pen.
+/// many a slip of the pen, but not every one: the tables have so many
+/// percentages that a wrong one is often among them.
 #[test]
 fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     let record = record();
@@ -949,6 +952,185 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     let three_hands = between(&readme, "\n### Three hands\n", "\n#### ");
     let others = ["104712", "1308", "494718"];
     assert!(check_numbers(three_hands, &[three], &others) > 20);
+}
+
+/// A table of the record: the names of its columns and the cells of its
+/// lines.
+struct Table<'a> {
+    columns: Vec<&'a str>,
+    lines: Vec<Vec<&'a str>>,
+}
+
+impl<'a> Table<'a> {
+    /// The table of a generated part that has all these columns. There has to
+    /// be exactly one.
+    fn find(generated: &'a str, columns: &[&str]) -> Table<'a> {
+        let cells = |line: &'a str| -> Vec<&'a str> {
+            let line = line.trim_start_matches("| ").trim_end_matches(" |");
+            line.split(" | ").map(str::trim).collect()
+        };
+        let mut found = generated
+            .split("\n\n")
+            .filter(|part| part.starts_with("| "))
+            .map(|part| {
+                let mut lines = part.lines().map(cells);
+                let columns = lines.next().expect("a table has a head");
+                let lines = lines.skip(1).collect();
+                Table { columns, lines }
+            })
+            .filter(|table| columns.iter().all(|name| table.columns.contains(name)));
+        let table = found.next().unwrap_or_else(|| panic!("{columns:?}"));
+        assert!(found.next().is_none(), "{columns:?}");
+        table
+    }
+
+    /// The cells of a column, in the lines that have all of `labels`.
+    fn column(&self, name: &str, labels: &[&str]) -> Vec<&'a str> {
+        let index = self.columns.iter().position(|column| *column == name);
+        let index = index.unwrap_or_else(|| panic!("no column {name}"));
+        let of_the_lines = |line: &&Vec<&str>| labels.iter().all(|label| line.contains(label));
+        let lines = self.lines.iter().filter(of_the_lines);
+        lines.map(|line| line[index]).collect()
+    }
+
+    /// The cell of a column in the one line that has all of `labels`.
+    fn cell(&self, name: &str, labels: &[&str]) -> &'a str {
+        let [cell] = self.column(name, labels)[..] else {
+            panic!("{name}, {labels:?}: not one line");
+        };
+        cell
+    }
+
+    /// The counts of a column, in the lines that have all of `labels`.
+    fn counts(&self, name: &str, labels: &[&str]) -> Vec<u32> {
+        let cells = self.column(name, labels);
+        let counts = cells.iter().map(|cell| cell.parse().expect("a count"));
+        counts.collect()
+    }
+}
+
+/// Checks that a text has a sentence, whatever its lines are broken into.
+fn check_told(text: &str, sentence: &str) {
+    let words = text.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains(sentence), "not told: {sentence}");
+}
+
+/// The measured counts below 100 in the text on the two-hand game, each
+/// looked up in the very cell that its sentence speaks of.
+#[test]
+fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
+    let record = record();
+    let (text, tables) = (&record.written[0], &record.generated[0]);
+
+    // The cells that a chain fills: the least and the most, as in `(4–8)`.
+    let chains = Table::find(tables, &["Deductions", "4x4"]);
+    let range = |size: &str, length: &str| -> [u32; 2] {
+        let cell = chains.cell(size, &[length]);
+        let (_, range) = cell.split_once(" (").expect("the range is there");
+        let range = range.trim_end_matches(')').split_once('–');
+        let (least, most) = range.expect("a range has two ends");
+        [least, most].map(|end| end.parse().expect("a count"))
+    };
+    let ([least_4, most_4], [least_6, most_6]) = (range("6x6", "4"), range("6x6", "6"));
+    let sentence = format!(
+        "A chain of 4 deductions fills between {least_4} and {most_4} cells at 6x6, and one of 6 \
+         deductions between {least_6} and {most_6}."
+    );
+    check_told(text, &sentence);
+    let (small, large) = (range("6x6", "12"), range("8x8", "12"));
+    let (least, most) = (small[0].min(large[0]), small[1].max(large[1]));
+    let sentence = format!("A chain of 12 deductions fills {least} to {most} cells");
+    check_told(text, &sentence);
+
+    let lengths = Table::find(tables, &["Above 4", "Longest"]);
+    let [steps, more, longest] =
+        ["Steps", "More", "Longest"].map(|name| lengths.cell(name, &["8x8", "sign-heavy"]));
+    let sentence = format!(
+        "of the {steps} steps in the minimal puzzles, {more} have a longer one, and the longest \
+         has {longest} deductions."
+    );
+    check_told(text, &sentence);
+}
+
+/// The same for the text on the three-hand game, and the table that is
+/// written by hand there.
+#[test]
+fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
+    let record = record();
+    let (text, tables) = (&record.written[1], &record.generated[1]);
+
+    // The what-ifs in an expert puzzle, without a limit and with one.
+    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
+    let [[mean_6, most_6], [mean_9, most_9]] = ["6x6", "9x9"]
+        .map(|size| ["Mean", "Most"].map(|name| limits.cell(name, &[size, "mixed", "any number"])));
+    let sentence = format!(
+        "would then need {mean_6} what-ifs on average and up to {most_6}, and one of 9x9 would \
+         need {mean_9} and up to {most_9}."
+    );
+    check_told(text, &sentence);
+    for (size, style, clues) in [
+        ("6x6", "mixed", "mixed clues"),
+        ("6x6", "sign-heavy", "many signs"),
+        ("9x9", "mixed", "mixed clues"),
+        ("9x9", "sign-heavy", "many signs"),
+        ("9x9", "classic", "without signs"),
+    ] {
+        let shares = limits.column("Reached", &[size, style]);
+        assert_eq!(shares.len(), 4, "{size}, {style}");
+        let line = format!("| {size}, {clues} | {} |", shares.join(" | "));
+        check_told(text, &line);
+    }
+
+    // The ratings of the puzzles that are made without a difficulty.
+    let yields = Table::find(tables, &["Reached", "5 % or more"]);
+    let [easy, medium, hard, expert] = ["easy", "medium", "hard", "expert"]
+        .map(|rating| yields.cell(rating, &["6x6", "mixed", "expert"]));
+    let sentence =
+        format!("{expert} are expert puzzles, {hard} hard, {medium} medium and {easy} easy.");
+    check_told(text, &sentence);
+    let comfort = Table::find(tables, &["Not comfortable"]);
+    let [medium, easy, other] = [
+        ["6x6", "mixed", "medium"],
+        ["6x6", "mixed", "easy"],
+        ["9x9", "classic", "easy"],
+    ]
+    .map(|labels| comfort.cell("Puzzles", &labels));
+    let not = comfort.cell("Not comfortable", &["9x9", "classic", "easy"]);
+    let sentence = format!(
+        "{medium} are rated medium and {easy} easy, and not one of them is comfortable. At 9x9 \
+         without signs {other} are easy, and {not} of these are not comfortable."
+    );
+    check_told(text, &sentence);
+    let not = comfort.column("Not comfortable", &["6x6", "mixed"]);
+    assert_eq!(not, ["100.0 %"; 2]);
+
+    // The hints above the rating, on the notes and after moves of the player.
+    let hints = Table::find(tables, &["Cells: above"]);
+    assert_eq!(hints.lines.len(), 10);
+    assert_eq!(hints.counts("Games", &["expert"]), [1000; 5]);
+    let above: u32 = hints.counts("Cells: above", &["expert"]).iter().sum();
+    let sentence = format!("And {above} of the 5,000 games on expert puzzles show a hint");
+    check_told(text, &sentence);
+    let games = Table::find(tables, &["Entries", "Stuck"]);
+    assert_eq!(games.counts("Games", &[]), [10_000; 15]);
+    assert_eq!(games.counts("Stuck", &[]), [0; 15]);
+    assert_eq!(games.counts("Above", &["classic"]), [0; 3]);
+    let above = games.counts("Above", &[]);
+    let most = above.iter().max().expect("the table has lines");
+    let sentence = format!(
+        "No line has more than {most} of them in 10,000, and those without signs have none. No \
+         game came to a board without a hint."
+    );
+    check_told(text, &sentence);
+
+    // The rare steps of the easy tier.
+    let rungs = Table::find(tables, &["Not easy"]);
+    let [mixed, many] = ["mixed", "sign-heavy"].map(|style| rungs.cell("Steps", &["6x6", style]));
+    let sentence = format!(
+        "the easy puzzles of 6x6 have {mixed} steps of `last-place` with mixed clues and {many} \
+         with many signs."
+    );
+    check_told(text, &sentence);
 }
 
 /// The tables of the record are far too slow to be made here. What can be

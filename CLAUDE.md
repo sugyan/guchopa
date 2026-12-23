@@ -667,13 +667,16 @@ out of the Markdown files and compares them with the solver and the generator. I
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
 against the solver and what a step concludes against the solutions of its board, asks that no clue
 of an example is spare, and holds the worked examples to the seeds that the page names. It refuses
-the record when the tables of a game were made with another `GENERATOR_VERSION` or another ladder or
-when the text on a game has a number that its tables lack, looks up in the same tables what the
-READMEs of the generator and of the solver take from them, and follows every relative link of the
-documents and the READMEs. What the prose says about a board is not read by any test. A test of the
-player holds the names of the techniques of both games to its messages. So a change that raises
-`GENERATOR_VERSION` also makes the tables of the record anew, and the text around them has to be
-read again.
+the record when the tables of a game were made with another `GENERATOR_VERSION` or another ladder.
+Of the text on a game it takes every percentage, every number with a decimal point and every whole
+number from 100 on, and asks that it stands somewhere in the tables of that game; it does not know
+in which cell, and a wrong percentage is often in there as well. The smaller counts that were
+measured are looked up in their cells, each with its sentence, so such a sentence needs an entry in
+the test. It looks up in the same tables what the READMEs of the generator and of the solver take
+from them, and follows every relative link of the documents and the READMEs. What the prose says
+about a board is not read by any test. A test of the player holds the names of the techniques of
+both games to its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the
+record anew, and the text around them has to be read again.
 
 ### Web packages (`packages/`)
 
