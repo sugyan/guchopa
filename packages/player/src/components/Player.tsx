@@ -162,7 +162,7 @@ export interface PlayerProps {
 
 /** A line under the buttons that tells what just happened. */
 interface Notice {
-  /** Distinguishes two notices with the same text, so both are announced. */
+  /** Tells every notice of a game from the others, also two with the same text. */
   id: number;
   text: string;
   /** It says why a hand cannot be entered, which is true of the selected cell alone. */
@@ -285,6 +285,8 @@ function Game({
   // The host may take the hints away while one is open.
   if (!offersHint && hint !== null) setHint(null);
 
+  /** Numbers the notices. A new one never has the number of one that is gone. */
+  const lastNotice = useRef(0);
   /** Numbers the hint requests; an answer counts only while its number is the latest. */
   const request = useRef(0);
   /** The hint that is already counted in the assists: its step, and the hands of its board. */
@@ -435,8 +437,11 @@ function Game({
     reported.current = solved;
   }, [solved, state.assists]);
   const noticeId = notice?.id;
+  /** The notice that the page has scrolled to: one that is shown again does not scroll it again. */
+  const answered = useRef(0);
   useEffect(() => {
-    if (noticeId === undefined) return;
+    if (noticeId === undefined || noticeId === answered.current) return;
+    answered.current = noticeId;
     show(outcome.current);
     const active = document.activeElement;
     if (root.current?.contains(active) === true) show(active);
@@ -446,7 +451,7 @@ function Game({
     if (!searching) return;
     const text = messages.hints.searching;
     const timer = setTimeout(() => {
-      setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal: false }));
+      setNotice({ id: (lastNotice.current += 1), text, refusal: false });
     }, SEARCH_NOTICE_MS);
     return () => {
       clearTimeout(timer);
@@ -466,7 +471,7 @@ function Game({
   );
 
   const announce = (text: string, refusal = false) => {
-    setNotice((shown) => ({ id: (shown?.id ?? 0) + 1, text, refusal }));
+    setNotice({ id: (lastNotice.current += 1), text, refusal });
   };
 
   const refuse = (reason: string) => {

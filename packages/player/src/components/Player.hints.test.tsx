@@ -1002,6 +1002,27 @@ describe("a board without a hint", () => {
     expect(content(0, 0)).toBe("empty");
   });
 
+  it("scrolls to the line about the revealed cell, also where another line was on show", async () => {
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    const { user } = setup(easy4, { engine: answering({ kind: "stuck" }) });
+    await user.click(button("Hint"));
+    await panel();
+    await user.click(button("Check"));
+    expect(status()).toHaveTextContent("No mistakes so far.");
+    const first = status().firstElementChild;
+    scroll.mockClear();
+    await user.click(button("Reveal the cell"));
+    expect(status()).toHaveTextContent("Revealed: the cell in row 1, column 1 is rock.");
+    // It is a line of its own, which is announced as well.
+    expect(status().firstElementChild).not.toBe(first);
+    const targets = scroll.mock.instances.map((element) =>
+      element instanceof Element ? element.className : "",
+    );
+    expect(targets).toContain("guchopa-outcome");
+  });
+
   it("reveals the selected cell when it is empty", async () => {
     const { user } = setup(easy4, { engine: answering({ kind: "stuck" }) });
     await user.click(cellAt(2, 1));
