@@ -298,7 +298,16 @@ fn the_quick_report_on_three_hands_has_every_table() {
             assert!(!report.contains(technique.name()), "{technique}");
         }
     }
-    for words in ["two-hand", "two hands", "2 hands", "50 ms", "4x4", "8x8"] {
+    // The limit of the other game is looked for with the words of its sentence:
+    // "50 ms" alone is also the end of a measured time such as 150 ms.
+    for words in [
+        "two-hand",
+        "two hands",
+        "2 hands",
+        "at most 50 ms",
+        "4x4",
+        "8x8",
+    ] {
         assert!(!report.contains(words), "{words}");
     }
 }
