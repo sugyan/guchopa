@@ -52,7 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
-import { focusInView, reach, show, viewOf, type View } from "./view.js";
+import { focusInView, inReach, reach, show, viewOf, type View } from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -360,14 +360,6 @@ function Game({
     const leave = (room: number) => {
       end.style.setProperty("margin-block-end", room > 0 ? `${room}px` : "");
     };
-    /** Whether what scrolls gets longer by the room under the controls, asked on the long page. */
-    const lengthens = ({ scroller }: View): boolean => {
-      const { scrollHeight } = scroller;
-      leave(window.innerHeight);
-      const less = scroller.scrollHeight < scrollHeight;
-      leave(2 * window.innerHeight);
-      return less;
-    };
     /**
      * Gives the panel its room in the view of the long page, and returns how
      * far down the stage it can reach.
@@ -385,18 +377,19 @@ function Game({
       viewHeight.current = Math.min(height ?? view.free, view.height);
       const most = viewHeight.current - 2 * STAGE_MARGIN;
       element.style.setProperty("--guchopa-hint-view", `${most}px`);
+      const longest = panel.current?.fullHeight() ?? NaN;
       // A window that cannot show the least of a hint under the board holds
-      // the panel to nothing: the page scrolls instead. Where the page gets
-      // no longer with the player, nothing may scroll to the buttons of a
-      // panel that is higher than the least, so it keeps to that.
-      if (height === undefined && lengthens(view)) {
+      // the panel to nothing: the page scrolls instead. A box that has a fixed
+      // place or cuts off what is too much would keep the reader from the
+      // buttons of the longest text, so the panel keeps to the least there.
+      if (height === undefined && inReach(below, longest)) {
         element.style.removeProperty("--guchopa-hint-room");
         return 0;
       }
       const under = Math.floor((height ?? least) - above - 2 * STAGE_MARGIN);
       const room = Math.max(Math.min(under, most), HINT_MIN_ROOM);
       element.style.setProperty("--guchopa-hint-room", `${room}px`);
-      return above + Math.min(room, panel.current?.fullHeight() ?? NaN);
+      return above + Math.min(room, longest);
     };
     /**
      * Looks at the page with much more room under the controls than a hint

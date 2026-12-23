@@ -23,10 +23,11 @@ const PLAYER_ALONE = `
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
  * lie over the page and say so with a `scroll-padding`, scroll smoothly, or
- * have a transition on everything. In two of them the page gets no longer by
- * what the player leaves free under its controls: a dialog that lies in the
- * middle of the window, over a page of its own that is scrolled, and a wrapper
- * of a fixed height that cuts off the rest.
+ * have a transition on everything. In three of them the page gets no longer
+ * by what the player leaves free under its controls: a dialog that lies in the
+ * middle of the window, over a page of its own that is scrolled, a wrapper of
+ * a fixed height that cuts off the rest, and a column beside the player that
+ * is longer.
  */
 export const HOSTS = {
   /** The height of the bars, in pixels. */
@@ -56,6 +57,9 @@ export const HOSTS = {
   wrapper: `
     #root { height: 1100px; overflow: clip; }
     body::after { content: ""; display: block; height: 1200px; }`,
+  columns: `
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 200px; }
+    body::after { content: ""; height: 3600px; background: gray; }${PLAYER_ALONE}`,
 };
 
 /**

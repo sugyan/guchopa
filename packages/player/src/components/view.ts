@@ -48,25 +48,61 @@ function viewIn(scroller: Element, shown: number, styled = scroller): View {
   return { scroller, shown, height, free };
 }
 
-/**
- * The view that an element is in: that of the nearest box around it which
- * has more content than it shows, or else that of the window. A box that
- * could scroll but grows with its content is none of them. To learn what is
- * going to scroll once the content has grown, make it grow first.
- */
-export function viewOf(element: Element): View {
+/** The boxes around an element whose overflow is their own, from the inside to the outside. */
+function boxesAround(element: Element): Element[] {
   const { documentElement: page, body } = document;
+  const boxes: Element[] = [];
   for (let box = element.parentElement; box !== null && box !== page; box = box.parentElement) {
     // The window takes the overflow of the body, unless the page has one of its own.
     if (box === body && getComputedStyle(page).overflow === "visible") break;
-    const { overflowY, position } = getComputedStyle(box);
-    const scrolls = overflowY === "auto" || overflowY === "scroll";
-    if (scrolls && box.scrollHeight > box.clientHeight) return viewIn(box, box.clientHeight);
-    // Nothing around a box with a fixed place scrolls it.
-    if (position === "fixed") break;
+    boxes.push(box);
+  }
+  return boxes;
+}
+
+/** Whether a box can be scrolled by hand, up or down. One that has grown with its content cannot. */
+function scrolls(box: Element): boolean {
+  const { overflowY } = getComputedStyle(box);
+  return (overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight;
+}
+
+/** Whether a box has a fixed place, so that nothing around it scrolls it. */
+function isFixed(box: Element): boolean {
+  return getComputedStyle(box).position === "fixed";
+}
+
+/**
+ * The view that an element is in: that of the nearest box around it that
+ * scrolls, or else that of the window. To learn what is going to scroll once
+ * the content has grown, make it grow first.
+ */
+export function viewOf(element: Element): View {
+  for (const box of boxesAround(element)) {
+    if (scrolls(box)) return viewIn(box, box.clientHeight);
+    if (isFixed(box)) break;
   }
   // A page without a doctype scrolls as its body, and has its `scroll-padding` all the same.
+  const page = document.documentElement;
   return viewIn(document.scrollingElement ?? page, window.innerHeight, page);
+}
+
+/**
+ * Whether the lower end of an element could be scrolled to if the element
+ * were so many pixels high. It could on every page that scrolls, however long
+ * that page is for other reasons, but not in a box that has a fixed place or
+ * cuts off what is too much.
+ */
+export function inReach(element: Element, height: number): boolean {
+  const lowest = element.getBoundingClientRect().top + height;
+  for (const box of boxesAround(element)) {
+    if (scrolls(box)) return true;
+    if (isFixed(box)) return false;
+    const { overflowY } = getComputedStyle(box);
+    if (overflowY === "clip" && lowest > box.getBoundingClientRect().bottom) return false;
+    // Nobody scrolls this one by hand, but `show` does.
+    if (overflowY === "hidden" && height > box.clientHeight) return false;
+  }
+  return true;
 }
 
 /**

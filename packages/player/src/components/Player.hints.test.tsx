@@ -173,7 +173,6 @@ describe("the hint button", () => {
   afterEach(() => {
     window.innerHeight = innerHeight;
     documentElement.removeAttribute("style");
-    Reflect.deleteProperty(documentElement, "scrollHeight");
   });
 
   it("exists with an engine and is named by the messages", () => {
@@ -210,22 +209,12 @@ describe("the hint button", () => {
     return stage;
   }
 
-  /** What scrolls is so many pixels high, and gets longer by what the player leaves at its end. */
-  function lengthensWithPlayer(scroller: HTMLElement, high: number) {
-    const end = scroller.querySelector<HTMLElement>(".guchopa-outcome");
-    Object.defineProperty(scroller, "scrollHeight", {
-      configurable: true,
-      get: () => high + (Number.parseFloat(end?.style.marginBlockEnd ?? "") || 0),
-    });
-  }
-
   it("gives an open panel the height that the window leaves under the board", async () => {
     const scroll = vi
       .spyOn(Element.prototype, "scrollIntoView")
       .mockImplementation(() => undefined);
     const { user, container } = setup(easy6, { engine: createFixtureEngine() });
     const stage = stageWithPanel(container);
-    lengthensWithPlayer(documentElement, 900);
     expect(stage.style.getPropertyValue("--guchopa-hint-room")).toBe("");
 
     await user.click(button("Hint"));
@@ -284,19 +273,22 @@ describe("the hint button", () => {
     container.style.overflowY = "auto";
     let shown = 499;
     Object.defineProperty(container, "clientHeight", { get: () => shown });
-    lengthensWithPlayer(container, 2000);
+    Object.defineProperty(container, "scrollHeight", { value: 2000 });
     expect(given()).toEqual(["384px", "483px"]);
     shown = 390;
     expect(given()).toEqual(["374px", "374px"]);
     shown = 150;
     expect(given()).toEqual(["160px", "134px"]);
     shown = 390;
-    // Nor does the window have the room.
+    // Nor does the window have the room: a long text is scrolled to, in the box ...
     window.innerHeight = 499;
     expect(given()).toEqual(["", "374px"]);
-    // A page that gets no longer with the player may not scroll to a longer text, as with a dialog
-    // that has a fixed place over it: the panel keeps to the least there.
-    container.style.cssText = "position: fixed";
+    // ... or on the page, which need not get longer with it.
+    container.removeAttribute("style");
+    expect(given()).toEqual(["", "483px"]);
+    // Nothing scrolls to its buttons in a dialog with a fixed place. The panel keeps to the least.
+    container.style.position = "fixed";
+    Object.defineProperty(container, "offsetParent", { value: null });
     expect(given()).toEqual(["160px", "483px"]);
   });
 

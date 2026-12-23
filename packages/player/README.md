@@ -410,9 +410,9 @@ no bar.
 A dialog that stands in the middle of the window gets higher with the panel, and the board moves up
 by half of that, whatever the player does. Let such a dialog scroll by itself (`overflow-y: auto` with
 a `max-height`, which a `<dialog>` that is opened with `showModal()` has from the browser), so that
-no part of the player is out of reach in a low window. Where the page gets no longer with the player,
-as with a dialog that does not scroll, a window that is too low for the board and a few lines of text
-holds the panel to these few lines and its buttons.
+no part of the player is out of reach in a low window. In a dialog that does not scroll, or in an
+element that cuts off what is too much, a window that is too low for the board and a few lines of text
+holds the panel to these few lines, so that its buttons can be reached.
 
 With `hintPlacement="beside"` the panel lies next to the board instead where the window is at least
 80rem wide, so a large board and its explanation are visible together. Beside the board the panel is

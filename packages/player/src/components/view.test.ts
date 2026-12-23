@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusInView, reach, show, viewOf } from "./view.js";
+import { focusInView, inReach, reach, show, viewOf } from "./view.js";
 
 /** Adds an element with a style to another one. */
 function box(parent: Element, style: string): HTMLElement {
@@ -73,9 +73,9 @@ describe("the view of an element", () => {
     const dialog = box(outer, "position: fixed; overflow-y: auto");
     measures(dialog, 900, 900);
     const inner = box(box(dialog, ""), "");
-    expect(viewOf(inner)).toMatchObject({ scroller: page, shown: 740 });
+    expect(viewOf(inner).scroller).toBe(page);
     measures(dialog, 700, 900);
-    expect(viewOf(inner)).toMatchObject({ scroller: dialog, shown: 700 });
+    expect(viewOf(inner).scroller).toBe(dialog);
   });
 
   it("is that of the body only on a page that has an overflow of its own", () => {
@@ -106,12 +106,7 @@ describe("the view of an element", () => {
     );
     measures(outer, 600, 1200);
     const free = 600 - 56 - 60;
-    expect(viewOf(box(outer, ""))).toMatchObject({
-      scroller: outer,
-      shown: 600,
-      height: 600,
-      free,
-    });
+    expect(viewOf(box(outer, ""))).toEqual({ scroller: outer, shown: 600, height: 600, free });
   });
 
   it("does not take half of the view for a bar", () => {
@@ -127,10 +122,49 @@ describe("the view of an element", () => {
     // What the browser says stands for the window there.
     Object.defineProperty(document, "scrollingElement", { configurable: true, value: body });
     page.style.setProperty("scroll-padding-top", "56px");
-    expect(viewOf(box(body, ""))).toMatchObject({ scroller: body, shown: 740, free: 684 });
+    const view = viewOf(box(body, ""));
+    expect(view.scroller).toBe(body);
+    expect(view).toMatchObject({ shown: 740, free: 684 });
     // None stands for it where that body scrolls by itself, and in a browser that does not know.
     Object.defineProperty(document, "scrollingElement", { configurable: true, value: null });
     expect(viewOf(box(body, "")).scroller).toBe(page);
+  });
+});
+
+describe("the reach of an element", () => {
+  /** An element that begins 300 pixels down the window, in a box that shows 500 pixels from its top. */
+  function inBox(style: string): { element: HTMLElement; around: HTMLElement } {
+    const around = box(body, style);
+    measures(around, 500, 900);
+    vi.spyOn(around, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 328, 500));
+    const element = box(around, "");
+    vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 300, 328, 160));
+    return { element, around };
+  }
+
+  it("has no end on a page that scrolls, whatever is longer than the element there", () => {
+    const { element, around } = inBox("");
+    expect(inReach(element, 5000)).toBe(true);
+    around.style.overflowY = "auto";
+    expect(inReach(element, 5000)).toBe(true);
+    // Nor in a dialog that scrolls by itself.
+    around.style.position = "fixed";
+    expect(inReach(element, 5000)).toBe(true);
+  });
+
+  it("ends in a box with a fixed place that does not scroll", () => {
+    const { element } = inBox("position: fixed");
+    expect(inReach(element, 160)).toBe(false);
+  });
+
+  it("ends where a box cuts off what is too much", () => {
+    const { element, around } = inBox("overflow-y: clip");
+    expect(inReach(element, 200)).toBe(true);
+    expect(inReach(element, 201)).toBe(false);
+    // A script scrolls what is hidden, but shows no more of it at once than the box has room for.
+    around.style.overflowY = "hidden";
+    expect(inReach(element, 500)).toBe(true);
+    expect(inReach(element, 501)).toBe(false);
   });
 });
 

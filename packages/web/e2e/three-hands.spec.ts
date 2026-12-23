@@ -1004,6 +1004,30 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     });
   });
 
+  test.describe("beside a longer column in a window that is too low for the board and a hint", () => {
+    test.use({ viewport: { width: 844, height: 390 } });
+
+    test("shows every text as a whole, and the page scrolls to its buttons", async ({ page }) => {
+      await inHost(page, HOSTS.columns);
+      await games["three hands"](page);
+      const close = hintPanel(page).getByRole("button", { name: "Close" });
+      const texts: number[] = [];
+      await stepThrough(
+        page,
+        async () => {
+          const { text, hidden } = await placesOf(page);
+          texts.push(text);
+          expect(hidden).toBe(0);
+          await close.scrollIntoViewIfNeeded();
+          await expect(close).toBeInViewport({ ratio: 1 });
+        },
+        tap,
+      );
+      // The least that a hint is held to elsewhere would hide most of this one.
+      expect(Math.max(...texts)).toBeGreaterThan(300);
+    });
+  });
+
   // Both hosts are too low for the board and a hint, but in the first one the window has the room.
   // What scrolls lies between `top` and `bottom`.
   for (const { host, rules, viewport, top, bottom, roomy } of [
