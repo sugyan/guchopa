@@ -221,12 +221,13 @@ whether a puzzle is at most that hard. The configuration also holds the two limi
 of a chain, the largest number of completions that a step lists and, for three hands, the largest
 number of fits. All questions are answered for both games.
 
-The program `guchopa-analysis` measures the solver on puzzles of the two-hand game: how it rates
-puzzles from which no clue can be removed, how often each technique makes a step, how long the
-chains of the what-if steps are and how long a call takes. Its tables are in the
-[record of the calibration](../../docs/logic-solver-analysis.md), which also has the reasons for
-the tiers and the limits. The command `report minimal` gives these ratings for puzzles with hands
-and signs that were made without asking the solver, 3,000 at 6x6 and 1,000 at 8x8:
+The program `guchopa-analysis` measures the solver on puzzles of both games: how it rates puzzles
+from which no clue can be removed, how often each technique makes a step, how long the chains of
+the what-if steps are and how long a call takes. The
+[record of the calibration](../../docs/logic-solver-analysis.md) has its tables for the two-hand
+game and the reasons for the tiers and the limits. The command `report minimal` gives these ratings
+for two-hand puzzles with hands and signs that were made without asking the solver, 3,000 at 6x6 and
+1,000 at 8x8:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
@@ -518,26 +519,27 @@ It skips the hands of a solution as with two hands, as long as the marks are tru
 
 A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
 
-The example `logic_stats` measures the solver on puzzles of this game. It builds puzzles from which
-no clue can be removed, 200 at 6x6 and 40 at 9x9, and prints how the solver rates them, how often
-each technique makes a step, how long the what-if steps are and how long a call takes:
-
-```bash
-cargo run --release -p guchopa-solver --example logic_stats
-```
-
-Larger samples of such puzzles, 3,000 at 6x6 and 400 at 9x9, are rated like this:
+With `--hands 3`, the program `guchopa-analysis` measures the solver on puzzles of this game. These
+are the ratings of puzzles with hands and signs from which no clue can be removed, 3,000 of each
+size:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
-| 6x6 | 1 % | 20 % | 20 % | 35 % | 22 % | 3 % |
-| 9x9 | 0 % | 0 % | 5 % | 11 % | 22 % | 63 % |
+| 6x6 | 0.4 % | 19.6 % | 19.6 % | 34.6 % | 22.1 % | 3.7 % |
+| 9x9 | 0.0 % | 0.1 % | 2.9 % | 11.5 % | 22.5 % | 62.9 % |
 
-At 6x6 the what-if steps of these puzzles have the lengths 1 to 5 in 657, 2,500, 2,340, 1,664 and
-1,076 cases and fewer after that. A call takes ten to twenty microseconds at 6x6 for a puzzle
-that needs no what-if. For each what-if the solver goes through about a hundred rounds there,
-which take about a microsecond each. On average an expert puzzle takes a few hundred microseconds
-at 6x6 and about a millisecond at 9x9, and a master puzzle one to four milliseconds.
+With many signs 48.3 % of such puzzles are unrated at 6x6 and 99.3 % at 9x9, and without signs none
+at 6x6 and 0.4 % at 9x9. The what-if steps of the puzzles with hands and signs at 6x6 have the
+lengths 1 to 5 in 644, 2,441, 2,463, 1,745 and 1,094 cases and fewer after that, for a solver that
+follows a what-if of any length. This command prints these tables:
+
+```bash
+cargo run --release -p guchopa-analysis -- report minimal limits --hands 3 --minimal 3000
+```
+
+Its part `times` has the time of a call. On such puzzles of all styles, a call takes ten to twenty
+microseconds on average at 6x6 and twenty to fifty at 9x9 when no what-if is needed. An expert puzzle
+takes 0.3 milliseconds at 6x6 and 0.6 at 9x9, and a master puzzle 1.0 and 2.3.
 
 #### Hints and notes with three hands
 
