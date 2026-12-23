@@ -402,6 +402,11 @@ function Game({
       end.style.setProperty("margin-block-end", before);
       return seen;
     };
+    // A host can have a transition on every property. What is set here would
+    // then not be there yet when it is looked at, and the panel would get
+    // lower for a moment, in which the page falls back.
+    const parts = [element, below, end];
+    for (const part of parts) part.style.setProperty("transition-property", "opacity, transform");
     // The panel grows with the longer frames of the hint. The page goes to
     // where the longest one is in view now, so that the board does not move
     // while the hint is read. Where the page ends too early for that before
@@ -418,6 +423,9 @@ function Game({
       return { view, place, used: Math.ceil(length - unused) };
     });
     if (goal !== null) reach(goal.view, goal.place, goal.used, leave);
+    // A transition starts from what was there when the browser last looked.
+    end.getBoundingClientRect();
+    for (const part of parts) part.style.removeProperty("transition-property");
     const resized = () => {
       onLongPage(() => measure(viewOf(element)));
     };

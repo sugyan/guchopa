@@ -40,6 +40,7 @@ import {
   inHost,
   LAYOUT,
   overflow,
+  settled,
   spareRoom,
 } from "./layout.js";
 
@@ -915,6 +916,30 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
       });
     });
   }
+
+  test.describe("on a site with a transition on everything", () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+
+    test("leaves the board where it is, with its buttons in view", async ({ page }) => {
+      await inHost(page, HOSTS.gradual);
+      await games["two hands"](page);
+      const seen: Places[] = [];
+      await stepThrough(
+        page,
+        async () => {
+          await settled(page);
+          seen.push(await placesOf(page));
+        },
+        tap,
+      );
+      for (const { board, buttons, scrolled } of seen) {
+        expect(scrolled).toBe(seen[0]?.scrolled);
+        expect(board.top).toBe(seen[0]?.board.top);
+        expect(buttons.bottom).toBeLessThanOrEqual(740);
+      }
+      expect(await spareRoom(page)).toBeLessThan(100);
+    });
+  });
 
   test.describe("in a dialog with a fixed place over a page that is scrolled to its end", () => {
     test.use({ viewport: { width: 390, height: 844 } });

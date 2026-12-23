@@ -22,10 +22,11 @@ const PLAYER_ALONE = `
 /**
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
- * lie over the page and say so with a `scroll-padding`, or scroll smoothly. In
- * two of them the page gets no longer by what the player leaves free under its
- * controls: a dialog that lies in the middle of the window, over a page of its
- * own that is scrolled, and a wrapper of a fixed height that cuts off the rest.
+ * lie over the page and say so with a `scroll-padding`, scroll smoothly, or
+ * have a transition on everything. In two of them the page gets no longer by
+ * what the player leaves free under its controls: a dialog that lies in the
+ * middle of the window, over a page of its own that is scrolled, and a wrapper
+ * of a fixed height that cuts off the rest.
  */
 export const HOSTS = {
   /** The height of the bars, in pixels. */
@@ -44,6 +45,8 @@ export const HOSTS = {
       background: gray;
     }`,
   smooth: "html { scroll-behavior: smooth; }",
+  /** Nothing on the page gets another look or size at once. */
+  gradual: `* { transition: all 0.2s; }${PLAYER_ALONE}`,
   dialog: `
     body::before { content: ""; display: block; height: 2000px; }
     #root {
@@ -193,6 +196,16 @@ export async function expectTouchTargets(elements: Locator) {
 /** Expects the buttons under the board in one row, as `expectRow` does. */
 export async function expectOneRow(page: Page) {
   await expectRow(page, ".guchopa-controls .guchopa-button", 5);
+}
+
+/** Waits until every transition of the page has come to its end. */
+export async function settled(page: Page) {
+  await page.evaluate(async () => {
+    // One can start others, such as that of a box that gets its size from another one.
+    while (document.getAnimations().length > 0) {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    }
+  });
 }
 
 /** The room that the player leaves under its controls while a hint is open, in pixels. */
