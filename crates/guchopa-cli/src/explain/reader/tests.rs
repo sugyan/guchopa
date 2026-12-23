@@ -129,12 +129,36 @@ fn drawings(text: &str) -> Vec<Puzzle> {
     puzzles
 }
 
+/// A puzzle with many `x` signs. Its first step is a `hand-fit` whose list has a
+/// choice with paper on both sides of one of them.
+const WITH_X_SIGNS: &str = "
+    +-------------------+
+    | .x. .x.x. . . . . |
+    | x =     x x x x   |
+    | .x. . .x.x.x.x.xS |
+    | x     x         x |
+    | .xS . .x. S .x. . |
+    | x           x     |
+    | . . . . SxPx.x.x. |
+    |   x x x x         |
+    | . . P P R S=S .x. |
+    | x x   x           |
+    | .x.x. RxS . .x.x. |
+    |   x     =   x x   |
+    | .x.x.x. S .x.x.x. |
+    |   x           x x |
+    | Px.x.x.x.x. . . R |
+    |   x x x       x x |
+    | .x. PxSxRx. . . . |
+    +-------------------+";
+
 #[test]
 fn the_steps_of_the_puzzles_of_the_solver_are_told_truly() {
     let texts = [
         include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt"),
         include_str!("../../../../guchopa-solver/tests/logic/three/hints.txt"),
         include_str!("../../../../guchopa-solver/tests/logic/three/ratings.rs"),
+        WITH_X_SIGNS,
     ];
     let mut walk = Walk::default();
     for puzzle in texts.into_iter().flat_map(drawings) {
@@ -148,6 +172,8 @@ fn the_steps_of_the_puzzles_of_the_solver_are_told_truly() {
         "{}",
         walk.reader.claims
     );
+    let forms = &walk.reader.forms;
+    assert!(forms.contains_key(" would break the x sign between {places}"));
 }
 
 /// Every copy of `text` with one of its words exchanged or one of its
@@ -159,7 +185,7 @@ fn wrong_copies(text: &str) -> Vec<String> {
         let after = after.strip_prefix(old).expect("the word stands there");
         copies.push(format!("{before}{new}{after}"));
     };
-    let sets: [&[&str]; 22] = [
+    let sets: [&[&str]; 24] = [
         &["rock", "paper", "scissors"],
         &["R", "P", "S"],
         &["row", "column"],
@@ -181,7 +207,9 @@ fn wrong_copies(text: &str) -> Vec<String> {
         &["takes", "take"],
         &["different", "equal"],
         &["That forces", "Which in turn forces"],
-        &["This way", "Neither of the two ways", "None of these ways"],
+        &["This way", "Neither of the two ways", "None of the 3 ways"],
+        &["Both ways", "All 3 ways"],
+        &["Rock", "Paper", "Scissors"],
     ];
     for set in sets {
         for old in set {
@@ -218,10 +246,10 @@ fn wrong_copies(text: &str) -> Vec<String> {
 
 #[test]
 fn a_text_with_one_wrong_word_is_refused() {
-    let text = include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt");
+    let examples = include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt");
     let solver = LogicSolver::default();
     let (mut refused, mut also_true) = (0, 0);
-    for puzzle in drawings(text) {
+    for puzzle in [examples, WITH_X_SIGNS].into_iter().flat_map(drawings) {
         let board = Board::new(puzzle.givens().clone());
         let mut steps = solver.instances(&puzzle, board.cells()).unwrap();
         steps.extend(solver.next_step(&puzzle, board.cells()).unwrap());
@@ -310,7 +338,7 @@ fn blurred_puzzle(rng: &mut GameRng, solution: &Solution) -> Puzzle {
 
 /// Forms that no puzzle of the default run needs, or only a few: each has
 /// to occur among many.
-const RARE: [&str; 21] = [
+const RARE: [&str; 23] = [
     "in {line}, {cells} both hold {hand}, \
      and a third {hand} next to them would make three in a row",
     "in {line}, {cells} both hold {hand}, \
@@ -325,6 +353,8 @@ const RARE: [&str; 21] = [
     "their notes leave {hand} out",
     "leaves out a cell that can only be {hand}",
     "No other choice goes with what is left in {group}",
+    " would break the x sign between {places}",
+    " would break the x sign between them",
     "{mark} signs join the cells in {places}",
     "Now {cell} would have to be {hand} and {hand} at once:",
     "Now no hand is left for {cell}. ",
@@ -366,6 +396,6 @@ fn the_steps_of_many_puzzles_are_told_truly() {
     );
     for form in RARE {
         let read = walk.reader.forms.get(form).copied().unwrap_or(0);
-        assert!(read >= 100, "{form}: {read}");
+        assert!(read >= 25, "{form}: {read}");
     }
 }

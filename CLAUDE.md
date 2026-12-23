@@ -510,9 +510,11 @@ status 1; the program does not panic on bad input.
   the cell cannot. A step that rules a hand out ends with what to write into the notes.
 - `src/explain/three_hands/lines.rs`: the reasons of a whole line. A `line-count` and a `hand-fit`
   name the groups of cells that signs tie together with the ways to fill them, then what is out from
-  the start, then what the count or the choices rule out with the numbers, and what is left. A
-  `line-fit` lists the ways to complete the line, after the hands that are out there and before the
-  rules that leave no other way.
+  the start, then what the count or the choices rule out with the numbers, and what is left. The
+  solver finds the choices of a `hand-fit` without a look at the `x` signs of the line, so the text
+  says that the hand has to go into one of them, never that it can go into each, and names those
+  that an `x` sign forbids. A `line-fit` lists the ways to complete the line, after the hands that
+  are out there and before the rules that leave no other way.
 - `src/explain/three_hands/what_if.rs`: the what-if of this game. Each deduction is told on a `Scene`
   of its own, the board with the assumed hand and with what the chain took from the rounds before. A
   cell without a hand and a line without enough places are told with every certificate.

@@ -354,6 +354,7 @@ impl Page<'_> {
             || self.miscount(text)?
             || self.choices(text)?
             || self.beside_the_choices(text)?
+            || self.forbidden_choices(text)?
             || self.what_the_count_leaves(text)?
             || self.completions(text)?
             || self.what_is_left(text)?

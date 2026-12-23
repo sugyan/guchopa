@@ -352,11 +352,14 @@ and `^` for a lower one. `x` only says that two hands differ.
 The steps of a whole row or column look at the cells that signs tie together, because the hand of
 one decides those of the others. A `line-count` names these groups with the ways to fill them and
 what is out from the start, and then counts: a way is impossible when the line would get the hand too
-often, whatever the other cells hold, or not often enough. A `hand-fit` lists every choice of cells
-for one hand instead, of which there are at most three, and a way that goes with none of them is
-impossible. A `line-fit` lists every way to complete the line, like a `line-enumeration` of the
-two-hand game, after the hands that are out there. The letters `R`, `P` and `S` stand for the hands
-of neighbouring cells, from left to right or from top to bottom:
+often, whatever the other cells hold, or not often enough. A `hand-fit` lists choices of cells for
+one hand instead, at most three. The hand has to go into the cells of one of them: every other
+choice needs a hand in a cell that cannot hold it, or makes three in a row. A way that goes with
+none of the listed choices is impossible. The step looks at nothing else, so one of the choices may
+still be impossible for another reason; the text names those that an `x` sign forbids. A `line-fit`
+lists every way to complete the line, like a `line-enumeration` of the two-hand game, after the
+hands that are out there. The letters `R`, `P` and `S` stand for the hands of neighbouring cells,
+from left to right or from top to bottom:
 
 ```text
 $ guchopa hint three.txt

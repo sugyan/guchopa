@@ -8,17 +8,23 @@
 //! and why, then what the count or the fits rule out, and last what is left.
 //! An empty cell that no sign ties to its neighbours is told by itself.
 //!
+//! The solver finds the fits without a look at the `x` signs between the empty
+//! cells, and the line can have no room for one of them for other reasons as
+//! well. So the text says that the hand has to go into the cells of one fit,
+//! never that it can go into those of each, and it names the fits that an `x`
+//! forbids, because a player sees that at once.
+//!
 //! `line-fit` lists the ways to complete the line, after the hands that are
 //! out there.
 
-use guchopa_core::{Cell, Hand, Line};
+use guchopa_core::{Cell, Edge, Hand, Line, Sign};
 use guchopa_solver::logic::{Action, Excluded, Exclusion, Unit, UnitState, UnitStatus};
 
 use super::exclusions::{self, Teller, by_likeness};
 use super::{Scene, needs};
 use crate::explain::words::{
-    capitalised, cells_or, either, either_apart, group_places, grouped, letters, line_name, listed,
-    listed_apart, noun, places, signs_at, the_cells,
+    capitalised, cells_or, either, either_apart, ends, group_places, grouped, letters, line_name,
+    listed, listed_apart, noun, places, signs_at, the_cells,
 };
 
 #[cfg(test)]
@@ -62,57 +68,51 @@ pub(super) fn hand_fit(
         need => need.to_string(),
     };
     let ways = match fits.len() {
-        1 => String::from("one way"),
-        count => format!("{count} ways"),
+        1 => String::new(),
+        count => format!("in one of {count} ways: "),
     };
     text += &format!(
-        " The {} can take the {needed} {hand} that it needs in {ways} only: {}.",
+        " The {} has to take the {needed} {hand} that it needs {ways}{}.",
         noun(line),
         either_apart(&choices)
     );
     text += &other_choices(line, hand, need, units, fits);
+    text += &forbidden_fits(scene, line, hand, need, fits);
+    // The words for no fit and for all of them, before a verb.
+    let (none, all) = match fits.len() {
+        1 => (String::from("This way"), String::from("This way has")),
+        2 => (
+            String::from("Neither of the two ways"),
+            String::from("Both ways have"),
+        ),
+        count => (
+            format!("None of the {count} ways"),
+            format!("All {count} ways have"),
+        ),
+    };
     for unit in units.iter().filter(|unit| unit.cells.len() > 1) {
         let refuted: Vec<&UnitState> = unit.states.iter().filter(|s| is_refuted(s)).collect();
         if !refuted.is_empty() {
-            let none = match fits.len() {
-                1 => "This way does not go",
-                2 => "Neither of the two ways goes",
-                _ => "None of these ways goes",
+            let goes = match fits.len() {
+                1 => "does not go",
+                _ => "goes",
             };
             text += &format!(
-                " {none} with {} in {}.",
+                " {none} {goes} with {} in {}.",
                 ways_or(&refuted),
                 group_places(line, &unit.cells)
             );
         }
     }
     // A cell by itself has the hand or not.
-    for (count, quantity) in [
-        (
-            1,
-            [
-                "This way has no",
-                "Neither of the two ways has",
-                "None of these ways has",
-            ],
-        ),
-        (
-            0,
-            ["This way has", "Both ways have", "All of these ways have"],
-        ),
-    ] {
-        let cells = lone_cells(units, |state| {
-            usize::from(state.count) == count && is_refuted(state)
-        });
-        if !cells.is_empty() {
-            let quantity = quantity[fits.len().clamp(1, 3) - 1];
-            let cells = if count == 1 {
-                cells_or(line, &cells)
-            } else {
-                places(line, &cells)
-            };
-            text += &format!(" {quantity} {hand} in {cells}.");
-        }
+    let refuted = |count: u8| lone_cells(units, |s| s.count == count && is_refuted(s));
+    let (never, always) = (refuted(1), refuted(0));
+    if !never.is_empty() {
+        let has = if fits.len() == 1 { "has no" } else { "has" };
+        text += &format!(" {none} {has} {hand} in {}.", cells_or(line, &never));
+    }
+    if !always.is_empty() {
+        text += &format!(" {all} {hand} in {}.", places(line, &always));
     }
     text + &what_is_left(line, units)
 }
@@ -462,6 +462,45 @@ fn other_choices(
         return String::new();
     }
     format!(" Every other choice {}.", either_apart(&faults))
+}
+
+/// The `fits` that put `hand` on both sides of an `x` sign, as a sentence with a
+/// space in front of it, or nothing where there is none. Those that one sign
+/// forbids stand together, each under the first sign that it breaks.
+fn forbidden_fits(
+    scene: Scene<'_>,
+    line: Line,
+    hand: Hand,
+    need: usize,
+    fits: &[Vec<Cell>],
+) -> String {
+    let broken = |fit: &[Cell]| -> Option<Edge> {
+        line.edges(scene.puzzle.size()).find(|&edge| {
+            let differ = scene.puzzle.signs().get(edge) == Some(Sign::Differ);
+            differ && ends(edge).iter().all(|end| fit.contains(end))
+        })
+    };
+    let forbidden = grouped(fits.iter().filter_map(|fit| Some((broken(fit)?, fit))));
+    let told = |(edge, fits): &(Edge, Vec<&Vec<Cell>>)| {
+        let fits: Vec<String> = fits
+            .iter()
+            .map(|fit| format!("in {}", places(line, fit)))
+            .collect();
+        let sign = match need {
+            2 => String::from("them"),
+            _ => places(line, &ends(*edge)),
+        };
+        format!(
+            "{hand} {} would break the x sign between {sign}",
+            either(&fits)
+        )
+    };
+    let parts: Vec<String> = forbidden.iter().map(told).collect();
+    if parts.is_empty() {
+        return String::new();
+    }
+    let parts = capitalised(&listed_apart(&parts));
+    format!(" {parts}, but the step does not need that.")
 }
 
 /// What is left for the cells for which the step rules something out, as

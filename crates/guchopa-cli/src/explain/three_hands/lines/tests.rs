@@ -552,11 +552,11 @@ fn the_choices_for_a_hand_are_told_with_what_is_wrong_with_the_others() {
              columns 1 and 2 together: from left to right they are R R, P P or S S. Signs tie \
              the empty cells in columns 3 to 5 together: they are R R P, P P S or S S R. The \
              cell in column 6 cannot be scissors: column 6 already holds scissors in 2 cells, as \
-             many as a column may hold. The row can take the 2 scissors that it needs in 2 ways \
-             only: in columns 1 and 2, or in columns 3 and 4. Every other choice takes a cell \
-             that cannot be scissors, or does not go with what is left in columns 1 and 2 or in \
-             columns 3 to 5. Neither of the two ways goes with P P S in columns 3 to 5. That \
-             leaves R R P or S S R in columns 3 to 5.",
+             many as a column may hold. The row has to take the 2 scissors that it needs in one \
+             of 2 ways: in columns 1 and 2, or in columns 3 and 4. Every other choice takes a \
+             cell that cannot be scissors, or does not go with what is left in columns 1 and 2 \
+             or in columns 3 to 5. Neither of the two ways goes with P P S in columns 3 to 5. \
+             That leaves R R P or S S R in columns 3 to 5.",
             "So in row 5, the cells in columns 3 and 4 cannot be paper, and the cell in column 5 \
              cannot be scissors.",
             "In the notes of row 5, write RS (rock or scissors) in columns 3 and 4, and RP (rock \
@@ -586,10 +586,10 @@ fn the_choices_for_a_hand_are_told_with_what_is_wrong_with_the_others() {
             "hand-fit (hard)",
             "Row 2 holds rock in 1 cell and needs it in 1 more. Signs tie the empty cells in \
              columns 1 to 4 together: from left to right they are R P R P, P S P S or S R S R. \
-             The row can take the one rock that it needs in one way only: in column 5. No other \
-             choice goes with what is left in columns 1 to 4. This way does not go with R P R P \
-             or S R S R in columns 1 to 4. This way has rock in column 5. That leaves only P S P \
-             S in columns 1 to 4.",
+             The row has to take the one rock that it needs in column 5. No other choice goes \
+             with what is left in columns 1 to 4. This way does not go with R P R P or S R S R \
+             in columns 1 to 4. This way has rock in column 5. That leaves only P S P S in \
+             columns 1 to 4.",
             "So in row 2, the cells in columns 1 and 3 are paper, the cells in columns 2 and 4 \
              are scissors, and the cell in column 5 is rock.",
         ]
@@ -618,9 +618,9 @@ fn the_choices_for_a_hand_are_told_with_what_is_wrong_with_the_others() {
             "Column 1 holds paper in 1 cell and needs it in 1 more. A sign ties the empty cells \
              in rows 1 and 2 together: from top to bottom they are R S, P R or S P. Signs tie \
              the empty cells in rows 4 to 6 together: they are R P S, P S R or S R P. The column \
-             can take the one paper that it needs in 3 ways only: in row 4, in row 5, or in row \
-             6. No other choice goes with what is left in rows 4 to 6. None of these ways goes \
-             with P R or S P in rows 1 and 2. That leaves only R S in rows 1 and 2.",
+             has to take the one paper that it needs in one of 3 ways: in row 4, in row 5, or in \
+             row 6. No other choice goes with what is left in rows 4 to 6. None of the 3 ways \
+             goes with P R or S P in rows 1 and 2. That leaves only R S in rows 1 and 2.",
             "So in column 1, the cell in row 1 is rock, and the cell in row 2 is scissors.",
         ]
     );
@@ -648,9 +648,9 @@ fn the_choices_for_a_hand_are_told_with_what_is_wrong_with_the_others() {
             "Column 4 holds rock in 1 cell and needs it in 1 more. The cells in rows 1 and 4 \
              cannot be scissors: column 4 already holds scissors in 2 cells, as many as a column \
              may hold. The cell in row 4 cannot be paper: row 4 already holds paper in 2 cells, \
-             as many as a row may hold. The column can take the one rock that it needs in one \
-             way only: in row 4. Every other choice leaves out a cell that can only be rock. \
-             This way has no rock in row 1. That leaves only paper for the cell in row 1.",
+             as many as a row may hold. The column has to take the one rock that it needs in row \
+             4. Every other choice leaves out a cell that can only be rock. This way has no rock \
+             in row 1. That leaves only paper for the cell in row 1.",
             "So row 1, column 4 is paper.",
         ]
     );
@@ -683,9 +683,9 @@ fn the_choices_for_a_hand_are_told_with_what_is_wrong_with_the_others() {
             "hand-fit (hard)",
             "Column 3 holds rock in 1 cell and needs it in 2 more. The cells in rows 2, 6 and 7 \
              cannot be paper: column 3 already holds paper in 3 cells, as many as a column may \
-             hold. The column can take the 2 rock that it needs in 2 ways only: in rows 2 and 6, \
-             or in rows 2 and 7. Every other choice makes three in a row. Both ways have rock in \
-             row 2.",
+             hold. The column has to take the 2 rock that it needs in one of 2 ways: in rows 2 \
+             and 6, or in rows 2 and 7. Every other choice makes three in a row. Both ways have \
+             rock in row 2.",
             "So row 2, column 3 is rock.",
         ]
     );
@@ -722,11 +722,167 @@ fn the_choices_for_a_hand_are_told_with_what_is_wrong_with_the_others() {
              many as a column may hold. That rules out R P and S R in rows 4 and 5. The cell in \
              row 8 cannot be paper: if it were, the = sign to row 8, column 3 would ask for \
              paper there as well; but row 8 has no room for two more: it holds paper in 2 cells \
-             and may hold it in 3. The column can take the 3 paper that it needs in 2 ways only: \
-             in rows 2, 4 and 9, or in rows 3, 4 and 9. Every other choice takes a cell that \
-             cannot be paper, does not go with what is left in rows 4 and 5, or makes three in a \
-             row. Both ways have paper in row 9.",
+             and may hold it in 3. The column has to take the 3 paper that it needs in one of 2 \
+             ways: in rows 2, 4 and 9, or in rows 3, 4 and 9. Every other choice takes a cell \
+             that cannot be paper, does not go with what is left in rows 4 and 5, or makes three \
+             in a row. Both ways have paper in row 9.",
             "So row 9, column 2 is paper.",
+        ]
+    );
+}
+
+#[test]
+fn a_choice_that_an_x_sign_forbids_is_named() {
+    assert_eq!(
+        chosen(
+            Line::Col(4),
+            P,
+            "hands=3
+            +-------------------+
+            | .x. .x.x. . . . . |
+            | x =     x x x x   |
+            | .x. . .x.x.x.x.xS |
+            | x     x         x |
+            | .xS . .x. S .x. . |
+            | x           x     |
+            | . . . . SxPx.x.x. |
+            |   x x x x         |
+            | . . P P R S=S .x. |
+            | x x   x           |
+            | .x.x. RxS . .x.x. |
+            |   x     =   x x   |
+            | .x.x.x. S .x.x.x. |
+            |   x           x x |
+            | Px.x.x.x.x. . . R |
+            |   x x x       x x |
+            | .x. PxSxRx. . . . |
+            +-------------------+",
+        ),
+        [
+            "hand-fit (hard)",
+            "Column 5 holds no paper yet and needs it in 3 cells. The cells in rows 1, 2, 3 and \
+             8 cannot be scissors: column 5 already holds scissors in 3 cells, as many as a \
+             column may hold. The column has to take the 3 paper that it needs in one of 3 ways: \
+             in rows 1, 2 and 8, in rows 1, 3 and 8, or in rows 2, 3 and 8. Every other choice \
+             makes three in a row. Paper in rows 1, 2 and 8 would break the x sign between rows \
+             1 and 2, but the step does not need that. All 3 ways have paper in row 8.",
+            "So row 8, column 5 is paper.",
+        ]
+    );
+    // One sign can forbid several choices.
+    assert_eq!(
+        chosen(
+            Line::Col(0),
+            P,
+            "hands=3
+            +-------------------+
+            | . . . . . . . . . |
+            | x                 |
+            | . R R S S R S . . |
+            |                   |
+            | . . . . . . . . . |
+            | =                 |
+            | . . . . . . . . . |
+            |                   |
+            | R . . . . . . . . |
+            |                   |
+            | . . . . . . . . . |
+            |                   |
+            | S . . . . . . . . |
+            |                   |
+            | . . . . . . . . . |
+            |                   |
+            | R . . . . . . . . |
+            +-------------------+",
+        ),
+        [
+            "hand-fit (hard)",
+            "Column 1 holds no paper yet and needs it in 3 cells. A sign ties the empty cells in \
+             rows 3 and 4 together: from top to bottom they are R R, P P or S S. The cell in row \
+             2 cannot be rock: row 2 already holds rock in 3 cells, as many as a row may hold. \
+             It cannot be scissors: row 2 already holds scissors in 3 cells, as many as a row \
+             may hold. The cell in row 3 cannot be rock: if it were, the = sign to row 4, column \
+             1 would ask for rock there as well; but column 1 has no room for two more: it holds \
+             rock in 2 cells and may hold it in 3. That rules out R R in rows 3 and 4. The \
+             column has to take the 3 paper that it needs in one of 3 ways: in rows 1, 2 and 6, \
+             in rows 1, 2 and 8, or in rows 2, 6 and 8. Every other choice leaves out a cell \
+             that can only be paper, does not go with what is left in rows 3 and 4, or makes \
+             three in a row. Paper in rows 1, 2 and 6 or in rows 1, 2 and 8 would break the x \
+             sign between rows 1 and 2, but the step does not need that. None of the 3 ways goes \
+             with P P in rows 3 and 4. That leaves only S S in rows 3 and 4.",
+            "So in column 1, the cells in rows 3 and 4 are scissors.",
+        ]
+    );
+    // Two signs can forbid one each.
+    assert_eq!(
+        chosen(
+            Line::Col(6),
+            P,
+            "hands=3
+            +-------------------+
+            | . . . . . . . . . |
+            |                   |
+            | . . . . . . S . . |
+            |                   |
+            | . . . . . . . . . |
+            |             x     |
+            | . . . . . . . . . |
+            |             x     |
+            | . . . . . . . . . |
+            |                   |
+            | . . . . . . S . . |
+            |                   |
+            | . . . . . . R . . |
+            |                   |
+            | . . . . . . R . . |
+            |                   |
+            | . . . . . . S . . |
+            +-------------------+",
+        ),
+        [
+            "hand-fit (hard)",
+            "Column 7 holds no paper yet and needs it in 3 cells. The cells in rows 1, 3, 4 and \
+             5 cannot be scissors: column 7 already holds scissors in 3 cells, as many as a \
+             column may hold. The column has to take the 3 paper that it needs in one of 3 ways: \
+             in rows 1, 3 and 4, in rows 1, 3 and 5, or in rows 1, 4 and 5. Every other choice \
+             makes three in a row. Paper in rows 1, 3 and 4 would break the x sign between rows \
+             3 and 4, and paper in rows 1, 4 and 5 would break the x sign between rows 4 and 5, \
+             but the step does not need that. All 3 ways have paper in row 1.",
+            "So row 1, column 7 is paper.",
+        ]
+    );
+    // Where the line needs two, the sign joins them.
+    assert_eq!(
+        chosen(
+            Line::Col(4),
+            S,
+            "hands=3
+            +-------------+
+            | .x. . . . . |
+            |         x x |
+            | . R . .<. . |
+            |         v   |
+            | R . . . . R |
+            |             |
+            | . . . S P . |
+            |             |
+            | R . . . R . |
+            |     ^       |
+            | . S S . . . |
+            +-------------+",
+        ),
+        [
+            "hand-fit (hard)",
+            "Column 5 holds no scissors yet and needs it in 2 cells. A sign ties the empty cells \
+             in rows 2 and 3 together: from top to bottom they are R S, P R or S P. The cell in \
+             row 3 cannot be rock: row 3 already holds rock in 2 cells, as many as a row may \
+             hold. That rules out P R in rows 2 and 3. The cell in row 6 cannot be scissors: row \
+             6 already holds scissors in 2 cells, as many as a row may hold. The column has to \
+             take the 2 scissors that it needs in one of 2 ways: in rows 1 and 2, or in rows 1 \
+             and 3. Every other choice takes a cell that cannot be scissors, or does not go with \
+             what is left in rows 2 and 3. Scissors in rows 1 and 2 would break the x sign \
+             between them, but the step does not need that. Both ways have scissors in row 1.",
+            "So row 1, column 5 is scissors.",
         ]
     );
 }
@@ -757,9 +913,9 @@ fn what_the_choices_agree_on_is_told() {
             "Row 1 holds no paper yet and needs it in 2 cells. Signs tie the empty cells in \
              columns 4 to 6 together: from left to right they are R S P, P R S or S P R. The \
              cell in column 6 cannot be rock: column 6 already holds rock in 2 cells, as many as \
-             a column may hold. That rules out S P R in columns 4 to 6. The row can take the 2 \
-             paper that it needs in 2 ways only: in columns 3 and 4, or in columns 3 and 6. No \
-             other choice goes with what is left in columns 4 to 6. Both ways have paper in \
+             a column may hold. That rules out S P R in columns 4 to 6. The row has to take the \
+             2 paper that it needs in one of 2 ways: in columns 3 and 4, or in columns 3 and 6. \
+             No other choice goes with what is left in columns 4 to 6. Both ways have paper in \
              column 3.",
             "So row 1, column 3 is paper.",
         ]
@@ -787,9 +943,9 @@ fn what_the_choices_agree_on_is_told() {
             "hand-fit (hard)",
             "Column 5 holds no scissors yet and needs it in 2 cells. Signs tie the empty cells \
              in rows 3 to 5 together: from top to bottom they are R P S, P S R or S R P. The \
-             column can take the 2 scissors that it needs in 3 ways only: in rows 3 and 6, in \
-             rows 4 and 6, or in rows 5 and 6. No other choice goes with what is left in rows 3 \
-             to 5. All of these ways have scissors in row 6.",
+             column has to take the 2 scissors that it needs in one of 3 ways: in rows 3 and 6, \
+             in rows 4 and 6, or in rows 5 and 6. No other choice goes with what is left in rows \
+             3 to 5. All 3 ways have scissors in row 6.",
             "So row 6, column 5 is scissors.",
         ]
     );
@@ -816,9 +972,9 @@ fn what_the_choices_agree_on_is_told() {
             "hand-fit (hard)",
             "Column 5 holds rock in 1 cell and needs it in 1 more. Signs tie the empty cells in \
              rows 3 to 5 together: from top to bottom they are R P S, P S R or S R P. The column \
-             can take the one rock that it needs in 3 ways only: in row 3, in row 4, or in row \
-             5. No other choice goes with what is left in rows 3 to 5. None of these ways has \
-             rock in row 6.",
+             has to take the one rock that it needs in one of 3 ways: in row 3, in row 4, or in \
+             row 5. No other choice goes with what is left in rows 3 to 5. None of the 3 ways \
+             has rock in row 6.",
             "So row 6, column 5 cannot be rock.",
             "In the notes, write PS (paper or scissors) for row 6, column 5.",
         ]
@@ -883,10 +1039,10 @@ fn a_step_that_fills_cells_and_rules_hands_out_says_both() {
             "Column 5 holds paper in 1 cell and needs it in 1 more. Signs tie the empty cells in \
              rows 1 to 3 together: from top to bottom they are R P S, P S R or S R P. The cell \
              in row 4 cannot be rock: row 4 already holds rock in 2 cells, as many as a row may \
-             hold. The column can take the one paper that it needs in 3 ways only: in row 1, in \
-             row 2, or in row 3. No other choice goes with what is left in rows 1 to 3. None of \
-             these ways has paper in row 4 or 6. That leaves only scissors for the cell in row \
-             4.",
+             hold. The column has to take the one paper that it needs in one of 3 ways: in row \
+             1, in row 2, or in row 3. No other choice goes with what is left in rows 1 to 3. \
+             None of the 3 ways has paper in row 4 or 6. That leaves only scissors for the cell \
+             in row 4.",
             "So in column 5, the cell in row 4 is scissors, and the cell in row 6 cannot be \
              paper.",
             "In the notes, write RS (rock or scissors) for row 6, column 5.",

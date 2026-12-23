@@ -64,6 +64,7 @@ impl Places {
 /// | `{group}` | neighbours: `column 3`, `columns 3 and 4`, `columns 3 to 5` |
 /// | `{cells}` | `the cell in column 3`, `the cells in columns 3 and 5` |
 /// | `{hand}` | `rock`, `paper`, `scissors` |
+/// | `{Hand}` | `Rock`, `Paper`, `Scissors` |
 /// | `{count}` | `2` |
 /// | `{count cells}` | `1 cell`, `2 cells` |
 /// | `{count more cells}` | `1 more cell`, `2 more cells` |
@@ -165,6 +166,11 @@ fn word<'t>(name: &str, text: &'t str) -> Option<(Word<'t>, &'t str)> {
         "hand" => Hand::ALL.into_iter().find_map(|hand| {
             let rest = text.strip_prefix(NAMES[hand.index()])?;
             Some((Word::Hand(hand), rest))
+        }),
+        "Hand" => Hand::ALL.into_iter().find_map(|hand| {
+            let (first, name) = NAMES[hand.index()].split_at(1);
+            let rest = text.strip_prefix(&first.to_uppercase())?;
+            Some((Word::Hand(hand), rest.strip_prefix(name)?))
         }),
         "count" => {
             let (count, rest) = number(text)?;

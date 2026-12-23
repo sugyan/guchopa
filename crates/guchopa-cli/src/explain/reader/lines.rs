@@ -7,7 +7,7 @@
 //! list of a text has to be the whole list, and every number the one that is
 //! counted here.
 
-use guchopa_core::{Cell, Hand, Line};
+use guchopa_core::{Cell, Hand, Line, Sign};
 use guchopa_solver::logic::Action;
 
 use super::words::{Places, Word};
@@ -50,6 +50,8 @@ pub(super) struct Tally {
     /// Whether the text has said what is wrong with the other choices, if there
     /// are any.
     others: bool,
+    /// The choices of the list of which it has said that an `x` sign forbids them.
+    forbidden: Vec<Vec<Cell>>,
     /// Whether the text speaks of the ways of groups.
     counts: bool,
     /// Whether everything that is out from the start was told when the text began
@@ -520,13 +522,14 @@ impl Page<'_> {
         self.claim(known == brought && how == bound, text)
     }
 
-    /// The choices of cells for a hand, and what they rule out.
+    /// The choices of cells for a hand: one of them holds, and which of them can
+    /// is left open.
     pub(super) fn choices(&mut self, text: &str) -> Read<bool> {
         let forms = [
-            "The {noun} can take the one {hand} that it needs in one way only: ",
-            "The {noun} can take the one {hand} that it needs in {count} ways only: ",
-            "The {noun} can take the {count} {hand} that it needs in one way only: ",
-            "The {noun} can take the {count} {hand} that it needs in {count} ways only: ",
+            "The {noun} has to take the one {hand} that it needs in one of {count} ways: ",
+            "The {noun} has to take the {count} {hand} that it needs in one of {count} ways: ",
+            "The {noun} has to take the one {hand} that it needs ",
+            "The {noun} has to take the {count} {hand} that it needs ",
         ];
         for (kind, form) in forms.into_iter().enumerate() {
             let Some((words, mut rest)) = self.start(form, text) else {
@@ -545,13 +548,10 @@ impl Page<'_> {
                 Word::Count(count) => Some(*count),
                 _ => None,
             });
-            let cells = if kind < 2 { Some(1) } else { counts.next() };
-            let ways = if kind % 2 == 0 {
-                Some(1)
-            } else {
-                counts.next()
-            };
-            self.claim(cells == Some(need) && (kind < 2) == (need == 1), text)?;
+            let (one_hand, one_way) = (kind % 2 == 0, kind >= 2);
+            let cells = if one_hand { Some(1) } else { counts.next() };
+            let ways = if one_way { Some(1) } else { counts.next() };
+            self.claim(cells == Some(need) && one_hand == (need == 1), text)?;
 
             let mut listed = Vec::new();
             loop {
@@ -569,11 +569,16 @@ impl Page<'_> {
                 rest = next.ok_or(text)?;
             }
             self.claim(ways == Some(listed.len()), text)?;
-            self.claim((kind % 2 == 0) == (listed.len() == 1), text)?;
+            self.claim(one_way == (listed.len() == 1), text)?;
             let mut fits = self.every_choice(line, need);
             let count = fits.len();
             fits.retain(|cells| !self.faults(line, hand, cells).are_there());
             self.claim(listed == fits, text)?;
+            if let Some(solution) = self.solution {
+                let mut chosen = self.empty_cells(line);
+                chosen.retain(|&cell| solution.get(cell) == hand);
+                self.claim(listed.contains(&chosen), text)?;
+            }
             self.tally.others = fits.len() == count;
             self.tally.fits = fits;
             return Ok(true);
@@ -653,9 +658,9 @@ impl Page<'_> {
             ),
             (
                 3,
-                "None of these ways goes with ",
-                "None of these ways has ",
-                "All of these ways have ",
+                "None of the 3 ways goes with ",
+                "None of the 3 ways has ",
+                "All 3 ways have ",
             ),
         ];
         for (number, goes, never, always) in quantities {
@@ -671,7 +676,7 @@ impl Page<'_> {
             let words = self.form(form, rest).ok_or(text)?;
             let (hand, _) = self.wanted.ok_or(text)?;
             let fits = self.tally.fits.clone();
-            self.claim(self.tally.others && fits.len().min(3) == number, text)?;
+            self.claim(self.tally.others && fits.len() == number, text)?;
             match &words[..] {
                 [Word::Ways(ways), Word::Places(places)] => {
                     let at = self.group(places, text)?;
@@ -705,6 +710,67 @@ impl Page<'_> {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// The choices of the list that an `x` sign of the line forbids, each with a
+    /// sign that it breaks.
+    pub(super) fn forbidden_choices(&mut self, text: &str) -> Read<bool> {
+        let Some(told) = text.strip_suffix(", but the step does not need that") else {
+            return Ok(false);
+        };
+        let line = self.along(text)?;
+        let (hand, need) = self.wanted.ok_or(text)?;
+        let (mut form, mut rest) = ("{Hand} in {places}", told);
+        loop {
+            let (mut words, mut after) = self.start(form, rest).ok_or(text)?;
+            self.claim(words.first() == Some(&Word::Hand(hand)), text)?;
+            let mut choices = Vec::new();
+            loop {
+                let Some(Word::Places(places)) = words.last() else {
+                    return Err(text.to_owned());
+                };
+                choices.push(places.in_line(line).ok_or(text)?);
+                let next = after.strip_prefix(" or in ");
+                let next = next.or_else(|| after.strip_prefix(", in "));
+                match next.and_then(|next| self.start("{places}", next)) {
+                    Some(more) => (words, after) = more,
+                    None => break,
+                }
+            }
+            let them = self.start(" would break the x sign between them", after);
+            let (ends, next) = if let Some((_, next)) = them {
+                self.claim(choices.len() == 1 && need == 2, text)?;
+                (choices[0].clone(), next)
+            } else {
+                let form = " would break the x sign between {places}";
+                let (words, next) = self.start(form, after).ok_or(text)?;
+                let [Word::Places(ends)] = &words[..] else {
+                    return Err(text.to_owned());
+                };
+                self.claim(need > 2, text)?;
+                (ends.in_line(line).ok_or(text)?, next)
+            };
+            let [one, other] = ends[..] else {
+                return Err(format!("a sign joins two cells: {text}"));
+            };
+            self.claim(self.differ(one, other), text)?;
+            for cells in choices {
+                let breaks = cells.contains(&one) && cells.contains(&other);
+                let again = self.tally.forbidden.contains(&cells);
+                self.claim(breaks && self.tally.fits.contains(&cells) && !again, text)?;
+                self.tally.forbidden.push(cells);
+            }
+            if next.is_empty() {
+                return Ok(true);
+            }
+            (form, rest) = ("{hand} in {places}", after_comma(next).ok_or(text)?);
+        }
+    }
+
+    /// Whether an `x` sign joins two cells.
+    fn differ(&self, one: Cell, other: Cell) -> bool {
+        let sign = self.sign_between(one, other);
+        sign.is_some_and(|(_, sign)| sign == Sign::Differ)
     }
 
     /// The numbers of the groups that a sentence names one after the other, the
@@ -853,6 +919,12 @@ impl Page<'_> {
     pub(super) fn settle(&mut self, choices: bool) -> Read<()> {
         self.claim(self.tally.fits.is_empty() != choices, "how it is found out")?;
         self.claim(self.tally.others == choices, "the other choices")?;
+        // A choice that everybody sees to be impossible is named.
+        for cells in self.tally.fits.clone() {
+            let breaks = cells.windows(2).any(|pair| self.differ(pair[0], pair[1]));
+            let told = self.tally.forbidden.contains(&cells);
+            self.claim(breaks == told, "the choices that an x sign forbids")?;
+        }
         let wanted = self.wanted.map(|(hand, _)| hand);
         for group in &self.tally.groups {
             let of = |state| group.ways.iter().filter(move |way| way.state == state);
