@@ -61,16 +61,27 @@ export function shownButtons(page: Page, selector = ".guchopa-button"): Promise<
 }
 
 /**
- * Expects the buttons under the board in one row, each of them large enough
- * for a finger and with its whole label inside, a little away from its edge.
+ * Expects the buttons that match a selector in one row, each of them large
+ * enough for a finger and with its whole label inside, a little away from its
+ * edge.
  */
-export async function expectOneRow(page: Page) {
-  const buttons = await shownButtons(page, ".guchopa-controls .guchopa-button");
-  expect(buttons).toHaveLength(5);
-  expect(new Set(buttons.map(({ top }) => top)).size, "rows of buttons").toBe(1);
+export async function expectRow(page: Page, selector: string, count: number) {
+  const buttons = await shownButtons(page, selector);
+  expect(buttons).toHaveLength(count);
+  expect(new Set(buttons.map(({ top }) => top)).size, `rows of ${selector}`).toBe(1);
   for (const { name, side, space, hidden } of buttons) {
     expect(side, `the shorter side of ${name}`).toBeGreaterThanOrEqual(44);
     expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
     expect(hidden, `what ${name} does not show of its label`).toBe(0);
   }
+}
+
+/** Expects the buttons under the board in one row, as `expectRow` does. */
+export async function expectOneRow(page: Page) {
+  await expectRow(page, ".guchopa-controls .guchopa-button", 5);
+}
+
+/** How far the page is higher than the window, in pixels. */
+export function excess(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
 }

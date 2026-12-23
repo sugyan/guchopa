@@ -128,13 +128,18 @@ is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `in
   reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
-  solves puzzles of the two-hand game by their hints alone and by the keyboard alone, takes a puzzle
-  of the three-hand game from the form with its first hint, and blocks the `.wasm` file to see the
-  app report it and recover. It also lets the module of the first worker throw like a trap, to see
-  that one hint fail and the next one come from a new worker. A few tests need a puzzle that only
-  some seeds give: a rating that cannot be asked for, a game with a hint of
-  each of the two techniques that are explained in stages, and a board whose hint is a chain of
-  more than 12 deductions. `contract.ts` names those seeds with the version of the generator
+  solves puzzles of the two-hand game by their hints alone and by the keyboard alone, and blocks the
+  `.wasm` file to see the app report it and recover. It also lets the module of the first worker
+  throw like a trap, to see that one hint fail and the next one come from a new worker.
+  `three-hands.spec.ts` does the same for the other game: a puzzle of every size and style from the
+  form, whole games by touch with the palette and with notes, by hints alone with and without
+  automatic candidates, and by the keyboard alone, the way from one game to the other and back, and
+  the room on the page. It also holds the hint panel of both games to its place from frame to frame.
+  `hints.ts` reads the panel for both files and expects the board to change as the last frame of a
+  hint says. A few tests need a puzzle that only some seeds give: a rating that cannot be asked for,
+  a game with a hint of each of the two techniques that are explained in stages, a board whose hint
+  is a chain of more than 12 deductions, three-hand games with few hints, and one with a hint that is
+  much longer than its room. `contract.ts` names those seeds with the version of the generator
   that they were found with, and says how to find others.
 - `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
   older than the Rust sources, which `scripts/wasm-state.js` finds out, and

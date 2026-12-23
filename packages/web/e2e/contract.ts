@@ -15,6 +15,7 @@ import type {
   GenerateResult,
   Hand,
   Puzzle,
+  Rules,
   Sign,
   SizeInfo,
   Style,
@@ -42,6 +43,22 @@ function answered(name: string, method: string): Required<Entry> {
 
 /** The names of the hands as the board reads them out. */
 export const HAND_NAMES = ["rock", "paper", "scissors"] as const;
+
+/** The names of the difficulties in the form, on the badge and under the player. */
+export const TIER_NAMES: Record<Difficulty, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+  expert: "Expert",
+  master: "Master",
+};
+
+/** The names of the clue styles in the form and under the player. */
+export const STYLE_NAMES: Record<Style, string> = {
+  mixed: "Mixed",
+  "sign-heavy": "Mostly signs",
+  classic: "Hands only",
+};
 
 /** A puzzle of the contract file. */
 export interface Generated {
@@ -151,6 +168,28 @@ const FOUND = {
       seed: "1",
     },
   },
+  /**
+   * Games of the three-hand game that the tests win by hints alone, one of
+   * every size. Among the expert puzzles with mixed clues of the seeds from 0
+   * to 60 these take the fewest frames, 84 for 27 hints and 184 for 62. Both
+   * come to steps that rule hands out, to a `line-count` and to a what-if.
+   */
+  hinted: [
+    { rules: { hands: 3 }, size: 6, difficulty: "expert", style: "mixed", seed: "1" },
+    { rules: { hands: 3 }, size: 9, difficulty: "expert", style: "mixed", seed: "39" },
+  ],
+  /**
+   * A three-hand game whose hint after `followed` others has a frame that is
+   * much longer than the room under the board of a phone, and frames of a few
+   * lines around it. Found among the same puzzles: the seed 59 comes to a
+   * what-if whose last deduction needs 489 pixels in the font of the system,
+   * where a window of 360 by 740 has room for about 300. Frames of up to 550
+   * pixels are known, all of them deeper in a game.
+   */
+  long: {
+    request: { rules: { hands: 3 }, size: 6, difficulty: "expert", style: "mixed", seed: "59" },
+    followed: 3,
+  },
 } as const satisfies {
   generatorVersion: number;
   unlisted: readonly { request: GenerateRequest; rating: Difficulty }[];
@@ -161,6 +200,8 @@ const FOUND = {
     placed: { cell: Cell; hand: Hand };
   };
   staged: Record<Extract<Technique, "last-pair" | "group-count">, GenerateRequest>;
+  hinted: readonly GenerateRequest[];
+  long: { request: GenerateRequest; followed: number };
 };
 
 /** The puzzles that the tests know by their seeds, for the generator that they were found with. */
@@ -185,10 +226,10 @@ export function engineInfo(): EngineInfo {
   return answered("info", "info").result as EngineInfo;
 }
 
-/** The sizes of the two-hand game that the engine offers, in its order. */
-export function offeredSizes(): SizeInfo[] {
-  const game = engineInfo().games.find(({ rules }) => rules.hands === 2);
-  if (game === undefined) throw new Error("the engine offers no two-hand game");
+/** The sizes of a game that the engine offers, in its order; those of the two-hand game unless stated. */
+export function offeredSizes(hands: Rules["hands"] = 2): SizeInfo[] {
+  const game = engineInfo().games.find(({ rules }) => rules.hands === hands);
+  if (game === undefined) throw new Error(`the engine offers no game with ${hands} hands`);
   return game.sizes;
 }
 

@@ -5,8 +5,8 @@
  * a page whose engine cannot be loaded says so and recovers, and a solved
  * board moves nothing on the page.
  */
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import type { Difficulty, Style } from "../../player/src/engine/types.js";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import type { Difficulty } from "../../player/src/engine/types.js";
 import { defaultMessages } from "../../player/src/messages.js";
 import {
   allGenerated,
@@ -24,31 +24,20 @@ import {
   signMarks,
   solvedNames,
   startSettings,
+  STYLE_NAMES,
+  TIER_NAMES,
   typeFromCorner,
   typeSolution,
   whatIfDifficulties,
   type Generated,
 } from "./contract.js";
-import { expectOneRow, LAYOUT, overflow, shownButtons } from "./layout.js";
+import { boardMarks, followHints, hintPanel, kindsOf } from "./hints.js";
+import { excess, expectOneRow, LAYOUT, overflow, shownButtons } from "./layout.js";
 
 const puzzles = allGenerated();
-/** The puzzles of the two-hand game, in which every hint fills a cell. */
+/** Those of the two-hand game; `three-hands.spec.ts` plays the others. */
 const twoHandPuzzles = puzzles.filter(({ puzzle }) => puzzle.rules.hands === 2);
 const small = generated("generate-with-defaults");
-
-const TIER_NAMES: Record<Difficulty, string> = {
-  easy: "Easy",
-  medium: "Medium",
-  hard: "Hard",
-  expert: "Expert",
-  master: "Master",
-};
-
-const STYLE_NAMES: Record<Style, string> = {
-  mixed: "Mixed",
-  "sign-heavy": "Mostly signs",
-  classic: "Hands only",
-};
 
 /** The first two-hand puzzle of the contract file with one of the given ratings. */
 function rated(difficulties: readonly Difficulty[], what: string): Generated {
@@ -76,94 +65,6 @@ test.describe("a puzzle of the contract file", () => {
     });
   }
 });
-
-/** A frame of a hint as the panel shows it. */
-interface ShownFrame {
-  kind: string;
-  title: string;
-}
-
-/** The panel with the hint on show. */
-function hintPanel(page: Page): Locator {
-  return page.getByRole("region", { name: "Hint" });
-}
-
-/** What the board marks while a frame of a hint is on show, in numbers. */
-async function boardMarks(page: Page) {
-  const count = (selector: string) => page.locator(selector).count();
-  return {
-    /** The hands of the frame that are not on the board yet. */
-    ghosts: await count(".guchopa-hand[data-ghost]"),
-    /** The cells that the frame is about to fill. */
-    targets: await count(".guchopa-cell[data-highlight='target']"),
-    /** The cells that break a rule. */
-    broken: await count(".guchopa-cell[data-conflict]"),
-    /** The outlines around groups of cells. */
-    groups: await count(".guchopa-group"),
-  };
-}
-
-/**
- * The frames of the hint on show, stepping through all of them to the last.
- * `look` sees the page with every frame.
- */
-async function stepThrough(
-  page: Page,
-  look?: (frame: ShownFrame, at: number) => Promise<void>,
-): Promise<ShownFrame[]> {
-  const panel = hintPanel(page);
-  const shown = panel.locator(".guchopa-hint-frame");
-  const progress = await panel.getByText(/^Step 1 of \d+$/).innerText();
-  const count = Number(progress.replace("Step 1 of ", ""));
-  const frames: ShownFrame[] = [];
-  for (let at = 1; at <= count; at += 1) {
-    await expect(panel).toContainText(`Step ${at} of ${count}`);
-    await expect(shown.locator(".guchopa-hint-title")).not.toBeEmpty();
-    const frame = {
-      kind: (await shown.getAttribute("data-kind")) ?? "",
-      title: await shown.locator(".guchopa-hint-title").innerText(),
-    };
-    frames.push(frame);
-    await look?.(frame, at);
-    // Only the last frame offers the step.
-    await expect(panel.getByRole("button", { name: "Apply" })).toHaveCount(at === count ? 1 : 0);
-    if (at < count) await panel.getByRole("button", { name: "Next" }).click();
-  }
-  return frames;
-}
-
-function kindsOf(frames: readonly ShownFrame[]): string[] {
-  return frames.map(({ kind }) => kind);
-}
-
-/**
- * Solves the puzzle on show with nothing but its hints: Hint, through all
- * frames, Apply, until the board is solved. Returns the frames of every
- * hint.
- */
-async function followHints(
-  page: Page,
-  look?: (frame: ShownFrame, at: number) => Promise<void>,
-): Promise<ShownFrame[][]> {
-  const panel = hintPanel(page);
-  const hints: ShownFrame[][] = [];
-  // Every hint fills a cell, so there are no more hints than empty cells.
-  const most = await page.getByRole("gridcell", { name: /, empty/ }).count();
-  while (!(await page.getByText("Solved!").isVisible())) {
-    expect(hints.length).toBeLessThan(most);
-    const before = await page.getByRole("gridcell", { name: /, empty/ }).count();
-    await page.getByRole("button", { name: "Hint" }).click();
-    await expect(panel).toBeVisible();
-    hints.push(await stepThrough(page, look));
-    // The last frame shows what the step places; applying it fills those cells.
-    const { ghosts } = await boardMarks(page);
-    expect(ghosts).toBeGreaterThan(0);
-    await panel.getByRole("button", { name: "Apply" }).click();
-    await expect(panel).toBeHidden();
-    await expect(page.getByRole("gridcell", { name: /, empty/ })).toHaveCount(before - ghosts);
-  }
-  return hints;
-}
 
 test.describe("the hints of the engine", () => {
   // A whole game through the hint panel is hundreds of clicks, each of which
@@ -235,10 +136,12 @@ test.describe("the hints of the engine", () => {
 
       const { name } = defaultMessages.hints.technique[technique];
       const seen: Awaited<ReturnType<typeof boardMarks>>[][] = [];
-      const hints = await followHints(page, async ({ title }, at) => {
-        if (title !== name) return;
-        if (at === 1) seen.push([]);
-        seen.at(-1)?.push(await boardMarks(page));
+      const hints = await followHints(page, {
+        look: async ({ title }, at) => {
+          if (title !== name) return;
+          if (at === 1) seen.push([]);
+          seen.at(-1)?.push(await boardMarks(page));
+        },
       });
 
       const staged = hints.filter(([nudge]) => nudge?.title === name);
@@ -335,34 +238,6 @@ test.describe("the hints of the engine", () => {
     expect(hints.length).toBeGreaterThan(0);
     await expect(page.getByText("Solved!")).toBeVisible();
     await expect(page.getByText(new RegExp(`^With ${hints.length + 1} hints\\.$`))).toBeVisible();
-    expect(problems).toEqual([]);
-  });
-});
-
-test.describe("the game with three hands", () => {
-  test("is offered by the form, and its puzzle has a hint that can be applied", async ({
-    page,
-  }) => {
-    const problems = consoleProblems(page);
-    await page.goto("./");
-    const form = page.getByRole("form", { name: "New puzzle" });
-    await expect(form.getByRole("radio", { name: "Rock and paper" })).toBeChecked();
-    await form.getByRole("radio", { name: "Rock, paper and scissors" }).check();
-    await form.getByRole("button", { name: "Generate" }).click();
-    await expect(page.getByRole("grid")).toBeVisible();
-    expect(new URL(page.url()).searchParams.get("hands")).toBe("3");
-
-    // The form starts with an easy puzzle, all of whose steps fill cells.
-    const empty = page.getByRole("gridcell", { name: /, empty/ });
-    const before = await empty.count();
-    await page.getByRole("button", { name: "Hint" }).click();
-    const frames = await stepThrough(page);
-    expect(frames[0]?.kind).toBe("nudge");
-    expect(frames.length).toBeGreaterThan(1);
-    const { ghosts } = await boardMarks(page);
-    expect(ghosts).toBeGreaterThan(0);
-    await hintPanel(page).getByRole("button", { name: "Apply" }).click();
-    await expect(empty).toHaveCount(before - ghosts);
     expect(problems).toEqual([]);
   });
 });
@@ -581,9 +456,7 @@ test.describe("an engine that cannot be loaded", () => {
   });
 
   test.describe("after it had worked, on a phone", { tag: LAYOUT }, () => {
-    // High enough for the whole form with the choice between the games: the
-    // test is about what stays in its place.
-    test.use({ viewport: { width: 360, height: 844 } });
+    test.use({ viewport: { width: 360, height: 740 } });
 
     test("fails one request above a button that stays in view, and serves the next", async ({
       page,
@@ -625,9 +498,7 @@ test.describe("an engine that cannot be loaded", () => {
       // The message has the place of the help text: nothing moved, nothing is cut off.
       await expect(alert).toBeInViewport({ ratio: 1 });
       expect(await generate.boundingBox()).toEqual(place);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
-      ).toBe(0);
+      expect(await excess(page)).toBe(0);
 
       // The engine that could not take the place of the stopped one is replaced in its turn.
       await page.unroute(/\.wasm(\?.*)?$/);
@@ -743,9 +614,7 @@ test.describe("a solved board", { tag: LAYOUT }, () => {
         const next = page.getByRole("button", { name: "New puzzle" }).last();
         await expect(next).toBeInViewport({ ratio: 1 });
         expect((await next.boundingBox())?.y).toBeGreaterThan(before[0]?.y ?? Infinity);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
-        ).toBe(0);
+        expect(await excess(page)).toBe(0);
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
       });
     });
