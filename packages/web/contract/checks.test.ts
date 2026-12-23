@@ -5,23 +5,40 @@
  * and to object to a copy that is wrong in the one way it looks for. A
  * check that never objects would let every game pass.
  */
-import type { Step } from "guchopa-player";
+import type {
+  Cell,
+  Edge,
+  Excluded,
+  Exclusion,
+  Hand,
+  Line,
+  Puzzle,
+  Reason,
+  Step,
+} from "guchopa-player";
 import { describe, expect, it } from "vitest";
 import { answered } from "./fixture.js";
+import { techniquesOf } from "./ladder.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
 import { strays } from "./places.js";
 
-const ladder = loadEngine()
-  .info()
-  .techniques.map(({ technique }) => technique);
+const info = loadEngine().info();
 
-/** The two-hand steps of the contract file with the size of their boards. */
+/** What the check of the order asks about the board of a step. */
+type Setting = Pick<Puzzle, "rules" | "size">;
+
+/** The steps of the contract file with the game and the size of their boards. */
 const steps = answered("hint").flatMap(([name, { params, result }]) =>
-  result.kind === "step" && params.puzzle.rules.hands === 2
-    ? [{ name, size: params.puzzle.size, step: result.step }]
+  result.kind === "step"
+    ? [{ name, size: params.puzzle.size, rules: params.puzzle.rules, step: result.step }]
     : [],
 );
+
+/** What is out of order in a step of either game. */
+function flawsOf(step: Step, setting: Setting): string[] {
+  return orderFlaws(step, setting, techniquesOf(info, setting.rules));
+}
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -46,44 +63,51 @@ function reversals(step: Step): { name: string; step: Step }[] {
   });
 }
 
-/** Whether a chain has an order that shows: two of its moves differ in their round. */
-function hasRounds(step: Step): boolean {
-  return (
-    step.reason.kind === "what-if" && new Set(step.reason.chain.map(({ round }) => round)).size > 1
-  );
+/**
+ * Whether the order of a chain shows wherever two of its moves change places.
+ * That of the three-hand game does. With two hands the contract leaves a part
+ * of the order inside a round to the solver, so two moves have to differ in
+ * their round.
+ */
+function hasOrder({ reason }: Step, { rules }: Setting): boolean {
+  if (reason.kind !== "what-if") return false;
+  return rules.hands === 3 || new Set(reason.chain.map(({ round }) => round)).size > 1;
 }
 
 describe("the check of the order inside a step", () => {
-  it("has steps of every technique to work on", () => {
-    expect(new Set(steps.map(({ step }) => step.technique))).toEqual(new Set(ladder));
+  it.each(info.games)("has steps of every technique with $rules.hands hands", ({ rules }) => {
+    const own = steps.filter((item) => item.rules.hands === rules.hands);
+    expect(new Set(own.map(({ step }) => step.technique))).toEqual(
+      new Set(techniquesOf(info, rules)),
+    );
   });
 
-  it.each(steps)("accepts $name", ({ step, size }) => {
-    expect(orderFlaws(step, ladder, size)).toEqual([]);
+  it.each(steps)("accepts $name", ({ step, ...setting }) => {
+    expect(flawsOf(step, setting)).toEqual([]);
   });
 
   it("objects to every list that is turned around", () => {
-    const turned = steps.flatMap(({ name, step, size }) =>
+    const turned = steps.flatMap(({ name, step, ...setting }) =>
       reversals(step)
-        // The moves of one round keep an order that only shows between some of them.
-        .filter((reversal) => reversal.name !== "chain" || hasRounds(step))
-        .map((reversal) => ({ name: `${name}: ${reversal.name}`, step: reversal.step, size })),
+        .filter((reversal) => reversal.name !== "chain" || hasOrder(step, setting))
+        .map((reversal) => ({ name: `${name}: ${reversal.name}`, step: reversal.step, setting })),
     );
     expect(turned.length).toBeGreaterThan(0);
-    const missed = turned.filter(({ step, size }) => orderFlaws(step, ladder, size).length === 0);
+    const missed = turned.filter(({ step, setting }) => flawsOf(step, setting).length === 0);
     expect(missed.map(({ name }) => name)).toEqual([]);
   });
 
   it("objects to pairs and blocks that do not ascend along the line", () => {
     // Made by hand: the check reads the order of a step and not the board.
     const line = { row: 0 };
+    const rules = { hands: 2 } as const;
     const edge = (col: number) => ({ row: 0, col, dir: "right" as const });
     const pairs: Step = {
       technique: "cross-pair-count",
       actions: [{ kind: "place", cell: { row: 0, col: 4 }, hand: 1 }],
       reason: { kind: "cross-pair-count", line, pairs: [edge(2), edge(0)], hand: 0, cells: [] },
     };
-    expect(orderFlaws(pairs, ladder, 6)).toEqual([
+    expect(flawsOf(pairs, { rules, size: 6 })).toEqual([
       "the pairs of a cross-pair-count do not ascend along the line",
     ]);
     const blocks: Step = {
@@ -98,7 +122,7 @@ describe("the check of the order inside a step", () => {
         cells: [],
       },
     };
-    expect(orderFlaws(blocks, ladder, 10)).toEqual([
+    expect(flawsOf(blocks, { rules, size: 10 })).toEqual([
       "the blocks of a balanced-block do not ascend along the line",
     ]);
   });
@@ -109,7 +133,99 @@ describe("the check of the order inside a step", () => {
     const [action] = found.step.actions;
     if (action === undefined) throw new Error("the what-if has no action");
     const doubled = { ...found.step, actions: [action, action] };
-    expect(orderFlaws(doubled, ladder, found.size)).toEqual(["a what-if does not have one action"]);
+    expect(flawsOf(doubled, found)).toEqual(["a what-if does not have one action"]);
+  });
+});
+
+describe("the check of the order inside a round of a chain with three hands", () => {
+  // Made by hand as well: these deductions belong to no board.
+  const edge = (row: number, col: number, dir: Edge["dir"]): Edge => ({ row, col, dir });
+  const cell = (row: number, col: number) => ({ row, col });
+  const sign = (at: Edge): Reason => ({
+    kind: "sign",
+    edge: at,
+    sign: "same",
+    from: cell(at.row, at.col),
+    hand: 0,
+  });
+  const full: Exclusion = { kind: "quota", line: { row: 1 }, cells: [cell(1, 0), cell(1, 1)] };
+  const linked: Exclusion = {
+    kind: "linked",
+    edge: edge(4, 0, "right"),
+    via: cell(4, 1),
+    hand: 0,
+    why: full,
+  };
+  const out = (at: Cell, hand: Hand, why: Exclusion): Excluded => ({ cell: at, hand, why });
+  const lastHand = (row: number, col: number, why: Exclusion = full): Reason => ({
+    kind: "last-hand",
+    cell: cell(row, col),
+    hand: 2,
+    excluded: [out(cell(row, col), 0, full), out(cell(row, col), 1, why)],
+  });
+  const lastPlace = (line: Line, hand: Hand, why: Exclusion = full): Reason => ({
+    kind: "last-place",
+    line,
+    hand,
+    cells: [],
+    blocked: [out(cell(4, 4), hand, why)],
+  });
+  /** Deductions of one round in the order that the contract gives them. */
+  const ordered: Reason[] = [
+    // By line, the rows first, and by the place in the line.
+    sign(edge(2, 3, "right")),
+    sign(edge(4, 0, "right")),
+    sign(edge(4, 2, "right")),
+    sign(edge(0, 1, "down")),
+    // By cell, row by row.
+    lastHand(0, 5),
+    lastHand(3, 1),
+    // By line, the rows first, and then by hand.
+    lastPlace({ row: 0 }, 1),
+    lastPlace({ row: 0 }, 2),
+    lastPlace({ row: 5 }, 0),
+    lastPlace({ col: 0 }, 0),
+    // The same two techniques with a look through a sign.
+    lastHand(0, 0, linked),
+    lastHand(0, 1, { kind: "pair-quota", edge: edge(0, 1, "down"), line: { col: 1 }, cells: [] }),
+    lastPlace({ row: 0 }, 0, linked),
+    lastPlace({ col: 3 }, 0, { kind: "pair-capped", edge: edge(4, 3, "right"), cap: cell(4, 5) }),
+  ];
+  const chainOf = (reasons: readonly Reason[]): Step => ({
+    technique: "what-if-long",
+    actions: [{ kind: "eliminate", cell: cell(5, 5), hand: 0 }],
+    reason: {
+      kind: "what-if",
+      cell: cell(5, 5),
+      assumed: 0,
+      chain: reasons.map((reason) => ({
+        round: 1,
+        action: { kind: "place", cell: cell(0, 0), hand: 0 },
+        reason,
+      })),
+      contradiction: { kind: "conflict", cell: cell(0, 0) },
+    },
+  });
+  const board = { rules: { hands: 3 }, size: 6 } as const;
+
+  it("accepts the order of the contract", () => {
+    expect(flawsOf(chainOf(ordered), board)).toEqual([]);
+  });
+
+  it("objects to any two neighbours that change places", () => {
+    ordered.slice(1).forEach((later, index) => {
+      const earlier = ordered[index];
+      if (earlier === undefined) throw new Error("there is no earlier deduction");
+      const swapped = [...ordered.slice(0, index), later, earlier, ...ordered.slice(index + 2)];
+      expect(flawsOf(chainOf(swapped), board), `${index}`).not.toEqual([]);
+    });
+  });
+
+  it("objects to a deduction that comes back after another one", () => {
+    const [first, second] = ordered;
+    if (first === undefined || second === undefined) throw new Error("there are no deductions");
+    expect(flawsOf(chainOf([first, first, second]), board)).not.toEqual([]);
+    expect(flawsOf(chainOf([first, second, first]), board)).not.toEqual([]);
   });
 });
 

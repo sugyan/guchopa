@@ -12,12 +12,18 @@
  * - the game state of the player applies the step and compares the board
  *   with the solution.
  *
+ * With three hands a step can also take a hand out of a cell, which the game
+ * state writes into the note of the cell and sends along with the next
+ * question. The hints of a game that is played by its hints alone are then
+ * the same whether the player shows automatic candidates or not.
+ *
  * A failure here means that the Rust engine and the TypeScript player read
  * the engine contract differently. Nothing is expected of a particular
  * puzzle: what there is to play comes from `info()`, so the tests keep
  * their meaning when the generator changes.
  */
 import {
+  type BoardState,
   createGame,
   defaultMessages,
   findMistakes,
@@ -29,6 +35,7 @@ import {
   type Cell,
   type Difficulty,
   type Edge,
+  type GameOptions,
   type GameState,
   type GenerateRequest,
   type GenerateResult,
@@ -36,13 +43,14 @@ import {
   type HintFrame,
   type Implication,
   type Puzzle,
+  type Rules,
   type Step,
-  type Technique,
 } from "guchopa-player";
-import { verifyImplication, verifyStep } from "guchopa-player/testing";
+import { deductionsOf, verifyImplication, verifyStep } from "guchopa-player/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 import { chainLength, RATED } from "./chains.js";
 import { answered } from "./fixture.js";
+import { hardest, ladderOf, techniquesOf } from "./ladder.js";
 import { loadEngine } from "./module.js";
 import { orderFlaws } from "./order.js";
 import { strays } from "./places.js";
@@ -50,46 +58,44 @@ import { strays } from "./places.js";
 /** How many puzzles are played for every size, style and difficulty. */
 const PUZZLES = 4;
 /** The largest board that is played here. */
-const MAX_SIZE = 8;
+const MAX_SIZE = 9;
 
 const engine = loadEngine();
 const info = engine.info();
-const ladder = info.techniques.map(({ technique }) => technique);
-/** The tiers that the ladder reaches, easiest first. */
-const tiers = info.techniques.reduce<Difficulty[]>(
-  (found, { difficulty }) => (found.includes(difficulty) ? found : [...found, difficulty]),
-  [],
-);
+
+/** The difficulties, easiest first. */
+const TIERS: readonly Difficulty[] = ["easy", "medium", "hard", "expert", "master"];
+
+/** The tiers that the ladder of a game reaches, easiest first. */
+function tiersOf(rules: Rules): Difficulty[] {
+  return [...new Set(ladderOf(info, rules).map(({ difficulty }) => difficulty))];
+}
 
 /** The seeds to try, in their order: the largest one, then the small ones. */
 function seeds(count: number): string[] {
   return [MAX_SEED, ...Array.from({ length: count - 1 }, (_, index) => String(index))];
 }
 
-/**
- * Everything that `generate` offers for the two-hand game: with every
- * difficulty and without one.
- */
-const kinds = info.games
-  .filter(({ rules }) => rules.hands === 2)
-  .flatMap(({ rules, sizes }) =>
-    sizes
-      .filter(({ size }) => size <= MAX_SIZE)
-      .flatMap(({ size, styles }) =>
-        styles.flatMap(({ style, difficulties }) =>
-          [undefined, ...difficulties].map((difficulty) => ({
-            name: `${size} by ${size}, ${style}, ${difficulty ?? "any difficulty"}`,
-            request: (seed: string): GenerateRequest => ({
-              rules,
-              size,
-              seed,
-              style,
-              ...(difficulty === undefined ? {} : { difficulty }),
-            }),
-          })),
-        ),
+/** Everything that `generate` offers in either game: with every difficulty and without one. */
+const kinds = info.games.flatMap(({ rules, sizes }) =>
+  sizes
+    .filter(({ size }) => size <= MAX_SIZE)
+    .flatMap(({ size, styles }) =>
+      styles.flatMap(({ style, difficulties }) =>
+        [undefined, ...difficulties].map((difficulty) => ({
+          name: `${rules.hands} hands, ${size} by ${size}, ${style}, ${difficulty ?? "any difficulty"}`,
+          rules,
+          request: (seed: string): GenerateRequest => ({
+            rules,
+            size,
+            seed,
+            style,
+            ...(difficulty === undefined ? {} : { difficulty }),
+          }),
+        })),
       ),
-  );
+    ),
+);
 
 /** The puzzles of the first seeds that the engine has a puzzle for. */
 function puzzlesOf(request: (seed: string) => GenerateRequest): GenerateResult[] {
@@ -122,15 +128,33 @@ function emptyCells(game: GameState): Cell[] {
   return cellsOf(game.puzzle.size).filter((cell) => handAt(game.cells, cell) === null);
 }
 
-/** The hand that a cell does not hold in the solution. */
+/** A hand that a cell does not hold in the solution. */
 function wrongHand(game: GameState, cell: Cell): Hand {
   return handAt(game.solution, cell) === 0 ? 1 : 0;
 }
 
+/** The place of a cell as a text, to look cells up by it. */
+function key({ row, col }: Cell): string {
+  return `${row},${col}`;
+}
+
+/** A copy of the cells of a board with further hands in it. */
+function withHands(
+  cells: readonly (readonly (Hand | null)[])[],
+  hands: readonly { cell: Cell; hand: Hand }[],
+): (Hand | null)[][] {
+  const copy = cells.map((row) => [...row]);
+  for (const { cell, hand } of hands) {
+    const row = copy[cell.row];
+    if (row !== undefined) row[cell.col] = hand;
+  }
+  return copy;
+}
+
 /**
- * The frames that tell the chain of a what-if. The moves of one round all
- * follow from the board before that round, so a move can fill a cell that a
- * later move of its round calls empty. Whatever a frame leaves out for
+ * The frames that tell the chain of a what-if with two hands. The moves of
+ * one round all follow from the board before that round, so a move can fill a
+ * cell that a later move of its round calls empty. Whatever a frame leaves out for
  * that, the reason of each move that it tells has to hold on the board that
  * it shows: the board of the game with the ghost hands, apart from the
  * cells that the frame fills itself. The hands of the earlier rounds are
@@ -145,7 +169,6 @@ function checkChainFrames(
   frames: readonly HintFrame[],
   where: string,
 ): void {
-  const key = ({ row, col }: Cell) => `${row},${col}`;
   let told = 0;
   for (const [index, frame] of frames.entries()) {
     if (frame.kind !== "implication") continue;
@@ -153,11 +176,10 @@ function checkChainFrames(
     const targets = new Set((frame.highlight.targets ?? []).map(key));
     // The board draws one hand per cell: the last one that is listed for it.
     const shown = new Map((frame.highlight.ghosts ?? []).map((ghost) => [key(ghost.cell), ghost]));
-    const board = game.cells.map((row) => [...row]);
-    for (const [place, { cell, hand }] of shown) {
-      const row = board[cell.row];
-      if (row !== undefined && !targets.has(place)) row[cell.col] = hand;
-    }
+    const board = withHands(
+      game.cells,
+      [...shown.values()].filter(({ cell }) => !targets.has(key(cell))),
+    );
     const moves = chain.filter(
       ({ action }) =>
         targets.has(key(action.cell)) && shown.get(key(action.cell))?.hand === action.hand,
@@ -213,6 +235,55 @@ function checkChainFrames(
   expect(told, where).toBe(chain.length);
 }
 
+/**
+ * The frames that tell the chain of a what-if with three hands. A deduction
+ * can have several of them, which share the number in their title; the last
+ * one shows its hands. Whatever these frames leave out of the hands of the
+ * round, the reason of each of its moves has to hold on the board that they
+ * show, with the notes of the game, and the assumed hand is always there.
+ */
+function checkThreeHandChainFrames(
+  game: GameState,
+  { cell, assumed, chain }: Extract<Step["reason"], { kind: "what-if" }>,
+  frames: readonly HintFrame[],
+  where: string,
+): void {
+  const { notes } = toBoard(game);
+  const deductions = deductionsOf(chain);
+  const telling = frames.filter(({ kind }) => kind === "implication");
+  let told = 0;
+  for (const [index, moves] of deductions.entries()) {
+    const at = `${where}, deduction ${index + 1}`;
+    const title = defaultMessages.hints.implicationTitle(index + 1, deductions.length);
+    const own = telling.filter((frame) => frame.title === title);
+    expect(own.length, at).toBeGreaterThan(0);
+    told += own.length;
+    for (const [place, { highlight }] of own.entries()) {
+      const ghosts = highlight.ghosts ?? [];
+      expect(new Set(ghosts.map((ghost) => key(ghost.cell))).size, at).toBe(ghosts.length);
+      expect(ghosts, at).toContainEqual({ kind: "place", cell, hand: assumed });
+      const shown = moves.filter(({ action }) =>
+        ghosts.some((ghost) => key(ghost.cell) === key(action.cell) && ghost.hand === action.hand),
+      );
+      expect(shown, at).toHaveLength(place === own.length - 1 ? moves.length : 0);
+      const filled = new Set(moves.map(({ action }) => key(action.cell)));
+      const board = withHands(
+        game.cells,
+        ghosts.filter((ghost) => !filled.has(key(ghost.cell))),
+      );
+      for (const move of moves) {
+        try {
+          verifyImplication(game.puzzle, board, move, notes);
+        } catch (thrown) {
+          const reason = thrown instanceof Error ? thrown.message : String(thrown);
+          throw new Error(`${at}: ${reason}\n${JSON.stringify(move)}`, { cause: thrown });
+        }
+      }
+    }
+  }
+  expect(told, where).toBe(telling.length);
+}
+
 /** The two cells that a sign joins. */
 function endsOf({ row, col, dir }: Edge): [Cell, Cell] {
   return [{ row, col }, dir === "right" ? { row, col: col + 1 } : { row: row + 1, col }];
@@ -220,10 +291,13 @@ function endsOf({ row, col, dir }: Edge): [Cell, Cell] {
 
 /**
  * The groups that a frame outlines: each is a few empty cells side by side
- * in the line of the frame, and no cell belongs to two of them: two cells of
- * a pair, three in a row or the four of a block. The hands that the frame is
- * about to place lie outside, except in a move of a what-if that fills one
- * cell of an = pair: its argument is about both cells.
+ * in the line of the frame, and no cell belongs to two of them.
+ *
+ * With two hands they are the two cells of a pair, three in a row or the four
+ * of a block, and the hands that the frame is about to place lie outside,
+ * except in a move of a what-if that fills one cell of an = pair: its argument
+ * is about both cells. With three hands they are the cells that signs join, as
+ * many as there are in a row, or single cells next to such groups.
  */
 function checkGroups(game: GameState, { kind, highlight }: HintFrame, at: string): void {
   const cells = (highlight.groups ?? []).flat();
@@ -231,8 +305,9 @@ function checkGroups(game: GameState, { kind, highlight }: HintFrame, at: string
   const [line] = highlight.lines ?? [];
   if (line === undefined) throw new Error(`${at}: there are groups and no line`);
   const place = (cell: Cell) => ("row" in line ? cell.col : cell.row);
+  const { hands } = game.puzzle.rules;
   for (const group of highlight.groups ?? []) {
-    expect([2, 3, 4], at).toContain(group.length);
+    if (hands === 2) expect([2, 3, 4], at).toContain(group.length);
     const [first] = group.map(place);
     expect(group.map(place), at).toEqual(group.map((_, index) => (first ?? 0) + index));
     for (const cell of group) {
@@ -241,6 +316,7 @@ function checkGroups(game: GameState, { kind, highlight }: HintFrame, at: string
     }
   }
   expect(new Set(cells.map(place)).size, at).toBe(cells.length);
+  if (hands === 3) return;
   const targets = new Set((highlight.targets ?? []).map(place));
   for (const group of highlight.groups ?? []) {
     const filled = group.filter((cell) => targets.has(place(cell))).length;
@@ -295,34 +371,47 @@ function checkFrames(puzzle: Puzzle, game: GameState, step: Step, where: string)
       expect(text, at).not.toMatch(/undefined|NaN|\[object/);
     }
   }
-  // The last frame is the one that offers the step: it shows what the step places.
+  // The last frame is the one that offers the step: it shows what the step does.
   expect(frames.at(-1)?.highlight.ghosts, where).toEqual(step.actions);
-  if (step.reason.kind === "what-if") {
-    checkChainFrames(puzzle, game, step.reason.chain, frames, where);
-  }
+  if (step.reason.kind !== "what-if") return;
+  if (puzzle.rules.hands === 3) checkThreeHandChainFrames(game, step.reason, frames, where);
+  else checkChainFrames(puzzle, game, step.reason.chain, frames, where);
 }
 
 /** One step of the engine on the board of a game, before it is applied. */
 function checkStep(game: GameState, step: Step, where: string): void {
   const { puzzle, solution } = game;
   expect(strays(puzzle.size, step), where).toEqual([]);
+  const { notes } = toBoard(game);
   try {
-    verifyStep(puzzle, game.cells, step);
+    verifyStep(puzzle, game.cells, step, notes);
   } catch (thrown) {
     const reason = thrown instanceof Error ? thrown.message : String(thrown);
     throw new Error(`${where}: ${reason}\n${JSON.stringify(step)}`, { cause: thrown });
   }
-  expect(orderFlaws(step, ladder, puzzle.size), where).toEqual([]);
+  expect(orderFlaws(step, puzzle, techniquesOf(info, puzzle.rules)), where).toEqual([]);
 
-  // A step fills empty cells, each one once, with the hands of the solution.
-  const filled = new Set<string>();
-  for (const action of step.actions) {
-    expect(action.kind, where).toBe("place");
-    expect(handAt(game.cells, action.cell), where).toBeNull();
-    expect(action.hand, where).toBe(handAt(solution, action.cell));
-    filled.add(`${action.cell.row},${action.cell.col}`);
+  // A step is about empty cells. It fills one with the hand of the solution
+  // or, with three hands, takes another hand away, and says each thing once.
+  // Something of it is new to a player who has seen the notes.
+  const said = new Set<string>();
+  let isNew = false;
+  for (const { kind, cell, hand } of step.actions) {
+    expect(handAt(game.cells, cell), where).toBeNull();
+    if (kind === "place") {
+      expect(hand, where).toBe(handAt(solution, cell));
+      isNew = true;
+      said.add(key(cell));
+    } else {
+      expect(puzzle.rules.hands, where).toBe(3);
+      expect(hand, where).not.toBe(handAt(solution, cell));
+      const note = notes?.[cell.row]?.[cell.col] ?? [];
+      isNew ||= note.length === 0 || note.includes(hand);
+      said.add(`${key(cell)} ${hand}`);
+    }
   }
-  expect(filled.size, where).toBe(step.actions.length);
+  expect(said.size, where).toBe(step.actions.length);
+  expect(isNew, where).toBe(true);
   checkFrames(puzzle, game, step, where);
 }
 
@@ -339,15 +428,14 @@ function checkMistakes(game: GameState, wrong: readonly Cell[], where: string): 
   });
 }
 
-/**
- * Plays a game to the end by following the hints and returns the
- * techniques of its steps.
- */
-function play(start: GameState, where: string): Technique[] {
+/** Plays a game to the end by following the hints and returns its steps. */
+function play(start: GameState, where: string): Step[] {
   let game = start;
-  const used: Technique[] = [];
-  // Every step fills a cell, so there are no more steps than empty cells.
-  for (let turns = emptyCells(start).length; turns >= 0; turns -= 1) {
+  const used: Step[] = [];
+  // Every step fills a cell or, with three hands, takes a hand from one, which
+  // can lose two before it is filled.
+  const most = emptyCells(start).length * (start.puzzle.rules.hands === 3 ? 3 : 1);
+  for (let turns = most; turns >= 0; turns -= 1) {
     const hint = engine.hint(game.puzzle, toBoard(game));
     const at = `${where}, step ${used.length + 1}`;
     if (hint.kind === "solved") {
@@ -359,7 +447,7 @@ function play(start: GameState, where: string): Technique[] {
     checkStep(game, hint.step, `${at} (${hint.step.technique})`);
     game = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
     expect(findMistakes(game), at).toEqual([]);
-    used.push(hint.step.technique);
+    used.push(hint.step);
 
     // A wrong entry in the middle of a game is found like one at its start.
     const [next] = emptyCells(game);
@@ -368,14 +456,13 @@ function play(start: GameState, where: string): Technique[] {
   throw new Error(`${where}: the hints do not come to an end`);
 }
 
-/** The tier of the hardest technique among the steps of a game. */
-function hardest(used: readonly Technique[]): Difficulty | undefined {
-  const reached = used.map((technique) =>
-    tiers.indexOf(
-      info.techniques.find((rung) => rung.technique === technique)?.difficulty ?? "easy",
-    ),
+/** The tier of the hardest step of a game. */
+function tierOf({ rules }: Puzzle, steps: readonly Step[]): Difficulty | undefined {
+  return hardest(
+    info,
+    rules,
+    steps.map(({ technique }) => technique),
   );
-  return tiers[Math.max(...reached)];
 }
 
 /** How many entries of a grid are filled. */
@@ -383,11 +470,14 @@ function count(grid: readonly (readonly unknown[])[]): number {
   return grid.flat().filter((item) => item !== null).length;
 }
 
-describe("the ladder of the engine", () => {
+describe.each(info.games)("the ladder of the game with $rules.hands hands", (game) => {
+  const { rules, sizes } = game;
+  const ladder = techniquesOf(info, rules);
+
   it("names every technique once, the cheaper tiers first", () => {
     expect(new Set(ladder).size).toBe(ladder.length);
     expect(ladder.length).toBeGreaterThan(0);
-    const reached = info.techniques.map(({ difficulty }) => tiers.indexOf(difficulty));
+    const reached = ladderOf(info, rules).map(({ difficulty }) => TIERS.indexOf(difficulty));
     expect(reached).toEqual([...reached].sort((a, b) => a - b));
   });
 
@@ -397,22 +487,29 @@ describe("the ladder of the engine", () => {
   });
 
   it("reaches every difficulty that a puzzle is offered with", () => {
-    const offered = info.games.flatMap(({ sizes }) =>
-      sizes.flatMap(({ styles }) => styles.flatMap(({ difficulties }) => difficulties)),
+    const offered = sizes.flatMap(({ styles }) =>
+      styles.flatMap(({ difficulties }) => difficulties),
     );
-    expect(offered.filter((difficulty) => !tiers.includes(difficulty))).toEqual([]);
+    expect(offered.filter((difficulty) => !tiersOf(rules).includes(difficulty))).toEqual([]);
+  });
+
+  it("stands next to what is offered for three hands, and at the top of the answer for two", () => {
+    // An optional field that has nothing to say is left out.
+    expect(Object.hasOwn(game, "techniques")).toBe(rules.hands === 3);
   });
 });
 
 describe("a puzzle that is made without a difficulty", () => {
-  /** How many seeds are tried for every style. */
+  /** How many seeds are tried for every style, with two hands and with three. */
   const SEEDS = 400;
+  const THREE_HAND_SEEDS = 100;
 
   it("can have a rating that cannot be asked for, and is solved by its hints like any other", () => {
     // `difficulties` lists what a request may name. Without a difficulty the
     // first attempt of a seed is the puzzle, whatever its rating: nothing may
     // take the rating for a member of the list. The search stays on the
     // smallest board, where a seed costs least.
+    // Only the two-hand game has such puzzles.
     const found: { where: string; result: GenerateResult }[] = [];
     for (const { rules, sizes } of info.games.filter((game) => game.rules.hands === 2)) {
       const [smallest] = sizes.toSorted((a, b) => a.size - b.size);
@@ -422,7 +519,7 @@ describe("a puzzle that is made without a difficulty", () => {
         if (difficulties.length === 0) continue;
         for (let seed = 0; seed < SEEDS; seed += 1) {
           const result = engine.generate({ rules, size, seed: String(seed), style });
-          expect(tiers).toContain(result.difficulty);
+          expect(tiersOf(rules)).toContain(result.difficulty);
           if (difficulties.includes(result.difficulty)) continue;
           found.push({ where: `${size} by ${size}, ${style}, seed ${seed}`, result });
           break;
@@ -433,7 +530,7 @@ describe("a puzzle that is made without a difficulty", () => {
 
     for (const { where, result } of found) {
       const used = play(createGame(result.puzzle, result.solution), where);
-      expect(hardest(used), where).toBe(result.difficulty);
+      expect(tierOf(result.puzzle, used), where).toBe(result.difficulty);
       // Asked for by name, the same rating is refused for this size and style.
       const { rules, size } = result.puzzle;
       const { seed, style, difficulty } = result;
@@ -442,65 +539,77 @@ describe("a puzzle that is made without a difficulty", () => {
       );
     }
   });
+
+  it("is never harder than the last difficulty of its list in the game with three hands", () => {
+    for (const { rules, sizes } of info.games.filter((game) => game.rules.hands === 3)) {
+      const [smallest] = sizes.toSorted((a, b) => a.size - b.size);
+      if (smallest === undefined) throw new Error("the game has no size");
+      const { size, styles } = smallest;
+      for (const { style, difficulties } of styles) {
+        const last = Math.max(...difficulties.map((difficulty) => TIERS.indexOf(difficulty)));
+        for (let seed = 0; seed < THREE_HAND_SEEDS; seed += 1) {
+          const { difficulty } = engine.generate({ rules, size, seed: String(seed), style });
+          expect(TIERS.indexOf(difficulty), `${style}, seed ${seed}`).toBeLessThanOrEqual(last);
+        }
+      }
+    }
+  });
 });
 
 describe("the hints of the contract file", () => {
-  // The steps of the three-hand game are not looked at here.
   const steps = answered("hint").flatMap(([name, { params, result }]) =>
-    result.kind === "step" && params.puzzle.rules.hands === 2
-      ? [{ name, ...params, step: result.step }]
-      : [],
+    result.kind === "step" ? [{ name, ...params, step: result.step }] : [],
   );
 
-  /** The solution of a puzzle, as the hints of the engine reach it from the givens. */
-  function solutionOf(puzzle: Puzzle): Hand[][] {
-    const cells = puzzle.givens.map((row) => [...row]);
-    for (let turns = puzzle.size ** 2; turns >= 0; turns -= 1) {
-      const hint = engine.hint(puzzle, { cells });
-      if (hint.kind !== "step") break;
-      for (const { cell, hand } of hint.step.actions) {
-        const row = cells[cell.row];
-        if (row !== undefined) row[cell.col] = hand;
-      }
-    }
-    expect(engine.hint(puzzle, { cells })).toEqual({ kind: "solved" });
-    return cells.map((row) => row.map((hand) => hand ?? 0));
-  }
-
-  /** The game of a call: the puzzle with its solution and the entries of the board. */
-  function gameOf(puzzle: Puzzle, cells: readonly (readonly (Hand | null)[])[]): GameState {
-    return cellsOf(puzzle.size).reduce(
-      (game, cell) => {
+  /** The game of a call: the puzzle with its solution, and the entries and the notes of the board. */
+  function gameOf(puzzle: Puzzle, { cells, notes }: BoardState): GameState {
+    const game = cellsOf(puzzle.size).reduce(
+      (state, cell) => {
         const hand = handAt(cells, cell);
         return hand === null || handAt(puzzle.givens, cell) !== null
-          ? game
-          : gameReducer(game, { type: "place", cell, hand });
+          ? state
+          : gameReducer(state, { type: "place", cell, hand });
       },
-      createGame(puzzle, solutionOf(puzzle)),
+      createGame(puzzle, engine.solve(puzzle)),
     );
+    if (notes === undefined) return game;
+    const mask = (hands: readonly Hand[]) =>
+      hands.reduce<number>((sum, hand) => sum | (1 << hand), 0);
+    return { ...game, notes: notes.map((row) => row.map(mask)) };
   }
 
-  it("have a step of every technique, and one chain that no rating follows", () => {
-    expect(new Set(steps.map(({ step }) => step.technique))).toEqual(new Set(ladder));
+  it.each(info.games)("have a step of every technique with $rules.hands hands", ({ rules }) => {
+    const own = steps.filter(({ puzzle }) => puzzle.rules.hands === rules.hands);
+    expect(new Set(own.map(({ step }) => step.technique))).toEqual(
+      new Set(techniquesOf(info, rules)),
+    );
+  });
+
+  it("have one what-if in each game that is longer than any that a rating follows", () => {
     const beyond = steps.filter(({ step }) => chainLength(step) > RATED);
     expect(beyond.map(({ name, step }) => [name, step.technique])).toEqual([
       ["hint-what-if-beyond-the-limit-of-the-solver", "what-if-long"],
+      ["hint-three-hands-what-if-beyond-the-limit-of-the-solver", "what-if-long"],
     ]);
   });
 
   it.each(steps)("$name is a certificate that the player can read and show", (call) => {
-    const game = gameOf(call.puzzle, call.board.cells);
+    const game = gameOf(call.puzzle, call.board);
     expect(game.cells).toEqual(call.board.cells);
+    // The player sends the notes of the empty cells in the three-hand game, and no others.
+    const { notes = [] } = toBoard(game);
+    for (const { row, col } of call.puzzle.rules.hands === 3 ? emptyCells(game) : []) {
+      expect(notes[row]?.[col]).toEqual(call.board.notes?.[row]?.[col] ?? []);
+    }
     checkStep(game, call.step, call.name);
   });
 
   it.each(steps.filter(({ step }) => chainLength(step) > RATED))(
     "$name: the game goes on to its end after a chain that is longer than rated",
     (call) => {
-      const game = gameOf(call.puzzle, call.board.cells);
+      const game = gameOf(call.puzzle, call.board);
       const used = play(game, call.name);
-      expect(used[0]).toBe("what-if-long");
-      // Every deduction of the chain has a frame, which shows every cell that it fills.
+      expect(used[0]?.technique).toBe("what-if-long");
       const { reason } = call.step;
       if (reason.kind !== "what-if") throw new Error("not a what-if");
       const frames = hintFrames(call.step, {
@@ -510,23 +619,25 @@ describe("the hints of the contract file", () => {
         messages: defaultMessages,
       });
       const told = frames.filter((frame) => frame.kind === "implication");
-      expect(told).toHaveLength(chainLength(call.step));
+      const { length } = deductionsOf(reason.chain);
+      expect(told.at(-1)?.title).toBe(defaultMessages.hints.implicationTitle(length, length));
+      if (call.puzzle.rules.hands === 3) return;
+      // With two hands every deduction of the chain has a frame, which shows
+      // every cell that it fills.
+      expect(told).toHaveLength(length);
       expect(told.flatMap((frame) => frame.highlight.targets ?? [])).toEqual(
         reason.chain.map(({ action }) => action.cell),
-      );
-      expect(told.at(-1)?.title).toBe(
-        defaultMessages.hints.implicationTitle(told.length, told.length),
       );
     },
   );
 });
 
 describe("a game on the WebAssembly module", () => {
-  it("is offered for a board of 8 cells a side or fewer", () => {
-    expect(kinds.length).toBeGreaterThan(0);
+  it("is offered for both games on boards that are played here", () => {
+    expect(new Set(kinds.map(({ rules }) => rules.hands))).toEqual(new Set([2, 3]));
   });
 
-  describe.each(kinds)("$name", ({ request }) => {
+  describe.each(kinds)("$name", ({ rules, request }) => {
     let results: GenerateResult[] = [];
 
     beforeAll(() => {
@@ -557,7 +668,7 @@ describe("a game on the WebAssembly module", () => {
         const game = createGame(result.puzzle, result.solution);
         const used = play(game, where);
         expect(used.length, where).toBeGreaterThan(0);
-        expect(hardest(used), where).toBe(result.difficulty);
+        expect(tierOf(result.puzzle, used), where).toBe(result.difficulty);
       }
     });
 
@@ -578,6 +689,28 @@ describe("a game on the WebAssembly module", () => {
         play(game, `seed ${result.seed} with ${known.length} cells filled in`);
       }
     });
+
+    // The two-hand game has no candidates.
+    if (rules.hands === 3) {
+      it("has the same hints with automatic candidates", () => {
+        for (const { puzzle, solution, seed } of results) {
+          const hints = (options: GameOptions) => {
+            const steps: Step[] = [];
+            let game = createGame(puzzle, solution, options);
+            for (;;) {
+              const hint = engine.hint(puzzle, toBoard(game));
+              if (hint.kind !== "step") {
+                expect(hint, `seed ${seed}`).toEqual({ kind: "solved" });
+                return steps;
+              }
+              steps.push(hint.step);
+              game = gameReducer(game, { type: "applyHint", actions: hint.step.actions });
+            }
+          };
+          expect(hints({ autoCandidates: true }), `seed ${seed}`).toStrictEqual(hints({}));
+        }
+      });
+    }
 
     it("answers a wrong entry with exactly its cell", () => {
       for (const result of results) {

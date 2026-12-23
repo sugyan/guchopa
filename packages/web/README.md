@@ -151,33 +151,37 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   module. An error has to be a plain object with the code of the file. The message of an error
   is compared as well, except where the request could not be read at all: that message comes
   from the reader of the data and differs between JSON and JavaScript values.
-- **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
-  every difficulty that the engine says it offers, and plays each to the end by its hints, through
-  the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a step by its own
-  reason without a solver; every list of a step has to be in the order that the contract fixes
-  (`order.ts`) and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
+- **Whole games.** `certificates.test.ts` generates puzzles of both games in every size up to 9, every
+  style and every difficulty that the engine says it offers, and plays each to the end by its hints,
+  through the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a
+  step by its own reason without a solver, with three hands also by the notes of the game; every list
+  of a step has to be in the order that the contract fixes (`order.ts`), which goes down to the order
+  of the deductions inside a round of a what-if, and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
   that point at cells of the board, and the reason of every move of a what-if has to hold on
   the board that its frame shows; the game has to end in the solution of the engine, and the
-  hardest technique among the steps has to have the difficulty that the engine gave the puzzle.
+  hardest technique among the steps has to have the difficulty that the engine gave the puzzle. A
+  three-hand game has to have the same hints with automatic candidates and without.
   Wrong entries have to come back as exactly the cells that `findMistakes` of the player finds.
-  One more test looks, on the smallest board, for a puzzle without a wanted difficulty whose
-  rating is not among the difficulties that the engine lists for its size and style, and plays
-  it like the others: the list says what can be asked for, not what a rating can be.
-  The hints of the contract file go through the same checks on the boards of their calls. One of
-  them is a what-if with a chain of more than 12 deductions, which no rating follows and which the
-  engine gives where a right entry has left nothing shorter; its game is played on to the end.
+  One more test looks, on the smallest board, for a two-hand puzzle without a wanted difficulty
+  whose rating is not among the difficulties that the engine lists for its size and style, and plays
+  it like the others: the list says what can be asked for, not what a rating can be. With three hands
+  no such puzzle may be harder than the last difficulty of its list.
+  The hints of the contract file go through the same checks on the boards of their calls. One in each
+  game is a what-if of more than 12 deductions, which no rating follows and which the engine gives
+  where nothing shorter is left; their games are played on to the end.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample steps
   of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques of the
-  real one with their tiers, and every fixture of the two-hand game has to have the solution that
-  the engine finds and to be solved by the hints of the engine with the difficulty that the fixture
-  states. Every sample step of the two-hand game has to stand on a board that the engine finds no
-  mistake on, and to keep the order and the places of the contract. The hand-built samples of a
-  `last-pair` and of a `group-count` are compared with what the engine gives: some with the shape of
-  an answer in the contract file, some with a step that the engine takes in a game on the same
-  fixture. The two sample steps that are answers of the engine, the chain that is longer than a
-  rating follows and the chain that ends in a line that cannot be completed, have to be its hints
-  for their boards to the letter. The fixtures of the three-hand game have to have the solution and
-  the first hint that the engine finds.
+  real one with their tiers and to have a three-hand puzzle for everything that the real one offers
+  in that game, and every fixture has to have the solution that the engine finds and to be solved by
+  the hints of the engine with the difficulty that the fixture states. Every sample step has to stand
+  on a board that the engine finds no mistake on, and to keep the order and the places of the
+  contract. The hand-built samples of a `last-pair` and of a `group-count` are compared with what the
+  engine gives: some with the shape of an answer in the contract file, some with a step that the
+  engine takes in a game on the same fixture. The two sample steps of the two-hand game that are
+  answers of the engine, the chain that is longer than a rating follows and the chain that ends in a
+  line that cannot be completed, have to be its hints for their boards to the letter. No step of the
+  three-hand game is built by hand: the steps of its fixtures and all of its sample steps have to be
+  the hints of the engine.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

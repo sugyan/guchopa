@@ -712,10 +712,11 @@ An npm workspace with two packages; both have a README.
   of the contract file: the two sample steps that are answers of the engine and the ratings of
   the fixtures (`packages/player/src/testing/steps.ts` and `fixtures.ts`), and the seeds that
   the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied to
-  `GENERATOR_VERSION`. The tests in `contract/` and `e2e/` fail until they are taken from the
-  engine anew; the comments there say how. The steps of the three-hand fixtures and samples
-  (`three-hand-steps.ts` and `three-hand-samples.ts` next to them) are those of the logic solver as
-  well, but no test compares the two for as long as the module does not serve that game.
+  `GENERATOR_VERSION`, and the steps of the three-hand fixtures and samples (`three-hand-steps.ts`
+  and `three-hand-samples.ts` next to the others), which are the hints of the engine to the letter.
+  The tests in `contract/` and `e2e/` fail until they are taken from the engine anew; the comments
+  there say how. A line of the capability table that is new for three hands also needs a fixture
+  (`three-hands.ts`).
 
 `scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
 `player-dist` publishes on the branch of that name, from which other projects install it. The
