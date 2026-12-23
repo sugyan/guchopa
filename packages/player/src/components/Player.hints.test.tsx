@@ -283,6 +283,9 @@ describe("the hint button", () => {
     // Nor does the window have the room.
     window.innerHeight = 499;
     expect(given()).toEqual(["", "374px"]);
+    // A dialog with a fixed place does not scroll to a longer text: it keeps to the least.
+    container.style.cssText = "position: fixed";
+    expect(given()).toEqual(["160px", "483px"]);
   });
 
   describe("on a page that scrolls", () => {

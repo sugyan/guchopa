@@ -958,6 +958,27 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     });
   });
 
+  test.describe("in such a dialog in a window that is too low for the board and a hint", () => {
+    test.use({ viewport: { width: 360, height: 440 } });
+
+    test("lets the finger that opened it close it with every text", async ({ page }) => {
+      await inHost(page, HOSTS.dialog, 600);
+      await games["three hands"](page);
+      const panel = hintPanel(page);
+      const frames = await stepThrough(
+        page,
+        async () => {
+          await expect(panel.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+        },
+        tap,
+      );
+      expect(frames.length).toBeGreaterThan(5);
+      await tap(panel.getByRole("button", { name: "Close" }));
+      await expect(panel).toBeHidden();
+      await askForHint(page, tap);
+    });
+  });
+
   // Both hosts are too low for the board and a hint, but in the first one the window has the room.
   // What scrolls lies between `top` and `bottom`.
   for (const { host, rules, viewport, top, bottom, roomy } of [

@@ -371,12 +371,14 @@ function Game({
       const most = viewHeight.current - 2 * STAGE_MARGIN;
       element.style.setProperty("--guchopa-hint-view", `${most}px`);
       // A window that cannot show the least of a hint under the board holds
-      // the panel to nothing: the page scrolls instead.
-      if (height === undefined) {
+      // the panel to nothing: the page scrolls instead. Where nothing
+      // scrolls the player, more than the least would push the buttons of
+      // the hint out of reach.
+      if (height === undefined && !view.fixed) {
         element.style.removeProperty("--guchopa-hint-room");
         return 0;
       }
-      const under = Math.floor(height - above - 2 * STAGE_MARGIN);
+      const under = Math.floor((height ?? least) - above - 2 * STAGE_MARGIN);
       const room = Math.max(Math.min(under, most), HINT_MIN_ROOM);
       element.style.setProperty("--guchopa-hint-room", `${room}px`);
       return above + Math.min(room, panel.current?.fullHeight() ?? NaN);

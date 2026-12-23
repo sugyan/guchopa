@@ -29,6 +29,8 @@ export interface View {
   height: number;
   /** That height without what the host says is covered. */
   free: number;
+  /** Whether the element has a fixed place in the window, which nothing scrolls. */
+  fixed: boolean;
 }
 
 /** A `scroll-padding` in pixels. It can be a share of the scroller, or `auto`. */
@@ -39,13 +41,13 @@ function pixels(padding: string, shown: number): number {
 }
 
 /** The view of a scroller. Its `scroll-padding` is that of the element `styled`. */
-function viewIn(scroller: Element, shown: number, styled = scroller): View {
+function viewIn(scroller: Element, shown: number, styled = scroller, fixed = false): View {
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(styled);
   const covered = pixels(scrollPaddingTop, shown) + pixels(scrollPaddingBottom, shown);
   const height = Math.min(shown, window.innerHeight);
   // Half of the view and more is no bar, but where the page wants to have what it jumps to.
   const free = covered < height / 2 ? height - covered : height;
-  return { scroller, shown, height, free };
+  return { scroller, shown, height, free, fixed };
 }
 
 /**
@@ -56,15 +58,19 @@ function viewIn(scroller: Element, shown: number, styled = scroller): View {
  */
 export function viewOf(element: Element): View {
   const { documentElement: page, body } = document;
+  let fixed = false;
   for (let box = element.parentElement; box !== null && box !== page; box = box.parentElement) {
     // The window takes the overflow of the body, unless the page has one of its own.
     if (box === body && getComputedStyle(page).overflow === "visible") break;
-    const { overflowY } = getComputedStyle(box);
+    const { overflowY, position } = getComputedStyle(box);
     const scrolls = overflowY === "auto" || overflowY === "scroll";
     if (scrolls && box.scrollHeight > box.clientHeight) return viewIn(box, box.clientHeight);
+    // No box around this one moves it either.
+    fixed = position === "fixed";
+    if (fixed) break;
   }
   // A page without a doctype scrolls as its body, and has its `scroll-padding` all the same.
-  return viewIn(document.scrollingElement ?? page, window.innerHeight, page);
+  return viewIn(document.scrollingElement ?? page, window.innerHeight, page, fixed);
 }
 
 /**
