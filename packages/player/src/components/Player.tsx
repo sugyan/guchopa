@@ -643,7 +643,10 @@ function Game({
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const target = event.target as Element;
-    if (target.closest("dialog, input, select, textarea, [contenteditable]") !== null) return;
+    if (target.closest("input, select, textarea, [contenteditable]") !== null) return;
+    // The dialogs of the player have keys of their own. One of the host can hold the player.
+    const dialog = target.closest("dialog");
+    if (dialog !== null && root.current?.contains(dialog) === true) return;
     const { rules } = state.puzzle;
     const command = keyCommand(event, rules, performance.now(), noting);
     if (command === null) return;

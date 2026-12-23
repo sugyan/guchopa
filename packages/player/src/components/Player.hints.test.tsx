@@ -843,6 +843,30 @@ describe("the keyboard and the focus", () => {
     expect(cellAt(0, 0)).not.toHaveAttribute("data-selected");
   });
 
+  it("keeps the Escape that closes a hint from a dialog of the host around the player", async () => {
+    const user = userEvent.setup();
+    const { puzzle, solution } = easy6;
+    const onKeyDown = vi.fn<(event: React.KeyboardEvent) => void>();
+    render(
+      <dialog open onKeyDown={onKeyDown}>
+        <Player puzzle={puzzle} solution={solution} engine={createFixtureEngine()} />
+      </dialog>,
+    );
+    await user.click(cellAt(0, 0));
+    await user.keyboard("h");
+    await panel();
+    /** Escape, and whether the player took it: a dialog closes on one that it did not take. */
+    const escape = async () => {
+      await user.keyboard("{Escape}");
+      return onKeyDown.mock.lastCall?.[0].defaultPrevented;
+    };
+    expect(await escape()).toBe(true);
+    expect(closed()).toBe(true);
+    // The next one gives up the selection, and then the key belongs to the dialog.
+    expect(await escape()).toBe(true);
+    expect(await escape()).toBe(false);
+  });
+
   it("leaves the keys of the board to a long hint whose text has the focus", async () => {
     // Nothing is laid out here: the text is made longer than its room by hand.
     vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);

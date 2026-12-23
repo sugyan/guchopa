@@ -239,7 +239,9 @@ it is taken back. A button that would do nothing, because no cell is selected or
 cell is given, is disabled. Its description tells assistive technology why, and pressing it writes
 the reason under the buttons.
 
-The keyboard works while the focus is inside the player, so several players can share a page.
+The keyboard works while the focus is inside the player, so several players can share a page. In a
+dialog of the host, the Escape key reaches the dialog only when no hint is open and nothing is
+selected.
 
 | Key                                 | Action                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
