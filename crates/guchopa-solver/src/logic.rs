@@ -229,9 +229,11 @@ impl LogicSolver {
         let solution = match puzzle.rules().hands {
             Hands::Two => self.run(puzzle, |found, state, search| {
                 steps.push(self.step(found, state, search));
+                ControlFlow::Continue(())
             }),
             Hands::Three => Driver::new(puzzle, self.config).run(|driver, sheet, found| {
                 steps.push(driver.step(sheet, found));
+                ControlFlow::Continue(())
             }),
         };
         let difficulty = solution.as_ref().map(|_| {
@@ -250,18 +252,110 @@ impl LogicSolver {
     ///
     /// This is the cheap form of the question. It stops at the first board
     /// where no technique of the allowed tiers applies, and it does not
-    /// build the steps and their reasons.
+    /// build the steps and their reasons. [`LogicSolver::count_steps`] is as
+    /// cheap and also tells which techniques the solver used.
     ///
     /// # Errors
     ///
     /// Does not fail: the solver knows techniques of both games. The error
     /// is for a game that it would not know.
     pub fn solvable(&self, puzzle: &Puzzle) -> Result<bool, Unsupported> {
-        let solution = match puzzle.rules().hands {
-            Hands::Two => self.run(puzzle, |_, _, _| ()),
-            Hands::Three => Driver::new(puzzle, self.config).run(|_, _, _| ()),
+        Ok(self.count_steps(puzzle)?.solved)
+    }
+
+    /// Whether the techniques solve `puzzle`, and how often each of them
+    /// makes a step on the way: the steps of
+    /// [`LogicSolver::solve_with_difficulty`], counted by their technique.
+    ///
+    /// Like [`LogicSolver::solvable`], it does not build the steps and their
+    /// reasons, so a generator can ask it about every puzzle that it tries.
+    /// On a puzzle that the techniques do not solve, the steps up to the
+    /// board where the solver stops are counted.
+    ///
+    /// ```
+    /// use guchopa_core::Puzzle;
+    /// use guchopa_solver::logic::{LogicSolver, Technique};
+    ///
+    /// let puzzle: Puzzle = "
+    ///     +---------+
+    ///     | .=. . . |
+    ///     |         |
+    ///     | .xR . . |
+    ///     |         |
+    ///     | . . . . |
+    ///     |       x |
+    ///     | P . . . |
+    ///     +---------+"
+    ///     .parse()
+    ///     .expect("the text is a puzzle");
+    ///
+    /// let solver = LogicSolver::default();
+    /// let counts = solver.count_steps(&puzzle).expect("a puzzle with two hands");
+    /// assert!(counts.solved);
+    /// // The steps at the three signs. Nothing has to be assumed.
+    /// assert_eq!(counts.of(Technique::Sign), 3);
+    /// assert_eq!(counts.of(Technique::WhatIfShort), 0);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
+    pub fn count_steps(&self, puzzle: &Puzzle) -> Result<StepCounts, Unsupported> {
+        Ok(self.counted(puzzle, |_| ControlFlow::Continue(())))
+    }
+
+    /// The answer of [`LogicSolver::count_steps`] for a caller that wants
+    /// `technique` to make `most` steps at most.
+    ///
+    /// The solver gives up as soon as the technique makes one step more. The
+    /// puzzle counts as not solved then, and the counts end with that step.
+    /// A puzzle that never gets there has the answer of
+    /// [`LogicSolver::count_steps`].
+    ///
+    /// # Errors
+    ///
+    /// Does not fail: the solver knows techniques of both games. The error
+    /// is for a game that it would not know.
+    pub fn count_steps_up_to(
+        &self,
+        puzzle: &Puzzle,
+        technique: Technique,
+        most: u32,
+    ) -> Result<StepCounts, Unsupported> {
+        Ok(self.counted(puzzle, |counts| {
+            if counts.of(technique) <= most {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
+            }
+        }))
+    }
+
+    /// Counts the steps of the solver on its way through `puzzle` and asks
+    /// `go_on` after each of them whether it may take another one.
+    fn counted(
+        &self,
+        puzzle: &Puzzle,
+        go_on: impl Fn(&StepCounts) -> ControlFlow<()>,
+    ) -> StepCounts {
+        let mut counts = StepCounts {
+            solved: false,
+            steps: [0; Technique::ALL.len()],
         };
-        Ok(solution.is_some())
+        let mut count = |technique: Technique| {
+            counts.steps[technique as usize] += 1;
+            go_on(&counts)
+        };
+        let solution = match puzzle.rules().hands {
+            Hands::Two => self.run(puzzle, |found, _, _| count(self.technique(found))),
+            Hands::Three => {
+                let mut driver = Driver::new(puzzle, self.config);
+                driver.run(|driver, _, found| count(driver.technique(found)))
+            }
+        };
+        counts.solved = solution.is_some();
+        counts
     }
 
     /// The step that the solver takes first on the board of `puzzle` when
@@ -420,19 +514,22 @@ impl LogicSolver {
 
     /// Applies one step after the other to the givens of `puzzle`, a puzzle
     /// of the two-hand game, each time the first one that the solver finds,
-    /// and calls `record` with each, with the board that it was found on and with the search that
-    /// can explain a what-if. Returns the solution when the board is full
-    /// and solves the puzzle.
+    /// and calls `record` with each, with the board that it was found on and
+    /// with the search that can explain a what-if. Returns the solution when
+    /// the board is full and solves the puzzle, and nothing when `record`
+    /// ends the way before that.
     fn run(
         &self,
         puzzle: &Puzzle,
-        mut record: impl FnMut(&Found, &State, &mut Search<'_>),
+        mut record: impl FnMut(&Found, &State, &mut Search<'_>) -> ControlFlow<()>,
     ) -> Option<Solution> {
         let mut state = State::new(puzzle, puzzle.givens());
         let mut search = Search::new(puzzle);
         while !state.is_full() {
             let found = self.first(&state, &mut search)?;
-            record(&found, &state, &mut search);
+            if record(&found, &state, &mut search).is_break() {
+                return None;
+            }
             // A step fills at least one empty cell, so this ends.
             match found {
                 Found::Line(instance) => {
@@ -466,13 +563,21 @@ impl LogicSolver {
         Some(Found::WhatIf(refutation))
     }
 
+    /// The technique of the step that `found` makes.
+    fn technique(&self, found: &Found) -> Technique {
+        match found {
+            Found::Line(instance) => instance.technique(),
+            Found::WhatIf(refutation) => self.config.what_if(refutation.length),
+        }
+    }
+
     /// The step that `found` makes on the board of `state`, where the
     /// solver found it.
     fn step(&self, found: &Found, state: &State, search: &mut Search<'_>) -> Step {
         match found {
             Found::Line(instance) => instance.step(),
             Found::WhatIf(refutation) => Step {
-                technique: self.config.what_if(refutation.length),
+                technique: self.technique(found),
                 actions: vec![Action::Place {
                     cell: refutation.cell,
                     hand: other(refutation.assumed),
@@ -506,6 +611,24 @@ pub struct SolveResult {
     /// The steps in the order in which the solver took them, also when
     /// they do not lead to a solution.
     pub steps: Vec<Step>,
+}
+
+/// How often each technique makes a step on the way of a [`LogicSolver`]
+/// through a puzzle, as [`LogicSolver::count_steps`] counts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StepCounts {
+    /// Whether the steps lead to a solution of the puzzle.
+    pub solved: bool,
+    /// The steps of every technique, in the order of [`Technique::ALL`].
+    steps: [u32; Technique::ALL.len()],
+}
+
+impl StepCounts {
+    /// The number of steps that `technique` makes. It is 0 for a technique
+    /// that the game of the puzzle does not have.
+    pub fn of(&self, technique: Technique) -> u32 {
+        self.steps[technique as usize]
+    }
 }
 
 /// The error of a [`LogicSolver`] that is asked for something that it does

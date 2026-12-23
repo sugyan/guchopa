@@ -30,7 +30,8 @@ use capability::capability;
 ///
 /// A seed and its parameters give the same puzzle for as long as this
 /// number stays the same. It grows by one with every change that makes a
-/// seed give a different puzzle.
+/// seed give a different puzzle, in either game. It stays when a request
+/// that was refused before gets a puzzle.
 pub const GENERATOR_VERSION: u32 = 3;
 
 /// The largest number of attempts that [`generate`] makes at a puzzle of a
@@ -42,18 +43,30 @@ pub const GENERATOR_VERSION: u32 = 3;
 /// request in a million does.
 pub const MAX_ATTEMPTS: u32 = 300;
 
+/// The largest number of steps of the technique
+/// [`WhatIfShort`](guchopa_solver::logic::Technique::WhatIfShort) that the
+/// logic solver may take on its way through a puzzle of the three-hand game
+/// that is made under the cap expert.
+///
+/// A what-if of that game only rules one hand out, so an expert puzzle can
+/// need many of them, one after the other. [`reduce_within`] keeps the clues
+/// that it takes to get along with this number. The limit is no part of the
+/// rating: a puzzle from elsewhere that needs more of these steps, and
+/// nothing harder, is an expert puzzle as well. The two-hand game has no such
+/// limit.
+pub const MAX_WHAT_IF_STEPS: u32 = 3;
+
 /// The board sizes that [`generate`] offers for `rules` in at least one
 /// style, in ascending order: the sizes of the [capability
 /// table](capabilities).
 ///
-/// These are 4, 6 and 8 for the two-hand game. The list is empty for the
-/// three-hand game, which [`generate`] does not offer yet;
-/// [`sample_solution`] and [`reduce`] already work for it, and
-/// [`sample_solution`] also draws larger boards of the two-hand game.
+/// These are 4, 6 and 8 for the two-hand game and 6 and 9 for the
+/// three-hand game. [`sample_solution`], [`reduce`] and [`reduce_within`]
+/// also work for larger boards of both games.
 pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
         Hands::Two => &[4, 6, 8],
-        Hands::Three => &[],
+        Hands::Three => &[6, 9],
     }
 }
 
@@ -113,7 +126,9 @@ pub struct GeneratorParams {
     /// Which clues the puzzle keeps.
     pub style: Style,
     /// The rating that the puzzle has to have, or `None` for a puzzle of
-    /// any difficulty.
+    /// any difficulty. With three hands that is any difficulty up to the
+    /// highest one that the [capability table](capabilities) lists for the
+    /// size and the style.
     pub difficulty: Option<Difficulty>,
 }
 
@@ -134,10 +149,21 @@ impl GeneratorParams {
     /// size and the style, and the entry lists the difficulty, if one is
     /// asked for.
     pub fn is_offered(&self) -> bool {
-        capability(self.rules, self.size, self.style).is_some_and(|entry| {
-            self.difficulty
-                .is_none_or(|target| entry.difficulties.contains(&target))
-        })
+        self.cap().is_some()
+    }
+
+    /// The cap under which [`generate`] makes the puzzle: the difficulty
+    /// that is asked for or, without one, the highest that the game lets a
+    /// puzzle have. `None` when the request is not offered.
+    fn cap(&self) -> Option<Difficulty> {
+        let entry = capability(self.rules, self.size, self.style)?;
+        match (self.difficulty, self.rules.hands) {
+            (Some(target), _) => entry.difficulties.contains(&target).then_some(target),
+            (None, Hands::Two) => Some(Difficulty::Master),
+            // This game holds its master puzzles back, also from a request
+            // that takes any difficulty.
+            (None, Hands::Three) => entry.difficulties.last().copied(),
+        }
     }
 }
 
@@ -249,10 +275,13 @@ impl std::error::Error for GenerateError {}
 ///
 /// An attempt draws a full board with [`sample_solution`] and removes its
 /// clues with [`reduce_within`] in the order of the style, under the
-/// difficulty that was asked for as the cap, or under
-/// [`Difficulty::Master`] when none was. The [`LogicSolver`] with the
-/// default limits then rates the puzzle. Without a difficulty the puzzle of
-/// the first attempt is returned. With one, a puzzle is returned when its
+/// difficulty that was asked for as the cap. When none was, the cap is
+/// [`Difficulty::Master`] in the two-hand game. In the three-hand game,
+/// which offers no master puzzles, it is the highest difficulty that the
+/// [capability table](capabilities) lists for the size and the style, and
+/// the puzzle meets the conditions of that cap. The [`LogicSolver`] with
+/// the default limits then rates the puzzle. Without a difficulty the puzzle
+/// of the first attempt is returned. With one, a puzzle is returned when its
 /// rating is that difficulty; the cap keeps it from being harder, and when
 /// it is easier, the next attempt draws a new board and a new order from
 /// the same generator, up to [`MAX_ATTEMPTS`] attempts.
@@ -279,16 +308,15 @@ pub fn generate<R: Rng + ?Sized>(
         style,
         difficulty,
     } = *params;
-    if !params.is_offered() {
+    let Some(cap) = params.cap() else {
         return Err(GenerateError::Unsupported {
             rules,
             size,
             style,
             difficulty,
         });
-    }
+    };
 
-    let cap = difficulty.unwrap_or(Difficulty::Master);
     let rater = LogicSolver::default();
     let mut ratings = [0; 5];
     for attempt in 1..=MAX_ATTEMPTS {
@@ -342,7 +370,8 @@ fn count(clues: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use guchopa_solver::logic::LogicConfig;
+    use guchopa_core::Sign;
+    use guchopa_solver::logic::{LogicConfig, Technique};
     use guchopa_solver::{ExactSolver, Uniqueness};
 
     use super::*;
@@ -361,6 +390,25 @@ mod tests {
             style,
             difficulty,
         }
+    }
+
+    /// The request for a puzzle of a line of the table.
+    fn asked(entry: &Capability, difficulty: Option<Difficulty>) -> GeneratorParams {
+        GeneratorParams {
+            rules: entry.rules,
+            size: entry.size,
+            style: entry.style,
+            difficulty,
+        }
+    }
+
+    /// The highest rating that a puzzle of a request can have.
+    fn highest(entry: &Capability, difficulty: Option<Difficulty>) -> Difficulty {
+        let without = match entry.rules {
+            TWO => Difficulty::Master,
+            _ => *entry.difficulties.last().expect("a line has a difficulty"),
+        };
+        difficulty.unwrap_or(without)
     }
 
     /// Whether the table offers the parameters.
@@ -382,7 +430,7 @@ mod tests {
             difficulty,
             stats,
         } = generated;
-        assert_eq!((puzzle.rules(), puzzle.size()), (TWO, params.size));
+        assert_eq!((puzzle.rules(), puzzle.size()), (params.rules, params.size));
         assert_eq!(
             ExactSolver::new().uniqueness(puzzle),
             Uniqueness::Unique(solution.clone()),
@@ -400,18 +448,32 @@ mod tests {
         if params.style == Style::Classic {
             assert_eq!(stats.signs, 0, "{context}");
         }
+        if params.rules == THREE {
+            // A sign tells who wins, and the what-ifs are few.
+            let differ = |(_, sign)| sign == Sign::Differ;
+            assert!(!puzzle.signs().placed().any(differ), "{context}:\n{puzzle}");
+            let what_ifs = rated.steps.iter().filter(|step| {
+                matches!(
+                    step.technique,
+                    Technique::WhatIfShort | Technique::WhatIfLong
+                )
+            });
+            let few = MAX_WHAT_IF_STEPS as usize;
+            assert!(what_ifs.count() <= few, "{context}:\n{puzzle}");
+        }
     }
 
     #[test]
     fn a_puzzle_of_any_difficulty_is_the_first_attempt_and_is_rated() {
         let mut seen = [false; 5];
         for entry in capabilities() {
-            let params = params(entry.size, entry.style, None);
-            let seeds = if entry.size == 8 { 2 } else { 12 };
+            let params = asked(entry, None);
+            let seeds = if entry.size >= 8 { 2 } else { 12 };
             for seed in 0..seeds {
                 let generated = generate_seeded(seed, &params).unwrap();
                 check(&generated, &params, &format!("{entry:?}, seed {seed}"));
                 assert_eq!(generated.stats.attempts, 1);
+                assert!(generated.difficulty <= highest(entry, None), "{entry:?}");
                 seen[generated.difficulty as usize] = true;
             }
         }
@@ -425,10 +487,7 @@ mod tests {
         // request without a difficulty returns its first attempt, also
         // when that is one of the rare ones.
         let outside = |size, style, seeds| {
-            let entry = capabilities()
-                .iter()
-                .find(|entry| (entry.size, entry.style) == (size, style))
-                .expect("the table has the size and the style");
+            let entry = capability(TWO, size, style).expect("the table has the line");
             let params = params(size, style, None);
             let mut ratings = Vec::new();
             for seed in 0..seeds {
@@ -470,7 +529,7 @@ mod tests {
     fn every_offered_difficulty_is_reached_with_a_fixed_seed() {
         for entry in capabilities() {
             for &target in entry.difficulties {
-                let params = params(entry.size, entry.style, Some(target));
+                let params = asked(entry, Some(target));
                 let generated = generate_seeded(3, &params).unwrap();
                 check(&generated, &params, &format!("{entry:?}, {target}"));
                 assert_eq!(generated.difficulty, target, "{entry:?}");
@@ -484,19 +543,24 @@ mod tests {
         for entry in capabilities().iter().filter(|entry| entry.size <= 6) {
             let targets = entry.difficulties.iter().copied().map(Some);
             for difficulty in targets.chain([None]) {
-                let params = params(entry.size, entry.style, difficulty);
+                let params = asked(entry, difficulty);
                 let puzzle = generate_seeded(5, &params).unwrap().puzzle;
+                let cap = highest(entry, difficulty);
                 let capped = LogicSolver::new(LogicConfig {
-                    max_tier: difficulty.unwrap_or(Difficulty::Master),
+                    max_tier: cap,
                     ..LogicConfig::default()
                 });
-                // One solution within the tier, and a comfortable puzzle
-                // when an easy or a medium one is asked for.
-                let comfort = matches!(difficulty, Some(Difficulty::Easy | Difficulty::Medium));
+                // One solution within the tier, a comfortable puzzle under
+                // the caps easy and medium, and few what-ifs under the cap
+                // expert of the three-hand game.
+                let comfort = matches!(cap, Difficulty::Easy | Difficulty::Medium);
+                let few_what_ifs = (params.rules, cap) == (THREE, Difficulty::Expert);
                 let within = |puzzle: &Puzzle| {
+                    let counts = capped.count_steps(puzzle).unwrap();
                     exact.count(puzzle, 2) == 1
-                        && capped.solvable(puzzle) == Ok(true)
+                        && counts.solved
                         && (!comfort || capped.comfortable(puzzle) == Ok(true))
+                        && (!few_what_ifs || counts.of(Technique::WhatIfShort) <= MAX_WHAT_IF_STEPS)
                 };
                 assert!(within(&puzzle), "{params:?}");
                 for (cell, _) in puzzle.givens().filled() {
@@ -544,12 +608,69 @@ mod tests {
 
     #[test]
     fn a_seed_gives_the_same_puzzle_every_time() {
-        for difficulty in [None, Some(Difficulty::Expert)] {
-            let params = params(6, Style::Mixed, difficulty);
-            let first = generate_seeded(42, &params).unwrap();
-            assert_eq!(generate_seeded(42, &params).unwrap(), first);
-            assert_eq!(generate(&mut GameRng::new(42), &params).unwrap(), first);
-            assert_ne!(generate_seeded(43, &params).unwrap().puzzle, first.puzzle);
+        for (rules, size) in [(TWO, 6), (THREE, 6), (THREE, 9)] {
+            for difficulty in [None, Some(Difficulty::Expert)] {
+                let params = GeneratorParams {
+                    difficulty,
+                    ..GeneratorParams::new(rules, size)
+                };
+                let first = generate_seeded(42, &params).unwrap();
+                assert_eq!(generate_seeded(42, &params).unwrap(), first);
+                assert_eq!(generate(&mut GameRng::new(42), &params).unwrap(), first);
+                assert_ne!(generate_seeded(43, &params).unwrap().puzzle, first.puzzle);
+            }
+        }
+    }
+
+    #[test]
+    fn three_hands_without_a_difficulty_keep_to_the_highest_one_of_the_table() {
+        let mut lower = 0;
+        for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
+            let cap = *entry.difficulties.last().unwrap();
+            for seed in 0..if entry.size == 6 { 8 } else { 1 } {
+                // The puzzle is the first attempt under that cap.
+                let mut rng = GameRng::new(seed);
+                let solution = sample_solution(&mut rng, THREE, entry.size).unwrap();
+                let puzzle = reduce_within(&mut rng, &solution, entry.style, cap).unwrap();
+                let any = generate_seeded(seed, &asked(entry, None)).unwrap();
+                assert_eq!((&any.puzzle, &any.solution), (&puzzle, &solution));
+
+                // It is also the puzzle of a request for the highest
+                // difficulty, unless it is an easier one.
+                let hardest = generate_seeded(seed, &asked(entry, Some(cap))).unwrap();
+                assert_eq!(any == hardest, any.difficulty == cap, "{entry:?}, {seed}");
+                lower += u32::from(any.difficulty < cap);
+            }
+        }
+        assert!(lower > 0);
+    }
+
+    #[test]
+    fn a_line_that_ends_at_easy_asks_for_comfort_without_a_difficulty() {
+        // Classic puzzles of size 6 are offered as easy only, so a request
+        // without a difficulty is made under that cap as well. A cap above
+        // it, which asks for no comfort, nearly always gives the same
+        // puzzle of this kind; these are seeds where it does not.
+        let entry = capability(THREE, 6, Style::Classic).expect("the table has the line");
+        assert_eq!(entry.difficulties, [Difficulty::Easy]);
+        let easy = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Easy,
+            ..LogicConfig::default()
+        });
+        for seed in [834, 1051] {
+            let under = |cap| {
+                let mut rng = GameRng::new(seed);
+                let solution = sample_solution(&mut rng, THREE, entry.size).unwrap();
+                reduce_within(&mut rng, &solution, entry.style, cap).unwrap()
+            };
+            let puzzle = generate_seeded(seed, &asked(entry, None)).unwrap().puzzle;
+            assert_eq!(puzzle, under(Difficulty::Easy), "seed {seed}");
+            assert_eq!(easy.comfortable(&puzzle), Ok(true), "seed {seed}");
+            for cap in [Difficulty::Hard, Difficulty::Expert, Difficulty::Master] {
+                let other = under(cap);
+                assert_ne!(puzzle, other, "{cap}, seed {seed}");
+                assert_eq!(easy.comfortable(&other), Ok(false), "{cap}, seed {seed}");
+            }
         }
     }
 
@@ -603,7 +724,7 @@ mod tests {
     #[test]
     fn what_the_table_does_not_list_is_refused_before_a_number_is_drawn() {
         assert_eq!(supported_sizes(TWO), [4, 6, 8]);
-        assert_eq!(supported_sizes(THREE), [0_u8; 0]);
+        assert_eq!(supported_sizes(THREE), [6, 9]);
         let difficulties = Difficulty::ALL.map(Some).into_iter().chain([None]);
         let mut refused = 0;
         for rules in [TWO, THREE] {
@@ -645,18 +766,39 @@ mod tests {
     }
 
     #[test]
-    fn the_three_hand_game_is_refused_although_its_boards_are_sampled() {
+    fn what_the_three_hand_game_holds_back_is_refused() {
+        let refused = |size, style, difficulty| {
+            let params = GeneratorParams {
+                rules: THREE,
+                size,
+                style,
+                difficulty,
+            };
+            let mut rng = Counting::new(GameRng::new(1));
+            let error = GenerateError::Unsupported {
+                rules: THREE,
+                size,
+                style,
+                difficulty,
+            };
+            assert_eq!(generate(&mut rng, &params), Err(error));
+            assert_eq!(rng.taken(), 0);
+        };
+        for &size in THREE.sizes() {
+            for style in Style::ALL {
+                // Master puzzles are rated and explained, and not made.
+                refused(size, style, Some(Difficulty::Master));
+            }
+            // A technique of the medium tier looks through a sign, so no
+            // puzzle without one is medium.
+            refused(size, Style::Classic, Some(Difficulty::Medium));
+        }
+        // The boards of 12x12 are sampled and not offered.
         assert_eq!(sampled_sizes(THREE), [6, 9, 12]);
-        for &size in sampled_sizes(THREE) {
-            assert_eq!(
-                generate_seeded(1, &GeneratorParams::new(THREE, size)),
-                Err(GenerateError::Unsupported {
-                    rules: THREE,
-                    size,
-                    style: Style::Mixed,
-                    difficulty: None,
-                })
-            );
+        for style in Style::ALL {
+            for difficulty in Difficulty::ALL.map(Some).into_iter().chain([None]) {
+                refused(12, style, difficulty);
+            }
         }
     }
 
@@ -740,8 +882,13 @@ mod tests {
             "puzzles of size 10 with 2 hands are not offered"
         );
         assert_eq!(
-            unsupported(THREE, 6, Style::Mixed, None),
-            "puzzles of size 6 with 3 hands are not offered"
+            unsupported(THREE, 12, Style::Mixed, None),
+            "puzzles of size 12 with 3 hands are not offered"
+        );
+        assert_eq!(
+            unsupported(THREE, 9, Style::Mixed, Some(Difficulty::Master)),
+            "puzzles of size 9 with 3 hands in the style mixed and of the difficulty master are \
+             not offered"
         );
         assert_eq!(
             unsupported(TWO, 6, Style::Classic, Some(Difficulty::Master)),

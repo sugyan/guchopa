@@ -4,8 +4,8 @@ The measurements behind the difficulty tiers of guchopa logic puzzles: how often
 reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
 chains of a what-if are, and what the comfort condition is worth. The program is made for the
 development of the generator and the solver. Nothing depends on it, and it changes nothing about
-the puzzles. It measures the two-hand game only; for the three-hand game, the solver has
-[an example](../guchopa-solver/README.md#three-hands) with measurements of its own.
+the puzzles. It measures the two-hand game and, with `--hands 3`, what the capability table of the
+[three-hand game](#three-hands) rests on.
 
 | Command | What it does |
 |---|---|
@@ -16,6 +16,7 @@ the puzzles. It measures the two-hand game only; for the three-hand game, the so
 cargo run --release -p guchopa-analysis -- report --quick     # every table on a handful of puzzles
 cargo run --release -p guchopa-analysis -- report             # the tables that no machine changes
 cargo run --release -p guchopa-analysis -- report --times     # the same and the times
+cargo run --release -p guchopa-analysis -- report --hands 3 --times     # the three-hand game
 ```
 
 Run it in release mode after a change to the removal of the generator, to a technique or to a
@@ -24,8 +25,9 @@ limit of the logic solver.
 ## `guchopa-analysis report`
 
 ```text
-guchopa-analysis report [PART]... [--times] [--write <FILE>] [--quick] [--threads <N>]
-                        [--sizes <N,...>] [--styles <STYLE,...>] [--first-seed <U64>]
+guchopa-analysis report [PART]... [--hands <2|3>] [--times] [--write <FILE>] [--quick]
+                        [--threads <N>] [--sizes <N,...>] [--styles <STYLE,...>]
+                        [--first-seed <U64>]
                         [--minimal <N,...>] [--attempts <N,...>] [--puzzles <N,...>]
                         [--played <N,...>] [--orders <N>] [--timed <N,...>]
 ```
@@ -42,7 +44,8 @@ guchopa-analysis report [PART]... [--times] [--write <FILE>] [--quick] [--thread
 | `texture` | Clues, steps and places to look on the way of the solver, for every request. |
 | `times` | The times, and the whole rule of the capability table, which asks for one. |
 
-Without a part, the report has all of them but `times`, which `--times` adds.
+Without a part, the report has all of them but `times`, which `--times` adds. It is about the
+two-hand game unless it is asked for the other one with `--hands 3`.
 
 **The report is reproducible.** The same arguments give the same bytes on every machine and with
 any number of threads: a puzzle depends on its seed alone, and the results are put back into the
@@ -91,6 +94,25 @@ ones. The last number of a shorter list holds for the rest.
 The full report takes about ten minutes of processor time, which the threads share: on four cores
 that other work used as well, it was there after four to eight minutes. The times are taken on
 one thread and add two or three. The quick report takes one or two seconds.
+
+### Three hands
+
+With `--hands 3` the report is about the three-hand game. It has the parts `yield` and `times`,
+which are what a decision about the capability table of that game needs:
+
+```bash
+cargo run --release -p guchopa-analysis -- report yield --hands 3 --times
+```
+
+The attempts are those of the generator: under the caps `easy` and `medium` the puzzle has to be
+comfortable, and under `expert` the solver may need three what-ifs at most. The cap `master` is
+measured as well, but only for the record: the game holds it back, whatever the rule would say.
+The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. The report with
+its times takes about nine minutes of processor time.
+
+The other parts are not made for this game yet and are refused, because they count the steps of the
+two-hand ladder or speak of what its techniques do. How the solver rates minimal puzzles of the
+three-hand game is measured by [an example of the solver](../guchopa-solver/README.md#three-hands).
 
 ## `guchopa-analysis puzzle`
 
@@ -158,10 +180,19 @@ Step 1 is a `what-if-short`: r1c2=R fails after 3 deductions in 2 rounds, so r1c
 ## The rule of the capability table
 
 The generator lists a difficulty for a size and a style when at least 5 % of the attempts reach it
-and a puzzle takes at most 50 milliseconds on average, with a margin from 40 to 60 milliseconds
-within which the table decides. The part `yield` shows the first half of the rule and the part
-`times` both. A test holds the table to the first half, which does not depend on the machine, and
-names what is left out for its time alone. It is slow, so it only runs when it is asked for:
+and a puzzle does not take too long on average. The time depends on the machine, so the limit has a
+margin around it:
+
+| Game | A puzzle takes at most | Listed below | Not listed above | In between |
+|---|---|---|---|---|
+| two hands | 50 ms | 40 ms | 60 ms | the table decides |
+| three hands | 400 ms | 320 ms | 480 ms | listed from 10 % of the attempts on |
+
+The part `yield` shows the first half of the rule and the part `times` both. A small sample cannot
+decide on a share close to the limit: from 4 to 6 %, the share is taken from 3,000 attempts or more.
+For each game, a test holds the table to the first half, which does not depend on the machine, and
+names what is left out for its time alone. The two tests are slow, so they only run when they are
+asked for:
 
 ```bash
 cargo test --release -p guchopa-analysis -- --include-ignored

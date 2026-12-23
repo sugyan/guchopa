@@ -9,8 +9,14 @@ use guchopa_generator::{
 use guchopa_solver::ExactSolver;
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
 
-/// The rules of the game that the logic solver can rate.
+/// The rules of the two-hand game.
 pub const TWO: Rules = Rules { hands: Hands::Two };
+
+/// The rules of the three-hand game.
+#[cfg(test)]
+pub const THREE: Rules = Rules {
+    hands: Hands::Three,
+};
 
 /// A puzzle together with the number of attempts that it took.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,20 +41,20 @@ pub fn capped(max_tier: Difficulty) -> LogicSolver {
 pub fn rating(solver: &LogicSolver, puzzle: &Puzzle) -> Option<Difficulty> {
     solver
         .solve_with_difficulty(puzzle)
-        .expect("a puzzle of the two-hand game")
+        .expect("the solver knows both games")
         .difficulty
 }
 
 /// The full board that an attempt starts from.
-fn full_board(rng: &mut GameRng, size: u8) -> Solution {
-    sample_solution(rng, TWO, size).expect("the sizes are checked before anything is measured")
+fn full_board(rng: &mut GameRng, rules: Rules, size: u8) -> Solution {
+    sample_solution(rng, rules, size).expect("the sizes are checked before anything is measured")
 }
 
 /// The puzzle of `seed` that is minimal for the uniqueness alone: the
 /// removal without the logic solver, so the techniques may not solve it.
-pub fn minimal(seed: u64, size: u8, style: Style) -> Puzzle {
+pub fn minimal(seed: u64, rules: Rules, size: u8, style: Style) -> Puzzle {
     let mut rng = GameRng::new(seed);
-    let solution = full_board(&mut rng, size);
+    let solution = full_board(&mut rng, rules, size);
     reduce(&mut rng, &solution, style)
 }
 
@@ -56,10 +62,10 @@ pub fn minimal(seed: u64, size: u8, style: Style) -> Puzzle {
 /// whatever its rating. Unlike a request, it can be made for every
 /// combination that the full boards allow, also for one that is not
 /// offered.
-pub fn attempt(seed: u64, size: u8, style: Style, cap: Difficulty) -> Puzzle {
+pub fn attempt(seed: u64, rules: Rules, size: u8, style: Style, cap: Difficulty) -> Puzzle {
     let mut rng = GameRng::new(seed);
-    let solution = full_board(&mut rng, size);
-    reduce_within(&mut rng, &solution, style, cap).expect("a board of the two-hand game")
+    let solution = full_board(&mut rng, rules, size);
+    reduce_within(&mut rng, &solution, style, cap).expect("the solver knows both games")
 }
 
 /// The puzzle that the generator makes of `seed`, or `None` when none of
@@ -77,9 +83,10 @@ pub fn generated(seed: u64, params: &GeneratorParams) -> Option<Made> {
     })
 }
 
-/// The puzzle that the generator would make of `seed` if it did not ask
-/// its easy and its medium puzzles to be comfortable: attempts like those
-/// of `generate`, with [`reduce_without_comfort`] as the removal.
+/// The puzzle of the two-hand game that the generator would make of `seed`
+/// if it did not ask its easy and its medium puzzles to be comfortable:
+/// attempts like those of `generate`, with [`reduce_without_comfort`] as the
+/// removal.
 pub fn generated_without_comfort(
     seed: u64,
     size: u8,
@@ -89,7 +96,7 @@ pub fn generated_without_comfort(
     let rater = LogicSolver::default();
     let mut rng = GameRng::new(seed);
     (1..=MAX_ATTEMPTS).find_map(|attempts| {
-        let solution = full_board(&mut rng, size);
+        let solution = full_board(&mut rng, TWO, size);
         let puzzle = reduce_without_comfort(&mut rng, &solution, style, difficulty);
         (rating(&rater, &puzzle) == Some(difficulty)).then_some(Made { puzzle, attempts })
     })
@@ -200,7 +207,7 @@ mod tests {
                 for cap in [Difficulty::Hard, Difficulty::Expert, Difficulty::Master] {
                     for seed in 0..seeds {
                         let mut rng = GameRng::new(seed);
-                        let solution = full_board(&mut rng, size);
+                        let solution = full_board(&mut rng, TWO, size);
                         let mut same = rng.clone();
                         let plain = reduce_without_comfort(&mut rng, &solution, style, cap);
                         let puzzle = reduce_within(&mut same, &solution, style, cap).unwrap();
@@ -225,7 +232,7 @@ mod tests {
                     for seed in 0..seeds {
                         let context = format!("size {size}, {style}, {cap}, seed {seed}");
                         let mut rng = GameRng::new(seed);
-                        let solution = full_board(&mut rng, size);
+                        let solution = full_board(&mut rng, TWO, size);
                         let start = rng.clone();
 
                         // With the condition added, it is the removal of
@@ -260,14 +267,17 @@ mod tests {
                 };
                 let made = generated(seed, &any).expect("any rating will do");
                 assert_eq!(made.attempts, 1);
-                assert_eq!(made.puzzle, attempt(seed, 6, style, Difficulty::Master));
+                assert_eq!(
+                    made.puzzle,
+                    attempt(seed, TWO, 6, style, Difficulty::Master)
+                );
 
                 let medium = GeneratorParams {
                     difficulty: Some(Difficulty::Medium),
                     ..any
                 };
                 let made = generated(seed, &medium).expect("medium is within reach");
-                let first = attempt(seed, 6, style, Difficulty::Medium);
+                let first = attempt(seed, TWO, 6, style, Difficulty::Medium);
                 let reached = rated(&first) == Some(Difficulty::Medium);
                 assert_eq!(made.attempts == 1, reached, "{style}, seed {seed}");
                 assert_eq!(made.puzzle == first, reached, "{style}, seed {seed}");
@@ -300,7 +310,7 @@ mod tests {
     #[test]
     fn a_minimal_puzzle_can_be_beyond_the_techniques() {
         let ratings: Vec<_> = (0..40)
-            .map(|seed| rated(&minimal(seed, 6, Style::SignHeavy)))
+            .map(|seed| rated(&minimal(seed, TWO, 6, Style::SignHeavy)))
             .collect();
         assert!(ratings.contains(&None));
         assert!(ratings.contains(&Some(Difficulty::Medium)));

@@ -320,8 +320,8 @@ pub struct StyleInfo {
 /// # Errors
 ///
 /// - `invalid-request` when the rules do not allow the size at all;
-/// - `unsupported` when the generator does not offer the rules, the size,
-///   the style or the difficulty: see [`info`];
+/// - `unsupported` for the three-hand game, and when the generator does not
+///   offer the size, the style or the difficulty: see [`info`];
 /// - `target-not-reached` when no attempt gave a puzzle of the difficulty.
 pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError> {
     let GenerateRequest {
@@ -332,6 +332,17 @@ pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError
         style,
     } = *request;
     rules.check_size(size).map_err(EngineError::invalid)?;
+    // Until the module serves the three-hand game, it makes puzzles of one
+    // game, whatever the generator offers.
+    if rules.hands != Hands::Two {
+        return Err(EngineError::new(
+            ErrorCode::Unsupported,
+            format_args!(
+                "puzzles of size {size} with {} hands are not offered",
+                rules.hands
+            ),
+        ));
+    }
     let params = GeneratorParams {
         rules,
         size,
@@ -374,7 +385,8 @@ pub fn generate(request: &GenerateRequest) -> Result<GenerateResult, EngineError
 pub fn hint(request: &HintRequest) -> Result<Hint, EngineError> {
     let HintRequest { puzzle, board } = request;
     check_board(puzzle, board)?;
-    // The module serves hints for one game, whatever the solver knows.
+    // Until the module serves the three-hand game, it gives hints for one
+    // game, whatever the solver knows.
     let rules = puzzle.rules();
     if rules.hands != Hands::Two {
         return Err(EngineError::new(
@@ -441,6 +453,8 @@ fn check_board(puzzle: &Puzzle, board: &Board) -> Result<(), EngineError> {
 ///   one solution.
 pub fn solve(request: &SolveRequest) -> Result<Solution, EngineError> {
     let puzzle = &request.puzzle;
+    // Until the module serves the three-hand game, it solves puzzles of one
+    // game, whatever the solver knows.
     let hands = puzzle.rules().hands;
     if hands != Hands::Two {
         return Err(EngineError::new(
@@ -461,22 +475,29 @@ pub fn solve(request: &SolveRequest) -> Result<Solution, EngineError> {
 /// Tells what the engine is and what it offers: its version, the version
 /// of the generator, the ladder of the two-hand game and the capability
 /// table of the generator, grouped by game and by board size.
+///
+/// The table is the one of the two-hand game. The lines of the three-hand
+/// game are left out until the module serves that game: [`generate`],
+/// [`hint`] and [`solve`] refuse it as well.
 pub fn info() -> EngineInfo {
     let techniques = Technique::LADDER.map(|technique| TechniqueInfo {
         technique,
         difficulty: technique.difficulty(),
     });
+    let served = capabilities()
+        .iter()
+        .filter(|entry| entry.rules.hands == Hands::Two);
     EngineInfo {
         engine_version: env!("CARGO_PKG_VERSION"),
         generator_version: GENERATOR_VERSION,
         techniques: techniques.to_vec(),
-        games: games(capabilities()),
+        games: games(served),
     }
 }
 
 /// The entries of a capability table, which is ordered by game, size and
 /// style, grouped by game and by size.
-fn games(table: &[Capability]) -> Vec<GameInfo> {
+fn games<'a>(table: impl IntoIterator<Item = &'a Capability>) -> Vec<GameInfo> {
     let mut games: Vec<GameInfo> = Vec::new();
     for entry in table {
         if games.last().is_none_or(|game| game.rules != entry.rules) {
@@ -883,7 +904,7 @@ mod tests {
                 "{size}"
             );
         }
-        // Sizes that they allow and that the generator does not make.
+        // Sizes that they allow and that the module does not offer.
         for (rules, size) in [(2, 10), (2, 16), (3, 6), (3, 9), (3, 12)] {
             assert_eq!(
                 code(rules, size).unwrap_err(),
@@ -904,6 +925,32 @@ mod tests {
             "puzzles of size 6 with 2 hands in the style classic and of the difficulty master \
              are not offered"
         );
+    }
+
+    #[test]
+    fn generate_refuses_the_three_hand_game_whatever_the_generator_offers() {
+        let rules = Rules {
+            hands: Hands::Three,
+        };
+        for &size in rules.sizes() {
+            for style in Style::ALL {
+                for difficulty in Difficulty::ALL.map(Some).into_iter().chain([None]) {
+                    let request = GenerateRequest {
+                        rules,
+                        size,
+                        seed: 1,
+                        difficulty,
+                        style,
+                    };
+                    let error = generate(&request).unwrap_err();
+                    assert_eq!(error.code, ErrorCode::Unsupported, "{request:?}");
+                    assert_eq!(
+                        error.message,
+                        format!("puzzles of size {size} with 3 hands are not offered")
+                    );
+                }
+            }
+        }
     }
 
     /// The request for a hint on `board`, a board of the example puzzle.
@@ -1183,7 +1230,7 @@ mod tests {
         let tiers: Vec<Difficulty> = info.techniques.iter().map(|rung| rung.difficulty).collect();
         assert!(tiers.is_sorted());
 
-        // Flattened again, the games are the table.
+        // Flattened again, the games are the table of the two-hand game.
         let mut entries = Vec::new();
         for game in &info.games {
             assert!(!game.sizes.is_empty());
@@ -1196,6 +1243,7 @@ mod tests {
         }
         let table: Vec<_> = capabilities()
             .iter()
+            .filter(|entry| entry.rules == TWO)
             .map(|entry| (entry.rules, entry.size, entry.style, entry.difficulties))
             .collect();
         assert_eq!(entries, table);

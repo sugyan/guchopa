@@ -291,8 +291,10 @@ fn the_rules_list_what_the_generator_offers() {
             listed.push((*size, style, String::from(difficulties)));
         }
     }
+    // The page is about the two-hand game.
     let offered: Vec<_> = capabilities()
         .iter()
+        .filter(|entry| entry.rules == TWO)
         .map(|entry| {
             let names = entry.difficulties.iter().map(Difficulty::to_string);
             let names: Vec<String> = names.collect();

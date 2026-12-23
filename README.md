@@ -6,8 +6,8 @@ single solution, a logic solver that rates the difficulty and explains the next 
 player that runs all of it in the browser through WebAssembly.
 
 The game with two hands, rock and paper, is complete: puzzles of 4x4, 6x6 and 8x8 cells in up to
-five difficulties, with hints that explain every step. Planned are a
-[game with three hands](#the-three-hand-game) and larger boards.
+five difficulties, with hints that explain every step. A
+[game with three hands](#the-three-hand-game) is in progress, and larger boards are planned.
 
 | To read | What it is about |
 |---|---|
@@ -66,12 +66,15 @@ row copies the rock at its left end to the next cell, and two papers complete th
 
 ## The three-hand game
 
-A second game with scissors (`S`) is planned and cannot be played in the web app yet: every row and
-column holds each of the three hands equally often, and a sign says either that two neighbours tie
-or which of them wins. The board types, the text format, the exact solver, the logic solver and the
-components of the player know this game already, the generator can draw its full boards, and the
-command-line tool solves and rates its puzzles and gives hints for them. The function that makes the
-puzzles, the WebAssembly module and the analysis program refuse it with a message that says so.
+A second game with scissors (`S`) is in progress: every row and column holds each of the three hands
+equally often, and a sign says either that two neighbours tie or which of them wins. The board
+types, the text format, the exact solver, the logic solver and the components of the player know
+this game already. The generator makes puzzles of it, of 6x6 and 9x9 cells and up to the difficulty
+expert, and the command-line tool solves and rates such puzzles and gives hints for them. The
+command `generate` of the tool and the WebAssembly module do not serve the game yet, so it cannot be
+played in the web app. The analysis program makes two of its tables for this game, the one on how
+often the generator reaches each difficulty and the one on the time that this takes, and refuses the
+others.
 
 ## Repository layout
 
@@ -79,7 +82,7 @@ puzzles, the WebAssembly module and the analysis program refuse it with a messag
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
 | [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow and gives hints. |
-| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4, 6x6 and 8x8. *Planned:* puzzles larger than 8x8 and puzzles of the three-hand game. It already draws full boards for them, up to 16x16 with two hands and at 6x6, 9x9 and 12x12 with three. Those above 8x8 with two hands and those of 12x12 with three are random but not proven to be uniformly distributed. |
+| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4, 6x6 and 8x8 with two hands and of 6x6 and 9x9 with three. *Planned:* larger puzzles. It already draws full boards for them, up to 16x16 with two hands and at 12x12 with three, which are random but not proven to be uniformly distributed. |
 | [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint`, `info` and `solve`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | [`crates/guchopa-analysis`](crates/guchopa-analysis) | A program for the development of the engine that measures the difficulty tiers: how often each is reached, what the techniques do, and what a puzzle of it is like. It writes the tables of [`docs/logic-solver-analysis.md`](docs/logic-solver-analysis.md), and its tests hold the documents to the engine. |

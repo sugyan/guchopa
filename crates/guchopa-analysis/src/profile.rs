@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use guchopa_core::{Cell, Grid, Puzzle};
 use guchopa_solver::logic::{
-    Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
+    Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, chain_length, deductions,
 };
 
 use crate::making::{TWO, capped};
@@ -175,10 +175,15 @@ impl Path {
     }
 }
 
-/// The lengths of the chains of the what-ifs among some steps.
+/// The lengths of the chains of the what-ifs among some steps, in either
+/// game.
 pub fn chain_lengths(steps: &[Step]) -> Vec<usize> {
     let lengths = steps.iter().filter_map(|step| match &step.reason {
-        Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+        Reason::WhatIf {
+            chain,
+            contradiction,
+            ..
+        } => Some(chain_length(chain, contradiction)),
         _ => None,
     });
     lengths.collect()
@@ -248,9 +253,10 @@ pub fn width(places: &BTreeSet<BTreeSet<Cell>>) -> u64 {
 #[cfg(test)]
 mod tests {
     use guchopa_generator::{GeneratorParams, Style};
+    use guchopa_solver::logic::Contradiction;
 
     use super::*;
-    use crate::making::{attempt, generated};
+    use crate::making::{THREE, attempt, generated};
 
     fn puzzle(text: &str) -> Puzzle {
         text.parse().expect("the text draws a puzzle")
@@ -289,7 +295,7 @@ mod tests {
         for size in [4, 6] {
             for style in Style::ALL {
                 for seed in 0..15 {
-                    let puzzle = attempt(seed, size, style, Difficulty::Master);
+                    let puzzle = attempt(seed, TWO, size, style, Difficulty::Master);
                     let profile = Profile::of(&puzzle);
                     let context = format!("size {size}, {style}, seed {seed}:\n{puzzle}");
                     let whatifs = profile.steps[12] + profile.steps[13];
@@ -321,6 +327,36 @@ mod tests {
     }
 
     #[test]
+    fn a_chain_of_three_hands_is_one_longer_where_nothing_is_left() {
+        // A puzzle whose longest chain has four deductions and is a long one
+        // all the same.
+        let puzzle = attempt(4, THREE, 6, Style::SignHeavy, Difficulty::Master);
+        let result = LogicSolver::default()
+            .solve_with_difficulty(&puzzle)
+            .expect("the solver knows both games");
+        assert_eq!(result.difficulty, Some(Difficulty::Master));
+        let chains = result.steps.iter().filter_map(|step| match &step.reason {
+            Reason::WhatIf {
+                chain,
+                contradiction,
+                ..
+            } => {
+                let nothing_left = matches!(
+                    contradiction,
+                    Contradiction::NoHand { .. } | Contradiction::NoPlace { .. }
+                );
+                Some((deductions(chain).count(), usize::from(nothing_left)))
+            }
+            _ => None,
+        });
+        let chains: Vec<(usize, usize)> = chains.collect();
+        let lengths: Vec<usize> = chains.iter().map(|(count, more)| count + more).collect();
+        assert_eq!(chain_lengths(&result.steps), lengths);
+        let short = usize::from(LogicConfig::default().short_chain);
+        assert_eq!(chains.iter().max(), Some(&(short, 1)));
+    }
+
+    #[test]
     fn a_line_with_many_completions_is_left_to_a_what_if() {
         // An expert puzzle of 8x8 whose only what-if stands on a board
         // where a row forces a cell in each of its more than three
@@ -338,7 +374,7 @@ mod tests {
     #[test]
     fn only_a_request_for_an_easy_or_a_medium_puzzle_gives_comfort() {
         let rated = |cap: Difficulty, rating: Difficulty| -> Vec<Profile> {
-            let puzzles = (0..40).map(|seed| attempt(seed, 6, Style::Mixed, cap));
+            let puzzles = (0..40).map(|seed| attempt(seed, TWO, 6, Style::Mixed, cap));
             let profiles = puzzles.map(|puzzle| Profile::of(&puzzle));
             profiles
                 .filter(|profile| profile.rating == Some(rating))

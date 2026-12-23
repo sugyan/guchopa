@@ -17,7 +17,7 @@ cargo run -p guchopa-cli -- --help      # or run it through cargo
 
 `solve`, `rate` and `hint` serve both games of guchopa, the one with two hands and the one with
 three. A puzzle in the text format says which game it belongs to: with three hands it starts with
-the line `hands=3`. Puzzles of the three-hand game are not generated yet.
+the line `hands=3`. `generate` makes puzzles of the two-hand game only.
 
 ## `guchopa generate`
 
@@ -27,7 +27,8 @@ guchopa generate --size <N> [--seed <U64>] [--style <STYLE>] [--difficulty <DIFF
 ```
 
 Prints a puzzle of the two-hand game with exactly one solution, which the techniques of the
-logic solver find. The command does not make puzzles of the three-hand game yet.
+logic solver find. The [generator](../guchopa-generator) makes puzzles of the three-hand game as
+well, but the command does not ask for them yet.
 
 | Option | Values | Meaning |
 |---|---|---|

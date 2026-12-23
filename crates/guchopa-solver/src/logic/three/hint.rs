@@ -30,6 +30,8 @@
 //! takes every hint and writes down its eliminations goes through the steps
 //! of the rating one by one.
 
+use std::ops::ControlFlow;
+
 use guchopa_core::{Board, Cell, Hand, Puzzle};
 
 use super::{Driver, Sheet};
@@ -57,6 +59,7 @@ pub(crate) fn step(puzzle: &Puzzle, board: &Board, config: &LogicConfig) -> Opti
             for action in found.actions().filter(|&action| is_shown(action)) {
                 marks.insert(action.cell(), action.hand());
             }
+            ControlFlow::Continue(())
         });
     }
     let mut sheet = Sheet::new(puzzle, board.cells(), &marks);

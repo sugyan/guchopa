@@ -204,13 +204,21 @@ impl<'a> Driver<'a> {
         self.search.shortest(sheet, usize::MAX).map(Found::WhatIf)
     }
 
+    /// The technique of the step that `found` makes.
+    pub(super) fn technique(&self, found: &Found) -> Technique {
+        match found {
+            Found::OnBoard(instance) => instance.technique(),
+            Found::WhatIf(refutation) => self.config.what_if(refutation.length),
+        }
+    }
+
     /// The step that `found` makes on the board of `sheet`, where the solver
     /// found it.
     pub(super) fn step(&mut self, sheet: &Sheet, found: &Found) -> Step {
         match found {
             Found::OnBoard(instance) => sheet.step(instance),
             Found::WhatIf(refutation) => Step {
-                technique: self.config.what_if(refutation.length),
+                technique: self.technique(found),
                 actions: vec![refutation.action()],
                 reason: self.search.reason(sheet, refutation),
             },
@@ -220,16 +228,19 @@ impl<'a> Driver<'a> {
     /// Applies one step after the other to the givens of the puzzle, each
     /// time the first one that the solver finds, and calls `record` with
     /// each and with the sheet that it was found on. Returns the solution
-    /// when the board is full and solves the puzzle.
+    /// when the board is full and solves the puzzle, and nothing when
+    /// `record` ends the way before that.
     pub(super) fn run(
         &mut self,
-        mut record: impl FnMut(&mut Driver<'a>, &Sheet, &Found),
+        mut record: impl FnMut(&mut Driver<'a>, &Sheet, &Found) -> ControlFlow<()>,
     ) -> Option<Solution> {
         let puzzle = self.puzzle;
         let mut sheet = Sheet::new(puzzle, puzzle.givens(), &Marks::new(puzzle.size()));
         while !sheet.state.is_full() {
             let found = self.first(&mut sheet)?;
-            record(self, &sheet, &found);
+            if record(self, &sheet, &found).is_break() {
+                return None;
+            }
             // A step fills an empty cell or takes away one of the hands
             // that an empty cell has left, so this ends.
             sheet.apply(&found);

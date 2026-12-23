@@ -112,8 +112,9 @@ The notes of a board are checked like its cells and have no part in the hint.
 ```
 
 `techniques` is the whole ladder of the two-hand game, the cheapest technique first, and `games`
-is the capability table of the generator: `generate` serves a request if and only if its game,
-its size and its style are listed and its difficulty, if it has one, is among `difficulties`.
+is the part of the capability table of the generator that the module serves, which is that game
+alone: `generate` serves a request if and only if its game, its size and its style are listed and
+its difficulty, if it has one, is among `difficulties`.
 
 `difficulties` lists what a request can ask for, which is what the generator reaches often
 enough. It does not list every rating that an answer can have: a puzzle that is made without a

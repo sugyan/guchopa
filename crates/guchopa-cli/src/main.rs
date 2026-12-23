@@ -35,8 +35,9 @@ struct Cli {
 enum Command {
     /// Generate a puzzle of the two-hand game with exactly one solution
     ///
-    /// Puzzles of the three-hand game are not generated yet; the other
-    /// commands serve both games.
+    /// The generator makes puzzles of the three-hand game as well, but this
+    /// command does not ask for them yet; the other commands serve both
+    /// games.
     Generate(GenerateArgs),
     /// Solve a puzzle in the text format
     Solve(SolveArgs),
@@ -240,11 +241,15 @@ impl fmt::Display for CliError {
 
 /// What `generate` offers, for the message about a request that it does
 /// not serve: a line for every board size with its styles and, for each
-/// style, the difficulties that can be asked for.
+/// style, the difficulties that can be asked for. The command makes puzzles
+/// of the two-hand game only, so the list has no others.
 fn offered() -> String {
     let mut text = String::from("offered:");
     let mut last = None;
-    for entry in capabilities() {
+    let two_hands = capabilities()
+        .iter()
+        .filter(|entry| entry.rules.hands == Hands::Two);
+    for entry in two_hands {
         if last == Some(entry.size) {
             text += ";";
         } else {

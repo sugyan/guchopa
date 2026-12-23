@@ -24,8 +24,11 @@ Two games share the engine:
 - **Three hands** (rock, paper, scissors), in progress: n is a multiple of three, every row and
   column holds n/3 of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<`
   for "this side wins". The core types support this game from the start, the logic solver solves
-  and rates it, and the components of the player can play it and explain its hints; a component that
-  does not implement it yet must reject it with an explicit error and never answer wrongly.
+  and rates it, the generator makes puzzles of it, the command-line tool solves and rates them and
+  gives hints, the components of the player can play it and explain its hints, and the analysis
+  measures what the generator can offer. A component that does not implement it yet must reject it
+  with an explicit error and never answer wrongly: these are the WebAssembly module, the command
+  `generate` of the command-line tool and the other parts of the analysis.
 
 ## Architecture
 
@@ -131,18 +134,22 @@ caller comes in as a callback, so the crate needs no random number generator.
 - `examples/exact_timing.rs`: times the uniqueness check on the puzzles that a generator works
   with. Run it in release mode before and after a change to the search.
 - `logic.rs` (the public module `logic`): `LogicSolver` with `solve_with_difficulty`, `solvable`,
-  `next_step` and `instances`, `LogicConfig` and `SolveResult`. The driver takes the first
-  instance of the cheapest technique that looks at one line, or else the what-if with the
+  `count_steps`, `next_step` and `instances`, `LogicConfig` and `SolveResult`. The driver takes the
+  first instance of the cheapest technique that looks at one line, or else the what-if with the
   shortest chain, applies it and starts over; the difficulty is the highest tier among the
   steps. `instances` lists every instance of the techniques of a line on a board as steps, in
   the order of the driver; its first entry is the step of `next_step` whenever it has one.
-  These four serve both games: `LogicSolver` hands a puzzle of the three-hand game to
-  `logic/three.rs`. The other modules of `logic/` belong to the two-hand game, except for those
-  that are described below as shared. `next_step_with_marks` and `instances_with_marks` take
-  the eliminations of earlier steps as well, which only the three-hand game has. No question
-  is refused any more; the error `Unsupported` stays in the signatures for a further game.
+  `count_steps` counts the steps of a solution by their technique (`StepCounts`) without building
+  one, `count_steps_up_to` gives up when a technique makes too many, and `solvable` is the count
+  without the numbers. All of them go through the one driver, whose visitor can end the way;
+  `tests/logic/counts.rs` holds the counts to the steps. These questions serve both games:
+  `LogicSolver` hands a puzzle of the three-hand game to `logic/three.rs`. The other modules of
+  `logic/` belong to the two-hand game, except for those that are described below as shared.
+  `next_step_with_marks` and `instances_with_marks` take the eliminations of earlier steps as
+  well, which only the three-hand game has. No question is refused any more; the error
+  `Unsupported` stays in the signatures for a further game.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
-  on a puzzle that is asked for as easy or medium (and on no other, whatever its rating turns
+  on a puzzle under the caps `easy` and `medium` (and under no other, whatever its rating turns
   out to be), for the techniques of a line up to the tier of the solver. A
   *place to look* is the set of cells that an instance fills. A puzzle is comfortable when its
   givens open at least three cells (all of them when fewer are empty) and two walks through it
@@ -364,17 +371,16 @@ never add `rand` or `getrandom` to it.
   boards of 6x6 stay with the rows, because seeds of that size are in use. The other
   `sampled_sizes`, two hands from 10x10 to 16x16 and three hands at 12x12, come from the chain of
   `chain.rs`: randomised, not proven uniform. Every other size is refused with `NotSampled`.
-  `generate` offers fewer sizes than are drawn, and no size of the three-hand game, so a loop over
-  what can be generated goes over `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
+  `generate` offers fewer sizes than are drawn, so a loop over what can be generated goes over
+  `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
 - `squares.rs`: `FrequencySquares`, the squares of 6x6 and of 9x9 that hold rock, paper and
   scissors equally often in every line. How such a square can go on depends only on how often the
   columns hold every hand, so the squares are counted case by case, from the last row upwards, and
   drawn with equal probability; those without three equal hands in a row are the full boards of
   the three-hand game. The table of the counts is built on first use and shared for the rest of
   the process (4.6 MB at 9x9). A test derives every count of the table again, and others pin the
-  order of the choices and of the draws, which is part of what a seed means at 9x9. No puzzle
-  depends on it yet; once `generate` offers 9x9 with three hands, a change to it needs a new
-  `GENERATOR_VERSION`.
+  order of the choices and of the draws, which is part of what a seed means at 9x9: the puzzles of
+  three hands at that size depend on it, so a change to it needs a new `GENERATOR_VERSION`.
 - `chain.rs`: `SwitchChain`, a Markov chain on full boards, for both games. A move is refused
   when a line would then hold three equal hands. A switch move exchanges the two hands of a
   checkerboard at the crossings of two rows and two columns. With two hands one proposal in
@@ -398,32 +404,42 @@ never add `rand` or `getrandom` to it.
   test of the uniqueness, and repeats its passes over the clues until one removes nothing.
   Under the caps `easy` and `medium` it asks for a comfortable puzzle as well
   (`LogicSolver::comfortable`); such a puzzle with one solution is solved by the solver, so
-  the test under these caps is one solution and comfort. Comfort draws no random number and
-  changes nothing about the order or the passes. The repetition is needed for a result that
+  the test under these caps is one solution and comfort. Under the cap `expert` of the
+  three-hand game the path of the solver may have at most `MAX_WHAT_IF_STEPS` steps of
+  `what-if-short` (`LogicSolver::count_steps_up_to`). Neither condition draws a random number or
+  changes anything about the order or the passes. The repetition is needed for a result that
   is minimal under the cap: a what-if counts the deductions up to the first contradiction, so
   one clue more can make a puzzle harder for the solver, and one clue more can take a place to
   look away; a clue that could not go at first can therefore go later, rarely under the caps
-  above `medium` and often under the two with comfort. Both functions share `Removal`; a
-  further condition on a removal belongs into the test that `reduce_within` hands to it.
-  `reduce_within` refuses the three-hand game itself, whatever the logic solver knows of it.
+  above `medium` and often under the two with comfort. Both functions share `Removal` and serve
+  both games at every size; the test of `reduce_within` is the function `acceptable`, which the
+  unit tests hold to its definition, and a further condition on a removal belongs there.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
   every game, size and style. The table is a decision, and a rule is its reason: enough
   attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
-  `docs/logic-solver-analysis.md` has the rule with its numbers, and
-  `guchopa-analysis report yield --times` measures both. Nobody changes the table on the
-  strength of a measurement alone: a line on which the rule and the table disagree is reported
-  and decided first.
+  `docs/logic-solver-analysis.md` has the rule with its numbers for the two-hand game, and the
+  README of the crate those of the three-hand game and the time that the rule allows in each game.
+  `guchopa-analysis report yield --times`, with `--hands 3` for three hands, measures both parts
+  of the rule. Nobody changes the table on the strength of a measurement alone: a line on which
+  the rule and the table disagree is reported and decided first. The three-hand game never lists
+  `master` and holds the boards of 12x12 back.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
-  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that
-  the table does not list is refused before a random number is drawn
-  (`GeneratorParams::is_offered`), which includes three hands until the generator serves that
-  game and the boards above 8x8, although `sample_solution` draws them. `generate` makes
-  attempts, each from where the random numbers of the one before stopped: a full board, the
-  removal under the cap (the difficulty of the request, or `master` without one) and the rating
-  by the logic solver with its default limits. Without a difficulty the first attempt is the puzzle; with
-  one, the first attempt whose rating is that difficulty. After `MAX_ATTEMPTS` the error is
-  `TargetNotReached` with the ratings that were seen. `supported_sizes` lists the sizes of a
-  game that the table has.
+  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS`, `MAX_WHAT_IF_STEPS` and
+  `GENERATOR_VERSION`. A request that the table does not list is refused before a random number is
+  drawn (`GeneratorParams::is_offered`), which includes the larger boards that `sample_solution`
+  draws. `generate` makes attempts, each from where the random numbers of the one before stopped:
+  a full board, the removal under the cap and the rating by the logic solver with its default
+  limits. The cap is the difficulty of the request; without one it is `master` with two hands and
+  the last difficulty of the line of the table with three (`GeneratorParams::cap`). Without a
+  difficulty the first attempt is the puzzle; with one, the first attempt whose rating is that
+  difficulty. After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
+  `supported_sizes` lists the sizes of a game that the table has.
+- What a seed means is fixed in both games. For three hands it is made of the draws of the board
+  (rows at 6x6, squares at 9x9), the order of the removal and its test, which rests on the
+  techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig`, the comfort condition and
+  `MAX_WHAT_IF_STEPS`. A change to any of them needs a new `GENERATOR_VERSION`, and so does a new
+  last difficulty of a line of the table, because it moves the puzzles without a difficulty. A
+  request that was refused before needs none.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
   read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
   crate, this crate lists itself as a dev-dependency with the feature.
@@ -431,7 +447,8 @@ never add `rand` or `getrandom` to it.
   generators, among them one that repeats its first numbers, so that no attempt of `generate`
   differs from the first.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
-  with its rating and its number of attempts. A change that gives a seed another puzzle raises
+  with its rating and its number of attempts; for three hands there is one for every request that
+  the table offers, and a test asks for it. A change that gives a seed another puzzle raises
   `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
   change to the ladder of the logic solver, to a technique, to a limit of `LogicConfig` or to
   the comfort condition moves the puzzles as well, because the removal asks the solver.
@@ -463,8 +480,10 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   deserializer and write the answer to any serializer. Requests are read strictly with
   `from_map`, and an optional field is left out, never `null`. A seed is text in decimal digits.
   `hint` checks the board against the puzzle itself before it calls the solver. `solve` asks the
-  exact solver. Both refuse the three-hand game themselves, whatever the solvers know of it.
-  Every failure maps to one code of the contract.
+  exact solver. The module serves the two-hand game only, until all of its exports are opened to
+  the other one together: `generate`, `hint` and `solve` refuse the three-hand game themselves,
+  whatever the generator and the solvers know of it, and `info` leaves its lines of the capability
+  table out. Every failure maps to one code of the contract.
 - `src/bindings.rs` (`wasm32` only): the four exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
@@ -494,8 +513,8 @@ cargo build -p guchopa-wasm --target wasm32-unknown-unknown
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
 puzzle of a seed as text or JSON, with `--difficulty` one of a chosen rating; the rating goes
 to standard error in the text format, so that the output stays a puzzle for the other commands,
-and into the field `difficulty` in JSON. A request that the generator does not offer fails with
-the list of what it offers. `solve` reads a puzzle in the text format, prints its solution
+and into the field `difficulty` in JSON. A request that is not offered fails with the list of what
+is. `solve` reads a puzzle in the text format, prints its solution
 or, with `--count`, the number of its solutions. `rate` prints the difficulty that the logic
 solver gives a puzzle, the number of its steps and the count of each technique, and with
 `--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
@@ -504,11 +523,13 @@ board, which is a second file in the text format and defaults to the givens, in 
 `--format json`, as the JSON of `Hint`. With `--notes` it reads the notes of the player for the
 three-hand game, whose hints say what to write into them.
 
-`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states; `generate` makes
-puzzles of the two-hand game only, until the generator makes others. In the three-hand game a step
-can rule a hand out in a cell: `rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that
-goes into a cell. A failure is a message on standard error that starts with `guchopa:` and the exit
-status 1; the program does not panic on bad input.
+`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states. `generate` makes
+puzzles of the two-hand game only: the generator makes those of the three-hand game as well, but
+the command does not ask for them yet, and its list of what is offered (`offered`) has the two-hand
+lines of the capability table alone. In the three-hand game a step can rule a hand out in a cell:
+`rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that goes into a cell. A failure is
+a message on standard error that starts with `guchopa:` and the exit status 1; the program does not
+panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
 - `src/notes.rs`: reads the file of `--notes` into the notes of a board.
@@ -568,11 +589,14 @@ puzzle. Run it in release mode after a change to the removal, to a technique, to
 `LogicConfig` or to the comfort condition: `report --quick` for a look, `report` for the
 numbers.
 
-It serves the two-hand game only, and a number about the tiers of that game that a document of the
-repository states comes from here. Everything in it goes over `Technique::LADDER`, never over
-`Technique::ALL`, and finds the numbers of a technique by its place on that ladder (`rung`), because
-the type has the techniques of the other game as well. `puzzle` refuses a puzzle of the three-hand
-game itself, whatever the logic solver knows of it.
+A number about the tiers that a document of the repository states comes from here. `report` is about
+the two-hand game unless it gets `--hands 3`. For the three-hand game it has the parts `yield` and
+`times`, on which the capability table rests, and refuses every other one (`Part::serves`), and
+`puzzle` refuses a puzzle of that game itself, whatever the logic solver knows of it. The parts that
+are refused go over `Technique::LADDER`, never over `Technique::ALL`, and find the numbers of a
+technique by its place on that ladder (`rung`), because the type has the techniques of the other
+game as well. A part that is carried over must not say anything about a three-hand puzzle that is
+only true of the other game.
 
 The report is the same on every machine and for any number of threads, but for its last part, the
 times, which is only made with `--times`. Keep it so: a result is a function of its seed, sums are
@@ -581,9 +605,9 @@ command line and are written down nowhere else, so a size that the table gets la
 itself.
 
 - `src/main.rs`: the command line and the error messages.
-- `src/scope.rs`: `Scope`, what a report covers, with `Amounts`, the sizes of the samples: the
-  defaults of the full and of the quick report are its constants. A number of puzzles is a
-  `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
+- `src/scope.rs`: `Scope`, the game and what a report covers of it, with `Amounts`, the sizes of the
+  samples: the defaults of the full and of the quick report are its constants. A number of puzzles
+  is a `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
 - `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
 - `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal without the comfort
   condition. That removal is written a second time here, on the public parts of the generator,
@@ -591,15 +615,17 @@ itself.
 - `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
   width of the boards, and random orders of play. Both ask `LogicSolver::instances`.
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
-  table asks for it.
+  table asks for it. The attempts and the numbers of attempts of `generate` (`tries`) serve both
+  games, the other samples the two-hand game.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
   tables. The texts state what was measured and how; what follows from it belongs in the
   document around them. `src/markdown.rs` lays out tables and numbers, and `src/document.rs`
   replaces what stands between the markers.
-- `src/rule.rs`: the rule of the capability table. Its ignored test holds the table to the part of
-  the rule that does not depend on the machine and names the combinations that are left out for
-  their time alone. When it fails, the disagreement is reported and decided; the table is not
-  changed to make it pass.
+- `src/rule.rs`: the rule of the capability table, with the limit on the time for each game
+  (`limit`) and what a game holds back whatever the rule says (`is_held_back`). Its two ignored
+  tests, one for each game, hold the table to the part of the rule that does not depend on the
+  machine and name the combinations that are left out for their time alone. When one fails, the
+  disagreement is reported and decided; the table is not changed to make it pass.
 - `src/case.rs`: the text of `puzzle`.
 - `tests/program.rs` runs the built program: the tables of the quick report, the same bytes on one
   thread and on four, the document, and the refusals.

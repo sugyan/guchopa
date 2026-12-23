@@ -501,7 +501,9 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
 
 #[test]
 fn generate_refuses_sizes_that_are_not_offered() {
-    for size in ["0", "2", "5", "10", "16", "255"] {
+    // Boards of 9x9 belong to the three-hand game, which the command does not
+    // make.
+    for size in ["0", "2", "5", "9", "10", "16", "255"] {
         // No seed is announced for a puzzle that is not made.
         assert_eq!(
             failure(&["generate", "--size", size], ""),

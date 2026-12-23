@@ -8,6 +8,7 @@
 use std::cell::OnceCell;
 use std::time::Instant;
 
+use guchopa_core::Hands;
 use guchopa_generator::{GeneratorParams, Style};
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
 
@@ -17,8 +18,8 @@ use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
 use crate::scope::Scope;
 
-/// Minimal puzzles of one size and style: the removal asked for one
-/// solution and for nothing else.
+/// Minimal puzzles of the two-hand game of one size and style: the removal
+/// asked for one solution and for nothing else.
 #[derive(Debug, Clone)]
 pub struct Minimal {
     /// The board size.
@@ -97,7 +98,8 @@ pub struct Attempts {
     /// The number of attempts with each rating.
     pub rated: [u64; 5],
     /// The number of attempts by the length of the longest chain in the
-    /// puzzle, from zero, which stands for a puzzle without a what-if.
+    /// puzzle, from zero. A puzzle without a what-if counts as one with a
+    /// chain of the length zero.
     pub longest: Vec<u64>,
 }
 
@@ -112,14 +114,34 @@ impl Attempts {
         self.rated[self.cap as usize]
     }
 
-    /// The number of attempts whose puzzle has a chain with more than
-    /// `length` deductions.
+    /// The number of attempts whose puzzle has a chain that is longer than
+    /// `length`.
     pub fn with_longer_chain(&self, length: u8) -> u64 {
         self.longest.iter().skip(usize::from(length) + 1).sum()
     }
 }
 
-/// The puzzles that the generator makes for one request.
+/// How many attempts the generator makes for the puzzles of one request.
+#[derive(Debug, Clone)]
+pub struct Tries {
+    /// The request.
+    pub request: GeneratorParams,
+    /// The number of seeds, which is the number of puzzles unless a
+    /// request ran out of attempts.
+    pub seeds: u64,
+    /// The number of attempts for every puzzle, in the order of the seeds.
+    pub attempts: Vec<u64>,
+}
+
+impl Tries {
+    /// The number of puzzles.
+    pub fn puzzles(&self) -> u64 {
+        self.attempts.len() as u64
+    }
+}
+
+/// The puzzles that the generator makes for one request of the two-hand
+/// game.
 #[derive(Debug, Clone)]
 pub struct Generated {
     /// The request.
@@ -199,7 +221,7 @@ impl Samples<'_> {
         }
     }
 
-    /// Minimal puzzles of every size and style.
+    /// Minimal puzzles of the two-hand game of every size and style.
     pub fn minimal(&self) -> &[Minimal] {
         self.minimal
             .get_or_init(|| timed("minimal puzzles", || self.make_minimal()))
@@ -211,15 +233,33 @@ impl Samples<'_> {
             .get_or_init(|| timed("attempts under every cap", || self.make_attempts()))
     }
 
-    /// Puzzles of every request that the generator offers, with and
-    /// without a difficulty.
+    /// Puzzles of every request that the generator offers of the two-hand
+    /// game, with and without a difficulty.
     pub fn generated(&self) -> &[Generated] {
         self.generated
             .get_or_init(|| timed("puzzles of every request", || self.make_generated()))
     }
 
-    /// Easy and medium puzzles with and without comfort, wherever the
-    /// generator offers them.
+    /// The attempts behind the puzzles of every request that the generator
+    /// offers, with and without a difficulty. The puzzles of the two-hand
+    /// game are those of [`generated`](Self::generated), which other tables
+    /// look at as well.
+    pub fn tries(&self) -> Vec<Tries> {
+        match self.scope.rules.hands {
+            Hands::Two => {
+                let made = self.generated().iter().map(|made| Tries {
+                    request: made.request,
+                    seeds: made.seeds,
+                    attempts: made.puzzles.iter().map(|&(attempts, _)| attempts).collect(),
+                });
+                made.collect()
+            }
+            Hands::Three => timed("puzzles of every request", || self.make_tries()),
+        }
+    }
+
+    /// Easy and medium puzzles of the two-hand game with and without
+    /// comfort, wherever the generator offers them.
     pub fn comfort(&self) -> &[Comfort] {
         self.comfort
             .get_or_init(|| timed("random orders of play", || self.make_comfort()))
@@ -242,7 +282,7 @@ impl Samples<'_> {
         for (size, style) in self.boards() {
             let any = GeneratorParams {
                 style,
-                ..GeneratorParams::new(TWO, size)
+                ..GeneratorParams::new(self.scope.rules, size)
             };
             if any.is_offered() {
                 requests.push(any);
@@ -276,7 +316,7 @@ impl Samples<'_> {
             self.scope.first_seed,
             &groups,
             |&(size, style), seed| {
-                let puzzle = minimal(seed, size, style);
+                let puzzle = minimal(seed, TWO, size, style);
                 let rate = |solver: &LogicSolver| rating_index(rating(solver, &puzzle));
                 let ratings: Vec<usize> = solvers.iter().map(rate).collect();
                 let result = any_length
@@ -314,6 +354,7 @@ impl Samples<'_> {
     }
 
     fn make_attempts(&self) -> Vec<Attempts> {
+        let rules = self.scope.rules;
         let amount = self.scope.amounts.attempts;
         let mut groups = Vec::new();
         for (size, style) in self.boards() {
@@ -328,8 +369,8 @@ impl Samples<'_> {
             &groups,
             |&(size, style, cap), seed| {
                 let result = rater
-                    .solve_with_difficulty(&attempt(seed, size, style, cap))
-                    .expect("a puzzle of the two-hand game");
+                    .solve_with_difficulty(&attempt(seed, rules, size, style, cap))
+                    .expect("the solver knows both games");
                 let rating = result.difficulty;
                 let rating =
                     rating.expect("the removal keeps a puzzle within reach of the techniques");
@@ -349,7 +390,7 @@ impl Samples<'_> {
                 }
                 Attempts {
                     request: GeneratorParams {
-                        rules: TWO,
+                        rules,
                         size,
                         style,
                         difficulty: Some(cap),
@@ -362,13 +403,36 @@ impl Samples<'_> {
             .collect()
     }
 
-    fn make_generated(&self) -> Vec<Generated> {
+    /// The requests that are offered, each with the number of its seeds.
+    fn counted_requests(&self) -> Vec<(GeneratorParams, u64)> {
         let amount = self.scope.amounts.puzzles;
-        let groups: Vec<_> = self
-            .requests()
-            .into_iter()
+        let requests = self.requests().into_iter();
+        requests
             .map(|request| (request, amount.at(request.size)))
-            .collect();
+            .collect()
+    }
+
+    fn make_tries(&self) -> Vec<Tries> {
+        let groups = self.counted_requests();
+        let results = per_seed(
+            self.scope.threads,
+            self.scope.first_seed,
+            &groups,
+            |request, seed| generated(seed, request).map(|made| u64::from(made.attempts)),
+        );
+        groups
+            .iter()
+            .zip(results)
+            .map(|(&(request, seeds), attempts)| Tries {
+                request,
+                seeds,
+                attempts: attempts.into_iter().flatten().collect(),
+            })
+            .collect()
+    }
+
+    fn make_generated(&self) -> Vec<Generated> {
+        let groups = self.counted_requests();
         let results = per_seed(
             self.scope.threads,
             self.scope.first_seed,
@@ -446,4 +510,68 @@ fn timed<T>(sample: &str, make: impl FnOnce() -> T) -> T {
     let made = make();
     eprintln!("{sample}: {:.1} s", start.elapsed().as_secs_f64());
     made
+}
+
+#[cfg(test)]
+mod tests {
+    use guchopa_generator::generate_seeded;
+
+    use super::*;
+    use crate::making::THREE;
+    use crate::scope::{Amounts, PerSize};
+
+    #[test]
+    fn the_samples_behind_the_yield_of_three_hands_are_what_the_generator_makes() {
+        // Few seeds that show what a wrong sample would hide: master puzzles
+        // of both styles, one of them only because its longest chain ends in
+        // a cell or a line where nothing is left, and requests that take
+        // more than one attempt.
+        let scope = Scope {
+            rules: THREE,
+            sizes: vec![6],
+            styles: vec![Style::Mixed, Style::SignHeavy],
+            first_seed: 3,
+            threads: 2,
+            amounts: Amounts {
+                attempts: PerSize([2; 3]),
+                puzzles: PerSize([2; 3]),
+                ..Amounts::QUICK
+            },
+        };
+        let samples = Samples::new(&scope);
+
+        // The cap of an attempt is the difficulty of its line, so nothing is
+        // rated above it. A master puzzle is one with a chain beyond the
+        // limit.
+        let short = LogicConfig::default().short_chain;
+        assert_eq!(samples.attempts().len(), 2 * Difficulty::ALL.len());
+        for attempts in samples.attempts() {
+            let line = format!("{} {}", attempts.request.style, attempts.cap);
+            assert_eq!(attempts.all(), 2, "{line}");
+            let above = &attempts.rated[attempts.cap as usize + 1..];
+            assert!(above.iter().all(|&count| count == 0), "{line}: {above:?}");
+            let masters = attempts.rated[Difficulty::Master as usize];
+            assert_eq!(attempts.with_longer_chain(short), masters, "{line}");
+            assert_eq!(masters > 0, attempts.cap == Difficulty::Master, "{line}");
+        }
+
+        // The numbers of attempts are those of `generate`.
+        let tries = samples.tries();
+        let requests: Vec<GeneratorParams> = tries.iter().map(|tries| tries.request).collect();
+        assert_eq!(requests, samples.requests());
+        for Tries {
+            request,
+            seeds,
+            attempts,
+        } in &tries
+        {
+            let made = [3, 4].map(|seed| {
+                let made = generate_seeded(seed, request).expect("the request is offered");
+                u64::from(made.stats.attempts)
+            });
+            assert_eq!((*seeds, &attempts[..]), (2, &made[..]), "{request:?}");
+        }
+        let most = tries.iter().flat_map(|tries| &tries.attempts).max();
+        assert!(most > Some(&1), "{most:?}");
+    }
 }

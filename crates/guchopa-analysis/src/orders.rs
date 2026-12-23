@@ -70,11 +70,11 @@ mod tests {
     use guchopa_generator::Style;
 
     use super::*;
-    use crate::making::{attempt, generated_without_comfort};
+    use crate::making::{TWO, attempt, generated_without_comfort};
 
     #[test]
     fn the_orders_of_a_seed_are_the_same_every_time() {
-        let puzzle = attempt(3, 6, Style::Mixed, Difficulty::Easy);
+        let puzzle = attempt(3, TWO, 6, Style::Mixed, Difficulty::Easy);
         let orders = Orders::play(&puzzle, Difficulty::Easy, 8, 3);
         assert_eq!(orders, Orders::play(&puzzle, Difficulty::Easy, 8, 3));
         assert_eq!(orders.played, 8);
@@ -88,7 +88,7 @@ mod tests {
     fn comfort_takes_bottlenecks_away() {
         let (mut with, mut without) = (0, 0);
         for seed in 0..10 {
-            let puzzle = attempt(seed, 6, Style::SignHeavy, Difficulty::Easy);
+            let puzzle = attempt(seed, TWO, 6, Style::SignHeavy, Difficulty::Easy);
             with += Orders::play(&puzzle, Difficulty::Easy, 4, seed).bottlenecks;
             let made = generated_without_comfort(seed, 6, Style::SignHeavy, Difficulty::Easy)
                 .expect("every attempt is easy");
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn an_order_ends_where_no_technique_goes_on() {
         // The puzzle needs more than the techniques of the lowest tier.
-        let puzzle = attempt(1, 6, Style::Mixed, Difficulty::Master);
+        let puzzle = attempt(1, TWO, 6, Style::Mixed, Difficulty::Master);
         assert_ne!(capped(Difficulty::Easy).solvable(&puzzle), Ok(true));
         let orders = Orders::play(&puzzle, Difficulty::Easy, 5, 1);
         assert_eq!(orders.stuck, 5);

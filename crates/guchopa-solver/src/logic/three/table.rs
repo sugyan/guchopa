@@ -160,9 +160,10 @@ impl Table {
         if level >= Level::Near && self.level < Some(Level::Near) {
             let pairs = pairs(state, &around);
             let linked = linked(state, &self.direct);
-            self.near = std::array::from_fn(|hand| {
-                self.direct[hand] | ((pairs[hand] | linked[hand]) & state.empty())
-            });
+            self.near = self.direct;
+            for (hand, near) in self.near.iter_mut().enumerate() {
+                *near |= (pairs[hand] | linked[hand]) & state.empty();
+            }
             self.level = Some(Level::Near);
         }
         if level >= Level::Full && self.level < Some(Level::Full) {
@@ -170,9 +171,9 @@ impl Table {
             let mut round = self.round(NEAR_REACH);
             loop {
                 let linked = linked(state, &round);
-                round = std::array::from_fn(|hand| {
-                    (linked[hand] & state.empty()).without(self.full[hand])
-                });
+                for (hand, new) in round.iter_mut().enumerate() {
+                    *new = (linked[hand] & state.empty()).without(self.full[hand]);
+                }
                 if round == [Cells::EMPTY; 3] {
                     break;
                 }
@@ -226,7 +227,11 @@ impl Table {
         if reach == 0 {
             self.direct
         } else if reach == NEAR_REACH {
-            std::array::from_fn(|hand| self.near[hand].without(self.direct[hand]))
+            let mut round = self.near;
+            for (new, direct) in round.iter_mut().zip(self.direct) {
+                *new = new.without(direct);
+            }
+            round
         } else {
             self.far[reach - NEAR_REACH - 1]
         }
@@ -350,21 +355,26 @@ struct Around {
 
 impl Around {
     fn of(state: &State) -> Around {
-        let further = |cells: [Cells; 4]| {
-            let beside = |side: Side| cells[side as usize].beside(side);
-            Side::ALL.map(beside)
-        };
-        let next = Hand::ALL.map(|hand| further([state.held(hand); 4]));
-        Around {
-            next,
-            behind: next.map(further),
+        let mut next = [[Cells::EMPTY; 4]; 3];
+        for hand in Hand::ALL {
+            for side in Side::ALL {
+                next[hand.index()][side as usize] = state.held(hand).beside(side);
+            }
         }
+        let mut behind = next;
+        for cells in &mut behind {
+            for side in Side::ALL {
+                cells[side as usize] = cells[side as usize].beside(side);
+            }
+        }
+        Around { next, behind }
     }
 }
 
 /// For every hand, the empty cells in which it is excluded with reach 0.
 fn direct(state: &State, around: &Around) -> PerHand {
-    Hand::ALL.map(|hand| {
+    let mut found = [Cells::EMPTY; 3];
+    for hand in Hand::ALL {
         let [left, right, up, down] = around.next[hand.index()];
         let behind = around.behind[hand.index()];
         let triple = behind[Side::Left as usize] & left
@@ -379,16 +389,21 @@ fn direct(state: &State, around: &Around) -> PerHand {
             | state.differ(Side::Down) & down;
         let full = state.full(hand);
         let quota = full.rows() | full.cols();
-        (state.marked(hand) | quota | triple | differ) & state.empty()
-    })
+        found[hand.index()] = (state.marked(hand) | quota | triple | differ) & state.empty();
+    }
+    found
 }
 
 /// For every hand, the cells in which `pair-quota` or `pair-capped` excludes
 /// it, whether or not something of reach 0 does as well.
 fn pairs(state: &State, around: &Around) -> PerHand {
     // The pair is the cell and its empty neighbour on the side.
-    let pairs = Side::ALL.map(|side| state.links(side, 0) & state.empty().beside(side));
-    Hand::ALL.map(|hand| {
+    let mut pairs = [Cells::EMPTY; 4];
+    for side in Side::ALL {
+        pairs[side as usize] = state.links(side, 0) & state.empty().beside(side);
+    }
+    let mut excluded = [Cells::EMPTY; 3];
+    for hand in Hand::ALL {
         let lacking = state.lacking(hand);
         let (rows, cols) = (lacking.rows(), lacking.cols());
         let (next, behind) = (&around.next[hand.index()], &around.behind[hand.index()]);
@@ -400,8 +415,9 @@ fn pairs(state: &State, around: &Around) -> PerHand {
             let capped = next[side.opposite() as usize] | behind[side as usize];
             found |= pairs[side as usize] & (lacking | capped);
         }
-        found
-    })
+        excluded[hand.index()] = found;
+    }
+    excluded
 }
 
 /// For every hand, the cells in which a link excludes it because the hand
@@ -410,7 +426,10 @@ fn pairs(state: &State, around: &Around) -> PerHand {
 fn linked(state: &State, round: &PerHand) -> PerHand {
     let mut found = [Cells::EMPTY; 3];
     for side in Side::ALL {
-        let excluded = round.map(|cells| cells.beside(side));
+        let mut excluded = *round;
+        for cells in &mut excluded {
+            *cells = cells.beside(side);
+        }
         for steps in 0..3 {
             let links = state.links(side, steps);
             for (hand, found) in found.iter_mut().enumerate() {

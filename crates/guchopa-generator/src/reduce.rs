@@ -2,11 +2,11 @@
 
 use guchopa_core::{Cell, Edge, Hands, Puzzle, Solution};
 use guchopa_solver::ExactSolver;
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Unsupported};
+use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Technique, Unsupported};
 use rand_core::Rng;
 
-use crate::Style;
 use crate::rng::Draw;
+use crate::{MAX_WHAT_IF_STEPS, Style};
 
 /// A clue of a puzzle: the given hand of a cell or the sign on an edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,7 +161,14 @@ pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -
 ///    asked to be solved with easy techniques often leaves a single place
 ///    at a time, which is no pleasure to play. A comfortable puzzle with
 ///    one solution is solved by the solver, so under these two caps the
-///    third test answers the second one as well.
+///    third test answers the second one as well;
+/// 4. under the cap [`Difficulty::Expert`] of the three-hand game only: the
+///    solver takes at most [`MAX_WHAT_IF_STEPS`] steps of the technique
+///    [`Technique::WhatIfShort`] on its way.
+///
+/// No other cap has a condition of its own. This includes
+/// [`Difficulty::Master`] with three hands, a difficulty that
+/// [`generate`](crate::generate) does not offer in that game.
 ///
 /// After the first pass over all clues, the clues that are left are tried
 /// again in the same order, pass after pass, until a pass takes none. The
@@ -179,11 +186,12 @@ pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -
 /// medium this is rare, and a later pass usually only confirms the result
 /// of the first.
 ///
+/// The function works for both games and every board size.
+///
 /// # Errors
 ///
-/// Returns [`Unsupported`] for a board of the three-hand game, of which
-/// this crate makes no puzzles within a tier yet. No random number is
-/// taken then.
+/// Does not fail: the logic solver knows both games. The error is for a
+/// game that it would not know.
 ///
 /// ```
 /// use guchopa_core::{Hands, Rules};
@@ -205,39 +213,29 @@ pub fn reduce_within<R: Rng + ?Sized>(
     style: Style,
     max_tier: Difficulty,
 ) -> Result<Puzzle, Unsupported> {
-    // The refusal is a decision of this function and not an answer of the
-    // solver, and it comes before a random number is drawn.
-    let rules = solution.rules();
-    if rules.hands != Hands::Two {
-        return Err(Unsupported { rules });
-    }
     let exact = ExactSolver::new();
     let logic = LogicSolver::new(LogicConfig {
         max_tier,
         ..LogicConfig::default()
     });
-
     let mut removal = Removal::start(rng, solution, style);
-    // The test of one solution is the cheapest and comes first. A
-    // comfortable puzzle with one solution is solved by the solver, so
-    // one of the two other tests is enough.
-    let comfort = asks_for_comfort(max_tier);
-    let acceptable = |puzzle: &Puzzle| {
-        has_one_solution(&exact, puzzle)
-            && if comfort {
-                is_comfortable(&logic, puzzle)
-            } else {
-                is_solved_by(&logic, puzzle)
-            }
-    };
-    while removal.pass(acceptable) {}
+    while removal.pass(|puzzle| acceptable(&exact, &logic, puzzle)) {}
     Ok(removal.puzzle)
 }
 
-/// Whether the removal under the cap `max_tier` asks for a comfortable
-/// puzzle: under the two lowest tiers it does.
-fn asks_for_comfort(max_tier: Difficulty) -> bool {
-    max_tier <= Difficulty::Medium
+/// Whether a puzzle that lost a clue passes the tests of [`reduce_within`]
+/// under the cap of `logic`, which is the highest tier of its techniques.
+///
+/// The test of one solution is the cheapest and comes first. One more test
+/// is enough: each of the others is only passed by a puzzle that `logic`
+/// solves, so none has to ask for that on its own.
+fn acceptable(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> bool {
+    has_one_solution(exact, puzzle)
+        && match (logic.config().max_tier, puzzle.rules().hands) {
+            (Difficulty::Easy | Difficulty::Medium, _) => is_comfortable(logic, puzzle),
+            (Difficulty::Expert, Hands::Three) => is_solved_with_few_what_ifs(logic, puzzle),
+            _ => is_solved_by(logic, puzzle),
+        }
 }
 
 /// Whether a puzzle that lost a clue still has exactly one solution. Every
@@ -247,19 +245,32 @@ fn has_one_solution(exact: &ExactSolver, puzzle: &Puzzle) -> bool {
     exact.count(puzzle, 2) == 1
 }
 
-/// Whether the techniques of `logic` solve a puzzle of the two-hand game.
+/// Whether the techniques of `logic` solve a puzzle.
 fn is_solved_by(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
     logic
         .solvable(puzzle)
         .expect("the solver knows the game of the board")
 }
 
-/// Whether a puzzle of the two-hand game with one solution is comfortable
-/// for the techniques of `logic`, which are those of a single line.
+/// Whether the techniques of `logic` solve a puzzle and make at most
+/// [`MAX_WHAT_IF_STEPS`] steps of the technique what-if-short on the way.
+fn is_solved_with_few_what_ifs(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
+    logic
+        .count_steps_up_to(puzzle, Technique::WhatIfShort, MAX_WHAT_IF_STEPS)
+        .expect("the solver knows the game of the board")
+        .solved
+}
+
+/// Whether a puzzle with one solution is comfortable for the techniques of
+/// `logic`, which conclude from the board as it is: no what-if is among them.
 ///
 /// Such a puzzle is also solved by `logic`: one of the two ways through
-/// the puzzle that the condition follows is the path of the solver, and
-/// on a puzzle with one solution that path ends on the solution.
+/// the puzzle that the condition follows takes the first instance on every
+/// board, and without a what-if that is the path of the solver. The way ends
+/// on a full board, and since every step holds in every solution of the
+/// puzzle, that board is the one solution. This is so in both games: a step
+/// of the three-hand game can also rule a hand out, and a hand is only ruled
+/// out where no solution has it.
 fn is_comfortable(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
     logic
         .comfortable(puzzle)
@@ -338,20 +349,30 @@ mod tests {
         })
     }
 
+    /// The tests of the removal under the cap of `logic`, each of them asked
+    /// for and none of them left out because another one answers it: one
+    /// solution, which `logic` finds, under the caps easy and medium a
+    /// comfortable puzzle, and under the cap expert of the three-hand game
+    /// at most three steps of what-if-short.
+    fn passes(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> bool {
+        let max_tier = logic.config().max_tier;
+        let result = logic.solve_with_difficulty(puzzle).unwrap();
+        let assumed = result
+            .steps
+            .iter()
+            .filter(|step| step.technique == Technique::WhatIfShort)
+            .count();
+        let comfort = matches!(max_tier, Difficulty::Easy | Difficulty::Medium);
+        let few_what_ifs = max_tier == Difficulty::Expert && puzzle.rules() == THREE;
+        exact.count(puzzle, 2) == 1
+            && result.solution.is_some()
+            && (!comfort || logic.comfortable(puzzle) == Ok(true))
+            && (!few_what_ifs || assumed <= 3)
+    }
+
     /// The first clue of `puzzle` without which it still passes the tests
-    /// of the removal under the cap of `logic`, if there is one: one
-    /// solution, which `logic` finds, and under the caps easy and medium a
-    /// comfortable puzzle.
+    /// of the removal under the cap of `logic`, if there is one.
     fn spare_clue(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> Option<Clue> {
-        let comfort = matches!(
-            logic.config().max_tier,
-            Difficulty::Easy | Difficulty::Medium
-        );
-        let within = |puzzle: &Puzzle| {
-            has_one_solution(exact, puzzle)
-                && is_solved_by(logic, puzzle)
-                && (!comfort || logic.comfortable(puzzle) == Ok(true))
-        };
         let givens = puzzle.givens().filled().map(|(cell, _)| Clue::Given(cell));
         let signs = puzzle.signs().placed().map(|(edge, _)| Clue::Sign(edge));
         givens.chain(signs).find(|&clue| {
@@ -360,33 +381,32 @@ mod tests {
                 Clue::Given(cell) => drop(fewer.remove_given(cell)),
                 Clue::Sign(edge) => drop(fewer.remove_sign(edge)),
             }
-            within(&fewer)
+            passes(exact, logic, &fewer)
         })
     }
 
-    #[test]
-    fn a_puzzle_reduced_within_a_tier_is_solved_within_it_and_minimal_under_it() {
+    /// Checks the puzzles of the removal under every cap: for every size of
+    /// `sizes`, that many of each style. Returns how many have each rating.
+    fn check_reduced(rules: Rules, sizes: &[(u8, u64)]) -> [u32; 5] {
         let exact = ExactSolver::new();
         let rater = LogicSolver::default();
         let mut ratings = [0; 5];
-        for (size, puzzles) in [(4, 8), (6, 8), (8, 1)] {
+        for &(size, puzzles) in sizes {
             for style in Style::ALL {
                 for max_tier in Difficulty::ALL {
                     let logic = capped(max_tier);
                     let mut rng = GameRng::new(u64::from(size) + style as u64);
                     for _ in 0..puzzles {
-                        let solution = sample_solution(&mut rng, TWO, size).unwrap();
+                        let solution = sample_solution(&mut rng, rules, size).unwrap();
                         let puzzle = reduce_within(&mut rng, &solution, style, max_tier).unwrap();
                         let context = format!("{style:?}, {max_tier}:\n{puzzle}");
+                        assert_eq!((puzzle.rules(), puzzle.size()), (rules, size));
                         assert_eq!(
                             exact.uniqueness(&puzzle),
                             Uniqueness::Unique(solution.clone()),
                             "{context}"
                         );
-                        assert_eq!(logic.solvable(&puzzle), Ok(true), "{context}");
-                        if matches!(max_tier, Difficulty::Easy | Difficulty::Medium) {
-                            assert_eq!(logic.comfortable(&puzzle), Ok(true), "{context}");
-                        }
+                        assert!(passes(&exact, &logic, &puzzle), "{context}");
                         let rated = rater.solve_with_difficulty(&puzzle).unwrap();
                         assert_eq!(rated.solution, Some(solution), "{context}");
                         let rating = rated.difficulty.expect("a solved puzzle is rated");
@@ -394,19 +414,180 @@ mod tests {
                         ratings[rating as usize] += 1;
 
                         // No clue can go: without it the puzzle has more
-                        // solutions, is beyond the tier, or is no longer
-                        // comfortable where that is asked.
+                        // solutions, is beyond the tier, is no longer
+                        // comfortable where that is asked, or asks for too
+                        // many what-ifs where these are counted.
                         assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{context}");
                         assert!(puzzle.givens().count() >= 1, "{context}");
                         if style == Style::Classic {
                             assert_eq!(puzzle.signs().count(), 0, "{context}");
                         }
+                        // With three hands a sign tells who wins.
+                        let differ = puzzle.signs().placed();
+                        let differ = differ.filter(|&(_, sign)| sign == Sign::Differ);
+                        assert!(rules == TWO || differ.count() == 0, "{context}");
                     }
                 }
             }
         }
+        ratings
+    }
+
+    #[test]
+    fn a_puzzle_reduced_within_a_tier_is_solved_within_it_and_minimal_under_it() {
+        let ratings = check_reduced(TWO, &[(4, 8), (6, 8), (8, 1)]);
         // The puzzles come in every rating.
         assert!(ratings.iter().all(|&count| count > 0), "{ratings:?}");
+    }
+
+    #[test]
+    fn a_puzzle_of_three_hands_reduced_within_a_tier_is_minimal_under_it() {
+        let ratings = check_reduced(THREE, &[(6, 3)]);
+        assert!(ratings.iter().all(|&count| count > 0), "{ratings:?}");
+    }
+
+    #[test]
+    #[ignore = "asks about every clue of 450 puzzles; run it in release mode"]
+    fn many_puzzles_of_three_hands_reduced_within_a_tier_are_minimal_under_it() {
+        let ratings = check_reduced(THREE, &[(6, 26), (9, 4)]);
+        println!("{ratings:?}");
+        assert!(ratings.iter().all(|&count| count > 10), "{ratings:?}");
+    }
+
+    /// Compares the test of the removal with its definition under every cap,
+    /// on the puzzles that a removal comes through: for every size of
+    /// `sizes`, that many boards of each style, from which every `stride`th
+    /// clue in the order of the style is taken for as long as one solution is
+    /// left, and then the puzzle that is minimal for that alone. Returns for
+    /// every cap how many puzzles the test accepts and how many it refuses.
+    fn compare_with_definition(
+        rules: Rules,
+        sizes: &[(u8, u64)],
+        stride: usize,
+    ) -> [[usize; 2]; 5] {
+        let exact = ExactSolver::new();
+        let mut seen = [[0; 2]; 5];
+        let mut compare = |puzzle: &Puzzle| {
+            for (max_tier, seen) in Difficulty::ALL.into_iter().zip(&mut seen) {
+                let logic = capped(max_tier);
+                let accepted = acceptable(&exact, &logic, puzzle);
+                let expected = passes(&exact, &logic, puzzle);
+                assert_eq!(accepted, expected, "{max_tier}:\n{puzzle}");
+                seen[usize::from(!accepted)] += 1;
+            }
+        };
+        for &(size, boards) in sizes {
+            for style in Style::ALL {
+                for seed in 0..boards {
+                    let mut rng = GameRng::new(seed);
+                    let solution = sample_solution(&mut rng, rules, size).unwrap();
+                    let mut removal = Removal::start(&mut rng, &solution, style);
+                    let mut asked = 0;
+                    removal.pass(|puzzle| {
+                        // One puzzle in `stride` is looked at whether or
+                        // not the removal goes on from it.
+                        asked += 1;
+                        if asked % stride == 0 {
+                            compare(puzzle);
+                        }
+                        has_one_solution(&exact, puzzle)
+                    });
+                    compare(&removal.puzzle);
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn the_test_of_the_removal_is_its_definition() {
+        for (rules, sizes, stride) in [(TWO, [(6, 3)], 4), (THREE, [(6, 3)], 4)] {
+            let seen = compare_with_definition(rules, &sizes, stride);
+            let both = seen
+                .iter()
+                .all(|&[accepted, refused]| accepted > 20 && refused > 20);
+            assert!(both, "{rules:?}: {seen:?}");
+        }
+    }
+
+    #[test]
+    #[ignore = "asks about 54,000 puzzles under every cap; run it in release mode"]
+    fn the_test_of_the_removal_is_its_definition_on_many_puzzles() {
+        for (rules, sizes) in [
+            (TWO, [(4, 60), (6, 60), (8, 10)]),
+            (THREE, [(6, 100), (9, 12), (12, 1)]),
+        ] {
+            let seen = compare_with_definition(rules, &sizes, 1);
+            println!("{rules:?}: {seen:?}");
+            let both = seen.iter().flatten().all(|&puzzles| puzzles > 1_000);
+            assert!(both, "{rules:?}: {seen:?}");
+        }
+    }
+
+    /// A puzzle of the three-hand game that the solver solves with exactly
+    /// three what-ifs, none of them long.
+    const THREE_WHAT_IFS: &str = "hands=3
+        +-------------+
+        | . . . .<. . |
+        |             |
+        | . . . . S . |
+        | v   =       |
+        | . . .<. . . |
+        |     v       |
+        | .=. . R . R |
+        |   =       v |
+        | . . .=. . . |
+        |             |
+        | . .>. . . . |
+        +-------------+";
+
+    /// One that takes four of them.
+    const FOUR_WHAT_IFS: &str = "hands=3
+        +-------------+
+        | R . P . . . |
+        |         v   |
+        | . . . .=. . |
+        |   v         |
+        | . . . . . . |
+        |             |
+        | .=. . R . . |
+        |             |
+        | . . . . P . |
+        |   = = ^     |
+        | S . . . . . |
+        +-------------+";
+
+    #[test]
+    fn three_what_ifs_are_as_many_as_an_expert_puzzle_of_three_hands_may_need() {
+        assert_eq!(MAX_WHAT_IF_STEPS, 3);
+        let exact = ExactSolver::new();
+        for (text, what_ifs) in [(THREE_WHAT_IFS, 3), (FOUR_WHAT_IFS, 4)] {
+            let puzzle: Puzzle = text.parse().unwrap();
+            assert_eq!(exact.count(&puzzle, 2), 1);
+            // Both are expert puzzles, and the number of what-ifs is all
+            // that keeps the second one from being made as one.
+            let expert = capped(Difficulty::Expert);
+            let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+            assert_eq!(result.unwrap().difficulty, Some(Difficulty::Expert));
+            let counts = expert.count_steps(&puzzle).unwrap();
+            assert!(counts.solved);
+            assert_eq!(counts.of(Technique::WhatIfShort), what_ifs);
+            assert_eq!(acceptable(&exact, &expert, &puzzle), what_ifs == 3);
+            // The other caps do not count them.
+            assert!(!acceptable(&exact, &capped(Difficulty::Hard), &puzzle));
+            assert!(acceptable(&exact, &capped(Difficulty::Master), &puzzle));
+        }
+    }
+
+    #[test]
+    fn a_two_hand_puzzle_may_need_any_number_of_what_ifs() {
+        // The limit on them is one of the other game. This is one of the
+        // few seeds of size 6 that lead to more.
+        let mut rng = GameRng::new(77);
+        let solution = sample_solution(&mut rng, TWO, 6).unwrap();
+        let puzzle = reduce_within(&mut rng, &solution, Style::SignHeavy, Difficulty::Expert);
+        let counts = capped(Difficulty::Expert).count_steps(&puzzle.unwrap());
+        assert_eq!(counts.unwrap().of(Technique::WhatIfShort), 6);
     }
 
     #[test]
@@ -575,36 +756,20 @@ mod tests {
     fn the_removal_within_a_tier_takes_the_numbers_of_the_plain_one() {
         use crate::testing::Counting;
 
-        let solution = sample_solution(&mut GameRng::new(2), TWO, 6).unwrap();
-        for (style, expected) in [
-            (Style::Mixed, 95),
-            (Style::SignHeavy, 35 + 59),
-            (Style::Classic, 35),
-        ] {
-            for max_tier in Difficulty::ALL {
-                let mut rng = Counting::new(GameRng::new(5));
-                reduce_within(&mut rng, &solution, style, max_tier).unwrap();
-                assert_eq!(rng.taken(), expected, "{style:?}, {max_tier}");
+        for rules in [TWO, THREE] {
+            let solution = sample_solution(&mut GameRng::new(2), rules, 6).unwrap();
+            for (style, expected) in [
+                (Style::Mixed, 95),
+                (Style::SignHeavy, 35 + 59),
+                (Style::Classic, 35),
+            ] {
+                for max_tier in Difficulty::ALL {
+                    let mut rng = Counting::new(GameRng::new(5));
+                    reduce_within(&mut rng, &solution, style, max_tier).unwrap();
+                    assert_eq!(rng.taken(), expected, "{rules:?}, {style:?}, {max_tier}");
+                }
             }
         }
-    }
-
-    #[test]
-    fn the_removal_within_a_tier_refuses_three_hands_before_it_draws() {
-        use crate::testing::Counting;
-
-        let solution = sample_solution(&mut GameRng::new(2), THREE, 6).unwrap();
-        let mut rng = Counting::new(GameRng::new(5));
-        for style in Style::ALL {
-            for max_tier in Difficulty::ALL {
-                assert_eq!(
-                    reduce_within(&mut rng, &solution, style, max_tier),
-                    Err(Unsupported { rules: THREE }),
-                    "{style:?}, {max_tier}"
-                );
-            }
-        }
-        assert_eq!(rng.taken(), 0);
     }
 
     #[test]
