@@ -167,6 +167,9 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   module. An error has to be a plain object with the code of the file. The message of an error
   is compared as well, except where the request could not be read at all: that message comes
   from the reader of the data and differs between JSON and JavaScript values.
+- **Requests that only JavaScript can make.** `requests.test.ts` puts lists, a `Map` and a getter
+  that throws into the places of a request where an object belongs. Each has to come back as an
+  error with a code, and the module has to go on after thousands of them.
 - **Whole games.** `certificates.test.ts` generates puzzles of both games in every size up to 9, every
   style and every difficulty that the engine says it offers, and plays each to the end by its hints,
   through the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a

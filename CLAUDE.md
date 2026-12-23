@@ -489,12 +489,14 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
 - `src/bindings.rs` (`wasm32` only): the four exports and no other, which pass JavaScript
   values through the `serve_` functions with `Serializer::json_compatible()` and throw an
   error as a plain object `{ code, message }`. `check` refuses a request that is no object or
-  can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs,
-  and writes the request out with `JSON.stringify` once, so that an exception from a getter or
-  a proxy comes back as a value: one that passes through the module leaves its stack where it
-  was. Every export sets the panic hook first; a function marked `start` would be a fifth
-  export. Keep the file this thin: it has no tests of its own, so after a change build the
-  module with `npm run build:wasm` and replay `contract.json` on it with `npm run check`.
+  can be iterated (a list, a `Map`, a `Set`), which the reader would take for a map of pairs, and
+  the same at every place inside it where an object belongs (`OBJECTS`): a request that gains an
+  object gains a line there. It writes the request out with `JSON.stringify` once, so that an
+  exception from a getter or a proxy comes back as a value: one that passes through the module
+  leaves its stack where it was. Every export sets the panic hook first; a function marked `start`
+  would be a fifth export. Keep the file this thin: its tests are on the web side
+  (`packages/web/contract/requests.test.ts`), so after a change build the module with
+  `npm run build:wasm` and run `npm run check`, which also replays `contract.json` on it.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
   which the test compares with the file. The file is meant for the web side as well, which
   replays it on the built module (`packages/web/contract/`). For each game the calls cover every

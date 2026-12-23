@@ -9,8 +9,8 @@
 //!
 //! A request is plain data, as `postMessage` delivers it. Before a request
 //! is read, [`check`] makes sure of what the reader of JavaScript values
-//! would get wrong: that the request is an object and no list, and that
-//! reading it does not throw.
+//! would get wrong: that the request and every object that belongs into it
+//! are objects and no lists, and that reading it does not throw.
 //!
 //! Hardly anything else happens here, so that everything else can be
 //! tested without WebAssembly.
@@ -31,6 +31,17 @@ const HINT: &str = "a request for a hint is an object with the fields puzzle and
 /// What a request to solve is, for the message about anything else.
 const SOLVE: &str = "a request to solve is an object with the field puzzle";
 
+/// The places inside a request where an object belongs, as the fields that
+/// lead there. The kinds of requests share one list: a field that a request
+/// does not have is one that the reader refuses anyway.
+const OBJECTS: [&[&str]; 5] = [
+    &["rules"],
+    &["puzzle"],
+    &["puzzle", "rules"],
+    &["puzzle", "signs"],
+    &["board"],
+];
+
 /// The serializer of every answer: values as `JSON.parse` would give them.
 fn serializer() -> Serializer {
     Serializer::json_compatible()
@@ -43,33 +54,59 @@ fn report_panics() {
     console_error_panic_hook::set_once();
 }
 
+/// Whether an object can be iterated, as a list, a `Map` and a `Set` can.
+fn is_iterable(object: &JsValue) -> bool {
+    Reflect::has(object, &Symbol::iterator()).unwrap_or(true)
+}
+
 /// Checks what has to hold before the request of a call is read. `what`
 /// says what a request is.
 ///
-/// The reader takes anything that can be iterated for a map of pairs, so
-/// a list, a `Map` and a `Set` are refused here, like every value that is
-/// no object.
+/// Where an object belongs, the reader takes anything that can be iterated
+/// for a map of pairs. It looks into every pair without asking what it is,
+/// so `[null]` in such a place throws right through the module. A list, a
+/// `Map` and a `Set` are therefore refused here, for the request like every
+/// value that is no object, and at the places of [`OBJECTS`], where the
+/// reader itself refuses all other values.
 ///
-/// Reading a value can run code of the caller, a getter or the trap of a
-/// proxy, and an exception from there would pass through the module and
-/// leave its stack where it was; after some thousand of them the module
-/// is of no use any more. So the request is written out as JSON once, by
-/// JavaScript, which visits everything that the reader will visit, and an
-/// exception from that comes back as a value.
+/// Reading a value can also run code of the caller, a getter or the trap of
+/// a proxy. An exception that passes through the module leaves its stack
+/// where it was; after some thousand of them the module is of no use any
+/// more. So the request is written out as JSON once, by JavaScript, which
+/// visits everything that the reader will visit, and an exception from that
+/// comes back as a value.
 fn check(request: &JsValue, what: &str) -> Result<(), EngineError> {
-    let iterable = Reflect::has(request, &Symbol::iterator()).unwrap_or(true);
-    if !request.is_object() || Array::is_array(request) || iterable {
+    if !request.is_object() || Array::is_array(request) || is_iterable(request) {
         return Err(EngineError::invalid(what));
     }
-    JSON::stringify(request).map(drop).map_err(|thrown| {
-        let text = match thrown.dyn_ref::<Error>() {
-            Some(error) => String::from(error.message()),
-            None => thrown.as_string().unwrap_or_default(),
-        };
-        EngineError::invalid(format_args!(
-            "reading the request threw an exception: {text}"
-        ))
-    })
+    JSON::stringify(request).map_err(|thrown| refusal(&thrown))?;
+    for path in OBJECTS {
+        let mut value = request.clone();
+        for field in path {
+            if value.is_object() {
+                value = Reflect::get(&value, &JsValue::from_str(field))
+                    .map_err(|thrown| refusal(&thrown))?;
+            }
+        }
+        if value.is_object() && is_iterable(&value) {
+            return Err(EngineError::invalid(format_args!(
+                "{} is a list or can be iterated like one, where an object belongs",
+                path.join(".")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The error for a request whose reading threw something.
+fn refusal(thrown: &JsValue) -> EngineError {
+    let text = match thrown.dyn_ref::<Error>() {
+        Some(error) => String::from(error.message()),
+        None => thrown.as_string().unwrap_or_default(),
+    };
+    EngineError::invalid(format_args!(
+        "reading the request threw an exception: {text}"
+    ))
 }
 
 /// Turns the answer of the engine into what the export returns or throws.
