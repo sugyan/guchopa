@@ -377,17 +377,90 @@ fn measured_numbers(text: &str) -> Vec<String> {
     numbers
 }
 
-/// The record of the calibration in two parts: the text that is written by
-/// hand and the generated tables between the markers.
-fn record() -> (String, String) {
-    let document = document("logic-solver-analysis.md");
-    let (before, rest) = document
-        .split_once("\n<!-- guchopa-analysis report: begin -->\n")
-        .expect("the generated part starts");
-    let (generated, after) = rest
-        .split_once("\n<!-- guchopa-analysis report: end -->\n")
-        .expect("the generated part ends");
-    (format!("{before}\n{after}"), String::from(generated))
+/// The record of the calibration, taken apart. The two games come in the
+/// order of [`GAMES`].
+struct Record {
+    /// The text that is written by hand and belongs to one game: the
+    /// sections whose headings name it.
+    written: [String; 2],
+    /// The generated tables of each game, which stand between its markers.
+    generated: [String; 2],
+    /// The text about both games: what comes before the first section, and
+    /// the sections that name no game.
+    shared: String,
+}
+
+/// The two games as the record names them: in the headings of its sections,
+/// and in the markers around the generated part and the command behind it.
+const GAMES: [(&str, &str); 2] = [
+    ("The two-hand game: ", "report"),
+    ("The three-hand game: ", "report --hands 3"),
+];
+
+fn record() -> Record {
+    let mut text = document("logic-solver-analysis.md");
+    let generated = GAMES.map(|(_, report)| {
+        let [begin, end] =
+            ["begin", "end"].map(|side| format!("\n<!-- guchopa-analysis {report}: {side} -->\n"));
+        let (before, rest) = text.split_once(&begin).expect("the generated part starts");
+        let (generated, after) = rest.split_once(&end).expect("the generated part ends");
+        let generated = String::from(generated);
+        text = format!("{before}\n{after}");
+        generated
+    });
+    let mut written = [String::new(), String::new()];
+    let mut shared = String::new();
+    let mut games = Vec::new();
+    for section in text.split("\n## ") {
+        let game = GAMES.iter().position(|(name, _)| section.starts_with(name));
+        let part = match game {
+            Some(game) => &mut written[game],
+            None => &mut shared,
+        };
+        *part += section;
+        part.push('\n');
+        games.extend(game);
+    }
+    // First everything about the one game and then everything about the
+    // other.
+    assert!(games.is_sorted() && games.contains(&0) && games.contains(&1));
+    Record {
+        written,
+        generated,
+        shared,
+    }
+}
+
+/// Checks that every measured number of a text is in one of the tables,
+/// apart from the `others`, each of which has to be there. Returns how many
+/// numbers the text has. What stands in a fenced block is no text.
+fn check_numbers(text: &str, tables: &[&str], others: &[&str]) -> usize {
+    let prose: Vec<&str> = lines(text)
+        .filter_map(|(fenced, line)| (!fenced).then_some(line))
+        .collect();
+    let numbers = measured_numbers(&prose.join("\n"));
+    let known: Vec<String> = tables
+        .iter()
+        .flat_map(|part| measured_numbers(part))
+        .collect();
+    let unknown: Vec<&String> = numbers
+        .iter()
+        .filter(|&number| !known.contains(number))
+        .filter(|&number| !others.contains(&number.as_str()))
+        .collect();
+    assert!(unknown.is_empty(), "in no table: {unknown:?}");
+    for other in others {
+        let used = numbers.iter().any(|number| number == other);
+        assert!(used, "{other} is not in the text any more");
+    }
+    numbers.len()
+}
+
+/// The part of a page from one line on and up to another one.
+fn between<'a>(page: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = page.split_once(start).expect("the part starts");
+    let (part, _) = rest.split_once(end).expect("the part ends");
+    part
 }
 
 #[test]
@@ -403,36 +476,39 @@ fn the_numbers_in_a_text_are_found() {
 /// a slip of the pen.
 #[test]
 fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
-    let (written, generated) = record();
-    let generated = measured_numbers(&generated);
-    let check = |text: &str, others: &[&str]| {
-        let prose: Vec<&str> = lines(text)
-            .filter_map(|(fenced, line)| (!fenced).then_some(line))
-            .collect();
-        let numbers = measured_numbers(&prose.join("\n"));
-        let unknown: Vec<&String> = numbers
-            .iter()
-            .filter(|&number| !generated.contains(number))
-            .filter(|&number| !others.contains(&number.as_str()))
-            .collect();
-        assert!(unknown.is_empty(), "in no table: {unknown:?}");
-        for other in others {
-            let used = numbers.iter().any(|number| number == other);
-            assert!(used, "{other} is not in the text any more");
-        }
-        numbers.len()
-    };
-    // The attempts that the rule asks for and that a request may make, and
-    // the shares with their standard errors.
-    let others = ["1500", "10 %", "0.4", "35 %", "1.5"];
-    assert!(check(&written, &others) > 80);
+    let record = record();
+    let [two, three] = record.generated.each_ref().map(String::as_str);
 
-    // The README of the generator quotes the tables on comfort. The others
-    // are differences of two means.
+    // The attempts that the rule asks for, and the shares with their
+    // standard errors.
+    let others = ["1500", "10 %", "0.4", "35 %", "1.5"];
+    assert!(check_numbers(&record.written[0], &[two], &others) > 80);
+    // The text on three hands compares some of its numbers with those of the
+    // other game.
+    let of_two_hands = ["11.4 %", "14.7 %", "3.17", "5.54"];
+    check_numbers(&of_two_hands.join("\n"), &[two], &[]);
+    let mut others = vec!["50 %", "0.7", "0.9", "1.6", "2.2"];
+    others.extend(of_two_hands);
+    assert!(check_numbers(&record.written[1], &[three], &others) > 150);
+    check_numbers(&record.shared, &[two, three], &[]);
+
+    // The README of the generator quotes the tables on comfort, where the
+    // others are differences of two means, and those on the yield.
     let readme = text(&root().join("crates/guchopa-generator/README.md"));
-    let (_, comfort) = readme.split_once("\n### Comfort\n").expect("the section");
-    let (comfort, _) = comfort.split_once("\n`reduce` is ").expect("its end");
-    assert!(check(comfort, &["0.36", "0.52", "1.94"]) > 40);
+    let comfort = between(&readme, "\n### Comfort\n", "\n`reduce` is ");
+    assert!(check_numbers(comfort, &[two], &["0.36", "0.52", "1.94"]) > 40);
+    let lists = between(&readme, "\n### The lists of three hands\n", "\n## ");
+    assert!(check_numbers(lists, &[three], &[]) > 25);
+
+    // The README of the solver quotes the ratings of the minimal puzzles and
+    // the lengths of the what-ifs. The others are the lines that a test of
+    // the solver counts.
+    let readme = text(&root().join("crates/guchopa-solver/README.md"));
+    let two_hands = between(&readme, "\n## Logic solver\n", "\n### What-if\n");
+    assert!(check_numbers(two_hands, &[two], &[]) > 15);
+    let three_hands = between(&readme, "\n### Three hands\n", "\n#### ");
+    let others = ["104712", "1308", "494718"];
+    assert!(check_numbers(three_hands, &[three], &others) > 20);
 }
 
 /// The tables of the record are far too slow to be made here. What can be
@@ -440,21 +516,29 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
 /// a change that moves a puzzle or a rating raises, and of this ladder.
 #[test]
 fn the_record_of_the_calibration_is_that_of_this_engine() {
-    let (_, generated) = record();
     let version = format!("with version {GENERATOR_VERSION} of the generator");
-    assert!(generated.contains(&version), "{version}");
+    for (generated, (_, report)) in record().generated.iter().zip(GAMES) {
+        let words = generated.split_whitespace().collect::<Vec<&str>>();
+        assert!(words.join(" ").contains(&version), "{version}");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_guchopa-analysis"))
-        .args(["report", "ladder"])
-        .output()
-        .expect("the program starts");
-    let report = String::from_utf8(output.stdout).expect("the report is text");
-    let ladder = report.find("### The ladder").expect("the part is there");
-    assert!(generated.contains(report[ladder..].trim_end()), "{report}");
+        // The whole report of the game, the times included.
+        let command = format!("\ncargo run --release -p guchopa-analysis -- {report} --times");
+        assert!(generated.contains(&command), "{command}");
+
+        let output = Command::new(env!("CARGO_BIN_EXE_guchopa-analysis"))
+            .args(report.split(' '))
+            .arg("ladder")
+            .output()
+            .expect("the program starts");
+        let report = String::from_utf8(output.stdout).expect("the report is text");
+        let ladder = report.find("### The ladder").expect("the part is there");
+        assert!(generated.contains(report[ladder..].trim_end()), "{report}");
+    }
 }
 
 /// The address of a heading on a page, as the web pages of repositories
 /// make it: small letters, a hyphen for every space, and no other sign.
+/// [`anchors`] tells what happens to equal headings.
 fn anchor(heading: &str) -> String {
     let kept = heading.chars().filter_map(|c| match c {
         ' ' | '-' => Some('-'),
@@ -463,6 +547,39 @@ fn anchor(heading: &str) -> String {
         _ => None,
     });
     kept.collect::<String>().to_lowercase()
+}
+
+/// The addresses of all headings of a page. Where several headings are
+/// equal, the first one has the plain address, and a number from 1 on
+/// follows that of each further one.
+fn anchors(page: &str) -> Vec<String> {
+    let mut plain = Vec::new();
+    let mut anchors = Vec::new();
+    for (_, line) in lines(page).filter(|(fenced, _)| !fenced) {
+        let title = line.trim_start_matches('#');
+        if title.len() == line.len() {
+            continue;
+        }
+        let anchor = anchor(title.trim());
+        anchors.push(
+            match plain.iter().filter(|&other| *other == anchor).count() {
+                0 => anchor.clone(),
+                earlier => format!("{anchor}-{earlier}"),
+            },
+        );
+        plain.push(anchor);
+    }
+    anchors
+}
+
+#[test]
+fn equal_headings_of_a_page_have_addresses_of_their_own() {
+    let page =
+        "# A page\n## What-ifs\n```\n## What-ifs\n```\n### What-ifs\n## `x`, or not\n## What-ifs";
+    assert_eq!(
+        anchors(page),
+        ["a-page", "what-ifs", "what-ifs-1", "x-or-not", "what-ifs-2"]
+    );
 }
 
 #[test]
@@ -505,13 +622,9 @@ fn every_relative_link_of_the_documents_leads_somewhere() {
             };
             assert!(path.exists(), "{}: {target}", page.display());
             if !heading.is_empty() {
-                let content = text(&path);
-                let mut headings = lines(&content).filter_map(|(fenced, line)| {
-                    let title = line.trim_start_matches('#');
-                    (!fenced && title.len() < line.len()).then(|| anchor(title.trim()))
-                });
+                let anchors = anchors(&text(&path));
                 assert!(
-                    headings.any(|anchor| anchor == heading),
+                    anchors.iter().any(|anchor| anchor == heading),
                     "{}: {target}",
                     page.display()
                 );
