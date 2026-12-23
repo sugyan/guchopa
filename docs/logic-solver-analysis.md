@@ -1867,26 +1867,38 @@ with many signs. At 9x9 it is 72.1 % and 88.8 %. The medium puzzles do a little 
 and 60.6 % at 6x6. Among twenty orders on one of these puzzles with signs there is nearly always one
 that meets such a board.
 
-**Hard puzzles are not asked for it, and the tables carry that for some of them only.** They were
-left out because they did not seem to need it: a board with a single place to look would be as rare
-in them as in the puzzles with the condition. With mixed clues that is so next to the easy ones. On
-random orders 4.6 % of the boards in the hard puzzles are of this kind at 6x6 and 4.1 % at 9x9. In
-the easy puzzles with the condition it is 4.4 % and 3.5 %, in the medium ones 2.9 % and 2.2 %.
-Without signs such boards are rare in both tiers, with 1.4 % and 0.8 % at 9x9.
+**Hard puzzles are not asked for it.** They were left out for two reasons, and the tables carry the
+first one for most of them.
 
-**With many signs it is not so.** There the hard puzzles have 8.6 % at 6x6 and 10.0 % at 9x9. The
-easy ones with the condition have 7.3 % and 6.7 %, and the medium ones 3.7 % and 4.3 %. At 9x9,
-98.2 % of the random orders on a hard puzzle with many signs meet such a board. What can be said for
-these puzzles is only that the easy and the medium ones would be worse if they were not asked: with
-many signs they would have between 16.1 % and 28.1 %.
+The first is the one of the two-hand game: the condition would work against the tier. It refuses
+the removal of a clue when the puzzle would then not be comfortable, and it is often such a removal
+that makes a puzzle hard. The lines *with* on the hard puzzles show it. They are about a removal
+that asks for the condition with the techniques up to the hard tier. With mixed clues at 6x6,
+44.0 % of the first attempts would then be hard and not 59.6 %, and without signs at 9x9 49.6 % and
+not 75.2 %.
 
-The lines *with* on the hard puzzles show what the condition would change. With many signs only
-1.1 % of the boards at 6x6 and 2.4 % at 9x9 would leave a single place. A puzzle would keep 15.48
-signs instead of 14.85 at 6x6, and 40.14 instead of 38.30 at 9x9. At 6x6, 77.6 % of the first
-attempts would still be hard and not 88.2 %, and at 9x9 nearly all of them. The other hard puzzles
-would pay more. With mixed clues at 6x6 the share would go from 59.6 % to 44.0 %, and without signs
-at 9x9 from 75.2 % to 49.6 %. No table has the time that this would take. That hard puzzles go
-without the condition is a decision, and for those with many signs no table stands behind it.
+The second was a number: a board with a single place to look would be as rare in the hard puzzles
+as in those with the condition. **That holds next to the easy puzzles and not next to the medium
+ones.** A random order of play meets 1.07 such boards in a hard puzzle of 6x6 with mixed clues and
+1.10 in an easy one with the condition, and with many signs 2.30 and 2.37. At 9x9 it meets 2.11 and
+2.05, and with many signs 6.08 and 5.02. The medium puzzles with the condition have fewer: 0.75 and
+1.17 at 6x6, 1.32 and 3.16 at 9x9. Without signs such boards are rare: 0.46 in a hard puzzle of 9x9
+and 0.30 in an easy one.
+
+Counted as a share of the boards of an order, the hard puzzles with many signs stand less well.
+With mixed clues the shares are 4.6 % at 6x6 and 4.1 % at 9x9 in the hard puzzles, and 4.4 % and
+3.5 % in the easy ones with the condition. With many signs they are 8.6 % and 10.0 %, and 7.3 % and
+6.7 %. At 9x9, 98.2 % of the random orders on a hard puzzle with many signs meet such a board, and
+88.8 % of those on an easy one.
+
+**With many signs the tables speak for the condition all the same,** because there it would cost
+little. Only 1.1 % of the boards at 6x6 and 2.4 % at 9x9 would leave a single place. A puzzle would
+keep 15.48 signs instead of 14.85 at 6x6, and 40.14 instead of 38.30 at 9x9. At 6x6, 77.6 % of the
+first attempts would still be hard and not 88.2 %, and at 9x9 nearly all of them. No table has the
+time that this would take. So the first reason has little weight for these puzzles, and what is
+left for them is that the tier has one rule for all clues and in both games. A change would start
+here. It gives the seeds of the hard puzzles other puzzles and needs a new version of the
+generator.
 
 **A puzzle that is made without a difficulty is held to the condition only where its line of the
 capability table ends at easy**, which is so at 6x6 without signs. Elsewhere it is made under a
