@@ -22,16 +22,17 @@ const PLAYER_ALONE = `
 /**
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
- * lie over the page and say so with a `scroll-padding`, scroll smoothly, or
- * have a transition on everything. In three of them the page gets no longer
- * by what the player leaves free under its controls: a dialog that lies in the
- * middle of the window, over a page of its own that is scrolled, a wrapper of
- * a fixed height that cuts off the rest, and a column beside the player that
- * is longer.
+ * lie over the page and say so with a `scroll-padding`, scroll smoothly, have
+ * a transition on everything, or keep the page from being scrolled by hand.
+ * In three of them the page gets no longer by what the player leaves free
+ * under its controls: a dialog that lies in the middle of the window, over a
+ * page of its own that is scrolled, a wrapper of a fixed height that cuts off
+ * the rest, and a column beside the player that is longer.
  */
 export const HOSTS = {
   /** The height of the bars, in pixels. */
   bar: 56,
+  alone: PLAYER_ALONE,
   app: APP,
   /** The same with nothing but the player in the part that scrolls. */
   appAlone: APP + PLAYER_ALONE,
@@ -48,6 +49,10 @@ export const HOSTS = {
   smooth: "html { scroll-behavior: smooth; }",
   /** Nothing on the page gets another look or size at once. */
   gradual: `* { transition: all 0.2s; }${PLAYER_ALONE}`,
+  /** Only a script scrolls here, as the player does. */
+  still: `html, body { height: 100%; overflow: hidden; }${PLAYER_ALONE}`,
+  /** On a page without a doctype, no element stands for the window with this. */
+  sideways: `html, body { overflow-x: hidden; }${PLAYER_ALONE}`,
   dialog: `
     body::before { content: ""; display: block; height: 2000px; }
     #root {
@@ -77,6 +82,18 @@ export async function inHost(page: Page, rules: string, scrolled = 0) {
       });
     },
     [rules, scrolled] as const,
+  );
+}
+
+/** Takes the doctype from every page that is opened from now on, as an old site has none. */
+export async function withoutDoctype(page: Page) {
+  await page.route(
+    (url) => url.pathname.endsWith("/"),
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/^<!doctype html>/i, "");
+      await route.fulfill({ response, body });
+    },
   );
 }
 

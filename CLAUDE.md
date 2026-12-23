@@ -724,7 +724,7 @@ An npm workspace with two packages; both have a README.
   (`Player.tsx`). A host can put the player into a box that scrolls by itself, so what is in view is
   asked of `viewOf`, and of the window only where that box is too low for a hint. A page need not get
   longer by the room that the player leaves under its controls, so how much it lacks is tried out on
-  the page (`reach`) and never concluded from a length. A window that is too low for the board and a
+  the page (`keepPlace`) and never concluded from a length. A window that is too low for the board and a
   hint lets the panel grow, because the page scrolls to its buttons; only where a box would keep them
   out of reach (`inReach`) the panel stays low. The banner, the line under the controls and the
   room for a hint are scrolled to with `show`, which does not wait for a page that scrolls smoothly; to

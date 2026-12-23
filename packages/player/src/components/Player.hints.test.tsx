@@ -442,6 +442,29 @@ describe("the hint button", () => {
       });
     }
 
+    it("scrolls once before the page gets longer and once after that", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const page = layOut(container, HEIGHTS, 220);
+      // A column with `position: sticky` goes along with the page, so every step brings the page
+      // only a little nearer to the place where the column ends and its buttons come into view.
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      const steps: string[][] = [];
+      scroll.mockImplementation(function (this: Element) {
+        const { scrollMarginBlockEnd } = page.stage.style;
+        if (this !== page.stage || scrollMarginBlockEnd === "") return;
+        steps.push([scrollMarginBlockEnd, page.end.style.marginBlockEnd]);
+      });
+      await user.click(button("Hint"));
+      await panel();
+      // The longest frame needs 184 pixels more than the first one.
+      expect(steps).toEqual([
+        ["192px", ""],
+        ["192px", "184px"],
+      ]);
+      expect(page.stage.style.scrollMarginBlockEnd).toBe("");
+      expect(page.end.style.marginBlockEnd).toBe("");
+    });
+
     it("leaves nothing under the controls where that would not make the page longer", async () => {
       const { user, container } = setupSample(sampleSteps.whatIfTriple);
       // The page behind the dialog is scrolled to its end.

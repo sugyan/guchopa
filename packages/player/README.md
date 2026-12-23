@@ -398,7 +398,9 @@ Where the player lies in an element of the host that scrolls by itself, all of t
 element instead of the window, as long as the element fits into the window. It can also lie beyond an
 open shadow root. In an element that is too low for the board and a few lines of text, the panel may
 be as high as the window would leave it, up to the height of the element, which then scrolls to a
-longer frame.
+longer frame. In an element that starts at its end, such as the messages of a chat in a
+`flex-direction: column-reverse`, the board stays where it is only in a browser that anchors what is
+in view while the content grows.
 
 A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
 part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the
@@ -414,6 +416,10 @@ a `max-height`, which a `<dialog>` that is opened with `showModal()` has from th
 no part of the player is out of reach in a low window. In a dialog that does not scroll, or in an
 element that cuts off what is too much, a window that is too low for the board and a few lines of text
 holds the panel to these few lines, so that its buttons can be reached.
+
+A column with `position: sticky` around the player has to fit into the window together with a hint, or
+to scroll by itself (`overflow-y: auto` with a `max-height`). A column that is higher goes along with
+the page, and the buttons of a hint come into view only where the column ends.
 
 With `hintPlacement="beside"` the panel lies next to the board instead where the window is at least
 80rem wide, so a large board and its explanation are visible together. Beside the board the panel is

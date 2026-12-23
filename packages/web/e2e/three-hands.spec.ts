@@ -42,6 +42,7 @@ import {
   overflow,
   settled,
   spareRoom,
+  withoutDoctype,
 } from "./layout.js";
 
 const TWO = "Rock and paper";
@@ -883,15 +884,19 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     }
   }
 
-  for (const [host, rules, bar, limit] of [
+  for (const [host, rules, bar, limit, doctype = true] of [
     ["in an app that scrolls under a bar of its own", HOSTS.app, HOSTS.bar, 50],
     ["on a site with a bar that lies over the page", HOSTS.sticky, HOSTS.bar, 50],
     ["in a wrapper that cuts off what lies under it", HOSTS.wrapper, 0, 1],
+    ["on a page that no hand can scroll", HOSTS.still, 0, 100],
+    ["on a page without a doctype", HOSTS.alone, 0, 100, false],
+    ["on such a page with an overflow of its own", HOSTS.sideways, 0, 100, false],
   ] as const) {
     test.describe(host, () => {
       test.use({ viewport: { width: 390, height: 844 } });
 
       test("leaves the board where it is, whole and with its buttons", async ({ page }) => {
+        if (!doctype) await withoutDoctype(page);
         await inHost(page, rules);
         await games["three hands"](page);
         const seen: Places[] = [];
@@ -913,6 +918,9 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
         );
         // Room under the controls is there only as far as the page lacks it for that.
         expect(await spareRoom(page)).toBeLessThan(limit);
+        expect(await page.evaluate(() => document.compatMode)).toBe(
+          doctype ? "CSS1Compat" : "BackCompat",
+        );
       });
     });
   }

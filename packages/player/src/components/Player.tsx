@@ -52,7 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
-import { focusInView, inReach, reach, show, viewOf, type View } from "./view.js";
+import { focusInView, inReach, keepPlace, show, viewOf, type View } from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -392,20 +392,18 @@ function Game({
       return above + Math.min(room, longest);
     };
     /**
-     * Looks at the page with much more room under the controls than a hint
+     * Measures on the page with much more room under the controls than a hint
      * can take, two heights of the window. What scrolls then is what will
      * scroll when the panel has grown. In some hosts the room changes nothing
-     * about what scrolls, or moves the player instead, so nothing but a place
-     * to try may be concluded from how the page lies meanwhile. Nothing of
-     * this is drawn.
+     * about what scrolls, or moves the player instead, so nothing may be
+     * concluded from where the page lies meanwhile. Nothing of this is drawn.
      */
-    const onLongPage = <Seen,>(look: (length: number) => Seen): Seen => {
-      const length = 2 * window.innerHeight;
+    const measureLong = (): number => {
       const before = end.style.getPropertyValue("margin-block-end");
-      leave(length);
-      const seen = look(length);
+      leave(2 * window.innerHeight);
+      const reached = measure(viewOf(element));
       end.style.setProperty("margin-block-end", before);
-      return seen;
+      return reached;
     };
     // A host can have a transition on every property. What is set here would
     // then not be there yet when it is looked at, and the panel would get
@@ -414,29 +412,26 @@ function Game({
     for (const part of parts) part.style.setProperty("transition-property", "opacity, transform");
     // The panel grows with the longer frames of the hint. The page goes to
     // where the longest one is in view now, so that the board does not move
-    // while the hint is read. Where the page ends too early for that before
-    // the panel has grown, it gets what it lacks under the controls.
-    const goal = onLongPage((length) => {
-      const view = viewOf(element);
-      const growth = measure(view) - element.getBoundingClientRect().height;
-      if (!(growth > 0)) return null;
+    // while the hint is read: first as far as the page goes by itself, and
+    // then with the room under the controls that it will have by then. (A
+    // column with the position `sticky` goes along with the page up to its
+    // end, and both steps bring it nearer to there.) Of the room there stays
+    // what the page lacks without it.
+    const growth = measureLong() - element.getBoundingClientRect().height;
+    if (growth > 0) {
       element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
       show(element);
+      leave(growth);
+      show(element);
       element.style.removeProperty("scroll-margin-block-end");
-      const { scrollTop: place, scrollHeight } = view.scroller;
-      const unused = scrollHeight - view.shown - place;
-      return { view, place, used: Math.ceil(length - unused) };
-    });
-    if (goal !== null) reach(goal.view, goal.place, goal.used, leave);
+      keepPlace(element, growth, leave);
+    }
     // A transition starts from what was there when the browser last looked.
     end.getBoundingClientRect();
     for (const part of parts) part.style.removeProperty("transition-property");
-    const resized = () => {
-      onLongPage(() => measure(viewOf(element)));
-    };
-    window.addEventListener("resize", resized);
+    window.addEventListener("resize", measureLong);
     return () => {
-      window.removeEventListener("resize", resized);
+      window.removeEventListener("resize", measureLong);
       element.style.removeProperty("--guchopa-hint-view");
       element.style.removeProperty("--guchopa-hint-room");
       end.style.removeProperty("margin-block-end");

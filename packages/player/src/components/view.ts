@@ -19,33 +19,29 @@ export function focusInView(element: HTMLElement | null) {
   show(element);
 }
 
-/** What is in view of the page around an element. */
+/** What is in view of the page around an element, in pixels. */
 export interface View {
-  /** What scrolls: a box of the host, or the element that stands for the page. */
-  scroller: Element;
-  /** How much of its content the scroller shows at once, in pixels. */
-  shown: number;
-  /** The height that the window shows of it. */
+  /** The height that the window shows of what scrolls there. */
   height: number;
   /** That height without what the host says is covered. */
   free: number;
 }
 
-/** A `scroll-padding` in pixels. It can be a share of the scroller, or `auto`. */
+/** A `scroll-padding` in pixels. It can be a share of what scrolls, or `auto`. */
 function pixels(padding: string, shown: number): number {
   const value = Number.parseFloat(padding);
   if (Number.isNaN(value)) return 0;
   return padding.endsWith("%") ? (shown * value) / 100 : value;
 }
 
-/** The view of a scroller. Its `scroll-padding` is that of the element `styled`. */
-function viewIn(scroller: Element, shown: number, styled = scroller): View {
+/** The view of what shows so many pixels of its content, with the `scroll-padding` of an element. */
+function viewIn(shown: number, styled: Element): View {
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(styled);
   const covered = pixels(scrollPaddingTop, shown) + pixels(scrollPaddingBottom, shown);
   const height = Math.min(shown, window.innerHeight);
   // Half of the view and more is no bar, but where the page wants to have what it jumps to.
   const free = covered < height / 2 ? height - covered : height;
-  return { scroller, shown, height, free };
+  return { height, free };
 }
 
 /** What an element lies in on the page. In a shadow tree that can be an element outside of it. */
@@ -93,12 +89,11 @@ function isFixed(box: Element): boolean {
  */
 export function viewOf(element: Element): View {
   for (const box of boxesAround(element)) {
-    if (scrolls(box)) return viewIn(box, box.clientHeight);
+    if (scrolls(box)) return viewIn(box.clientHeight, box);
     if (isFixed(box)) break;
   }
-  // A page without a doctype scrolls as its body, and has its `scroll-padding` all the same.
-  const page = document.documentElement;
-  return viewIn(document.scrollingElement ?? page, window.innerHeight, page);
+  // The window has the `scroll-padding` of the root element, also where the body stands for the page.
+  return viewIn(window.innerHeight, document.documentElement);
 }
 
 /**
@@ -121,39 +116,52 @@ export function inReach(element: Element, height: number): boolean {
 }
 
 /**
- * Scrolls a view to a place that its content may end too early for. Where it
- * does, room is left under the content: `leave` gets all of it in pixels.
+ * Keeps the page around an element where it is scrolled to, with as little
+ * room under the content as that takes. So much room is there now, and
+ * `leave` gets all that is to be there, in pixels.
  *
- * Only the page itself can say how much room that takes. What scrolls need
- * not get longer by the room, as when the player stands in a dialog with a
- * fixed place over the page, or not by all of it, as on a page that is
- * zoomed. So the place is tried without any room first, which is the end of
- * it wherever room would change nothing. Then comes a guess, since a content
- * that is lower than its scroller does not tell how much lower it is, and
- * the guess is put right twice at most. When the place is still out of
- * reach, no room is left.
+ * Only the page itself can say how little that is. What scrolls need not get
+ * longer by the room, as when the player stands in a dialog with a fixed
+ * place over the page, or not by all of it, as on a page that is zoomed. So
+ * the page has to come to its place without any room first, which is the end
+ * of it wherever room would change nothing. Then comes a guess, since a
+ * content that is lower than what shows it does not tell how much lower it
+ * is, and the guess is put right a few times at most. When the place is still
+ * out of reach, no room is left.
  */
-export function reach(
-  { scroller, shown }: View,
-  place: number,
-  guess: number,
-  leave: (room: number) => void,
-) {
+export function keepPlace(element: Element, room: number, leave: (room: number) => void) {
+  // The nearest box that is scrolled at all is what the end of the content could push back. That
+  // can be one which only `show` scrolls. A page without a doctype scrolls as its body, and where
+  // that body has an overflow of its own as well, no element stands for the window.
+  const box = boxesAround(element).find(({ scrollTop }) => scrollTop !== 0);
+  const scroller = box ?? document.scrollingElement;
+  const shown = box?.clientHeight ?? window.innerHeight;
+  const scrolled = () => scroller?.scrollTop ?? window.scrollY;
+  /** How far down the content the page can be scrolled. */
+  const end = () => (scroller ?? document.documentElement).scrollHeight - shown;
+
+  // A list that starts at its end (`column-reverse`) counts from there, below zero. The browser
+  // holds its place while the content grows, but not at the very end.
+  const top = scrolled();
+  const fromEnd = top < 0;
+  const place = fromEnd ? end() + top : top;
+  let left = Math.max(0, Math.ceil(room + place - end()));
+
   /** Tries so much room: how much more it takes or, below zero, how much of it is not needed. */
-  const missing = (room: number): number => {
-    leave(room);
-    scroller.scrollTo({ top: place, behavior: "instant" });
-    const short = place - scroller.scrollTop;
+  const missing = (tried: number): number => {
+    leave(tried);
+    const beyond = place - end();
+    (scroller ?? window).scrollTo({ top: fromEnd ? beyond : place, behavior: "instant" });
+    const short = fromEnd ? beyond + 1 : place - scrolled();
     // The place may be off by the part of a pixel that a page does not scroll by.
     if (short >= 1) return Math.ceil(short);
-    return Math.min(0, Math.ceil(place + shown - scroller.scrollHeight));
+    return Math.min(0, Math.ceil(fromEnd ? short : beyond));
   };
   if (missing(0) <= 0) return;
-  let room = Math.max(0, guess);
-  let more = missing(room);
-  for (let tries = 0; tries < 2 && more !== 0; tries += 1) {
-    room += more;
-    more = missing(room);
+  let more = missing(left);
+  for (let tries = 0; tries < 3 && more !== 0; tries += 1) {
+    left += more;
+    more = missing(left);
   }
   if (more > 0) missing(0);
 }
