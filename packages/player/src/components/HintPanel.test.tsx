@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createRef, useRef, useState } from "react";
+import { Activity, createRef, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HintFrame } from "../hint/frame.js";
 import { hintFrames, stuckFrame } from "../hint/frames.js";
@@ -260,7 +260,9 @@ describe("HintPanel", () => {
     });
 
     it("tells the height that its longest frame asks for, from the first frame on", async () => {
-      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180, Pair: 150 }, { height: 200 });
+      // A closed panel is not without a height: it keeps its live region.
+      const closed = { "": 1 };
+      layOut({ ...HEIGHTS, ...closed, "Then… (1 of 2)": 180, Pair: 150 }, { height: 200 });
       const ref = createRef<HintPanelHandle>();
       const frames = framesOf(sampleSteps.whatIfConflict);
       const { user, container, rerender } = setup(sampleSteps.whatIfConflict, { frames, ref });
@@ -278,11 +280,37 @@ describe("HintPanel", () => {
       expect(full()).toBe(150);
       rerender(<Stepping ref={ref} frames={null} />);
       expect(full()).toBeNaN();
-      // The same hint once more, in a page that has become narrower.
-      vi.restoreAllMocks();
-      layOut({ ...HEIGHTS, "Then… (1 of 2)": 260 });
-      rerender(<Stepping ref={ref} frames={frames} />);
-      expect(full()).toBe(260);
+      // A hint that is closed and opened once more, with no other in between, in a page that
+      // has become narrower meanwhile.
+      for (const [longest, height] of [
+        [frames, 210.25],
+        [null, NaN],
+        [frames, 260],
+      ] as const) {
+        rerender(<Stepping ref={ref} frames={longest} />);
+        expect(full()).toBe(height);
+        expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(longest ? 1 : 0);
+        vi.restoreAllMocks();
+        layOut({ ...HEIGHTS, ...closed, "Then… (1 of 2)": 260 });
+      }
+    });
+
+    it("measures its frames once more when an Activity has hidden it", () => {
+      layOut({ ...HEIGHTS, "Then… (1 of 2)": 180 });
+      const ref = createRef<HintPanelHandle>();
+      const frames = framesOf(sampleSteps.whatIfConflict);
+      const { container, rerender } = render(<Stepping ref={ref} frames={frames} />);
+      const show = (mode: "visible" | "hidden") => {
+        rerender(
+          <Activity mode={mode}>
+            <Stepping ref={ref} frames={frames} />
+          </Activity>,
+        );
+      };
+      show("visible");
+      show("hidden");
+      show("visible");
+      expect(ref.current?.fullHeight()).toBe(210.25);
       expect(container.querySelectorAll(".guchopa-hint-frame")).toHaveLength(1);
     });
 

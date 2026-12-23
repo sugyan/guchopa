@@ -284,16 +284,17 @@ export function HintPanel({
   // A frame can be longer than the one before it. The page scrolls as little
   // as it takes to keep the whole panel, with its buttons, in view.
   const open = frame !== undefined;
-  // A hint that is opened once more is measured once more.
-  if (!open && measured !== null) setMeasured(null);
 
-  // The height that the frames of a hint have needed goes with the hint.
+  // The height that the frames of a hint have needed goes with the hint, and
+  // also when an `<Activity>` hides the panel: a hint that is shown once more
+  // is measured once more.
   useLayoutEffect(() => {
     const panel = root.current;
     if (panel === null || !open) return;
     return () => {
       kept.current = 0;
       longest.current = NaN;
+      setMeasured(null);
       panel.style.removeProperty("--guchopa-hint-kept");
     };
   }, [open, frames]);
