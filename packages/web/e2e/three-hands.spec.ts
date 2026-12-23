@@ -729,8 +729,9 @@ interface Places {
   board: { top: number; bottom: number };
   panel: number;
   buttons: { top: number; bottom: number };
-  /** The height that the text of the frame needs, and what the panel does not show of it. */
+  /** The height that the text of the frame needs, what the panel has for it, and what it hides. */
   text: number;
+  room: number;
   hidden: number;
 }
 
@@ -750,6 +751,7 @@ function placesOf(page: Page): Promise<Places> {
       panel: box(".guchopa-hint").height,
       buttons: { top: buttons.top, bottom: buttons.bottom },
       text: box(".guchopa-hint-frame").height,
+      room: box(".guchopa-hint-text").height,
       hidden: (region?.scrollHeight ?? 0) - (region?.clientHeight ?? 0),
     };
   });
@@ -826,6 +828,8 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
             expect(now.scrolled).toBe(before.scrolled);
             expect(now.board).toEqual(before.board);
           }
+          // The panel opens as high as its first text needs, although it has measured them all.
+          expect(seen[0]?.room).toBeCloseTo(seen[0]?.text ?? NaN, 1);
           // The frames of this hint do differ: without that, the test would say nothing.
           const needs = seen.map(({ text }) => text);
           expect(Math.max(...needs) - (needs.at(-1) ?? 0)).toBeGreaterThan(40);
@@ -852,6 +856,40 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
       });
     }
   }
+
+  test("opens a panel on its own as high as its first text needs, too", async ({ page }) => {
+    await games["two hands"](page);
+    // A panel outside the player is an element of both classes. The frames that a new hint is
+    // measured by are gone before anything is drawn, so they are put back here.
+    const seen = await hintPanel(page).evaluate((panel) => {
+      const alone = panel.cloneNode(true) as HTMLElement;
+      alone.removeAttribute("style");
+      alone.classList.add("guchopa-player");
+      document.body.append(alone);
+      const text = alone.querySelector(".guchopa-hint-text");
+      if (text === null) throw new Error("the hint has no text");
+      const height = () => alone.getBoundingClientRect().height;
+      const without = height();
+      const copies = document.createElement("div");
+      copies.className = "guchopa-hint-copies";
+      copies.append(...text.cloneNode(true).childNodes, ...text.cloneNode(true).childNodes);
+      text.after(copies);
+      const measured = height();
+      // With less height than it needs, the text scrolls and stays out of the buttons.
+      alone.style.maxHeight = "110px";
+      return {
+        copies: copies.childElementCount,
+        without,
+        measured,
+        hidden: text.scrollHeight - text.clientHeight,
+        overflow: getComputedStyle(text).overflowY,
+      };
+    });
+    expect(seen.copies).toBe(2);
+    expect(seen.measured).toBe(seen.without);
+    expect(seen.hidden).toBeGreaterThan(0);
+    expect(seen.overflow).toBe("auto");
+  });
 
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 360, height: 740 } });

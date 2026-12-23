@@ -55,7 +55,7 @@
     min-height: min(var(--guchopa-hint-kept, 0px), var(--guchopa-hint-room, 100dvh - 1rem));
   }
 
-  .guchopa-player .guchopa-hint[data-open] > .guchopa-hint-text {
+  .guchopa-player .guchopa-hint-text {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -63,9 +63,10 @@
 
   /*
    * The frames of a new hint, laid out once to be measured: as wide as the
-   * text, in its place, without a height of their own and never drawn.
+   * text, in its place, without a height of their own and never drawn. A row
+   * of their own would make the panel higher by the gap between two rows.
    */
-  .guchopa-player .guchopa-hint[data-open] > :is(.guchopa-hint-text, .guchopa-hint-copies) {
+  .guchopa-player :is(.guchopa-hint-text, .guchopa-hint-copies) {
     grid-area: 1 / 1;
   }
 
