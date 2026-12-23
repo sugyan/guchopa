@@ -107,7 +107,7 @@ The difficulties of that list are those that can be asked for. A puzzle that is 
 without one, with the choice "Any", has whatever rating came up, and that can be a rating that
 the list does not hold: the badge above the board then shows it, and the form stays as it was.
 "Any" is chosen only by a person or by an initial request without a difficulty, never by the form
-itself: the generator of this project makes a puzzle comfortable, in the way that
+itself: the generator of this project makes a two-hand puzzle comfortable, in the way that
 [How to play](../../docs/rules.md#the-five-difficulties) describes, only when an easy or a medium
 one is asked for.
 
