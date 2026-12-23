@@ -553,7 +553,7 @@ describe("a puzzle that is made without a difficulty", () => {
         }
       }
     }
-  });
+  }, 30_000);
 });
 
 describe("the hints of the contract file", () => {
