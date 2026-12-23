@@ -25,7 +25,9 @@ export interface View {
   scroller: Element;
   /** How much of its content the scroller shows at once, in pixels. */
   shown: number;
-  /** The height that the window shows of it, without what the host says is covered. */
+  /** The height that the window shows of it. */
+  height: number;
+  /** That height without what the host says is covered. */
   free: number;
 }
 
@@ -40,7 +42,10 @@ function pixels(padding: string, shown: number): number {
 function viewIn(scroller: Element, shown: number, styled = scroller): View {
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(styled);
   const covered = pixels(scrollPaddingTop, shown) + pixels(scrollPaddingBottom, shown);
-  return { scroller, shown, free: Math.min(shown, window.innerHeight) - covered };
+  const height = Math.min(shown, window.innerHeight);
+  // Half of the view and more is no bar, but where the page wants to have what it jumps to.
+  const free = covered < height / 2 ? height - covered : height;
+  return { scroller, shown, height, free };
 }
 
 /**

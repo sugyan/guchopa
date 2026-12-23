@@ -357,21 +357,28 @@ function Game({
     const below = element?.querySelector<HTMLElement>(":scope > .guchopa-hint");
     if (!hintOpen || element == null || below == null || end === null) return;
     /** Gives the panel its room in the view, and returns how far down the stage it can reach. */
-    const measure = ({ free }: View): number => {
-      viewHeight.current = free;
-      const most = free - 2 * STAGE_MARGIN;
-      element.style.setProperty("--guchopa-hint-view", `${most}px`);
+    const measure = (view: View): number => {
       // The place of the panel in the stage, wherever a transition draws it meanwhile.
       const above = below.offsetParent === element ? below.offsetTop : 0;
-      // A view that cannot show the least of a hint under the board holds the
-      // panel to nothing: the page scrolls instead.
-      if (above + HINT_MIN_ROOM > free) {
+      const least = above + HINT_MIN_ROOM;
+      // The panel has to fit into what the host leaves free of the view. A
+      // `scroll-padding` that takes the least of a hint away is no bar over
+      // the page, so the whole view counts then; and where a box is too low
+      // for that, the window does, but the panel gets no higher than the box.
+      const height = [view.free, view.height, window.innerHeight].find((all) => all >= least);
+      viewHeight.current = Math.min(height ?? view.free, view.height);
+      const most = viewHeight.current - 2 * STAGE_MARGIN;
+      element.style.setProperty("--guchopa-hint-view", `${most}px`);
+      // A window that cannot show the least of a hint under the board holds
+      // the panel to nothing: the page scrolls instead.
+      if (height === undefined) {
         element.style.removeProperty("--guchopa-hint-room");
         return 0;
       }
-      const height = Math.max(Math.floor(most - above), HINT_MIN_ROOM);
-      element.style.setProperty("--guchopa-hint-room", `${height}px`);
-      return above + Math.min(height, panel.current?.fullHeight() ?? NaN);
+      const under = Math.max(Math.floor(height - above - 2 * STAGE_MARGIN), HINT_MIN_ROOM);
+      const room = Math.min(under, most);
+      element.style.setProperty("--guchopa-hint-room", `${room}px`);
+      return above + Math.min(room, panel.current?.fullHeight() ?? NaN);
     };
     /** Leaves so many pixels free under the controls. */
     const leave = (room: number) => {

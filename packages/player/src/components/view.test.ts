@@ -36,7 +36,7 @@ describe("the view of an element", () => {
   it("is the window where nothing around it scrolls", () => {
     window.innerHeight = 740;
     const inner = box(box(body, ""), "");
-    expect(viewOf(inner)).toEqual({ scroller: page, shown: 740, free: 740 });
+    expect(viewOf(inner)).toEqual({ scroller: page, shown: 740, height: 740, free: 740 });
   });
 
   it("is that of the nearest box with more content than it shows", () => {
@@ -45,7 +45,7 @@ describe("the view of an element", () => {
     measures(outer, 684, 1200);
     const scroll = box(outer, "overflow-y: scroll");
     measures(scroll, 500, 900);
-    const nearest = { scroller: scroll, shown: 500, free: 500 };
+    const nearest = { scroller: scroll, shown: 500, height: 500, free: 500 };
     expect(viewOf(box(scroll, ""))).toEqual(nearest);
 
     // One that has grown with its content, one that cannot scroll, one that only scrolls sideways.
@@ -54,7 +54,7 @@ describe("the view of an element", () => {
     measures(clipped, 100, 900);
     const wide = box(clipped, "overflow-x: auto; overflow-y: auto");
     measures(wide, 900, 900);
-    const around = { scroller: outer, shown: 684, free: 684 };
+    const around = { scroller: outer, shown: 684, height: 684, free: 684 };
     expect(viewOf(box(wide, ""))).toEqual(around);
   });
 
@@ -62,7 +62,7 @@ describe("the view of an element", () => {
     window.innerHeight = 740;
     const outer = box(body, "overflow-y: auto");
     measures(outer, 1000, 1200);
-    const cut = { scroller: outer, shown: 1000, free: 740 };
+    const cut = { scroller: outer, shown: 1000, height: 740, free: 740 };
     expect(viewOf(box(outer, ""))).toEqual(cut);
   });
 
@@ -94,7 +94,15 @@ describe("the view of an element", () => {
     );
     measures(outer, 600, 1200);
     const free = 600 - 56 - 60;
-    expect(viewOf(box(outer, ""))).toEqual({ scroller: outer, shown: 600, free });
+    expect(viewOf(box(outer, ""))).toEqual({ scroller: outer, shown: 600, height: 600, free });
+  });
+
+  it("does not take half of the view for a bar", () => {
+    window.innerHeight = 740;
+    page.style.setProperty("scroll-padding-top", "40%");
+    expect(viewOf(box(body, ""))).toMatchObject({ height: 740, free: 444 });
+    page.style.setProperty("scroll-padding-top", "50%");
+    expect(viewOf(box(body, ""))).toMatchObject({ height: 740, free: 740 });
   });
 
   it("is that of the body on a page without a doctype, with the padding of the page", () => {
@@ -102,7 +110,7 @@ describe("the view of an element", () => {
     // What the browser says stands for the window there.
     Object.defineProperty(document, "scrollingElement", { configurable: true, value: body });
     page.style.setProperty("scroll-padding-top", "56px");
-    expect(viewOf(box(body, ""))).toEqual({ scroller: body, shown: 740, free: 684 });
+    expect(viewOf(box(body, ""))).toEqual({ scroller: body, shown: 740, height: 740, free: 684 });
     // None stands for it where that body scrolls by itself, and in a browser that does not know.
     Object.defineProperty(document, "scrollingElement", { configurable: true, value: null });
     expect(viewOf(box(body, "")).scroller).toBe(page);
@@ -132,7 +140,7 @@ describe("a place that the content may end too early for", () => {
       room = pixels;
       rooms.push(pixels);
     };
-    const view = { scroller, shown: 740, free: 740 };
+    const view = { scroller, shown: 740, height: 740, free: 740 };
     return { view, leave, rooms, scrollTo, scrolled: () => scroller.scrollTop };
   }
 

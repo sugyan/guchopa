@@ -191,18 +191,22 @@ describe("the hint button", () => {
     expect(container.querySelector(".guchopa-stage")).toHaveAttribute("data-hint", "beside");
   });
 
+  /** Nothing is laid out here: the panel is put 340 pixels down the stage by hand. */
+  function stageWithPanel(container: HTMLElement): HTMLElement {
+    const stage = container.querySelector<HTMLElement>(".guchopa-stage");
+    const below = stage?.querySelector<HTMLElement>(".guchopa-hint");
+    if (stage == null || below == null) throw new Error("no stage with a panel");
+    Object.defineProperty(below, "offsetParent", { value: stage });
+    Object.defineProperty(below, "offsetTop", { value: 340 });
+    return stage;
+  }
+
   it("gives an open panel the height that the window leaves under the board", async () => {
     const scroll = vi
       .spyOn(Element.prototype, "scrollIntoView")
       .mockImplementation(() => undefined);
     const { user, container } = setup(easy6, { engine: createFixtureEngine() });
-    const stage = container.querySelector<HTMLElement>(".guchopa-stage");
-    if (stage === null) throw new Error("no stage");
-    // Nothing is laid out here: the place of the panel in the stage is given by hand.
-    const below = stage.querySelector<HTMLElement>(".guchopa-hint");
-    if (below === null) throw new Error("no panel");
-    Object.defineProperty(below, "offsetParent", { value: stage });
-    Object.defineProperty(below, "offsetTop", { value: 340 });
+    const stage = stageWithPanel(container);
     expect(stage.style.getPropertyValue("--guchopa-hint-room")).toBe("");
 
     await user.click(button("Hint"));
@@ -234,6 +238,42 @@ describe("the hint button", () => {
 
     await user.click(button("Close"));
     expect(room()).toBe("");
+  });
+
+  it("measures with all of the window where the host leaves less than the least of a hint", async () => {
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    const { user, container } = setup(easy6, { engine: createFixtureEngine() });
+    const stage = stageWithPanel(container);
+    const { documentElement: page } = document;
+    const { innerHeight } = window;
+    window.innerHeight = 740;
+    await user.click(button("Hint"));
+    await panel();
+    /** The room of the panel under the board, and the most that it may have wherever it is. */
+    const given = () => {
+      fireEvent(window, new Event("resize"));
+      return ["room", "view"].map((name) => stage.style.getPropertyValue(`--guchopa-hint-${name}`));
+    };
+    // A bar over the page stays free as long as the board and the least of a hint fit under it.
+    page.style.setProperty("scroll-padding-top", "240px");
+    expect(given()).toEqual(["160px", "484px"]);
+    // One that takes this room as well does not count.
+    page.style.setProperty("scroll-padding-top", "241px");
+    expect(given()).toEqual(["384px", "724px"]);
+    page.removeAttribute("style");
+
+    // A box that scrolls is too low for both. The panel is never higher than the box.
+    container.style.overflowY = "auto";
+    let shown = 499;
+    Object.defineProperty(container, "clientHeight", { get: () => shown });
+    Object.defineProperty(container, "scrollHeight", { value: 2000 });
+    expect(given()).toEqual(["384px", "483px"]);
+    shown = 390;
+    expect(given()).toEqual(["374px", "374px"]);
+    // Nor does the window have the room.
+    window.innerHeight = 499;
+    expect(given()).toEqual(["", "374px"]);
+    window.innerHeight = innerHeight;
   });
 
   describe("on a page that scrolls", () => {
