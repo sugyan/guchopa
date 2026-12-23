@@ -1854,7 +1854,7 @@ and at 9x9 5.02 instead of 14.79. The medium puzzles gain as much. The price is 
 puzzle of 6x6 with many signs keeps 19.15 signs instead of 16.62, and one of 9x9 with mixed clues
 15.54 hands instead of 14.49. It costs hardly any attempts: the largest loss is that of the medium
 puzzles of 6x6 with mixed clues, where 95.0 % of the first attempts reach the difficulty instead of
-99.0 %. The puzzles of 6x6 without signs do not need the condition. Their numbers are the same with
+99.0 %. The puzzles of 6x6 without signs hardly need the condition. Their numbers are the same with
 it and without it, and no order of play on them met a board with a single place to look.
 
 **It is a filter on two orders of play and no promise about any other.** With the condition, 57.0 %

@@ -760,6 +760,41 @@ fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
     }
 }
 
+#[test]
+fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
+    let words = document("rules.md");
+    let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
+    assert!(words.contains(
+        "With three hands, hands only and a board of 6x6, every puzzle is made as an easy one. So \
+         it is comfortable even when you left the difficulty open."
+    ));
+    let any = GeneratorParams {
+        style: Style::Classic,
+        ..GeneratorParams::new(THREE, 6)
+    };
+    let easy = GeneratorParams {
+        difficulty: Some(Difficulty::Easy),
+        ..any
+    };
+    let [any, easy] = [any, easy]
+        .map(|params| move |seed| generate_seeded(seed, &params).expect("the request is offered"));
+    for seed in 0..30 {
+        assert_eq!(any(seed).puzzle, easy(seed).puzzle, "{seed}");
+    }
+
+    // Now and then a hand is there for the comfort alone.
+    let solver = LogicSolver::new(LogicConfig {
+        max_tier: Difficulty::Easy,
+        ..LogicConfig::default()
+    });
+    let mut puzzle = any(834).puzzle;
+    assert_eq!(solver.comfortable(&puzzle), Ok(true));
+    assert!(puzzle.remove_given(Cell { row: 1, col: 0 }).is_some());
+    assert_eq!(solutions(&puzzle), 1);
+    assert_eq!(solver.solvable(&puzzle), Ok(true));
+    assert_eq!(solver.comfortable(&puzzle), Ok(false));
+}
+
 /// The numbers in a text that were measured, as far as they can be told
 /// from others: every percentage, every number with a decimal point and
 /// every whole number from 100 on. A percentage keeps its sign, and the

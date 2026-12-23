@@ -345,8 +345,8 @@ This goes for both games.
   to go. [The techniques](techniques.md) are explained one by one, with an example each. When you
   are stuck, the hints of the app show you which one to use, and where.
 - **It has nothing to spare.** Take away any one of its hands or signs, and the puzzle breaks a
-  promise of this page. It has more than one solution, or it is harder than it says. Or, if you
-  asked for an easy or a medium one, it is no longer comfortable in the way described
+  promise of this page. It has more than one solution, or it is harder than it says. Or, if it is
+  one of those that have to be comfortable, it is no longer so in the way described
   [below](#what-comfortable-means). Or, if it is an expert puzzle with three hands, it asks
   "what if?" more often than [it may](#the-difficulties-with-three-hands).
 
@@ -418,13 +418,16 @@ played in a random order, it happens in a little less than half of the games. Wi
 is about two games in three, and with hands only about one in nine. With three hands it is a little
 more than half of the games with mixed clues, and about three in four with mostly signs. With hands
 only it did not happen in a single one. Without the condition it would happen far more often, except
-in those last puzzles, which do not need it. The record of the measurements has the numbers for
+in those last puzzles, which hardly ever need it. The record of the measurements has the numbers for
 every board, with [two hands](logic-solver-analysis.md#comfort) and with
 [three](logic-solver-analysis.md#comfort-1).
 
 Hard, expert and master puzzles make no such promise. Neither does a puzzle for which you left the
 difficulty open, even when it turns out to be easy or medium. On a board of 6x6 with mixed clues,
 most of the easy and medium puzzles that come up this way are not comfortable, in either game.
+
+There is one exception. With three hands, hands only and a board of 6x6, every puzzle is made as an
+easy one. So it is comfortable even when you left the difficulty open.
 
 ## Which puzzles there are
 
@@ -448,9 +451,9 @@ Some combinations are missing, each for a reason. With two hands:
 
 With three hands:
 
-- **No master puzzles.** With signs they would be easy to make. But on average, one of 6x6 would make
-  you ask "what if?" eight or nine times, and one of 9x9 more than sixteen times. That is a lot of
-  work, so the game leaves them out. With hands only they are rare anyway.
+- **No master puzzles.** With signs they would be easy to make. But on average, one of 6x6 would
+  make you ask "what if?" eight or nine times, and one of 9x9 more than sixteen times. That is a lot
+  of work, so the game leaves them out. With hands only they are rare anyway.
 - **No medium puzzles with hands only.** What makes a puzzle medium is a look through a sign, and
   here there is none.
 - **Hands only is easy at 6x6.** Harder ones exist, but among thousands of puzzles not one came up.
