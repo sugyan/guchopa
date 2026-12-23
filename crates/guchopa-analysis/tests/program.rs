@@ -170,27 +170,76 @@ fn listed(rules: Rules, chosen: impl Fn(Difficulty) -> bool) -> usize {
 }
 
 #[test]
-fn the_report_on_three_hands_has_the_yield_the_hints_and_the_times() {
-    let arguments = "report --hands 3 --times --attempts 1 --puzzles 1 --timed 1 --orders 2";
+fn the_quick_report_on_three_hands_has_every_table() {
+    let arguments = "report --hands 3 --times --minimal 2,1 --attempts 3,1 --puzzles 3,1 \
+                     --played 2,1 --timed 1 --orders 2";
     let report = printed(&arguments.split(' ').collect::<Vec<_>>());
     assert!(report.starts_with("The tables below are about the three-hand game."));
     assert!(report.contains(&format!("-- {arguments}\n")), "{report}");
     let sections = sections(&report);
     let headings: Vec<&str> = sections.iter().map(|part| part.heading.as_str()).collect();
-    assert_eq!(headings, ["Yield of every difficulty", "Hints", "Times"]);
-    let [yields, hints, times] = &sections[..] else {
-        panic!("three sections");
+    assert_eq!(
+        headings,
+        [
+            "The ladder",
+            "Minimal puzzles",
+            "Ratings under other limits",
+            "Yield of every difficulty",
+            "Use of the techniques",
+            "What-ifs",
+            "Comfort",
+            "Texture",
+            "Hints",
+            "Times",
+        ]
+    );
+    let [
+        ladder,
+        minimal,
+        limits,
+        yields,
+        techniques,
+        what_ifs,
+        comfort,
+        texture,
+        hints,
+        times,
+    ] = &sections[..]
+    else {
+        panic!("ten sections");
     };
 
+    // The rows follow from what the generator offers of the game.
     let sizes = supported_sizes(THREE).len();
-    let [hard, expert] = [Difficulty::Hard, Difficulty::Expert]
-        .map(|tier| listed(THREE, |difficulty| difficulty == tier));
+    let table = capabilities().iter().filter(|entry| entry.rules == THREE);
+    let lines = table.count();
+    let [easy, medium, hard, expert, master] =
+        Difficulty::ALL.map(|tier| listed(THREE, |difficulty| difficulty == tier));
+    assert_eq!(master, 0);
+    let rungs = Technique::THREE_HAND_LADDER.len();
+    let followed = Technique::THREE_HAND_LADDER.into_iter();
+    let followed = followed.filter(|technique| technique.is_followed()).count();
+    let short = usize::from(LogicConfig::default().short_chain);
+    assert_eq!(rows(ladder), [rungs]);
+    assert_eq!(rows(minimal), [3 * sizes]);
+    assert_eq!(rows(limits)[1..], [3 * sizes]);
     assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
+    assert_eq!(rows(techniques), vec![rungs; sizes]);
+    let may_try = lines + expert;
+    assert_eq!(
+        rows(what_ifs),
+        [may_try, may_try, may_try, short, followed, 4 * sizes]
+    );
+    let played = 2 * (easy + medium) + hard;
+    assert_eq!(rows(comfort), [played, played, 2 * lines]);
+    assert_eq!(rows(texture), [lines + easy + medium + hard + expert]);
     assert_eq!(rows(hints), [hard + expert, 3 * expert]);
     assert_eq!(rows(times)[0], 15 * sizes);
+
+    // Every combination that the generator offers is marked as listed.
     let every = |_: &[String]| true;
     for table in [&yields.tables[0], &times.tables[0]] {
-        let marked = column(table, "Listed", every);
+        let marked = column(table, "Listed", |row| row.contains(&String::from("yes")));
         let marked = marked.iter().filter(|&answer| answer == "yes").count();
         assert_eq!(marked, listed(THREE, |_| true));
     }
@@ -223,37 +272,22 @@ fn the_report_on_three_hands_has_the_yield_the_hints_and_the_times() {
 
 #[test]
 fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
-    let arguments = "report yield hints --hands 3 --sizes 12 --styles classic --attempts 1";
+    let arguments = "report yield techniques what-if comfort texture hints --hands 3 --sizes 12 \
+                     --styles classic --attempts 1";
     let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
     let sections = sections(&report);
     let tables: Vec<usize> = sections.iter().map(|part| part.tables.len()).collect();
-    assert_eq!(tables, [2, 0]);
+    assert_eq!(tables, [2, 0, 0, 0, 0, 0]);
     let none = "The generator offers none of the sizes and the styles.";
-    assert!(report.contains(none), "{report}");
+    assert!(report.matches(none).count() >= 5, "{report}");
 }
 
 #[test]
-fn a_part_that_a_game_does_not_have_is_refused() {
+fn the_two_hand_game_has_no_part_on_hints() {
     // Without `--quick`: the parts are looked at before the work starts.
     let message = refused(&["report", "hints"], "");
     let start = "guchopa-analysis: the part hints is not made with 2 hands; the parts are ladder";
     assert!(message.starts_with(start), "{message}");
-    for part in [
-        "ladder",
-        "minimal",
-        "limits",
-        "techniques",
-        "what-if",
-        "comfort",
-        "texture",
-    ] {
-        let message = refused(&["report", part, "--hands", "3"], "");
-        let expected = format!(
-            "guchopa-analysis: the part {part} is not made with 3 hands; the parts are yield, \
-             hints and times\n"
-        );
-        assert_eq!(message, expected);
-    }
 }
 
 #[test]

@@ -8,19 +8,20 @@
 use std::cell::OnceCell;
 use std::time::Instant;
 
-use guchopa_core::Puzzle;
+use guchopa_core::{Hands, Puzzle};
 use guchopa_generator::{GeneratorParams, Style};
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver};
 
 use crate::games::{ENTRIES, Followed, Start, follow, follow_with_entries};
+use crate::limits::limits;
 use crate::making::{attempt, generated, generated_without_comfort, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
 use crate::scope::Scope;
 
-/// Minimal puzzles of the two-hand game of one size and style: the removal
-/// asked for one solution and for nothing else.
+/// Minimal puzzles of one size and style: the removal asked for one solution
+/// and for nothing else.
 #[derive(Debug, Clone)]
 pub struct Minimal {
     /// The board size.
@@ -35,57 +36,6 @@ pub struct Minimal {
     /// The number of what-if steps by the length of their chains, from
     /// zero on, of a solver that follows a chain of any length.
     pub chains: Vec<u64>,
-}
-
-/// Limits of the logic solver under which the minimal puzzles are rated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// The limit that differs from its default, or `None` when none does.
-    pub changed: Option<Limit>,
-    /// All limits.
-    pub config: LogicConfig,
-}
-
-/// One of the limits of [`LogicConfig`] with its value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Limit {
-    /// `short_chain`.
-    ShortChain(u8),
-    /// `long_chain`.
-    LongChain(u8),
-    /// `max_completions`.
-    MaxCompletions(u8),
-}
-
-/// The default limits of the solver, followed by those that differ from
-/// them in one limit, which is lower or higher or, with the largest value
-/// that it can have, no limit any more.
-pub fn limits() -> Vec<Limits> {
-    let default = LogicConfig::default();
-    let changes = [3, 4, 5, 6]
-        .map(Limit::ShortChain)
-        .into_iter()
-        .chain([8, 10, 12, 14, u8::MAX].map(Limit::LongChain))
-        .chain([1, 2, 3, 4, u8::MAX].map(Limit::MaxCompletions));
-    let changed = changes.map(|change| {
-        let mut config = default;
-        match change {
-            Limit::ShortChain(limit) => config.short_chain = limit,
-            Limit::LongChain(limit) => config.long_chain = limit,
-            Limit::MaxCompletions(limit) => config.max_completions = limit,
-        }
-        Limits {
-            changed: Some(change),
-            config,
-        }
-    });
-    let unchanged = Limits {
-        changed: None,
-        config: default,
-    };
-    std::iter::once(unchanged)
-        .chain(changed.filter(|limits| limits.config != default))
-        .collect()
 }
 
 /// First attempts of the generator under one cap.
@@ -182,16 +132,17 @@ pub struct Hinted {
     pub with_entries: Vec<Followed>,
 }
 
-/// The easy or the medium puzzles of one size and style, without comfort
-/// and with it.
+/// The easy, the medium or, for the three-hand game, the hard puzzles of one
+/// size and style.
 #[derive(Debug, Clone)]
 pub struct Comfort {
     /// The request.
     pub request: GeneratorParams,
-    /// The puzzles of the removal that does not ask for comfort.
+    /// The puzzles of the removal that does not ask for comfort. For a hard
+    /// puzzle that is the one of the generator.
     pub without: Vec<Played>,
-    /// The puzzles of the generator.
-    pub with: Vec<Played>,
+    /// The puzzles of the generator where it asks for comfort.
+    pub with: Option<Vec<Played>>,
 }
 
 /// A puzzle that was played in random orders.
@@ -230,7 +181,7 @@ impl Samples<'_> {
         }
     }
 
-    /// Minimal puzzles of the two-hand game of every size and style.
+    /// Minimal puzzles of every size and style.
     pub fn minimal(&self) -> &[Minimal] {
         self.minimal
             .get_or_init(|| timed("minimal puzzles", || self.make_minimal()))
@@ -249,8 +200,8 @@ impl Samples<'_> {
             .get_or_init(|| timed("puzzles of every request", || self.make_generated()))
     }
 
-    /// Easy and medium puzzles of the two-hand game with and without
-    /// comfort, wherever the generator offers them.
+    /// Easy and medium puzzles with and without comfort, and for the
+    /// three-hand game hard ones as well, wherever the generator offers them.
     pub fn comfort(&self) -> &[Comfort] {
         self.comfort
             .get_or_init(|| timed("random orders of play", || self.make_comfort()))
@@ -296,7 +247,7 @@ impl Samples<'_> {
 
     fn make_minimal(&self) -> Vec<Minimal> {
         let rules = self.scope.rules;
-        let solvers: Vec<LogicSolver> = limits()
+        let solvers: Vec<LogicSolver> = limits(rules)
             .into_iter()
             .map(|limits| LogicSolver::new(limits.config))
             .collect();
@@ -320,7 +271,7 @@ impl Samples<'_> {
                 let ratings: Vec<usize> = solvers.iter().map(rate).collect();
                 let result = any_length
                     .solve_with_difficulty(&puzzle)
-                    .expect("a puzzle of the two-hand game");
+                    .expect("the solver knows both games");
                 (ratings, chain_lengths(&result.steps))
             },
         );
@@ -435,24 +386,30 @@ impl Samples<'_> {
 
     fn make_comfort(&self) -> Vec<Comfort> {
         let amounts = self.scope.amounts;
+        let rules = self.scope.rules;
         let mut groups = Vec::new();
         for request in self.requests() {
-            if let Some(cap @ (Difficulty::Easy | Difficulty::Medium)) = request.difficulty {
-                for with_comfort in [false, true] {
-                    let seeds = amounts.played.at(request.size);
-                    groups.push(((request, cap, with_comfort), seeds));
-                }
-            }
+            // Whether the puzzles are made with the comfort, where the
+            // generator asks for it, and without.
+            let kinds: &[bool] = match (request.difficulty, rules.hands) {
+                (Some(Difficulty::Easy | Difficulty::Medium), _) => &[false, true],
+                (Some(Difficulty::Hard), Hands::Three) => &[false],
+                _ => &[],
+            };
+            let seeds = amounts.played.at(request.size);
+            groups.extend(kinds.iter().map(|&comfort| ((request, comfort), seeds)));
         }
         let results = per_seed(
             self.scope.threads,
             self.scope.first_seed,
             &groups,
-            |&(request, cap, with_comfort), seed| {
-                let made = if with_comfort {
+            |&(request, comfort), seed| {
+                let GeneratorParams { size, style, .. } = request;
+                let cap = request.difficulty.expect("the request has a difficulty");
+                let made = if comfort {
                     generated(seed, &request)
                 } else {
-                    generated_without_comfort(seed, request.rules, request.size, request.style, cap)
+                    generated_without_comfort(seed, rules, size, style, cap)
                 }?;
                 Some(Played {
                     first_attempt: made.attempts == 1,
@@ -467,11 +424,11 @@ impl Samples<'_> {
             played.collect::<Vec<Played>>()
         });
         groups
-            .chunks(2)
-            .map(|pair| Comfort {
-                request: pair[0].0.0,
+            .chunk_by(|((a, _), _), ((b, _), _)| a == b)
+            .map(|kinds| Comfort {
+                request: kinds[0].0.0,
                 without: results.next().expect("a result for every group"),
-                with: results.next().expect("a result for every group"),
+                with: (kinds.len() > 1).then(|| results.next().expect("a result for every group")),
             })
             .collect()
     }

@@ -90,14 +90,9 @@ impl Part {
 
     /// Whether the part can be made for the game with `hands` hands. The
     /// hints of the two-hand game do not read the notes, so there is nothing
-    /// to compare. Most of the others count the steps of the two-hand ladder
-    /// or speak of what its techniques do, and are not made for the
-    /// three-hand game yet.
+    /// to compare.
     pub fn serves(self, hands: Hands) -> bool {
-        match hands {
-            Hands::Two => self != Part::Hints,
-            Hands::Three => matches!(self, Part::Yield | Part::Hints | Part::Times),
-        }
+        hands == Hands::Three || self != Part::Hints
     }
 
     /// Makes the part.
@@ -109,7 +104,7 @@ impl Part {
         let hands = samples.scope.rules.hands;
         assert!(self.serves(hands), "{} with {hands} hands", self.name());
         match self {
-            Part::Ladder => ladder::part(),
+            Part::Ladder => ladder::part(samples.scope.rules),
             Part::Minimal => minimal::ratings(samples),
             Part::Limits => minimal::other_limits(samples),
             Part::Yield => yields::part(samples),

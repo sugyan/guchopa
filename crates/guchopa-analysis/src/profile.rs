@@ -105,6 +105,9 @@ pub enum End {
 }
 
 impl End {
+    /// Every kind, in the order in which the solver looks for them.
+    pub const ALL: [End; 4] = [End::Conflict, End::Rule, End::NoHand, End::NoPlace];
+
     /// The kind of a contradiction.
     fn of(contradiction: &Contradiction) -> End {
         match contradiction {

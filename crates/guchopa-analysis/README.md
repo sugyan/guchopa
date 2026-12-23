@@ -4,8 +4,8 @@ The measurements behind the difficulty tiers of guchopa logic puzzles: how often
 reaches each difficulty, what the techniques of the logic solver do in its puzzles, how long the
 chains of a what-if are, and what the comfort condition is worth. The program is made for the
 development of the generator and the solver. Nothing depends on it, and it changes nothing about
-the puzzles. It measures the two-hand game and, with `--hands 3`, what the capability table and the
-hints of the [three-hand game](#three-hands) rest on.
+the puzzles. It measures the two-hand game and, with `--hands 3`, the
+[three-hand game](#three-hands).
 
 | Command | What it does |
 |---|---|
@@ -46,7 +46,8 @@ guchopa-analysis report [PART]... [--hands <2|3>] [--times] [--write <FILE>] [--
 | `times` | The times, and the whole rule of the capability table, which asks for one. |
 
 Without a part, the report has all that the game has but `times`, which `--times` adds. It is about
-the two-hand game unless it is asked for the other one with `--hands 3`.
+the two-hand game unless it is asked for the other one with `--hands 3`. For that game some parts
+have more tables, which [a section below](#three-hands) lists.
 
 **The report is reproducible.** The same arguments give the same bytes on every machine and with
 any number of threads: a puzzle depends on its seed alone, and the results are put back into the
@@ -98,22 +99,30 @@ one thread and add two or three. The quick report takes one or two seconds.
 
 ### Three hands
 
-With `--hands 3` the report is about the three-hand game. It has the parts `yield` and `times`, which
-are what a decision about the capability table of that game needs, and the part `hints`:
+With `--hands 3` the report is about the three-hand game. It has every part of the two-hand report, in
+the terms of this game: the length of a what-if counts one more for some of its ends, a step can rule
+a hand out in place of filling a cell, and no request goes beyond expert. The attempts are those of
+the generator, so under the cap `expert` the solver may need three what-ifs at most. The cap
+`master` is measured for the record only: the game holds it back, whatever the rule would say.
+
+These tables are there for this game alone:
+
+| Part | What it adds |
+|---|---|
+| `limits` | The limit `max_fits`. |
+| `what-if` | What the what-ifs end in. |
+| `comfort` | The hard puzzles, which have no such condition, next to the easy and the medium ones, and the share of all boards that leave a single place to look. |
+| `texture` | The number of steps that fill no cell. |
+| `hints` | The whole part. |
+
+The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. At 9x9 the defaults
+are the numbers for the larger boards in the table above, which are small. This is the report with
+samples in which a share is good to a point or two:
 
 ```bash
-cargo run --release -p guchopa-analysis -- report --hands 3 --times
+cargo run --release -p guchopa-analysis -- report --hands 3 --times \
+    --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100,100
 ```
-
-The attempts are those of the generator: under the caps `easy` and `medium` the puzzle has to be
-comfortable, and under `expert` the solver may need three what-ifs at most. The cap `master` is
-measured as well, but only for the record: the game holds it back, whatever the rule would say.
-The sizes are 6 and 9 unless `--sizes` names others, and 12 can be measured too. The report with
-its times takes about nine minutes of processor time.
-
-The other parts are not made for this game yet and are refused, because they count the steps of the
-two-hand ladder or speak of what its techniques do. How the solver rates minimal puzzles of the
-three-hand game is measured by [an example of the solver](../guchopa-solver/README.md#three-hands).
 
 ## `guchopa-analysis puzzle`
 

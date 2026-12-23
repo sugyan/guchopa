@@ -18,6 +18,7 @@ use scope::{Amounts, PerSize, Scope};
 mod case;
 mod document;
 mod games;
+mod limits;
 mod making;
 mod markdown;
 mod orders;
@@ -48,8 +49,7 @@ enum Command {
 struct ReportArgs {
     /// Parts of the report: ladder, minimal, limits, yield, techniques,
     /// what-if, comfort, texture, hints or times, of which the two-hand game
-    /// has all but hints and the three-hand game yield, hints and times
-    /// [default: all but times]
+    /// has all but hints [default: all but times]
     #[arg(value_name = "PART", value_parser = parse_part)]
     parts: Vec<Part>,
 
@@ -450,12 +450,13 @@ mod tests {
         assert_eq!(args.scope().rules, THREE);
         assert_eq!(args.scope().sizes, scope::default_sizes(THREE));
         assert_eq!(args.scope().amounts, Amounts::FULL);
-        // Each game has its parts.
-        assert_eq!(args.parts(), [Part::Yield, Part::Hints]);
-        let parts = report_args("--hands 3 --times").parts();
-        assert_eq!(parts, [Part::Yield, Part::Hints, Part::Times]);
-        let mut two = Part::ALL.to_vec();
-        two.retain(|part| ![Part::Hints, Part::Times].contains(part));
+        // Each game has its parts, and the two-hand game has one less.
+        let untimed = |parts: &[Part]| parts.iter().all(|part| !part.is_timed());
+        assert_eq!(args.parts().len(), Part::ALL.len() - 1);
+        assert!(untimed(&args.parts()));
+        assert_eq!(report_args("--hands 3 --times").parts(), Part::ALL);
+        let mut two = args.parts();
+        two.retain(|&part| part != Part::Hints);
         assert_eq!(report_args("").parts(), two);
     }
 
@@ -472,15 +473,10 @@ mod tests {
         let sizes = "the sizes are 6, 9 and 12 with 3 hands";
         assert_eq!(refusal("--hands 3 --sizes 6,8"), Err(String::from(sizes)));
         for part in Part::ALL {
-            let answer = refusal(&format!("yield {} --hands 3", part.name()));
-            let served = [Part::Yield, Part::Hints, Part::Times].contains(&part);
-            assert_eq!(answer.is_ok(), served);
+            assert_eq!(refusal(&format!("{} --hands 3", part.name())), Ok(()));
             let answer = refusal(&format!("yield {}", part.name()));
             assert_eq!(answer.is_ok(), part != Part::Hints);
         }
-        let texture = "the part texture is not made with 3 hands; the parts are yield, hints \
-                       and times";
-        assert_eq!(refusal("texture --hands 3"), Err(String::from(texture)));
         let hints = "the part hints is not made with 2 hands; the parts are ladder, minimal, \
                      limits, yield, techniques, what-if, comfort, texture and times";
         assert_eq!(refusal("hints"), Err(String::from(hints)));

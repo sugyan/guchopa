@@ -5,6 +5,7 @@ use guchopa_solver::logic::{Difficulty, Technique};
 
 use super::{NOT_OFFERED, first_seed};
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
+use crate::profile::ladder;
 use crate::samples::{Generated, Samples};
 
 /// Makes the part of the report.
@@ -38,7 +39,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         ];
         columns.extend(groups.iter().map(|group| (group.name(), Align::Right)));
         let mut table = Table::new(columns);
-        for technique in Technique::LADDER {
+        for &technique in ladder(scope.rules) {
             let mut row = vec![format!("`{technique}`"), technique.difficulty().to_string()];
             row.extend(groups.iter().map(|group| group.cell(technique)));
             table.row(row);
