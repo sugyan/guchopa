@@ -22,14 +22,15 @@ use wasm_bindgen::prelude::*;
 use crate::api::{self, EngineError};
 
 /// What a request to generate is, for the message about anything else.
-const GENERATE: &str = "a request to generate is an object with the fields rules, size and seed \
-                        and, if wanted, difficulty and style";
+const GENERATE: &str = "a request to generate is a plain object, without a toJSON, with the fields \
+                        rules, size and seed and, if wanted, difficulty and style";
 
 /// What a request for a hint is, for the message about anything else.
-const HINT: &str = "a request for a hint is an object with the fields puzzle and board";
+const HINT: &str = "a request for a hint is a plain object, without a toJSON, with the fields \
+                    puzzle and board";
 
 /// What a request to solve is, for the message about anything else.
-const SOLVE: &str = "a request to solve is an object with the field puzzle";
+const SOLVE: &str = "a request to solve is a plain object, without a toJSON, with the field puzzle";
 
 /// The places inside a request where an object belongs, as the fields that
 /// lead there. The kinds of requests share one list: a field that a request
