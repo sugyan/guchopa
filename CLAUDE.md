@@ -418,7 +418,7 @@ never add `rand` or `getrandom` to it.
   every game, size and style. The table is a decision, and a rule is its reason: enough
   attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
   `docs/logic-solver-analysis.md` has the rule with its numbers for the two-hand game, and the
-  README of the crate those of the three-hand game, which allows a longer time.
+  README of the crate those of the three-hand game and the time that the rule allows in each game.
   `guchopa-analysis report yield --times`, with `--hands 3` for three hands, measures both parts
   of the rule. Nobody changes the table on the strength of a measurement alone: a line on which
   the rule and the table disagree is reported and decided first. The three-hand game never lists
@@ -522,8 +522,9 @@ board, which is a second file in the text format and defaults to the givens, in 
 
 All commands serve the two-hand game only: a puzzle of the three-hand game is refused with an
 explicit message, although the exact solver could solve it, until the whole tool supports that
-game, and `generate` asks for two hands and lists what is offered of them. A failure is a message on standard error that starts with `guchopa:` and the exit status
-1; the program does not panic on bad input.
+game, and `generate` asks for two hands and lists what is offered of them. A failure is a message on
+standard error that starts with `guchopa:` and the exit status 1; the program does not panic on bad
+input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
 - `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:

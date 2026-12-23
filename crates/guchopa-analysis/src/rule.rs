@@ -3,8 +3,8 @@
 //! The table is a decision, and this rule is its reason: a difficulty is
 //! listed for a size and a style when enough attempts reach it and a puzzle
 //! of it does not take too long. The comment of the table in the generator
-//! tells more. The two games ask for the same share of the attempts and
-//! allow different times.
+//! tells more. The two games ask for the same share of the attempts;
+//! [`limit`] has the time that each of them allows.
 
 use guchopa_core::{Hands, Rules};
 use guchopa_solver::logic::Difficulty;
