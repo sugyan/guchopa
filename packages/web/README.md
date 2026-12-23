@@ -80,12 +80,13 @@ is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `in
   that met the failure and the calls that still wait, all with the code `internal`, stops the
   worker and starts a new one with the next call.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
-  and the answer is dropped. The request that follows it waits that long: a
-  few milliseconds for the sizes 4 and 6, and less than a tenth of a second for most puzzles of
-  size 8. The slowest requests that the engine offers, hard and master puzzles of 8 by 8 cells
-  with mixed clues, take about 0.05 seconds on average on a desktop machine, and a third of a
-  second for one seed in a few hundred, when the generator needs many attempts. The
-  [README of the module](../../crates/guchopa-wasm/README.md) has the measurements.
+  and the answer is dropped. The request that follows it waits that long: a few milliseconds for the
+  sizes 4 and 6, and less than a tenth of a second for most puzzles of the sizes 8 and 9; the first
+  puzzle of size 9 takes about a tenth of a second more. The slowest requests that the engine offers,
+  hard and master puzzles of 8 by 8 cells with mixed clues, take about 0.05 seconds on average on a
+  desktop machine, and a third of a second for one seed in a few hundred, when the generator needs
+  many attempts. The [README of the module](../../crates/guchopa-wasm/README.md) has the
+  measurements.
 
 ## Structure
 

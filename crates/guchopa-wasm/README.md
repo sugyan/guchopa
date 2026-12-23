@@ -221,13 +221,13 @@ and must not be called again: load a new one, which in a browser means a new wor
 ## Time
 
 The module runs the same code as the native engine, about two times slower. The numbers of
-this section are those of the two-hand game, measured with Node.js on a desktop machine over 400
-seeds per request. They are what these seeds took and no bounds: a call makes attempts until one
+this section were measured with Node.js over 400 seeds per request, those of the two-hand game on
+a desktop machine. They are what these seeds took and no bounds: a call makes attempts until one
 has the difficulty that was asked for, the seed decides how many, and the time grows with their
 number. `generate` gives up after 300 attempts and no sooner.
 
-On boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for every
-request, and no call of these seeds took 20, except for a hard and a master puzzle in the
+With two hands on boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for
+every request, and no call of these seeds took 20, except for a hard and a master puzzle in the
 mixed style at size 6. These need 7 and 8.5 attempts on average, one master puzzle in twenty
 took more than 20 milliseconds, and the slowest calls took 53 and 48 milliseconds, with 74
 and 53 attempts. Over 10,000 seeds the number of their attempts falls off as it does for
@@ -245,6 +245,14 @@ ten and for one in fourteen, and 0.28 and 0.35 seconds for the slowest of these 
 14 and 20 attempts. A device that is a few times slower than a desktop machine takes a second
 or more for such a seed, and a call cannot be cancelled, so a caller should show that it is
 working. The README of `guchopa-generator` tells where the time goes.
+
+With three hands, `generate` takes less than 10 milliseconds on average for every request at size 6,
+and the slowest call took 35. At size 9 the slowest requests are an expert puzzle with many signs
+and one without a difficulty in that style, with 38 and 35 milliseconds on average and 0.12 seconds
+for the slowest seed. An expert puzzle without signs takes 20 milliseconds on average, because it
+needs between seven and eight attempts; one of these seeds needed 56 attempts and 0.12 seconds.
+Every other request of that size takes less than 18 milliseconds on average. The first puzzle of
+size 9 that a module makes takes about a tenth of a second more, for a table that it then keeps.
 
 `solve` takes well below a millisecond for a puzzle of `generate`, at every size.
 
