@@ -167,6 +167,14 @@ afterEach(() => {
 });
 
 describe("the hint button", () => {
+  const { innerHeight } = window;
+  const { documentElement } = document;
+
+  afterEach(() => {
+    window.innerHeight = innerHeight;
+    documentElement.removeAttribute("style");
+  });
+
   it("exists with an engine and is named by the messages", () => {
     setup(easy6, { engine: createFixtureEngine() });
     expect(button("Hint")).toBeInTheDocument();
@@ -244,8 +252,6 @@ describe("the hint button", () => {
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
     const { user, container } = setup(easy6, { engine: createFixtureEngine() });
     const stage = stageWithPanel(container);
-    const { documentElement: page } = document;
-    const { innerHeight } = window;
     window.innerHeight = 740;
     await user.click(button("Hint"));
     await panel();
@@ -255,12 +261,12 @@ describe("the hint button", () => {
       return ["room", "view"].map((name) => stage.style.getPropertyValue(`--guchopa-hint-${name}`));
     };
     // A bar over the page stays free as long as the board and the least of a hint fit under it.
-    page.style.setProperty("scroll-padding-top", "240px");
+    documentElement.style.setProperty("scroll-padding-top", "240px");
     expect(given()).toEqual(["160px", "484px"]);
     // One that takes this room as well does not count.
-    page.style.setProperty("scroll-padding-top", "241px");
+    documentElement.style.setProperty("scroll-padding-top", "241px");
     expect(given()).toEqual(["384px", "724px"]);
-    page.removeAttribute("style");
+    documentElement.removeAttribute("style");
 
     // A box that scrolls is too low for both. The panel is never higher than the box.
     container.style.overflowY = "auto";
@@ -273,14 +279,12 @@ describe("the hint button", () => {
     // Nor does the window have the room.
     window.innerHeight = 499;
     expect(given()).toEqual(["", "374px"]);
-    window.innerHeight = innerHeight;
   });
 
   describe("on a page that scrolls", () => {
     /** Where the stage begins on the page, and the panel in the stage. */
     const [STAGE, PANEL] = [132, 336];
     const WINDOW = 740;
-    const { innerHeight } = window;
     /** Gives back what a page laid out by hand has taken from its scroller. */
     let restore: () => void = () => undefined;
 
@@ -381,7 +385,6 @@ describe("the hint button", () => {
     }
 
     afterEach(() => {
-      window.innerHeight = innerHeight;
       restore();
     });
 

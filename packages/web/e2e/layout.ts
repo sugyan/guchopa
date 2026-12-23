@@ -8,6 +8,17 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** The tag of the tests that measure where things are, how large they are and whether they fit. */
 export const LAYOUT = "@layout";
 
+const APP = `
+    html, body { height: 100%; overflow: hidden; }
+    body { display: grid; grid-template-rows: 56px minmax(0, 1fr); }
+    body::before { content: ""; background: gray; }
+    #root { overflow: auto; }`;
+
+/** Leaves nothing of the page of the app but the player. */
+const PLAYER_ALONE = `
+    .app { width: 100%; min-height: 0; padding-block: 0; }
+    .app-header, .guchopa-app-summary { display: none; }`;
+
 /**
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
@@ -19,11 +30,13 @@ export const LAYOUT = "@layout";
 export const HOSTS = {
   /** The height of the bars, in pixels. */
   bar: 56,
-  app: `
-    html, body { height: 100%; overflow: hidden; }
-    body { display: grid; grid-template-rows: 56px minmax(0, 1fr); }
-    body::before { content: ""; background: gray; }
-    #root { overflow: auto; }`,
+  app: APP,
+  /** The same with nothing but the player in the part that scrolls. */
+  appAlone: APP + PLAYER_ALONE,
+  /** A box on a longer page, lower than the board and a hint. */
+  box: `
+    #root { height: 400px; overflow: auto; }
+    body::after { content: ""; display: block; height: 1200px; }`,
   sticky: `
     html { scroll-padding-top: 56px; }
     body::before {
@@ -36,9 +49,7 @@ export const HOSTS = {
     #root {
       position: fixed; inset: 0; display: grid; place-items: center;
       background: rgb(0 0 0 / 40%);
-    }
-    .app { width: 100%; min-height: 0; }
-    .app-header, .guchopa-app-summary { display: none; }`,
+    }${PLAYER_ALONE}`,
   wrapper: `
     #root { height: 1100px; overflow: clip; }
     body::after { content: ""; display: block; height: 1200px; }`,
