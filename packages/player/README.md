@@ -564,9 +564,9 @@ line, so that a text need not repeat it.
   sample steps that the others have no board for: `lastPair6` and `groupCount8` those of `last-pair`
   and `group-count`, and `master6` those that are answers of the engine. The three-hand puzzles come
   with their `steps`, the hints that lead from the givens to the solution;
-- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves the three-hand
-  game as well, which the WebAssembly module of the project does not do yet. Its `info` lists the
-  techniques of both games with their tiers. Its `hint` reports wrong entries, answers with a
+- `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves both games, like
+  the WebAssembly module of the project, and its `info` lists the techniques of both with their
+  tiers. Its `hint` reports wrong entries, answers with a
   sample step on a board it has one for, and follows the `steps` of a three-hand puzzle as long as
   the board is one that these steps lead over; otherwise it finds no step. The options `steps` and
   `hint` script it;
