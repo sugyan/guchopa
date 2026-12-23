@@ -364,7 +364,8 @@ function Game({
       // The panel has to fit into what the host leaves free of the view. A
       // `scroll-padding` that takes the least of a hint away is no bar over
       // the page, so the whole view counts then; and where a box is too low
-      // for that, the window does, but the panel gets no higher than the box.
+      // for that, the window does, but the panel gets no higher than the box
+      // unless that is lower than the least of a hint itself.
       const height = [view.free, view.height, window.innerHeight].find((all) => all >= least);
       viewHeight.current = Math.min(height ?? view.free, view.height);
       const most = viewHeight.current - 2 * STAGE_MARGIN;
@@ -375,8 +376,8 @@ function Game({
         element.style.removeProperty("--guchopa-hint-room");
         return 0;
       }
-      const under = Math.max(Math.floor(height - above - 2 * STAGE_MARGIN), HINT_MIN_ROOM);
-      const room = Math.min(under, most);
+      const under = Math.floor(height - above - 2 * STAGE_MARGIN);
+      const room = Math.max(Math.min(under, most), HINT_MIN_ROOM);
       element.style.setProperty("--guchopa-hint-room", `${room}px`);
       return above + Math.min(room, panel.current?.fullHeight() ?? NaN);
     };

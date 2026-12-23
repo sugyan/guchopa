@@ -268,7 +268,8 @@ describe("the hint button", () => {
     expect(given()).toEqual(["384px", "724px"]);
     documentElement.removeAttribute("style");
 
-    // A box that scrolls is too low for both. The panel is never higher than the box.
+    // A box that scrolls is too low for both. The panel is not higher than the box, but never
+    // lower than the least of a hint.
     container.style.overflowY = "auto";
     let shown = 499;
     Object.defineProperty(container, "clientHeight", { get: () => shown });
@@ -276,6 +277,9 @@ describe("the hint button", () => {
     expect(given()).toEqual(["384px", "483px"]);
     shown = 390;
     expect(given()).toEqual(["374px", "374px"]);
+    shown = 150;
+    expect(given()).toEqual(["160px", "134px"]);
+    shown = 390;
     // Nor does the window have the room.
     window.innerHeight = 499;
     expect(given()).toEqual(["", "374px"]);
