@@ -51,12 +51,12 @@ const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> C
 /// It is a decision of the project, and a rule is its reason: enough
 /// attempts have to reach a difficulty, and a puzzle of it must not take
 /// too long to find. The rule is written down in
-/// `docs/logic-solver-analysis.md`, with the numbers for every line of the
-/// two-hand game and the reasons why some lists have a gap or stop early.
-/// The README of this crate has the numbers of the three-hand game and the
-/// time that the rule allows in each game. The command `report yield
-/// --times` of `guchopa-analysis`, with `--hands 3` for the three-hand game,
-/// measures both parts of the rule for every size, style and tier and says
+/// `docs/logic-solver-analysis.md`, with the numbers for every line of both
+/// games and the reasons why some lists have a gap or stop early. The README
+/// of this crate has the time that the rule allows in each game and the
+/// shares of the three-hand game. The command `report yield --times` of
+/// `guchopa-analysis`, with `--hands 3` for the three-hand game, measures
+/// both parts of the rule for every size, style and tier and says
 /// where the rule and the table disagree. A measurement that contradicts the
 /// table is a reason to look at both, and not by itself a reason to change
 /// the table.
