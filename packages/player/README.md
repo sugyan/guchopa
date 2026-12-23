@@ -560,10 +560,10 @@ line, so that a text need not repeat it.
 
 - `fixtures`, puzzles with their solutions and their ratings, which are those of the logic solver of
   the project: a handful for two hands, and one for three hands for every combination of a size, a
-  style and a difficulty that the fixture engine offers. Three of the two-hand puzzles carry the sample steps that the others have no
-  board for: `lastPair6` and `groupCount8` those of `last-pair` and `group-count`, and `master6`
-  those that are answers of the engine. The three-hand puzzles come with their `steps`, the hints
-  that lead from the givens to the solution;
+  style and a difficulty that the fixture engine offers. Three of the two-hand puzzles carry the
+  sample steps that the others have no board for: `lastPair6` and `groupCount8` those of `last-pair`
+  and `group-count`, and `master6` those that are answers of the engine. The three-hand puzzles come
+  with their `steps`, the hints that lead from the givens to the solution;
 - `createFixtureEngine`, an `Engine` that serves them without WebAssembly. It serves the three-hand
   game as well, which the WebAssembly module of the project does not do yet. Its `info` lists the
   techniques of both games with their tiers. Its `hint` reports wrong entries, answers with a
