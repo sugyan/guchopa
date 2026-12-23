@@ -9,8 +9,8 @@ export interface Fixture {
   puzzle: Puzzle;
   solution: Hand[][];
   /**
-   * The difficulty the puzzle is presented with, which is its rating. For the
-   * two-hand game `guchopa rate` of the command-line tool prints it. `easy`
+   * The difficulty the puzzle is presented with, which is its rating, as
+   * `guchopa rate` of the command-line tool prints it. With two hands, `easy`
    * means that the four easy techniques (pair, sandwich, sign, full quota)
    * solve the puzzle, which the tests of this module verify. The ratings
    * above that need the engine: the tests of the web app hold them to the

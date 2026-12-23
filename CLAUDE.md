@@ -501,24 +501,61 @@ solver gives a puzzle, the number of its steps and the count of each technique, 
 `--steps` every step on a line; a puzzle that the techniques do not solve is `unrated`, which is
 no failure, while a puzzle without exactly one solution is one. `hint` prints the hint for a
 board, which is a second file in the text format and defaults to the givens, in words or, with
-`--format json`, as the JSON of `Hint`.
+`--format json`, as the JSON of `Hint`. With `--notes` it reads the notes of the player for the
+three-hand game, whose hints say what to write into them.
 
-All commands serve the two-hand game only: a puzzle of the three-hand game is refused with an
-explicit message, although the exact solver could solve it, until the whole tool supports that
-game. A failure is a message on standard error that starts with `guchopa:` and the exit status
-1; the program does not panic on bad input.
+`solve`, `rate` and `hint` serve both games, by the rules that the puzzle states; `generate` makes
+puzzles of the two-hand game only, until the generator makes others. In the three-hand game a step
+can rule a hand out in a cell: `rate --steps` writes `r2c3!=P` for it and `r2c3=P` for a hand that
+goes into a cell. A failure is a message on standard error that starts with `guchopa:` and the exit
+status 1; the program does not panic on bad input.
 
 - `src/main.rs`: the command line, the commands and the error messages.
-- `src/explain.rs`: every word that a hint shows. `hint_text` tells a step as a person would:
-  the line, what is there and what follows, with rows and columns counted from 1; a what-if is
-  headed with the number of its deductions and told round by round, each deduction once with
-  all the cells that it fills; a deduction is told with what it rests on itself
-  (`link_premise`), and a round with several deductions is headed as made at the same time,
-  because each of them speaks of the board before the round. Where the chain fills only one
-  cell of an `=` pair, the text says what becomes of the other (`pair_rest`). Two hands for one
-  cell are one statement with the reason of each hand. `step_line` is the short form of a step for
-  `rate --steps`, with the length of a chain in deductions. The unit tests pin the text for
-  every kind of reason.
+- `src/notes.rs`: reads the file of `--notes` into the notes of a board.
+- `src/explain.rs`: every word that a hint shows, in this module and the ones below it. `hint_text`
+  tells a step as a person would: the line, what is there and what follows, with rows and columns
+  counted from 1. `step_line` is the short form of a step for `rate --steps`, with the length of a
+  chain in deductions, and `technique_counts` counts by the ladder of the game. The unit tests pin
+  the text for every kind of reason.
+- `src/explain/words.rs`: the names of cells and lines, the marks of the signs and the small words.
+- `src/explain/what_if.rs`: the frame of a what-if. It is headed with the number of its deductions
+  and told round by round, each deduction once with all the cells that it fills; a round with
+  several deductions is headed as made at the same time, because each of them speaks of the board
+  before the round. Two hands for one cell are one statement with the reason of each hand. What a
+  deduction rests on and what a broken rule looks like comes from the game, through the trait
+  `Telling`.
+- `src/explain/two_hands.rs`: the reasons of the two-hand game. A deduction is told with what it
+  rests on itself (`link_premise`). Where the chain fills only one cell of an `=` pair, the text
+  says what becomes of the other (`pair_rest`).
+- `src/explain/three_hands.rs`: the reasons of the three-hand game. Its sentences speak of a
+  `Scene`, the puzzle with the filled cells on which they are true. A sentence about a cell names
+  the cell and never its line alone, because the line that crosses there may hold the very hand that
+  the cell cannot. A step that rules a hand out ends with what to write into the notes.
+- `src/explain/three_hands/lines.rs`: the reasons of a whole line. A `line-count` and a `hand-fit`
+  name the groups of cells that signs tie together with the ways to fill them, then what is out from
+  the start, then what the count or the choices rule out with the numbers, and what is left. The
+  solver finds the choices of a `hand-fit` without a look at the `x` signs of the line, so the text
+  says that the hand has to go into one of them, never that it can go into each, and names those
+  that an `x` sign forbids. A `line-fit` lists the ways to complete the line, after the hands that
+  are out there and before the rules that leave no other way.
+- `src/explain/three_hands/what_if.rs`: the what-if of this game. Each deduction is told on a `Scene`
+  of its own, the board with the assumed hand and with what the chain took from the rounds before. A
+  cell without a hand and a line without enough places are told with every certificate.
+- `src/explain/three_hands/exclusions.rs`: why a cell cannot hold a hand, with the whole
+  certificate: what the filled cells say, or the way along the signs, sign by sign, to the cell
+  where the hand that a sign asks for is stopped. In a text about a line, cells of which the same
+  can be said share a sentence, and what the way of one exclusion shows of another cell of the line
+  is told with it.
+- `src/explain/reader.rs` and `src/explain/reader/` (tests): a reader who takes the words of a
+  three-hand step apart again and holds every number, cell, hand and sign in them to the board. It
+  knows each sentence by its form, so a sentence that it does not know fails the test: a new wording
+  goes in there together with what it claims. It uses nothing of the modules that write the words
+  and has to stay that way. The tests read every step on the way through the puzzles of the solver
+  crate and every pinned text, an ignored test reads those of many more puzzles, and a further one
+  asks that a text with one wrong word is refused. A list of a text has to be the whole list, which
+  the reader finds itself, and a text about a line has to tell everything that is out there. A
+  what-if is read round by round on a board that grows with it, and its length is counted from the
+  text.
 - `tests/cli.rs` runs the built program.
 
 ### Analysis (`guchopa-analysis`)
