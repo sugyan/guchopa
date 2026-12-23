@@ -1,0 +1,624 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { engineErrorCode } from "../engine/errors.js";
+import { sameValue } from "../engine/equal.js";
+import { hintFrames, stuckFrame } from "../hint/frames.js";
+import { defaultMessages } from "../messages.js";
+import { cellKey, handAt } from "../state/geometry.js";
+import { shownNotes } from "../state/notes.js";
+import { createGame, entryRefusal, findMistakes, gameReducer, hasEntries, hasNotes, revealTarget, sameBoard, toBoard } from "../state/reducer.js";
+import { handsInPlay, violationMarks, violations } from "../state/rules.js";
+import { handSymbols } from "../symbols/hands.js";
+import { Board } from "./Board.js";
+import { Button } from "./Button.js";
+import { cellOfElement } from "./CellView.js";
+import { CompletionBanner } from "./CompletionBanner.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
+import { Controls } from "./Controls.js";
+import { HintPanel } from "./HintPanel.js";
+import { callHost } from "./host.js";
+import { HowToPlay } from "./HowToPlay.js";
+import { keyCommand } from "./keyboard.js";
+import { Palette } from "./Palette.js";
+import { Root, classNames } from "./root.js";
+import { jsx, jsxs } from "react/jsx-runtime";
+// src/components/Player.tsx
+/** A hint request that takes longer than this says that it is still running. */
+var SEARCH_NOTICE_MS = 600;
+/** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
+var HINT_MIN_ROOM = 160;
+function start({ puzzle, solution, autoCandidates }) {
+	return createGame(puzzle, solution, { autoCandidates });
+}
+/**
+* A playable puzzle: the board with pointer and keyboard input, undo and
+* redo, reset, a check against the solution, hints from an engine and a
+* banner on completion.
+*
+* With two hands, a tap or click on a cell selects it and advances it to its
+* next hand: empty, rock, paper and empty again. With three hands it only
+* selects the cell. A palette under the board then has a button for every
+* hand and one to erase, and two switches: one makes the buttons write the
+* note of an empty cell, the other one shows automatic candidates.
+*
+* The keyboard works while the focus is anywhere inside the player, so
+* several players can share a page: the arrow keys move the selection; `1`
+* or `R` places rock, `2` or `P` paper and, with three hands, `3` or `S`
+* scissors; `0`, Backspace and Delete empty the cell; Space and Enter cycle
+* it; Ctrl+Z or Cmd+Z undoes and, with Shift or as Ctrl+Y, redoes; `H` asks
+* for a hint; Escape closes an open hint and otherwise removes the selection.
+* With three hands, `N` turns the notes on and off, and the keys of the hands
+* and of erasing do what the buttons of the palette do.
+*
+* The button with the question mark opens the rules of the game.
+*
+* A hint opens in a panel under the board and explains the next step in
+* stages: first where to look, then why, and at the end it offers to apply
+* the step. Every hint that is shown counts in the `assists`, once per board.
+* When entries are wrong, the player marks them instead, as a check does;
+* when the engine finds no step, the player offers to reveal one cell. Any
+* change of the board closes the hint.
+*
+* Throws while rendering when the puzzle and the solution do not belong
+* together, as `createGame` does.
+*/
+function Player(props) {
+	const [loaded, setLoaded] = useState({
+		puzzle: props.puzzle,
+		solution: props.solution,
+		game: 0
+	});
+	let current = loaded;
+	if (loaded.puzzle !== props.puzzle || loaded.solution !== props.solution) {
+		current = {
+			puzzle: props.puzzle,
+			solution: props.solution,
+			game: loaded.game + 1
+		};
+		setLoaded(current);
+	}
+	return /* @__PURE__ */ jsx(Game, { ...props }, current.game);
+}
+function Game({ puzzle, solution, difficulty, engine: hintEngine, assist = "hint", hintPlacement = "below", howToPlay = true, onNewPuzzle, autoCandidates, onAutoCandidatesChange, onSolved, onAction, onHintRequest, symbols = handSymbols, messages = defaultMessages, ruleFeedback = "live", theme, className }) {
+	const [state, dispatch] = useReducer(gameReducer, {
+		puzzle,
+		solution,
+		autoCandidates
+	}, start);
+	/** Whether the palette and the keys of the hands write notes; always `false` with two hands. */
+	const [noting, setNoting] = useState(false);
+	const [notice, setNotice] = useState(null);
+	const [hint, setHint] = useState(null);
+	const [searching, setSearching] = useState(false);
+	const [resetting, setResetting] = useState(false);
+	const [leaving, setLeaving] = useState(false);
+	const [helping, setHelping] = useState(false);
+	const root = useRef(null);
+	const stage = useRef(null);
+	const board = useRef(null);
+	const panel = useRef(null);
+	const helpId = useId();
+	const solved = state.status === "solved";
+	const offersCheck = assist !== "none";
+	const engine = assist === "hint" ? hintEngine : void 0;
+	const offersHint = engine !== void 0;
+	if (!offersHint && hint !== null) setHint(null);
+	/** Numbers the hint requests; an answer counts only while its number is the latest. */
+	const request = useRef(0);
+	/** The hint that is already counted in the assists: its step, and the hands of its board. */
+	const hinted = useRef(null);
+	/** What had the focus before the hint took it, and whether to give it back. */
+	const focusBeforeHint = useRef(null);
+	const returnFocus = useRef(false);
+	const solvedHandler = useRef(onSolved);
+	const actionHandler = useRef(onAction);
+	useEffect(() => {
+		solvedHandler.current = onSolved;
+		actionHandler.current = onAction;
+	});
+	const reported = useRef(solved);
+	useEffect(() => {
+		if (solved && !reported.current) solvedHandler.current?.({ assists: state.assists });
+		reported.current = solved;
+	}, [solved, state.assists]);
+	const marks = useMemo(() => {
+		const found = violations(state.puzzle, state.cells);
+		if (ruleFeedback === "live") return violationMarks(found, state.cells);
+		const flagged = new Set(state.flagged.map(cellKey));
+		const explained = found.filter((violation) => violationMarks([violation], state.cells).cells.some((cell) => flagged.has(cellKey(cell))));
+		return violationMarks(explained, state.cells);
+	}, [
+		state.puzzle,
+		state.cells,
+		state.flagged,
+		ruleFeedback
+	]);
+	const notes = useMemo(() => shownNotes({
+		puzzle: state.puzzle,
+		cells: state.cells,
+		notes: state.notes,
+		autoCandidates: state.autoCandidates
+	}), [
+		state.puzzle,
+		state.cells,
+		state.notes,
+		state.autoCandidates
+	]);
+	const selected = useRef(state.selected);
+	useEffect(() => {
+		selected.current = state.selected;
+	});
+	const hintOpen = hint !== null;
+	useEffect(() => {
+		if (hintOpen) {
+			const active = document.activeElement;
+			const inPlayer = root.current?.contains(active) ?? false;
+			if (inPlayer || active === null || active === document.body) {
+				focusBeforeHint.current = inPlayer && active instanceof HTMLElement ? active : null;
+				panel.current?.focus();
+			}
+		} else if (returnFocus.current) {
+			returnFocus.current = false;
+			const before = focusBeforeHint.current;
+			focusBeforeHint.current = null;
+			if (before?.isConnected === true) before.focus();
+			else board.current?.focusCell(selected.current ?? {
+				row: 0,
+				col: 0
+			});
+		}
+	}, [hintOpen]);
+	useLayoutEffect(() => {
+		const element = stage.current;
+		const below = element?.querySelector(":scope > .guchopa-hint");
+		if (!hintOpen || element == null || below == null) return;
+		const measure = () => {
+			const above = below.offsetParent === element ? below.offsetTop : 0;
+			const room = Math.floor(window.innerHeight - above - 16);
+			if (above + HINT_MIN_ROOM <= window.innerHeight) {
+				const height = Math.max(room, HINT_MIN_ROOM);
+				element.style.setProperty("--guchopa-hint-room", `${height}px`);
+			} else element.style.removeProperty("--guchopa-hint-room");
+		};
+		measure();
+		window.addEventListener("resize", measure);
+		return () => {
+			window.removeEventListener("resize", measure);
+			element.style.removeProperty("--guchopa-hint-room");
+		};
+	}, [hintOpen]);
+	const hintIndex = hint?.index;
+	useEffect(() => {
+		const element = stage.current;
+		if (!hintOpen || element === null) return;
+		if (element.getBoundingClientRect().height <= window.innerHeight) element.scrollIntoView({
+			block: "nearest",
+			inline: "nearest"
+		});
+	}, [hintOpen, hintIndex]);
+	useEffect(() => {
+		if (!searching) return;
+		const text = messages.hints.searching;
+		const timer = setTimeout(() => {
+			setNotice((shown) => ({
+				id: (shown?.id ?? 0) + 1,
+				text,
+				refusal: false
+			}));
+		}, SEARCH_NOTICE_MS);
+		return () => {
+			clearTimeout(timer);
+			setNotice((shown) => shown?.text === text ? null : shown);
+		};
+	}, [searching, messages]);
+	useLayoutEffect(() => () => {
+		request.current += 1;
+		setSearching(false);
+	}, [offersHint]);
+	const announce = (text, refusal = false) => {
+		setNotice((shown) => ({
+			id: (shown?.id ?? 0) + 1,
+			text,
+			refusal
+		}));
+	};
+	const refuse = (reason) => {
+		announce(reason, true);
+	};
+	/** Takes back why a hand was refused, once that may no longer be so. */
+	const withdrawRefusal = () => {
+		setNotice((shown) => shown?.refusal === true ? null : shown);
+	};
+	const closeHint = () => {
+		if (panel.current?.hasFocus() === true) returnFocus.current = true;
+		setHint(null);
+	};
+	/**
+	* Sends an action to the game and tells the host. Every action goes
+	* through here: a host replays the game from what it was told.
+	*/
+	const send = (action) => {
+		dispatch(action);
+		callHost(actionHandler.current, action);
+	};
+	/**
+	* Sends actions to the game and returns the state they lead to from the
+	* state of this render.
+	*/
+	const run = (...actions) => {
+		let next = state;
+		for (const action of actions) {
+			next = gameReducer(next, action);
+			send(action);
+		}
+		if (!sameBoard(next, state)) {
+			setNotice(null);
+			if (hint !== null) closeHint();
+			request.current += 1;
+			setSearching(false);
+		} else if (!sameValue(next.selected, state.selected)) withdrawRefusal();
+		return next;
+	};
+	/** Acts on the answer of the engine for the board `asked`, which is still the current one. */
+	const receive = (answer, asked) => {
+		switch (answer.kind) {
+			case "mistakes": {
+				const mistakes = findMistakes(asked).length;
+				if (mistakes === 0) {
+					announce(messages.hints.failed);
+					return;
+				}
+				send({ type: "check" });
+				announce(messages.hints.mistakes(mistakes));
+				return;
+			}
+			case "step": {
+				let frames;
+				try {
+					frames = hintFrames(answer.step, {
+						puzzle: asked.puzzle,
+						cells: asked.cells,
+						symbols,
+						messages
+					});
+				} catch {
+					announce(messages.hints.unsupported);
+					return;
+				}
+				const { step } = answer;
+				const known = hinted.current;
+				if (known?.cells !== asked.cells || !sameValue(known.step, step)) {
+					hinted.current = {
+						cells: asked.cells,
+						step
+					};
+					send({ type: "countHint" });
+				}
+				setNotice(null);
+				setHint({
+					frames,
+					index: 0,
+					ending: {
+						kind: "apply",
+						actions: answer.step.actions
+					}
+				});
+				return;
+			}
+			case "stuck": {
+				const cell = revealTarget({
+					cells: asked.cells,
+					selected: selected.current
+				});
+				if (cell === null) return;
+				setNotice(null);
+				setHint({
+					frames: [stuckFrame(cell, messages)],
+					index: 0,
+					ending: {
+						kind: "reveal",
+						cell
+					}
+				});
+				return;
+			}
+			case "solved": return;
+		}
+	};
+	const canHint = offersHint && !solved && !searching && hint === null;
+	const requestHint = () => {
+		if (engine === void 0 || !canHint) return;
+		callHost(onHintRequest);
+		const asked = state;
+		const id = request.current += 1;
+		setSearching(true);
+		setNotice(null);
+		new Promise((resolve) => {
+			resolve(engine.hint(asked.puzzle, toBoard(asked)));
+		}).then((answer) => {
+			if (request.current !== id) return;
+			setSearching(false);
+			receive(answer, asked);
+		}, (error) => {
+			if (request.current !== id) return;
+			setSearching(false);
+			announce(engineErrorCode(error) === "unsupported" ? messages.hints.unsupported : messages.hints.failed);
+		});
+	};
+	const finishHint = () => {
+		if (hint === null) return;
+		if (hint.ending.kind === "apply") {
+			const next = run({
+				type: "applyHint",
+				actions: hint.ending.actions
+			});
+			if (sameBoard(next, state)) closeHint();
+			return;
+		}
+		const { cell } = hint.ending;
+		const next = run({
+			type: "reveal",
+			cell
+		});
+		if (sameBoard(next, state)) {
+			closeHint();
+			return;
+		}
+		const hand = handAt(next.cells, cell);
+		if (hand !== null) announce(messages.hints.revealed({
+			cell,
+			hand: symbols.hands[hand].label
+		}));
+	};
+	const handleKeyDown = (event) => {
+		if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+		const target = event.target;
+		if (target.closest("dialog, input, select, textarea, [contenteditable]") !== null) return;
+		const { rules } = state.puzzle;
+		const command = keyCommand(event, rules, performance.now(), noting);
+		if (command === null) return;
+		if (command.onBoard && target.closest(".guchopa-hint-text") !== null) return;
+		if ((event.key === " " || event.key === "Enter") && target.closest("button, a[href], summary") !== null) return;
+		if (command.action.type === "hint") {
+			if (!offersHint) return;
+			event.preventDefault();
+			requestHint();
+			return;
+		}
+		if (command.action.type === "notes") {
+			event.preventDefault();
+			if (event.repeat) return;
+			setNoting(!noting);
+			announce(messages.palette.notesSwitched(!noting));
+			return;
+		}
+		if (event.key === "Escape" && hint !== null) {
+			event.preventDefault();
+			closeHint();
+			return;
+		}
+		if (event.key === "Escape" && state.selected === null) return;
+		event.preventDefault();
+		const { action } = command;
+		const toggles = action.type === "toggleHand" || action.type === "toggleNote";
+		if (toggles && event.repeat) return;
+		const focused = cellOfElement(target);
+		const next = command.onBoard && state.selected === null && focused !== null ? run({
+			type: "select",
+			cell: focused
+		}, action) : run(action);
+		if (command.onBoard && next.selected !== null) board.current?.focusCell(next.selected);
+		if (toggles && sameBoard(next, state)) {
+			const reason = entryRefusal(next, action.hand, noting);
+			if (reason !== null) refuse(messages.palette.refused({
+				reason,
+				hand: symbols.hands[action.hand].label
+			}));
+		}
+	};
+	const threeHands = state.puzzle.rules.hands === 3;
+	const handleTap = (cell) => {
+		run(threeHands ? {
+			type: "select",
+			cell
+		} : {
+			type: "cycle",
+			cell,
+			at: performance.now()
+		});
+	};
+	const handleCheck = () => {
+		const next = run({ type: "check" });
+		announce(messages.checkResult(next.flagged.length));
+	};
+	const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
+	const frame = hint?.frames[hint.index];
+	return /* @__PURE__ */ jsxs(Root, {
+		ref: root,
+		theme,
+		className: classNames("guchopa-game", className),
+		onKeyDown: handleKeyDown,
+		children: [
+			(difficulty !== void 0 || onNewPuzzle !== void 0 || howToPlay) && /* @__PURE__ */ jsxs("div", {
+				className: "guchopa-header",
+				children: [difficulty === void 0 ? /* @__PURE__ */ jsx("span", {}) : /* @__PURE__ */ jsxs("span", {
+					className: "guchopa-badge",
+					"data-difficulty": difficulty,
+					children: [/* @__PURE__ */ jsx("span", {
+						"aria-hidden": "true",
+						children: messages.difficulty[difficulty]
+					}), /* @__PURE__ */ jsx("span", {
+						className: "guchopa-visually-hidden",
+						children: messages.difficultyLabel(messages.difficulty[difficulty])
+					})]
+				}), /* @__PURE__ */ jsxs("div", {
+					className: "guchopa-header-actions",
+					children: [onNewPuzzle !== void 0 && /* @__PURE__ */ jsx(Button, {
+						variant: "quiet",
+						onPress: () => {
+							if ((hasEntries(state) || hasNotes(state)) && !solved) setLeaving(true);
+							else onNewPuzzle();
+						},
+						children: messages.newPuzzle
+					}), howToPlay && /* @__PURE__ */ jsx(Button, {
+						variant: "quiet",
+						label: messages.help.title,
+						onPress: () => {
+							setHelping(true);
+						},
+						children: /* @__PURE__ */ jsx("span", {
+							className: "guchopa-help-mark",
+							"aria-hidden": "true",
+							children: "?"
+						})
+					})]
+				})]
+			}),
+			/* @__PURE__ */ jsxs("div", {
+				ref: stage,
+				className: "guchopa-stage",
+				"data-hint": hintPlacement,
+				children: [
+					/* @__PURE__ */ jsx(Board, {
+						ref: board,
+						puzzle: state.puzzle,
+						cells: state.cells,
+						notes,
+						selected: state.selected,
+						flagged: state.flagged,
+						marks: frame?.marks ?? marks,
+						highlight: frame?.highlight,
+						solved,
+						symbols,
+						messages,
+						describedBy: helpId,
+						onCellTap: handleTap,
+						onCellFocus: (cell) => {
+							run({
+								type: "select",
+								cell
+							});
+						}
+					}),
+					/* @__PURE__ */ jsxs("p", {
+						id: helpId,
+						className: "guchopa-visually-hidden",
+						children: [messages.keyboardHelp(hands), threeHands && ` ${messages.palette.keyboardHelp}`]
+					}),
+					offersHint && /* @__PURE__ */ jsx(HintPanel, {
+						ref: panel,
+						frames: hint?.frames ?? null,
+						index: hint?.index ?? 0,
+						applyLabel: hint?.ending.kind === "reveal" ? messages.hints.reveal : void 0,
+						symbols,
+						messages,
+						onIndexChange: (index) => {
+							setHint((open) => open && {
+								...open,
+								index
+							});
+						},
+						onApply: finishHint,
+						onClose: closeHint
+					})
+				]
+			}),
+			threeHands && /* @__PURE__ */ jsx(Palette, {
+				state,
+				noting,
+				symbols,
+				messages,
+				onHand: (hand) => {
+					run({
+						type: noting ? "toggleNote" : "toggleHand",
+						hand
+					});
+				},
+				onErase: () => {
+					run({ type: "clear" });
+				},
+				onRefused: refuse,
+				onNotingChange: (on) => {
+					setNoting(on);
+					withdrawRefusal();
+				},
+				onAutoCandidatesChange: (on) => {
+					run({
+						type: "setAutoCandidates",
+						on
+					});
+					onAutoCandidatesChange?.(on);
+				}
+			}),
+			/* @__PURE__ */ jsx(Controls, {
+				messages,
+				canUndo: state.past.length > 0,
+				canRedo: state.future.length > 0,
+				canReset: state.past.length > 0 || state.future.length > 0 || hasEntries(state) || hasNotes(state),
+				canCheck: !solved,
+				onUndo: () => {
+					run({ type: "undo" });
+				},
+				onRedo: () => {
+					run({ type: "redo" });
+				},
+				onReset: () => {
+					setResetting(true);
+				},
+				onCheck: offersCheck ? handleCheck : void 0,
+				onHint: offersHint ? requestHint : void 0,
+				canHint,
+				hintBusy: searching
+			}),
+			solved && /* @__PURE__ */ jsx(CompletionBanner, {
+				messages,
+				assists: offersCheck ? state.assists : void 0,
+				onNewPuzzle
+			}),
+			/* @__PURE__ */ jsx("p", {
+				className: classNames("guchopa-status", solved && "guchopa-visually-hidden"),
+				role: "status",
+				children: solved ? messages.solvedAnnouncement : notice !== null && /* @__PURE__ */ jsx("span", { children: notice.text }, notice.id)
+			}),
+			resetting && /* @__PURE__ */ jsx(ConfirmDialog, {
+				title: messages.resetTitle,
+				message: hasNotes(state) ? messages.resetMessageWithNotes : messages.resetMessage,
+				confirmLabel: messages.resetConfirm,
+				cancelLabel: messages.cancel,
+				destructive: true,
+				onConfirm: () => {
+					setResetting(false);
+					run({ type: "reset" });
+				},
+				onCancel: () => {
+					setResetting(false);
+				}
+			}),
+			leaving && onNewPuzzle !== void 0 && /* @__PURE__ */ jsx(ConfirmDialog, {
+				title: messages.leaveTitle,
+				message: hasNotes(state) ? messages.leaveMessageWithNotes : messages.leaveMessage,
+				confirmLabel: messages.leaveConfirm,
+				cancelLabel: messages.cancel,
+				destructive: true,
+				onConfirm: () => {
+					setLeaving(false);
+					onNewPuzzle();
+				},
+				onCancel: () => {
+					setLeaving(false);
+				}
+			}),
+			helping && /* @__PURE__ */ jsx(HowToPlay, {
+				rules: state.puzzle.rules,
+				checks: offersCheck,
+				hints: offersHint,
+				liveFeedback: ruleFeedback === "live",
+				symbols,
+				messages,
+				onClose: () => {
+					setHelping(false);
+				}
+			})
+		]
+	});
+}
+export { Player };
