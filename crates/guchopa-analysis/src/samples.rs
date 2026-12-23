@@ -18,6 +18,7 @@ use crate::making::{Demands, attempt, attempt_with, generated, generated_with, m
 use crate::orders::Orders;
 use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
+use crate::rule::is_held_back;
 use crate::rungs::Rung;
 use crate::scope::Scope;
 
@@ -280,6 +281,14 @@ impl Samples<'_> {
         })
     }
 
+    /// First attempts under the cap master in the three-hand game, wherever
+    /// the generator offers its other puzzles: it holds these back.
+    pub fn held_back(&self) -> Vec<Changed> {
+        timed("master puzzles", || {
+            self.make_changed(Difficulty::Master, &[None])
+        })
+    }
+
     /// The puzzles of the generator that would move if a technique of the
     /// three-hand game stood on another rung: one entry for each of
     /// [`generated`](Self::generated), which is empty where no technique that
@@ -520,12 +529,17 @@ impl Samples<'_> {
             .collect()
     }
 
-    /// First attempts for the puzzles of a difficulty under some limits.
+    /// First attempts for the puzzles of a difficulty under some limits. For
+    /// a difficulty that the game holds back they are made wherever the
+    /// generator offers another one.
     fn make_changed(&self, difficulty: Difficulty, limits: &[Option<Limit>]) -> Vec<Changed> {
         let rules = self.scope.rules;
         let amount = self.scope.amounts.puzzles;
         let mut groups = Vec::new();
-        for request in self.requests() {
+        for mut request in self.requests() {
+            if request.difficulty.is_none() && is_held_back(rules, difficulty) {
+                request.difficulty = Some(difficulty);
+            }
             if request.difficulty == Some(difficulty) {
                 let seeds = amount.at(request.size);
                 groups.extend(limits.iter().map(|&limit| ((request, limit), seeds)));

@@ -1,6 +1,7 @@
 //! What the generator would make of the three-hand game with other limits:
-//! its hard puzzles with other limits on the lists of a step, and its expert
-//! puzzles with others on the number and on the length of the what-ifs.
+//! its hard puzzles with other limits on the lists of a step, its expert
+//! puzzles with others on the number and on the length of the what-ifs, and
+//! the master puzzles that it holds back.
 
 use guchopa_generator::MAX_WHAT_IF_STEPS;
 use guchopa_solver::logic::{LogicConfig, StepCounts, Technique};
@@ -18,13 +19,14 @@ const OF_A_LINE: [Technique; 3] = [Technique::LineCount, Technique::HandFit, Tec
 /// last column counts the puzzles with more.
 const COUNTED: u32 = 5;
 
-/// Makes the three tables.
+/// Makes the four tables.
 pub fn part(samples: &Samples<'_>) -> String {
     let what_ifs = samples.with_other_what_ifs();
     [
         lists(samples),
         number_of_what_ifs(&what_ifs),
         length_of_what_ifs(&what_ifs),
+        held_back(samples),
     ]
     .join("\n")
 }
@@ -156,6 +158,49 @@ fn length_of_what_ifs(all: &[Changed]) -> String {
          puzzle can be. This table shows the share of the attempts under the cap expert that are \
          rated expert when the removal and the rating use another value, with at most \
          {MAX_WHAT_IF_STEPS} what-ifs as before."
+    ));
+    format!("{text}\n{}", shown(&table))
+}
+
+/// The master puzzles, which the generator does not make, by the number of
+/// their what-ifs.
+fn held_back(samples: &Samples<'_>) -> String {
+    let short = LogicConfig::default().short_chain;
+    let names = ["Size", "Style"].map(|name| (String::from(name), Align::Left));
+    let numbers = [
+        String::from("Reached"),
+        String::from("Mean"),
+        String::from("Most"),
+        format!("Longer than {short}"),
+        format!("At most {MAX_WHAT_IF_STEPS}"),
+    ];
+    let numbers = numbers.map(|name| (name, Align::Right));
+    let mut table = Table::new(names.into_iter().chain(numbers));
+    for changed in samples.held_back() {
+        let (mut row, share) = reached(&changed);
+        row.push(share);
+        let puzzles = changed.reached.len() as u64;
+        let long = |counts: &StepCounts| counts.of(Technique::WhatIfLong);
+        let all = |counts: &StepCounts| counts.of(Technique::WhatIfShort) + long(counts);
+        let average = |number: &dyn Fn(&StepCounts) -> u32| {
+            let numbers = changed.reached.iter().map(number);
+            mean(numbers.map(u64::from).sum(), puzzles)
+        };
+        row.push(average(&all));
+        let most = changed.reached.iter().map(all).max();
+        row.push(most.map_or_else(|| String::from(NOTHING), |most| most.to_string()));
+        row.push(average(&long));
+        let few = changed.reached.iter().map(all);
+        let few = few.filter(|&number| number <= MAX_WHAT_IF_STEPS).count();
+        row.push(percent(few as u64, puzzles));
+        table.row(row);
+    }
+    let text = wrapped(&format!(
+        "The generator makes no master puzzle of this game. This table shows attempts under the \
+         cap master, again from the same number of seeds, which may need any number of what-ifs: \
+         the share that is rated master, and for these puzzles the average and the largest \
+         number of what-ifs of any length, the average number of those that are longer than \
+         {short}, and the share of the puzzles with at most {MAX_WHAT_IF_STEPS} what-ifs."
     ));
     format!("{text}\n{}", shown(&table))
 }

@@ -221,7 +221,10 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let short = usize::from(LogicConfig::default().short_chain);
     assert_eq!(rows(ladder), [rungs]);
     assert_eq!(rows(minimal), [3 * sizes]);
-    assert_eq!(rows(limits)[1..], [3 * sizes, 9 * hard, 4 * expert, expert]);
+    assert_eq!(
+        rows(limits)[1..],
+        [3 * sizes, 9 * hard, 4 * expert, expert, lines]
+    );
     assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
     let mut expected = vec![rungs; sizes];
     expected.extend([easy, hard, hard]);
@@ -259,6 +262,12 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let today = format!("`short_chain` {short}");
     let short_ones = column(&limits.tables[4], &today, every);
     assert_eq!(short_ones, reached(Difficulty::Expert));
+
+    // The master puzzles are those of the same table, although the generator
+    // makes none.
+    let masters = column(&limits.tables[5], "Reached", every);
+    let of_the_yield = column(&yields.tables[0], "Reached", |row| row[2] == "master");
+    assert_eq!(masters, of_the_yield);
 
     // With comfort, the givens of a puzzle open three cells or more, also
     // those of a hard one.
