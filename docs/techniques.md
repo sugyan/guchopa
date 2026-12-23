@@ -565,10 +565,10 @@ r5c1!=R: look along two signs
 - **A capped pair.** The `=` in row 7 joins the empty cells in columns 5 and 6, and the cell next to
   them, in column 4, is a rock. If the two were rocks, that would make three in a row. So neither is
   a rock. On a 6x6 board the row has no room for such a pair anyway.
-- **A look through a sign.** The `^` in column 1 stands between rows 3 and 4, and row 4 wins. If the
-  cell in row 4 were a rock, the one in row 3 would have to lose to it and be scissors. But row 3 is
+- **A look through a sign.** The `^` in column 1 stands between rows 3 and 4, and the cell in row 4
+  wins. If it were a rock, the cell in row 3 would have to lose to it and be scissors. But row 3 is
   full of scissors. So the cell in row 4 is not a rock. You can look through an `=` in the same way:
-  then the other cell would have to be a rock as well.
+  if one of its cells were a rock, the other one would have to be a rock as well.
 - **A look along several signs.** Go on from there. The `=` in column 1 joins rows 4 and 5. If the
   cell in row 5 were a rock, the one in row 4 would be a rock as well, and the one in row 3
   scissors. So the cell in row 5 is not a rock either. This look goes along two signs, and it can go
@@ -877,8 +877,9 @@ line-count: r5c3!=R
 line-count: r5c3=S
 ```
 
-In column 3, the cells in rows 2, 3 and 4 are a group. Its three ways are, from top to bottom,
-`R S P`, `P R S` and `S P R`. Every one of them has each hand exactly once.
+In column 3, the cells in rows 2, 3 and 4 are a group. Each of the first two wins against the cell
+below it. So the three ways are, from top to bottom, `R S P`, `P R S` and `S P R`. Every one of them
+has each hand exactly once.
 
 - Count the rocks. The column has one, in row 6, and needs one more. The group brings it, whichever
   way it is filled. So the cell in row 5 is not a rock. This is the first step, and it fills no
@@ -910,8 +911,9 @@ Row 1 has no scissors yet and needs two. The cells in columns 1 and 2 are one gr
 columns 3, 4 and 5 are another.
 
 - The cells in columns 1 and 2 do not tie, so they bring one scissors at most.
-- The other group has the ways `R R P`, `P P S` and `S S R`. The second one is out from the start:
-  the row has one paper and room for only one more.
+- In the other group, the first two cells are the same, and the third one wins against them. So its
+  ways are `R R P`, `P P S` and `S S R`. The second one is out from the start: the row has one paper
+  and room for only one more.
 - `R R P` brings no scissors. Together with the one, at most, from columns 1 and 2, that is too few.
 
 Only `S S R` is left.
@@ -943,8 +945,8 @@ hand-fit: r1c3!=P r1c4!=P r1c5!=S
 ```
 
 Row 1 has no scissors yet and needs two. The cell in column 6 is not scissors, because column 6 has
-its two scissors. In columns 1 and 2, both cells are scissors or none is. The group in columns 3, 4
-and 5 has the ways `R R P` without scissors, `P P S` with one, and `S S R` with two.
+its two scissors. In columns 1 and 2, both cells are scissors or neither is. The group in columns 3,
+4 and 5 has the ways `R R P` without scissors, `P P S` with one, and `S S R` with two.
 
 So there are only two ways to place the two scissors: in columns 1 and 2, or in columns 3 and 4.
 Neither of them goes with `P P S`, which has scissors in column 5. So this way is out. The cells in

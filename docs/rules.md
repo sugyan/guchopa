@@ -389,8 +389,8 @@ both games, but the techniques behind them are not.
   hands are ruled out in a cell, so it takes the third. A row or a column has only as many places
   left for a hand as it still needs.
 - **Medium.** The same ideas, but you also look through a sign, at the empty cell behind it. If this
-  cell were a rock, that one would have to be a paper. If it cannot be, this one is no rock. You
-  look through one sign and no further.
+  cell were a rock, that one would have to be a paper. And if that one cannot be a paper, this one
+  is not a rock. You look through one sign and no further.
 - **Hard.** You have to [write down](#when-a-step-fills-no-cell) what a cell can still be. You look
   along several signs, you count a whole row at once, or you go through the few ways in which a hand
   or a whole row still fits. You do not need a "what if?" yet.
