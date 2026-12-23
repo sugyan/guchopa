@@ -60,3 +60,14 @@ export const handSymbols: SymbolSet = {
     },
   ],
 };
+
+const [rock, paper, scissors] = handSymbols.hands;
+
+/** The default symbols with the Japanese names of the hands, for `japaneseMessages`. */
+export const japaneseHandSymbols: SymbolSet = {
+  hands: [
+    { ...rock, label: "グー" },
+    { ...paper, label: "パー" },
+    { ...scissors, label: "チョキ" },
+  ],
+};

@@ -214,8 +214,8 @@ so the board and the buttons stay where they are when the last cell is filled.
 | `onSolved`               | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
 | `onAction`               | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
 | `onHintRequest`          | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
-| `symbols`                | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
-| `messages`               | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                          |
+| `symbols`                | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default), `japaneseHandSymbols`, `letterSymbols` or a set of your own.                                   |
+| `messages`               | `Messages`                        | Optional. Every string of the user interface: `defaultMessages` (default, in English), `japaneseMessages` or your own; see [Languages](#languages).                  |
 | `ruleFeedback`           | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
 | `theme`                  | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                  |
 | `className`              | `string`                          | Optional. An additional class for the outer element.                                                                                                                 |
@@ -431,6 +431,28 @@ The host hears nothing from a player that is unmounted or hidden by an `<Activit
 a hint that the engine still works on. An error that one of the two functions throws is reported
 like an uncaught one, and the game goes on.
 
+### Languages
+
+The user interface is in English, or in Japanese with these two properties. They go together,
+because the texts take the names of the hands from the symbols:
+
+```tsx
+import { japaneseHandSymbols, japaneseMessages, Player } from "guchopa-player";
+
+<Player
+  puzzle={puzzle}
+  solution={solution}
+  messages={japaneseMessages}
+  symbols={japaneseHandSymbols}
+/>;
+```
+
+`PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. The
+components do not mark their texts with a language, so the host sets the attribute `lang` on the
+page or on an element around them.
+
+For a further language, a host writes `Messages` and a `SymbolSet` with the names of the hands.
+
 ### Theming
 
 Every rule of the style sheet sits in the cascade layer `guchopa` and under the root class
@@ -518,7 +540,8 @@ The player is assembled from parts that a host can also use on its own.
   a hint still belongs to the board that it was asked for.
 - `violations` lists the rule breaks among the filled cells of a board in a fixed order, and
   `violationMarks` turns them into the cells and signs to mark.
-- `handSymbols` and `letterSymbols` are the built-in symbol sets.
+- `handSymbols` and `letterSymbols` are the built-in symbol sets, and `japaneseHandSymbols` is the
+  first of them with the Japanese names of the hands.
 - The engine contract: `Engine`, `Puzzle`, `GenerateRequest`, `GenerateResult`, `Hint`, `Step` and
   the other shapes, with `engineErrorCode` to read the error code of a rejected call, and `isSeed`,
   `parseSeed` and `randomSeed` for seeds, which are decimal strings. The contract also fixes the

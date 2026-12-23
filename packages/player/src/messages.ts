@@ -776,7 +776,7 @@ function cellName(cell: Cell): string {
 }
 
 /** The numbers that tell the cells of a line apart, counted from one. */
-function numbersIn(line: Line, cells: readonly Cell[]): number[] {
+export function numbersIn(line: Line, cells: readonly Cell[]): number[] {
   return cells.map((cell) => ("row" in line ? cell.col : cell.row) + 1);
 }
 
