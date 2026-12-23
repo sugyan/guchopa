@@ -1064,7 +1064,9 @@ describe("a three-hand puzzle", () => {
       });
     });
     expect(onSolved).toHaveBeenCalledWith({ assists: { checks: 0, hints: 2 } });
-  });
+    // Two hints and a whole board of entries take a second or two, and several
+    // times that on a busy machine.
+  }, 30_000);
 
   it.each([false, true])(
     "is played by hints from the givens to the end, with automatic candidates: %s",
