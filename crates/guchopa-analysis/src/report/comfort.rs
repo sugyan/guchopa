@@ -151,8 +151,8 @@ fn without_a_request(samples: &Samples<'_>) -> String {
     let cap = match scope.rules.hands {
         Hands::Two => "the cap master, which does not ask for comfort,",
         Hands::Three => {
-            "the last difficulty of its line in the capability table as the cap. A cap above \
-             medium does not ask for comfort,"
+            "the last difficulty of its line in the capability table, which does not ask for \
+             comfort where it is above medium,"
         }
     };
     let text = wrapped(&format!(

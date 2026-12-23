@@ -183,8 +183,9 @@ Step 1 is a `what-if-short`: r1c2=R fails after 3 deductions in 2 rounds, so r1c
 - contradiction: rock three times in a row in column 1, from row 2 to row 4
 ```
 
-With three hands a what-if rules the assumed hand out, and one that ends where nothing is left has a
-length of one more than its deductions. This puzzle has one of either such end:
+With three hands a what-if rules the assumed hand out. One that ends in a cell without a hand, or in
+a line without enough places for one, has a length of one more than its deductions. This puzzle needs
+one of each kind:
 
 ```text
 hands=3
