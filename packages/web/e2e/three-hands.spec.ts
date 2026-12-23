@@ -617,6 +617,8 @@ test.describe("the page of a game", { tag: LAYOUT }, () => {
           const line = await edges(page, ".guchopa-status");
           expect(line.top).toBeGreaterThanOrEqual(0);
           expect(line.bottom).toBeLessThan(height + PIXEL);
+          // The small board leaves room for the line: the page has not moved for it.
+          if (puzzle.size === 6) expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
           await typeSolution(page, solution);
           await expect(page.getByText("Solved!")).toBeVisible();
