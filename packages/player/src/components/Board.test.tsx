@@ -489,6 +489,27 @@ describe("highlight", () => {
     expect(cellAt(2, 0)).not.toHaveAttribute("data-highlight");
   });
 
+  it("scrolls a board that is wider than its frame to what it marks", () => {
+    const { container, rerender } = render(<Board puzzle={easy6.puzzle} />);
+    const frame = container.querySelector(".guchopa-board-frame");
+    if (frame === null) throw new Error("the board has no frame");
+    // Nothing is laid out here: cells of 40 pixels side by side in a frame that shows three.
+    Object.defineProperties(frame, { clientWidth: { value: 120 }, scrollWidth: { value: 240 } });
+    for (const cell of container.querySelectorAll<HTMLElement>(".guchopa-cell")) {
+      const left = 40 * Number(cell.dataset.col);
+      cell.getBoundingClientRect = () => new DOMRect(left - frame.scrollLeft, 0, 40, 40);
+    }
+    const last = { targets: [{ row: 2, col: 5 }] };
+    rerender(<Board puzzle={easy6.puzzle} highlight={last} />);
+    expect(frame.scrollLeft).toBe(120);
+    // It does so once for a highlight: what the person scrolls to after that stays.
+    frame.scrollLeft = 0;
+    rerender(<Board puzzle={easy6.puzzle} highlight={last} label="Again" />);
+    expect(frame.scrollLeft).toBe(0);
+    rerender(<Board puzzle={easy6.puzzle} highlight={{ ...last }} />);
+    expect(frame.scrollLeft).toBe(120);
+  });
+
   it("draws one outline for groups of the same cells and none for a group without a cell", () => {
     const pair = [
       { row: 0, col: 0 },

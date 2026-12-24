@@ -1,4 +1,11 @@
-import { useImperativeHandle, useMemo, useRef, type FocusEvent, type Ref } from "react";
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type FocusEvent,
+  type Ref,
+} from "react";
 import type { Action, Cell, Edge, Hand, Line, Puzzle } from "../engine/types.js";
 import {
   defaultMessages,
@@ -13,6 +20,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { CellView, cellOfElement, elementOfCell, type CellHighlight } from "./CellView.js";
 import { classNames, customProperties, Root, type Theme } from "./root.js";
+import { markedColumns, showColumns } from "./sideways.js";
 import { SignView } from "./SignView.js";
 import { tapHandlers } from "./tap.js";
 
@@ -93,6 +101,10 @@ export interface BoardProps {
   flagged?: readonly Cell[] | undefined;
   /** The cells and signs to mark as breaking a rule; see `violationMarks`. */
   marks?: ViolationMarks | undefined;
+  /**
+   * What to emphasise. Where the board is wider than its frame and scrolls in
+   * it, a new object scrolls it to what is marked, so keep it stable.
+   */
   highlight?: BoardHighlight | undefined;
   /** Shows the board in its completed state. */
   solved?: boolean | undefined;
@@ -185,7 +197,8 @@ function outlinesOf(groups: readonly (readonly Cell[])[] | undefined): GroupOutl
  * `interactive={false}` it is a picture of a board and reports nothing.
  *
  * The cells grow with the width the board is given, up to
- * `--guchopa-cell-max`.
+ * `--guchopa-cell-max`. Where not even cells of `--guchopa-cell-min` fit, the
+ * board scrolls sideways in its frame.
  */
 export function Board({
   puzzle,
@@ -209,6 +222,7 @@ export function Board({
   ref,
 }: BoardProps) {
   const { size } = puzzle;
+  const frame = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
 
   useImperativeHandle(
@@ -220,6 +234,12 @@ export function Board({
     }),
     [],
   );
+
+  // Before anything is drawn, so that a hint shows its cells at once.
+  useLayoutEffect(() => {
+    if (highlight === undefined || frame.current === null) return;
+    showColumns(frame.current, markedColumns(highlight));
+  }, [highlight]);
 
   const signs = useMemo(
     () =>
@@ -306,7 +326,7 @@ export function Board({
   const name = label ?? messages.boardLabel(size);
 
   return (
-    <Root theme={theme} className={classNames("guchopa-board-frame", className)}>
+    <Root ref={frame} theme={theme} className={classNames("guchopa-board-frame", className)}>
       <div
         className="guchopa-board"
         // A picture is one image; a board that is played is a grid of cells.
