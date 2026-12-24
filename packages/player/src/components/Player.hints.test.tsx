@@ -525,17 +525,31 @@ describe("the hint button", () => {
       }
     });
 
-    it("leaves the panel of a dialog in the middle of the window as it is", async () => {
-      const { user, container } = setupSample(sampleSteps.whatIfTriple);
-      const page = layOut(container, HEIGHTS, 160, { behind: 2000 });
-      container.style.position = "fixed";
-      Object.defineProperty(container, "offsetParent", { value: null });
-      await user.click(button("Hint"));
-      await panel();
-      // The dialog goes up by half of what the panel grows, so the longest frame ends in the window.
-      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(
-        `${WINDOW - 16 - PANEL}px`,
-      );
+    it("leaves the panel of such a dialog as it is where its buttons stay in the window", async () => {
+      // A dialog in the middle of the window goes up by half of what the panel grows. In one that
+      // hangs from its top, the longest frame puts the edge of the panel out, and no more than that.
+      for (const [hangs, longest, bottom] of [
+        [false, 360, 704],
+        [true, 282, 750],
+      ] as const) {
+        const { user, container, unmount } = setupSample(sampleSteps.whatIfTriple);
+        const heights = { ...HEIGHTS, "Then… (1 of 2)": longest, Contradiction: longest };
+        const page = layOut(container, heights, 160, { behind: 2000, hangs });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        const hint = container.querySelector<HTMLElement>(".guchopa-hint");
+        hint?.style.setProperty("padding-bottom", "12px");
+        await user.click(button("Hint"));
+        await panel();
+        for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+        expect(page.stage.getBoundingClientRect().bottom).toBe(bottom);
+        expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(
+          `${WINDOW - 16 - PANEL}px`,
+        );
+        unmount();
+        restore();
+        vi.restoreAllMocks();
+      }
     });
 
     it("stays where it is for a hint that fits, whole", async () => {
