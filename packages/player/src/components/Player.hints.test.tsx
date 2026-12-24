@@ -1021,6 +1021,77 @@ describe("the keyboard and the focus", () => {
     }
   });
 
+  describe("after a hint that was applied", () => {
+    /**
+     * Asks for the hint, from a cell or while nothing has the focus, and applies
+     * it. Returns what was scrolled to then, each element by its class.
+     */
+    async function takeHint(user: UserEvent, from: HTMLElement | null): Promise<string[]> {
+      if (from === null) {
+        (document.activeElement as HTMLElement).blur();
+        fireEvent.click(button("Hint"));
+      } else {
+        await user.click(from);
+        await user.keyboard("h");
+      }
+      await panel();
+      while (document.activeElement?.textContent !== "Apply") await user.keyboard("{Enter}");
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      await user.keyboard("{Enter}");
+      expect(closed()).toBe(true);
+      // The browser never scrolls by itself here.
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      const targets = scroll.mock.instances.map((element) => (element as Element).className);
+      focus.mockRestore();
+      scroll.mockRestore();
+      return targets;
+    }
+
+    it.each([
+      { name: "left out", props: {}, scrolled: ["guchopa-cell", "guchopa-outcome"] },
+      {
+        name: "scroll",
+        props: { completionBanner: "scroll" },
+        scrolled: ["guchopa-cell", "guchopa-outcome"],
+      },
+      { name: "show", props: { completionBanner: "show" }, scrolled: [] },
+      { name: "none", props: { completionBanner: "none" }, scrolled: [] },
+    ] as const)(
+      "leaves the page where it is on a solved board if the host asks for that: $name",
+      async ({ props, scrolled }) => {
+        const engine = answering({ kind: "step", step: lastStep });
+        const { user, container } = setup(lastCell, { engine, ...props });
+        for (const from of [cellAt(2, 1), null]) {
+          expect(await takeHint(user, from)).toEqual(scrolled);
+          expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
+          // Where nothing had the focus, the cell that is selected gets it.
+          expect(cellAt(2, 1)).toHaveFocus();
+          await user.click(button("Undo"));
+        }
+      },
+    );
+
+    it.each(["show", "none"] as const)(
+      "scrolls back to the focus in the middle of a game as ever: %s",
+      async (completionBanner) => {
+        const open = almostSolved(easy4, [
+          [0, 3],
+          [3, 0],
+        ]);
+        const engine = answering({ kind: "step", step: lastStep });
+        const { user, container } = setup(open, { engine, completionBanner });
+        for (const from of [cellAt(2, 1), null]) {
+          expect(await takeHint(user, from)).toEqual(["guchopa-cell"]);
+          expect(content(0, 3)).toBe("paper");
+          expect(container.querySelector(".guchopa-board")).not.toHaveAttribute("data-solved");
+          expect(cellAt(2, 1)).toHaveFocus();
+          await user.click(button("Undo"));
+        }
+      },
+    );
+  });
+
   it("leaves the focus alone when it is outside the player", async () => {
     const { engine, resolve } = manual();
     const user = userEvent.setup();

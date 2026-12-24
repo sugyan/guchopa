@@ -132,6 +132,20 @@ export interface PlayerProps {
    */
   celebrate?: boolean | undefined;
   /**
+   * How much the player does under the controls to say that the board is
+   * solved: with `scroll` (default) the completion banner appears there, and
+   * the page scrolls just far enough to show it, `show` has the banner
+   * without the scroll, and `none` has neither. This is for a host that shows
+   * the result of a game itself, from `onSolved`. The board is marked as
+   * solved, assistive technology hears of it and `onSolved` is called in
+   * every case, and `celebrate` is a choice of its own.
+   *
+   * It may change at any time. On a solved board the banner comes and goes
+   * with it, but the page does not scroll: it does so only when the board
+   * becomes solved.
+   */
+  completionBanner?: "scroll" | "show" | "none" | undefined;
+  /**
    * Called with every action that is sent to the game, in their order: the
    * input of the person, and what the player sends on its own, which is the
    * check in place of a hint when entries are wrong and the count of a hint
@@ -260,6 +274,7 @@ function Game({
   onAutoCandidatesChange,
   onSolved,
   celebrate,
+  completionBanner = "scroll",
   onAction,
   onHintRequest,
   symbols = handSymbols,
@@ -284,6 +299,9 @@ function Game({
   const outcome = useRef<HTMLDivElement>(null);
   const helpId = useId();
   const solved = state.status === "solved";
+  /** The board is solved, and its host wants the page to stay where it is. */
+  const keepsPlace = solved && completionBanner !== "scroll";
+  const showsBanner = solved && completionBanner !== "none";
 
   const offersCheck = assist !== "none";
   // A player that offers no hints is the same as one without an engine.
@@ -348,12 +366,16 @@ function Game({
       returnFocus.current = false;
       const before = focusBeforeHint.current;
       focusBeforeHint.current = null;
-      if (before?.isConnected === true) focusInView(before);
-      else if (stage.current !== null) {
-        focusInView(elementOfCell(stage.current, selected.current ?? { row: 0, col: 0 }));
-      }
+      const place =
+        before?.isConnected === true
+          ? before
+          : stage.current && elementOfCell(stage.current, selected.current ?? { row: 0, col: 0 });
+      // A hint that closes on a solved board has just solved it. Where the page
+      // is to stay where it is, it does not follow the focus either.
+      if (keepsPlace) place?.focus({ preventScroll: true });
+      else focusInView(place);
     }
-  }, [hintOpen]);
+  }, [hintOpen, keepsPlace]);
 
   // An open hint may be as high as the view leaves beside what lies above it,
   // so that the board it talks about stays in view with it.
@@ -487,24 +509,28 @@ function Game({
   // the answer to a press of a button or a key, but there not so far that
   // what has the focus, such as the selected cell, goes out of view. This
   // comes after the effects above, which can give the focus back to a cell.
+  // Where the host wants the page to keep its place, a solved board scrolls
+  // to neither. A notice can come with the end of a game: the one about the
+  // last cell, when that was revealed.
   const reported = useRef(solved);
   useEffect(() => {
     if (solved && !reported.current) {
-      show(outcome.current);
+      if (!keepsPlace) show(outcome.current);
       callHost(solvedHandler.current, { assists: state.assists });
     }
     reported.current = solved;
-  }, [solved, state.assists]);
+  }, [solved, keepsPlace, state.assists]);
   const noticeId = notice?.id;
   /** The notice that the page has scrolled to: one that is shown again does not scroll it again. */
   const answered = useRef(0);
   useEffect(() => {
     if (noticeId === undefined || noticeId === answered.current) return;
     answered.current = noticeId;
+    if (keepsPlace) return;
     show(outcome.current);
     const active = document.activeElement;
     if (root.current?.contains(active) === true) show(active);
-  }, [noticeId]);
+  }, [noticeId, keepsPlace]);
 
   useEffect(() => {
     if (!searching) return;
@@ -732,7 +758,15 @@ function Game({
     const focused = cellOfElement(target);
     const selects = command.onBoard && state.selected === null && focused !== null;
     const next = selects ? run({ type: "select", cell: focused }, action) : run(action);
-    if (command.onBoard && next.selected !== null) board.current?.focusCell(next.selected);
+    if (command.onBoard && next.selected !== null) {
+      // The key may have come from a button, with the selected cell out of
+      // view, and the browser scrolls to a cell that gets the focus. Where the
+      // page is to stay where it is, the entry that solves the board does not
+      // move it either.
+      const solves = next.status === "solved" && !solved;
+      const preventScroll = solves && completionBanner !== "scroll";
+      board.current?.focusCell(next.selected, { preventScroll });
+    }
     // As with the buttons of the palette, a hand that cannot be entered is told why.
     if (toggles && sameBoard(next, state)) {
       const reason = entryRefusal(next, action.hand, noting);
@@ -893,10 +927,13 @@ function Game({
       />
       {/*
         The banner has the place of the line that reports a check, under the
-        controls: nothing above it moves when the board becomes solved.
+        controls: nothing above it moves when the board becomes solved. Without
+        the banner the line keeps its height, with nothing in it to be seen: a
+        player that got lower would move the page where that is scrolled to its
+        end, and the board in a dialog in the middle of the window.
       */}
       <div ref={outcome} className="guchopa-outcome">
-        {solved && (
+        {showsBanner && (
           <CompletionBanner
             messages={messages}
             assists={offersCheck ? state.assists : undefined}
@@ -904,12 +941,14 @@ function Game({
           />
         )}
         <p
-          className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
+          className={classNames("guchopa-status", showsBanner && "guchopa-visually-hidden")}
           role="status"
         >
-          {solved
-            ? messages.solvedAnnouncement
-            : notice !== null && <span key={notice.id}>{notice.text}</span>}
+          {showsBanner && messages.solvedAnnouncement}
+          {solved && !showsBanner && (
+            <span className="guchopa-visually-hidden">{messages.solvedAnnouncement}</span>
+          )}
+          {!solved && notice !== null && <span key={notice.id}>{notice.text}</span>}
         </p>
       </div>
       {resetting && (

@@ -740,7 +740,8 @@ An npm workspace with two packages; both have a README.
   everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be at
   least 32 pixels wide, one of a 6x6 board 44. What the player has to say, and the banner of a solved
   board, appear under the controls (`guchopa-outcome` in `Player.tsx`); a window can end above them,
-  so the page scrolls to them. The hint panel never gets lower while a hint is open, so that its
+  so the page scrolls to them, but not on a solved board whose host asks for no scroll or no banner
+  (`completionBanner`). The hint panel never gets lower while a hint is open, so that its
   buttons stay where they are from frame to frame (`HintPanel.tsx`), and the page makes room for the
   longest frame when the hint opens, so that the board does not move while the hint is read
   (`Player.tsx`). A host can put the player into a box that scrolls by itself, so what is in view is
