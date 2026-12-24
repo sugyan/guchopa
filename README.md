@@ -5,10 +5,9 @@ software around it: a seeded puzzle generator, an exact solver that proves that 
 single solution, a logic solver that rates the difficulty and explains the next step, and a web
 player that runs all of it in the browser through WebAssembly.
 
-There are two games. The one with two hands, rock and paper, has puzzles of 4x4, 6x6 and 8x8 cells in
-up to five difficulties. The [one with three hands](#the-three-hand-game) has scissors as well, and
-puzzles of 6x6 and 9x9 cells in up to four. Both have hints that explain every step. Larger boards are
-planned.
+There are two games. The one with two hands, rock and paper, has puzzles of 4x4, 6x6, 8x8, 10x10 and
+12x12 cells in up to five difficulties. The [one with three hands](#the-three-hand-game) has scissors
+as well, and puzzles of 6x6 and 9x9 cells in up to four. Both have hints that explain every step.
 
 | To read | What it is about |
 |---|---|
@@ -108,7 +107,7 @@ choice of the game, and the command-line tool makes these puzzles with `generate
 |---|---|
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
 | [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow and gives hints. |
-| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a uniformly random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4, 6x6 and 8x8 with two hands and of 6x6 and 9x9 with three. *Planned:* larger puzzles. It already draws full boards for them, up to 16x16 with two hands and at 12x12 with three, which are random but not proven to be uniformly distributed. |
+| [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4 to 12x12 with two hands and of 6x6 and 9x9 with three. The solved boards up to 9x9 are exactly uniformly distributed; those of 10x10 and 12x12 are random but not proven to be. It also draws solved boards of 14x14 and 16x16 with two hands and of 12x12 with three, of which it makes no puzzles. |
 | [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint`, `info` and `solve`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | [`crates/guchopa-analysis`](crates/guchopa-analysis) | A program for the development of the engine that measures the difficulty tiers: how often each is reached, what the techniques do, and what a puzzle of it is like. It writes the tables of [`docs/logic-solver-analysis.md`](docs/logic-solver-analysis.md), and its tests hold the documents to the engine. |

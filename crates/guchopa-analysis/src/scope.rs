@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn a_size_that_a_game_does_not_offer_can_be_measured() {
-        for (rules, larger) in [(TWO, 10), (THREE, 12)] {
+        for (rules, larger) in [(TWO, 14), (THREE, 12)] {
             for &size in default_sizes(rules) {
                 assert!(is_measured(rules, size));
             }

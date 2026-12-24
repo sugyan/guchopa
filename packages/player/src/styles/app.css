@@ -190,6 +190,39 @@
     white-space: nowrap;
   }
 
+  /*
+   * Many short options, such as the sizes of an engine that has large boards.
+   * They share one row for as long as their labels fit into it, whatever the
+   * font of the system makes of them, so the form is no higher than with a few
+   * of them. The parts of a label stand closer together for that, and the space
+   * beside the label gives way, by the same amount on every chip. A chip never
+   * gets narrower than a finger needs.
+   */
+  .guchopa-player .guchopa-choice[data-dense] > .guchopa-choice-options {
+    column-gap: 0.25rem;
+  }
+
+  .guchopa-player .guchopa-choice[data-dense] .guchopa-chip {
+    flex: 1 0 min-content;
+    min-width: 2.75rem;
+    max-width: max-content;
+  }
+
+  .guchopa-player .guchopa-choice[data-dense] .guchopa-chip > span {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 0.625rem) auto minmax(0, 0.625rem);
+    justify-content: center;
+    padding: 0 0.1875rem;
+    word-spacing: -0.2em;
+  }
+
+  /* The space on either side of the label: the first and the last column. */
+  .guchopa-player .guchopa-choice[data-dense] .guchopa-chip > span::before,
+  .guchopa-player .guchopa-choice[data-dense] .guchopa-chip > span::after {
+    content: "";
+  }
+
   /* The hands of a game in a chip, in the order and the direction of the board. */
   .guchopa-player .guchopa-chip-hands {
     display: flex;

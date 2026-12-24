@@ -48,18 +48,17 @@ const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> C
 
 /// The table.
 ///
-/// It is a decision of the project, and a rule is its reason: enough
-/// attempts have to reach a difficulty, and a puzzle of it must not take
-/// too long to find. The rule is written down in
-/// `docs/logic-solver-analysis.md`, with the numbers for every line of both
-/// games and the reasons why some lists have a gap or stop early. The README
-/// of this crate has the time that the rule allows in each game and the
-/// shares of the three-hand game. The command `report yield --times` of
-/// `guchopa-analysis`, with `--hands 3` for the three-hand game, measures
-/// both parts of the rule for every size, style and tier and says
-/// where the rule and the table disagree. A measurement that contradicts the
-/// table is a reason to look at both, and not by itself a reason to change
-/// the table.
+/// It is a decision of the project, and a rule is its reason: enough attempts
+/// have to reach a difficulty, and a puzzle of it must not take too long to
+/// find. The rule is one for both games. It is written down in
+/// `docs/logic-solver-analysis.md`, with the numbers for every line and the
+/// reasons why some lists have a gap or stop early. The README of this crate
+/// has the rule as well, and the shares of the three-hand game. The command
+/// `report yield --times` of `guchopa-analysis`, with `--hands 3` for the
+/// three-hand game, measures both parts of the rule for every size, style and
+/// tier and says where the rule and the table disagree. A measurement that
+/// contradicts the table is a reason to look at both, and not by itself a
+/// reason to change the table.
 ///
 /// The three-hand game holds back the difficulty master, whatever its share
 /// is, and the boards of 12x12, which come from a chain that is not proven to
@@ -69,7 +68,12 @@ const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> C
 /// difficulty: with another one, the seeds of these requests give other
 /// puzzles, which is a new
 /// [`GENERATOR_VERSION`](crate::GENERATOR_VERSION).
-const TABLE: [Capability; 15] = [
+///
+/// The boards of the two-hand game from 10x10 on come from a chain as well,
+/// and it is not proven that it reaches every board either. That game offers
+/// 10x10 and 12x12 all the same, as boards that are randomised and not proven
+/// uniform, and holds 14x14 and 16x16 back.
+const TABLE: [Capability; 21] = [
     two(4, Style::Mixed, &[Easy, Medium, Expert]),
     two(4, Style::SignHeavy, &[Easy, Medium, Expert]),
     two(4, Style::Classic, &[Easy]),
@@ -78,7 +82,13 @@ const TABLE: [Capability; 15] = [
     two(6, Style::Classic, &[Easy, Medium]),
     two(8, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(8, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
-    two(8, Style::Classic, &[Easy, Medium]),
+    two(8, Style::Classic, &[Easy, Medium, Expert]),
+    two(10, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
+    two(10, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
+    two(10, Style::Classic, &[Easy, Medium, Hard, Expert, Master]),
+    two(12, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
+    two(12, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
+    two(12, Style::Classic, &[Easy, Medium, Hard, Expert, Master]),
     three(6, Style::Mixed, &[Easy, Medium, Hard, Expert]),
     three(6, Style::SignHeavy, &[Easy, Medium, Hard, Expert]),
     three(6, Style::Classic, &[Easy]),
@@ -95,7 +105,7 @@ const TABLE: [Capability; 15] = [
 /// The entries are ordered by the game, then by the size, then by the
 /// style in the order of [`Style::ALL`]. A game, a size or a style that
 /// reaches no difficulty has no entry. The boards of the two-hand game above
-/// 8x8 and those of the three-hand game above 9x9 have none, although
+/// 12x12 and those of the three-hand game above 9x9 have none, although
 /// [`sample_solution`](crate::sample_solution) draws them.
 ///
 /// The three-hand game never lists [`Difficulty::Master`]: its master puzzles
@@ -110,7 +120,7 @@ const TABLE: [Capability; 15] = [
 ///     .find(|entry| entry.size == 6 && entry.style == Style::Classic)
 ///     .expect("the generator makes classic puzzles of size 6");
 /// // Without signs, too few boards of this size need more than the medium
-/// // techniques for a harder puzzle to be offered.
+/// // techniques for a harder puzzle to be offered. Larger boards have them.
 /// assert_eq!(classic.difficulties, [Difficulty::Easy, Difficulty::Medium]);
 /// ```
 pub const fn capabilities() -> &'static [Capability] {
@@ -177,7 +187,7 @@ mod tests {
         let three = Rules {
             hands: Hands::Three,
         };
-        assert_eq!(capability(two, 10, Style::Mixed), None);
+        assert_eq!(capability(two, 14, Style::Mixed), None);
         assert_eq!(capability(two, 5, Style::Mixed), None);
         assert_eq!(capability(three, 8, Style::Mixed), None);
         assert_eq!(capability(three, 12, Style::Mixed), None);

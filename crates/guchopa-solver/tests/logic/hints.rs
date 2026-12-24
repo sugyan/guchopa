@@ -138,9 +138,10 @@ fn check_step(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid, step: &Step)
             context()
         );
     }
-    // No chain of a board of these sizes is longer than the largest limit
-    // that a configuration can hold.
-    assert!(puzzle.size() <= 8, "{}", context());
+    // A chain has at most one deduction for every cell, so on a board of
+    // these sizes none is longer than the largest limit that a configuration
+    // can hold.
+    assert!(puzzle.size() <= 14, "{}", context());
     let patient = LogicConfig {
         long_chain: u8::MAX,
         ..config
@@ -368,6 +369,18 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.beyond, seen.games, "{seen:?}");
     assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
+}
+
+/// The same on the boards of the chain, the largest that the generator
+/// offers.
+#[test]
+#[ignore = "plays 360 puzzles of 10x10 and 12x12 from 1,800 boards; run it in release mode"]
+fn hints_never_leave_a_player_of_a_large_board_alone() {
+    let seen = games_after_entries(&[(10, 40), (12, 20)], 5);
+    println!("{seen:#?}");
+    assert_eq!(seen.games, 3 * 2 * 5 * (40 + 20));
+    assert_eq!(seen.stuck, 0, "{seen:?}");
+    assert_eq!(seen.unaided + seen.beyond, seen.games, "{seen:?}");
 }
 
 #[test]

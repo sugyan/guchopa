@@ -32,7 +32,7 @@ Prints a puzzle with exactly one solution, which the techniques of the logic sol
 | Option | Values | Meaning |
 |---|---|---|
 | `--hands` | `2` (default), `3` | The game: rock and paper, or rock, paper and scissors. |
-| `--size` | `4`, `6`, `8` with two hands; `6`, `9` with three | The number of rows and columns of the board. |
+| `--size` | `4`, `6`, `8`, `10`, `12` with two hands; `6`, `9` with three | The number of rows and columns of the board. |
 | `--seed` | 0 to 18446744073709551615 | The same seed, game, size, style and difficulty give the same puzzle. Without the option, a seed is taken from the clock and printed to standard error as `seed: <number>`. |
 | `--style` | `mixed` (default), `sign-heavy`, `classic` | Which clues the puzzle keeps: given hands and signs, hardly more than one given hand and many signs, or given hands only. |
 | `--difficulty` | `easy`, `medium`, `hard`, `expert`, `master` | The rating that the puzzle has: the tier of the hardest technique that it needs, as `guchopa rate` prints it. Without the option, the puzzle has whatever rating it happens to get. |
@@ -44,7 +44,8 @@ Not every difficulty can be had on every board:
 |---|---|---|---|---|
 | 2 | 4 | easy, medium, expert | easy, medium, expert | easy |
 | 2 | 6 | easy to master | easy to master | easy, medium |
-| 2 | 8 | easy to master | easy to master | easy, medium |
+| 2 | 8 | easy to master | easy to master | easy, medium, expert |
+| 2 | 10, 12 | easy to master | easy to master | easy to master |
 | 3 | 6 | easy to expert | easy to expert | easy |
 | 3 | 9 | easy to expert | easy to expert | easy, hard, expert |
 

@@ -57,8 +57,6 @@ import { strays } from "./places.js";
 
 /** How many puzzles are played for every size, style and difficulty. */
 const PUZZLES = 4;
-/** The largest board that is played here. */
-const MAX_SIZE = 9;
 
 const engine = loadEngine();
 const info = engine.info();
@@ -78,23 +76,21 @@ function seeds(count: number): string[] {
 
 /** Everything that `generate` offers in either game: with every difficulty and without one. */
 const kinds = info.games.flatMap(({ rules, sizes }) =>
-  sizes
-    .filter(({ size }) => size <= MAX_SIZE)
-    .flatMap(({ size, styles }) =>
-      styles.flatMap(({ style, difficulties }) =>
-        [undefined, ...difficulties].map((difficulty) => ({
-          name: `${rules.hands} hands, ${size} by ${size}, ${style}, ${difficulty ?? "any difficulty"}`,
+  sizes.flatMap(({ size, styles }) =>
+    styles.flatMap(({ style, difficulties }) =>
+      [undefined, ...difficulties].map((difficulty) => ({
+        name: `${rules.hands} hands, ${size} by ${size}, ${style}, ${difficulty ?? "any difficulty"}`,
+        rules,
+        request: (seed: string): GenerateRequest => ({
           rules,
-          request: (seed: string): GenerateRequest => ({
-            rules,
-            size,
-            seed,
-            style,
-            ...(difficulty === undefined ? {} : { difficulty }),
-          }),
-        })),
-      ),
+          size,
+          seed,
+          style,
+          ...(difficulty === undefined ? {} : { difficulty }),
+        }),
+      })),
     ),
+  ),
 );
 
 /** The puzzles of the first seeds that the engine has a puzzle for. */

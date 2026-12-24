@@ -52,6 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
+import { showAtHeight } from "./sideways.js";
 import { focusInView, inReach, keepPlace, show, showWithRoom, viewOf, type View } from "./view.js";
 
 /**
@@ -531,7 +532,8 @@ function Game({
     if (keepsPlace) return;
     show(outcome.current);
     const active = document.activeElement;
-    if (root.current?.contains(active) === true) show(active);
+    // The board can have scrolled sideways to a wrong entry, away from what has the focus.
+    if (active !== null && root.current?.contains(active) === true) showAtHeight(active);
   }, [noticeId, keepsPlace]);
 
   useEffect(() => {

@@ -123,12 +123,13 @@ const FOUND = {
    * generating the seeds from 0 on for every size and style, 3,000 of them
    * for the sizes 4 and 6 and 400 for the size 8: such a rating comes up for
    * 4x4 mixed (3 seeds), 4x4 sign-heavy (34), 6x6 classic (44) and 8x8
-   * classic (43). These are the first seeds of the smallest and of the
-   * largest board.
+   * classic (14, hard or master). With larger boards every difficulty can be
+   * asked for. These are the first seeds of the smallest and of the largest
+   * board that has such puzzles.
    */
   unlisted: [
     { request: { rules: { hands: 2 }, size: 4, style: "sign-heavy", seed: "0" }, rating: "master" },
-    { request: { rules: { hands: 2 }, size: 8, style: "classic", seed: "1" }, rating: "expert" },
+    { request: { rules: { hands: 2 }, size: 8, style: "classic", seed: "16" }, rating: "hard" },
   ],
   /**
    * A puzzle and a right entry after which every what-if of the board is

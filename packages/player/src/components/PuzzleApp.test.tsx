@@ -163,6 +163,27 @@ describe("the form", () => {
     expect(screen.queryByRole("grid")).toBeNull();
   });
 
+  it("moves the chips of the sizes together only where there are many", async () => {
+    const dense = () =>
+      ["Size", "Clues", "Difficulty"].filter((name) =>
+        screen.getByRole("group", { name }).hasAttribute("data-dense"),
+      );
+    const sized = (...sizes: number[]): GameInfo => ({
+      rules: { hands: 2 },
+      sizes: sizes.map((size) => ({ size, styles: [{ style: "mixed", difficulties: ["easy"] }] })),
+    });
+    const few = setup({ engine: offering(sized(4, 6, 8)) });
+    await form();
+    expect(dense()).toEqual([]);
+    few.unmount();
+
+    setup({ engine: offering(sized(4, 6, 8, 10, 12)) });
+    await form();
+    expect(dense()).toEqual(["Size"]);
+    // They look closer together, and are named as before.
+    expect(choices("Size")).toEqual(["4 × 4", "6 × 6", "8 × 8", "10 × 10", "12 × 12"]);
+  });
+
   it("asks the engine once what it offers", async () => {
     const engine = engineWith();
     const info = vi.spyOn(engine, "info");

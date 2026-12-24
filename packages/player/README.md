@@ -536,6 +536,30 @@ the number of cells on a side of the board. With three hands the palette stands 
 `--guchopa-board-max` there, as the web app of this repository does, and lets a board of few cells get
 smaller than one of many.
 
+A board fills the width that it is given, between its smallest and its largest cells. Where not even
+the smallest cells fit, the board scrolls sideways inside its frame, the element of the class
+`guchopa-board-frame`, and the page around it does not move. The generator of this project makes
+boards of up to 12 by 12 cells, which can do that on a phone. What a host has to know about it:
+
+- **When it scrolls.** The least width of a board is that of its cells at `--guchopa-cell-min` with a
+  `--guchopa-gap` between two of them. With the defaults that is 17.25rem for 10 by 10 cells and
+  20.75rem for 12 by 12, and the cells are 24 pixels wide then, which is small for a finger. With a
+  `--guchopa-cell-min` of `2rem`, as in the web app of this repository, it is 22.25rem and 26.75rem.
+- **`--guchopa-board-max` comes first.** A board never gets wider than that, and its cells get smaller
+  than `--guchopa-cell-min` for it. A host that takes this width from the height of the window gives a
+  larger board more room, by its `data-size`.
+- **What the player does.** It scrolls the frame to the cells that a hint marks, with every frame of the
+  hint, and to the wrong entries that a check finds, also where the check takes the place of a hint. When
+  the wrong entries are too far apart to be in view together, one of them is. To a cell that is reached
+  with the arrow keys the browser scrolls the frame, as it does the page. A swipe across the board
+  scrolls it and enters nothing. A `Board` on its own scrolls to a new `highlight`, and to the entries of
+  a new `flagged` list on the same `cells`.
+- **What is left to the host.** A swipe over the board belongs to its frame, so a host does not give it
+  a meaning of its own, such as the way to the next puzzle. `overscroll-behavior-x: contain` on the
+  frame keeps a swipe that reaches the end of the board from going back in the history of the browser.
+  The frame has no mark at the edge where the board goes on. A host can let it reach over the margins
+  of its page to the edge of the window, as the web app does, which cuts a cell off there.
+
 The colours have a light and a dark palette. The dark one applies when the system prefers a dark
 colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run
 only when the system has no preference for reduced motion.
