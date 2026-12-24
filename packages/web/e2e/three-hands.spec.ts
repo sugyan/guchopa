@@ -891,6 +891,8 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     ["on a page that no hand can scroll", HOSTS.still, 0, 100],
     ["on a page without a doctype", HOSTS.alone, 0, 100, false],
     ["on such a page with an overflow of its own", HOSTS.sideways, 0, 100, false],
+    ["in a section that hides a decoration at its lower edge", HOSTS.section, 0, 100],
+    ["on a page that hides what sticks out at its sides", HOSTS.decorated, 0, 100],
   ] as const) {
     test.describe(host, () => {
       test.use({ viewport: { width: 390, height: 844 } });

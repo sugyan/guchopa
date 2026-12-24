@@ -23,7 +23,8 @@ const PLAYER_ALONE = `
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
  * lie over the page and say so with a `scroll-padding`, scroll smoothly, have
- * a transition on everything, or keep the page from being scrolled by hand.
+ * a transition on everything, keep the page from being scrolled by hand, or
+ * let something stick out of what hides it, so that two things scroll there.
  * In three of them the page gets no longer by what the player leaves free
  * under its controls: a dialog that lies in the middle of the window, over a
  * page of its own that is scrolled, a wrapper of a fixed height that cuts off
@@ -53,6 +54,21 @@ export const HOSTS = {
   still: `html, body { height: 100%; overflow: hidden; }${PLAYER_ALONE}`,
   /** On a page without a doctype, no element stands for the window with this. */
   sideways: `html, body { overflow-x: hidden; }${PLAYER_ALONE}`,
+  /** A section that hides what sticks out of it has a few pixels to scroll, for a script alone. */
+  section: `
+    #root { position: relative; overflow: hidden; }
+    #root::after {
+      content: ""; position: absolute; right: -20px; bottom: -20px; width: 60px; height: 60px;
+      background: gray;
+    }${PLAYER_ALONE}`,
+  /** So has the body of a page that hides only what sticks out at its sides. */
+  decorated: `
+    html, body { overflow-x: hidden; }
+    body { position: relative; }
+    body::after {
+      content: ""; position: absolute; left: 0; bottom: -12px; width: 40px; height: 20px;
+      background: gray;
+    }${PLAYER_ALONE}`,
   dialog: `
     body::before { content: ""; display: block; height: 2000px; }
     #root {

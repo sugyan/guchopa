@@ -343,6 +343,24 @@ describe("showing an element that the page may end too early for", () => {
     expect(outer.rooms).toEqual([100, 0]);
   });
 
+  it("leaves the room for the page around a box that comes back without any", () => {
+    const page = content(700, { goal: 260 });
+    // What sticks out of this box gives it a few pixels to scroll.
+    const card = box(page.scroller, "overflow-y: hidden");
+    measures(card, 688, 700);
+    card.scrollTop = 12;
+    const back = vi.spyOn(card, "scrollTo");
+    card.append(page.element);
+    showWithRoom(page.element, 400, page.leave);
+    expect(page.rooms).toEqual([400, 0, 300]);
+    expect(page.at()).toBe(260);
+    // It goes back to its place as well, whatever the room does there.
+    expect(back).toHaveBeenCalledTimes(3);
+    for (const [options] of back.mock.calls) {
+      expect(options).toEqual({ top: 12, behavior: "instant" });
+    }
+  });
+
   it("asks what stands for the window where no box is scrolled, or else the window", () => {
     window.innerHeight = 740;
     const element = box(body, "");

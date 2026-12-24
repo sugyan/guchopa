@@ -413,11 +413,6 @@ longer frame. In an element that starts at its end, such as the messages of a ch
 `flex-direction: column-reverse`, the board stays where it is only in a browser that anchors what is
 in view while the content grows, and not when the window changes its size while a hint is open.
 
-One case is known in which the board still moves once while a long hint is read: a box at or around
-the player that hides what sticks out of it (`overflow: hidden`, or `overflow-x: hidden` on the
-page) and has a few pixels of its own to scroll, on a phone, where the page ends soon under the
-player.
-
 A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
 part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the
 height of the bar as its `scroll-padding`, and the player leaves it free, as long as the board and a

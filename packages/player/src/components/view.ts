@@ -115,7 +115,7 @@ export function inReach(element: Element, height: number): boolean {
   return true;
 }
 
-/** Where the page around an element is scrolled to, as `placeOf` finds it. */
+/** Where a box, or the window, is scrolled to. */
 interface Place {
   /** How much content is missing under what is in view there; below zero, how much is left. */
   beyond: () => number;
@@ -123,13 +123,8 @@ interface Place {
   goBack: () => number;
 }
 
-/**
- * Remembers where the page around an element is scrolled to. That is a matter
- * of the nearest box that is scrolled at all, which can be one that only
- * `show` scrolls, or else of the window.
- */
-function placeOf(element: Element): Place {
-  const box = boxesAround(element).find(({ scrollTop }) => scrollTop !== 0);
+/** Remembers where a box is scrolled to or, without a box, the window. */
+function placeIn(box?: Element): Place {
   // A page without a doctype scrolls as its body. Where that body has an overflow of its own as
   // well, no element stands for the window.
   const scroller = box ?? document.scrollingElement;
@@ -152,6 +147,18 @@ function placeOf(element: Element): Place {
 }
 
 /**
+ * Remembers where the page around an element is scrolled to: every box that
+ * is scrolled at all, from the inside to the outside, and the window. The
+ * nearest one alone would not do: a box that hides what sticks out of it often
+ * has a few pixels to scroll, which only `show` ever does, and it is the page
+ * around it that has to stay.
+ */
+function placesAround(element: Element): Place[] {
+  const boxes = boxesAround(element).filter(({ scrollTop }) => scrollTop !== 0);
+  return [...boxes.map((box) => placeIn(box)), placeIn()];
+}
+
+/**
  * Shows an element that the page may end too early for. Where it does, room
  * is left under the content, at most as much as is given and as little as it
  * takes: `leave` gets all that is to be there, in pixels.
@@ -160,34 +167,42 @@ function placeOf(element: Element): Place {
  * longer by the room, as when the player stands in a dialog with a fixed
  * place over the page, or not by all of it, as on a page that is zoomed. So
  * the page has to come back to its place without any room first, which is the
- * end of it wherever room would change nothing. Then comes a guess, since a
- * content that is lower than what shows it does not tell how much lower it
- * is, and the guess is put right a few times at most. When the place is still
- * out of reach, no room is left.
+ * end of it wherever room would change nothing. Of the boxes that are scrolled
+ * and the window, the room is for the first one that does not come back. Then
+ * comes a guess, since a content that is lower than what shows it does not
+ * tell how much lower it is, and the guess is put right a few times at most.
+ * When the place is still out of reach, no room is left.
  */
 export function showWithRoom(element: Element, room: number, leave: (room: number) => void) {
   // As far as the page goes by itself. A column with the position `sticky` goes along with the page
   // up to its own end, and each of the two steps brings it nearer to there.
   show(element);
-  const first = placeOf(element);
+  const first = placesAround(element);
   leave(room);
   // The browser keeps what is in view in its place, and that can be what the room pushes down.
-  first.goBack();
+  for (const place of first) place.goBack();
   show(element);
-  const place = placeOf(element);
-  let left = Math.max(0, Math.ceil(room + place.beyond()));
+  const places = placesAround(element);
+  const guesses = places.map((place) => Math.max(0, Math.ceil(room + place.beyond())));
+  /** Goes back with so much room, everywhere. Returns how much of the way is missing in each place. */
+  const goBackWith = (tried: number): number[] => {
+    leave(tried);
+    return places.map((place) => place.goBack());
+  };
+  // The place may be off by the part of a pixel that a page does not scroll by.
+  const at = goBackWith(0).findIndex((short) => short >= 1);
+  const place = places[at];
+  if (place === undefined) return;
+  let left = guesses[at] ?? 0;
   /** Tries so much room: how much more it takes or, below zero, how much of it is not needed. */
   const missing = (tried: number): number => {
-    leave(tried);
-    const short = place.goBack();
-    // The place may be off by the part of a pixel that a page does not scroll by.
+    const short = goBackWith(tried)[at] ?? 0;
     return short >= 1 ? Math.ceil(short) : Math.min(0, Math.ceil(place.beyond()));
   };
-  if (missing(0) <= 0) return;
   let more = missing(left);
   for (let tries = 0; tries < 3 && more !== 0; tries += 1) {
     left += more;
     more = missing(left);
   }
-  if (more > 0) missing(0);
+  if (more > 0) goBackWith(0);
 }
