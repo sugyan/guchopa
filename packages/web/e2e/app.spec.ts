@@ -641,6 +641,25 @@ test.describe("the rules of the game", () => {
       await close.tap();
       await expect(dialog).toHaveCount(0);
     });
+
+    test("have the same pictures whatever the size of the board", async ({ page }) => {
+      const pictures = async (link: string) => {
+        await page.goto(link);
+        await page.getByRole("button", { name: "How to play" }).tap();
+        const boards = page.getByRole("dialog").locator(".guchopa-board-frame");
+        await expect(boards).toHaveCount(3);
+        return boards.evaluateAll((frames) =>
+          frames.map((frame) => {
+            const { left, right } = frame.getBoundingClientRect();
+            return { left, right, beyond: frame.scrollWidth - frame.clientWidth };
+          }),
+        );
+      };
+      const [small, large] = [Math.min(...sizes), largest].map((size) => `./?size=${size}&seed=0`);
+      const shown = await pictures(small ?? "");
+      expect(shown.map(({ beyond }) => beyond)).toEqual([0, 0, 0]);
+      expect(await pictures(large ?? "")).toEqual(shown);
+    });
   });
 });
 
