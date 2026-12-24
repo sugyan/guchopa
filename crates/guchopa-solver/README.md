@@ -242,7 +242,9 @@ two deductions, and three in five have at most four: 64, 161, 218, 95 and 75 ste
 of 2 to 6. The limit of a short chain, 4 deductions, lies where the numbers fall off. A call
 takes up to some twenty microseconds for a puzzle that needs no what-if and some tens to
 hundreds of microseconds on average for one that does; the slowest at 8x8 take one or two
-milliseconds.
+milliseconds. On the larger boards a call takes longer: at 12x12 it is some tens of microseconds
+without a what-if and one or two milliseconds on average for a master puzzle, and the slowest that
+was seen took eight.
 
 ### What-if
 
