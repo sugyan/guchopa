@@ -708,27 +708,37 @@ describe("a host", () => {
     expect(reported.mock.calls).toEqual([[failure], [failure], [failure]]);
   });
 
-  it("may fail to celebrate a solved board, which stays on the page", async () => {
-    const reported = vi.fn<(error: unknown) => void>();
-    vi.stubGlobal("reportError", reported);
-    const failure = new Error("no confetti");
-    const onSolved = vi.fn<(result: SolveResult) => void>(() => {
-      throw failure;
-    });
-    const { user } = setup(easy4, { onSolved });
-    for (const [row, hands] of easy4.solution.entries()) {
-      for (const [col, hand] of hands.entries()) {
-        if (easy4.puzzle.givens[row]?.[col] !== null) continue;
-        await user.click(cellAt(row, col));
-        await user.keyboard(hand === 0 ? "r" : "p");
+  it.each([
+    { name: "left out", props: {}, banner: true },
+    { name: "none", props: { completionBanner: "none" }, banner: false },
+  ] as const)(
+    "may fail to celebrate a solved board, which stays on the page: the banner $name",
+    async (ending) => {
+      const reported = vi.fn<(error: unknown) => void>();
+      vi.stubGlobal("reportError", reported);
+      const failure = new Error("no confetti");
+      const onSolved = vi.fn<(result: SolveResult) => void>(() => {
+        throw failure;
+      });
+      const { user, container } = setup(easy4, { onSolved, ...ending.props });
+      for (const [row, hands] of easy4.solution.entries()) {
+        for (const [col, hand] of hands.entries()) {
+          if (easy4.puzzle.givens[row]?.[col] !== null) continue;
+          await user.click(cellAt(row, col));
+          await user.keyboard(hand === 0 ? "r" : "p");
+        }
       }
-    }
-    expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
-    expect(reported.mock.calls).toEqual([[failure]]);
-    // The mistake of the host took nothing from the page.
-    expect(screen.getByText("Solved!")).toBeInTheDocument();
-    expect(handsOnShow(4)).toEqual(easy4.solution);
-    await user.click(button("Undo"));
-    expect(screen.queryByText("Solved!")).toBeNull();
-  });
+      expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
+      expect(reported.mock.calls).toEqual([[failure]]);
+      // The mistake of the host took nothing from the page.
+      const board = container.querySelector(".guchopa-board");
+      expect(board).toHaveAttribute("data-solved");
+      expect(screen.queryAllByText("Solved!")).toHaveLength(ending.banner ? 1 : 0);
+      expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+      expect(handsOnShow(4)).toEqual(easy4.solution);
+      await user.click(button("Undo"));
+      expect(board).not.toHaveAttribute("data-solved");
+      expect(screen.queryByText("Solved!")).toBeNull();
+    },
+  );
 });

@@ -612,23 +612,22 @@ describe("the completion banner", () => {
     },
   );
 
-  it.each([
-    { completionBanner: "scroll", celebrate: false, banner: 1 },
-    { completionBanner: "show", celebrate: false, banner: 1 },
-    { completionBanner: "none", celebrate: false, banner: 0 },
-    { completionBanner: "none", celebrate: true, banner: 0 },
-  ] as const)(
-    "has nothing to do with the hop of the hands: $completionBanner, $celebrate",
-    async ({ completionBanner, celebrate, banner }) => {
-      const { user, container } = setup(easy4, { completionBanner, celebrate });
-      await user.click(cellAt(0, 0));
-      await solveByKeyboard(user, easy4);
+  describe.each(endings)("has nothing to do with the hop of the hands: $name", (ending) => {
+    it.each([
+      { name: "left out", props: {}, hops: true },
+      { name: "true", props: { celebrate: true }, hops: true },
+      { name: "false", props: { celebrate: false }, hops: false },
+    ])("celebrate $name", async ({ props, hops }) => {
+      const scrolled = scrolls();
+      const { user, container } = setup(lastCellOf(easy4), { ...wish(ending.value), ...props });
+      await user.click(cellAt(3, 3));
       const board = container.querySelector(".guchopa-board");
       expect(board).toHaveAttribute("data-solved");
-      expect(board?.hasAttribute("data-celebrating")).toBe(celebrate);
-      expect(banners()).toBe(banner);
-    },
-  );
+      expect(board?.hasAttribute("data-celebrating")).toBe(hops);
+      expect(banners()).toBe(ending.banner ? 1 : 0);
+      expect(scrolled()).toEqual(ending.scrolls ? ["guchopa-outcome"] : []);
+    });
+  });
 
   it("takes only its own button for a new puzzle along when it is left out", async () => {
     const onNewPuzzle = vi.fn<() => void>();
