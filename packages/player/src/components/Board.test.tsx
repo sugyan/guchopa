@@ -489,16 +489,22 @@ describe("highlight", () => {
     expect(cellAt(2, 0)).not.toHaveAttribute("data-highlight");
   });
 
-  it("scrolls a board that is wider than its frame to what it marks", () => {
-    const { container, rerender } = render(<Board puzzle={easy6.puzzle} />);
+  /** The frame of the board on show, as if it showed three of six columns of 40 pixels. */
+  function narrowFrame(container: Element): Element {
     const frame = container.querySelector(".guchopa-board-frame");
     if (frame === null) throw new Error("the board has no frame");
-    // Nothing is laid out here: cells of 40 pixels side by side in a frame that shows three.
+    // Nothing is laid out here, so the places are given by hand and follow the scrolling.
     Object.defineProperties(frame, { clientWidth: { value: 120 }, scrollWidth: { value: 240 } });
     for (const cell of container.querySelectorAll<HTMLElement>(".guchopa-cell")) {
       const left = 40 * Number(cell.dataset.col);
       cell.getBoundingClientRect = () => new DOMRect(left - frame.scrollLeft, 0, 40, 40);
     }
+    return frame;
+  }
+
+  it("scrolls a board that is wider than its frame to what it marks", () => {
+    const { container, rerender } = render(<Board puzzle={easy6.puzzle} />);
+    const frame = narrowFrame(container);
     const last = { targets: [{ row: 2, col: 5 }] };
     rerender(<Board puzzle={easy6.puzzle} highlight={last} />);
     expect(frame.scrollLeft).toBe(120);
@@ -507,6 +513,31 @@ describe("highlight", () => {
     rerender(<Board puzzle={easy6.puzzle} highlight={last} label="Again" />);
     expect(frame.scrollLeft).toBe(0);
     rerender(<Board puzzle={easy6.puzzle} highlight={{ ...last }} />);
+    expect(frame.scrollLeft).toBe(120);
+  });
+
+  it("scrolls such a board to the entries that a check flags, and not after an edit", () => {
+    const { puzzle } = easy6;
+    const cells = puzzle.givens.map((row) => [...row]);
+    const wrong = { row: 2, col: 5 };
+    const { container, rerender } = render(<Board puzzle={puzzle} cells={cells} flagged={[]} />);
+    const frame = narrowFrame(container);
+    const flagged = [wrong];
+    rerender(<Board puzzle={puzzle} cells={cells} flagged={flagged} />);
+    expect(frame.scrollLeft).toBe(120);
+    // It does so once for a check, and again for the next one.
+    frame.scrollLeft = 0;
+    rerender(<Board puzzle={puzzle} cells={cells} flagged={flagged} selected={wrong} />);
+    expect(frame.scrollLeft).toBe(0);
+    rerender(<Board puzzle={puzzle} cells={cells} flagged={[wrong]} />);
+    expect(frame.scrollLeft).toBe(120);
+    // After an edit elsewhere the flags that are left come as a new list as well.
+    frame.scrollLeft = 0;
+    const edited = cells.map((row) => [...row]);
+    const left = [wrong];
+    rerender(<Board puzzle={puzzle} cells={edited} flagged={left} />);
+    expect(frame.scrollLeft).toBe(0);
+    rerender(<Board puzzle={puzzle} cells={edited} flagged={[...left]} />);
     expect(frame.scrollLeft).toBe(120);
   });
 

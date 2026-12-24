@@ -20,7 +20,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { CellView, cellOfElement, elementOfCell, type CellHighlight } from "./CellView.js";
 import { classNames, customProperties, Root, type Theme } from "./root.js";
-import { markedColumns, showColumns } from "./sideways.js";
+import { markedColumns, showCells, showColumns } from "./sideways.js";
 import { SignView } from "./SignView.js";
 import { tapHandlers } from "./tap.js";
 
@@ -97,7 +97,12 @@ export interface BoardProps {
   notes?: readonly (readonly number[])[] | undefined;
   /** The cell that shows the selection ring and is the tab stop of the grid. */
   selected?: Cell | null | undefined;
-  /** The entries to mark as wrong. */
+  /**
+   * The entries to mark as wrong. Where the board is wider than its frame and
+   * scrolls in it, a new list on the same `cells` scrolls it to them, as after
+   * a check, so keep it stable. A list that comes with new `cells`, as after
+   * an edit, does not.
+   */
   flagged?: readonly Cell[] | undefined;
   /** The cells and signs to mark as breaking a rule; see `violationMarks`. */
   marks?: ViolationMarks | undefined;
@@ -240,6 +245,17 @@ export function Board({
     if (highlight === undefined || frame.current === null) return;
     showColumns(frame.current, markedColumns(highlight));
   }, [highlight]);
+
+  // A check flags entries of a board that stays as it is, and they can be out
+  // of sight. An edit takes flags away, and then nothing moves under the
+  // finger of the person.
+  const seen = useRef<Grid>(null);
+  useLayoutEffect(() => {
+    const edited = seen.current !== null && seen.current !== cells;
+    seen.current = cells;
+    if (edited || flagged === undefined || frame.current === null) return;
+    showCells(frame.current, flagged);
+  }, [cells, flagged]);
 
   const signs = useMemo(
     () =>

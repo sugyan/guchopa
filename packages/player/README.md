@@ -506,8 +506,10 @@ boards of up to 12 by 12 cells, which can do that on a phone. What a host has to
   than `--guchopa-cell-min` for it. A host that takes this width from the height of the window gives a
   larger board more room, by its `data-size`.
 - **What the player does.** It scrolls the frame to the cells that a hint marks, with every frame of the
-  hint, and to the cell that the keyboard selects. A swipe across the board scrolls it and enters
-  nothing. A `Board` on its own does the same for a new `highlight`.
+  hint, to the wrong entries that a check finds, also where the check takes the place of a hint, and to
+  the cell that the keyboard selects. When the wrong entries are too far apart to be in view together,
+  one of them is. A swipe across the board scrolls it and enters nothing. A `Board` on its own scrolls to
+  a new `highlight`, and to the entries of a new `flagged` list on the same `cells`.
 - **What is left to the host.** A swipe over the board belongs to its frame, so a host does not give it
   a meaning of its own, such as the way to the next puzzle. `overscroll-behavior-x: contain` on the
   frame keeps a swipe that reaches the end of the board from going back in the history of the browser.

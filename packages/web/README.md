@@ -63,7 +63,8 @@ for it: with three hands 44 pixels for a cell of 6 by 6 and 32 pixels for one of
 no cell is ever smaller than 32 pixels. The board of 10 by 10 cells is 356 pixels wide then and takes a
 part of the margins of the page, so it is whole in a window of 360 pixels. The board of 12 by 12 cells
 needs 428 pixels. In a narrower window it scrolls sideways inside its frame, which goes from edge to
-edge of the window, while the page stays where it is, and a hint scrolls it to the cells that it marks.
+edge of the window, while the page stays where it is. A hint scrolls it to the cells that it marks, and
+a check to the wrong entries that it finds.
 
 The line that answers a press stands under the controls, and the banner of a solved board, which is
 higher, takes its place. A window of 740 pixels has room for the banner in both games; under the board of

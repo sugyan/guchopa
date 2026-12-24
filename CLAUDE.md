@@ -753,7 +753,8 @@ An npm workspace with two packages; both have a README.
   for that. The frame of the board (`guchopa-board-frame`) takes the margins of the page where the
   board needs them, and a board that is wider still scrolls sideways in it, never the page. `Board`
   then scrolls its frame to the columns that a highlight marks (`sideways.ts`), so that a hint does
-  not speak of cells that are out of sight. What the player has to say, and the banner of a solved
+  not speak of cells that are out of sight, and to the entries that a check flags, but not when an
+  edit changes them. What the player has to say, and the banner of a solved
   board, appear under the controls (`guchopa-outcome` in `Player.tsx`); a window can end above them,
   so the page scrolls to them. The hint panel never gets lower while a hint is open, so that its
   buttons stay where they are from frame to frame (`HintPanel.tsx`), and the page makes room for the

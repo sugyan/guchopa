@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { markedColumns, showColumns } from "./sideways.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { markedColumns, showAtHeight, showCells, showColumns } from "./sideways.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("the columns that a highlight is about", () => {
   it("are those of everything that it marks, and then those of its targets", () => {
@@ -104,5 +108,57 @@ describe("the frame of a board that is wider than it", () => {
 
   it("does nothing on a board that is in view as a whole", () => {
     expect(after(scene({ room: 428 }), [11, 11])).toBe(0);
+  });
+
+  /** How far a frame is scrolled after it has shown the cells of some columns, in different rows. */
+  const afterCells = (frame: HTMLElement, ...columns: number[]) => {
+    showCells(
+      frame,
+      columns.map((col, row) => ({ row, col })),
+    );
+    return frame.scrollLeft;
+  };
+
+  it("scrolls to all of some cells where they fit", () => {
+    expect(afterCells(scene(), 11)).toBe(428 - 328);
+    // The one is in view already, and the other one comes into view beside it.
+    expect(afterCells(scene(), 9, 4)).toBe(356 + 8 - 328);
+    expect(afterCells(scene({ scrolled: 100 }), 0, 0)).toBe(0);
+    expect(afterCells(scene({ scrolled: 50 }), 3, 8)).toBe(50);
+  });
+
+  it("stays at the cell in view, or goes to the nearest one, where they do not fit", () => {
+    expect(afterCells(scene(), 11, 0)).toBe(0);
+    expect(afterCells(scene({ scrolled: 100 }), 0, 11)).toBe(100);
+    // Neither is in view as a whole: the first column is 40 pixels away and the last one 60.
+    expect(afterCells(scene({ scrolled: 40 }), 11, 0)).toBe(0);
+    // Now they are 70 and 30 pixels away.
+    expect(afterCells(scene({ scrolled: 70 }), 0, 11)).toBe(100);
+  });
+
+  it("stays where it is when the page scrolls to the height of a cell", () => {
+    // The browser scrolls the frame as well, here to its first column.
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+    ) {
+      const frame = this.closest(".guchopa-board-frame");
+      if (frame !== null) frame.scrollLeft = 0;
+    });
+    const frame = scene({ scrolled: 100 });
+    frame.className = "guchopa-board-frame";
+    const [cell] = frame.children;
+    if (cell === undefined) throw new Error("the frame has no cells");
+    showAtHeight(cell);
+    expect(scroll.mock.contexts).toEqual([cell]);
+    expect(frame.scrollLeft).toBe(100);
+
+    const button = document.createElement("button");
+    showAtHeight(button);
+    expect(scroll.mock.contexts).toEqual([cell, button]);
+  });
+
+  it("does nothing for no cell, and on a board that is in view as a whole", () => {
+    expect(afterCells(scene({ scrolled: 50 }))).toBe(50);
+    expect(afterCells(scene({ room: 428 }), 11)).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { Cell, Hand } from "../../player/src/engine/types.js";
 import {
+  allGenerated,
   boardNames,
   cellAt,
   cellName,
@@ -494,6 +495,51 @@ test.describe("the board of a game", { tag: LAYOUT }, () => {
       expect(await overflow(page)).toBe(0);
       expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
     });
+
+    // A hint on a board with a wrong entry is a check: it marks the entry and tells of it.
+    const tap = (name: string) => (page: Page) =>
+      page.getByRole("button", { name, exact: true }).tap();
+    for (const [name, ask] of [
+      ["the button of the check", tap("Check")],
+      ["the button of a hint", tap("Hint")],
+      ["the key of a hint", (page: Page) => page.keyboard.press("h")],
+    ] as const) {
+      test(`scrolls to a wrong entry out of sight that ${name} finds`, async ({ page }) => {
+        const { puzzle, solution, link } = first(
+          allGenerated().filter(
+            ({ puzzle: { rules, size } }) => rules.hands === 2 && size === largest,
+          ),
+          "puzzle of the largest size",
+        );
+        const emptyIn = (column: number) =>
+          first(
+            emptyCells(puzzle).filter(({ col }) => col === column),
+            `empty cell in column ${column + 1}`,
+          );
+        const enter = async (cell: Cell, hand: Hand) => {
+          // Rock comes with the first tap and paper with the second one.
+          for (let taps = 0; taps <= hand; taps += 1) await cellAt(page, cell).tap();
+          await expect(cellAt(page, cell)).toHaveAccessibleName(holding(cell, hand));
+        };
+        const [near, far] = [emptyIn(0), emptyIn(largest - 1)];
+        await page.goto(link);
+        await expect(page.getByRole("grid")).toBeVisible();
+        await enter(far, handAt(solution, far) === 0 ? 1 : 0);
+        await enter(near, handAt(solution, near));
+
+        // The cell in the first column has the focus. It does so each time that it is asked.
+        for (let times = 0; times < 2; times += 1) {
+          await cellAt(page, { row: far.row, col: 0 }).scrollIntoViewIfNeeded();
+          await expect(cellAt(page, far)).not.toBeInViewport();
+          await ask(page);
+          await expect(page.getByRole("status")).toHaveText(/^1 entry is incorrect\./);
+          await expect(cellAt(page, far)).toHaveAccessibleName(/, incorrect/);
+          await expect(cellAt(page, far)).toBeInViewport({ ratio: 1 });
+          expect(await overflow(page)).toBe(0);
+          expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
+        }
+      });
+    }
 
     test("starts with its first columns, also on a page written from right to left", async ({
       page,
