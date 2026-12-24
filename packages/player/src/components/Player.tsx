@@ -134,11 +134,11 @@ export interface PlayerProps {
   /**
    * How much the player does under the controls to say that the board is
    * solved: with `scroll` (default) the completion banner appears there, and
-   * the page scrolls just far enough to show it, `show` has the banner and
-   * leaves the page where it is, and `none` has neither. This is for a host
-   * that shows the result of a game itself, from `onSolved`. The board is
-   * marked as solved, assistive technology hears of it and `onSolved` is
-   * called in every case, and `celebrate` is a choice of its own.
+   * the page scrolls just far enough to show it, `show` has the banner
+   * without the scroll, and `none` has neither. This is for a host that shows
+   * the result of a game itself, from `onSolved`. The board is marked as
+   * solved, assistive technology hears of it and `onSolved` is called in
+   * every case, and `celebrate` is a choice of its own.
    *
    * It may change at any time. On a solved board the banner comes and goes
    * with it, but the page does not scroll: it does so only when the board
