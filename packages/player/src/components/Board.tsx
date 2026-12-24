@@ -97,6 +97,11 @@ export interface BoardProps {
   /** Shows the board in its completed state. */
   solved?: boolean | undefined;
   /**
+   * Whether the hands hop, one after the other, when the board becomes
+   * solved. Default: `true`.
+   */
+  celebrate?: boolean | undefined;
+  /**
    * `false` makes the board a picture, for example to illustrate a rule: it
    * takes no focus and no input, and assistive technology sees one image
    * that is named by `label`. Default: `true`.
@@ -191,6 +196,7 @@ export function Board({
   marks,
   highlight,
   solved = false,
+  celebrate = true,
   interactive = true,
   label,
   symbols = handSymbols,
@@ -308,6 +314,7 @@ export function Board({
         aria-label={interactive ? undefined : name}
         aria-describedby={interactive ? undefined : describedBy}
         data-solved={solved || undefined}
+        data-celebrating={(solved && celebrate) || undefined}
         data-static={!interactive || undefined}
         style={customProperties({ "--guchopa-n": size })}
       >

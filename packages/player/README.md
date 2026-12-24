@@ -147,6 +147,8 @@ when that takes more than a moment.
 | `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.                |
 | `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                                   |
 | `onRetry`        | `() => void`                      | Optional. "Try again" was pressed: the engine could not say what it offers, or took too long. The app asks again right after the call; a host starts its engine anew here. |
+| `onSolved`       | `(result) => void`                | Optional. As for `Player`.                                                                                                                                                 |
+| `celebrate`      | `boolean`                         | Optional. As for `Player`.                                                                                                                                                 |
 | `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                                    |
 | `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                                 |
 | `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                                        |
@@ -220,6 +222,7 @@ player scrolls at once, also on a page that asks for smooth scrolling.
 | `autoCandidates`         | `boolean`                         | Optional. Three-hand game only: whether a game starts with [automatic candidates](#notes-and-automatic-candidates). Default: `false`. Read when a game starts.       |
 | `onAutoCandidatesChange` | `(on) => void`                    | Optional. The switch of the automatic candidates was used, for a host that keeps the choice from one puzzle to the next.                                             |
 | `onSolved`               | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
+| `celebrate`              | `boolean`                         | Optional. `false` keeps the hands of a solved board from hopping, for a host that celebrates in its own way, from `onSolved`. Default: `true`.                       |
 | `onAction`               | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
 | `onHintRequest`          | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
 | `symbols`                | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
@@ -447,8 +450,8 @@ are one step for undo; a host that wants to know when an action came notes the t
 else: the hints that were shown, once per board, and the cells that were revealed.
 
 The host hears nothing from a player that is unmounted or hidden by an `<Activity>`, which gives up
-a hint that the engine still works on. An error that one of the two functions throws is reported
-like an uncaught one, and the game goes on.
+a hint that the engine still works on. An error that `onAction`, `onHintRequest` or `onSolved`
+throws is reported like an uncaught one, and the game goes on.
 
 ### Theming
 

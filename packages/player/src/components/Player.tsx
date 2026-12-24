@@ -126,6 +126,12 @@ export interface PlayerProps {
   /** Called once each time the board becomes solved. */
   onSolved?: ((result: SolveResult) => void) | undefined;
   /**
+   * Whether the hands of a solved board hop, one after the other. With
+   * `false` the board keeps still, for a host that has a celebration of its
+   * own, which it can start from `onSolved`. Default: `true`.
+   */
+  celebrate?: boolean | undefined;
+  /**
    * Called with every action that is sent to the game, in their order: the
    * input of the person, and what the player sends on its own, which is the
    * check in place of a hint when entries are wrong and the count of a hint
@@ -253,6 +259,7 @@ function Game({
   autoCandidates,
   onAutoCandidatesChange,
   onSolved,
+  celebrate,
   onAction,
   onHintRequest,
   symbols = handSymbols,
@@ -432,7 +439,7 @@ function Game({
   useEffect(() => {
     if (solved && !reported.current) {
       show(outcome.current);
-      solvedHandler.current?.({ assists: state.assists });
+      callHost(solvedHandler.current, { assists: state.assists });
     }
     reported.current = solved;
   }, [solved, state.assists]);
@@ -755,6 +762,7 @@ function Game({
           marks={frame?.marks ?? marks}
           highlight={frame?.highlight}
           solved={solved}
+          celebrate={celebrate}
           symbols={symbols}
           messages={messages}
           describedBy={helpId}

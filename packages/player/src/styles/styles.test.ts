@@ -333,6 +333,21 @@ describe("the style sheet", () => {
     expect(new Set(sheet.keyframes).size).toBe(sheet.keyframes.length);
   });
 
+  it("lets the hands hop on a board that celebrates and on no other", () => {
+    // `celebrate={false}` of the player rests on this selector: a solved board
+    // carries `data-solved` in every case and `data-celebrating` only by default.
+    const hopping = sheet.styles.filter((entry) =>
+      entry.declarations.some(
+        (declaration) =>
+          propertyOf(declaration) === "animation" &&
+          identifiersIn(declaration).includes("guchopa-cheer"),
+      ),
+    );
+    expect(hopping.map((entry) => entry.selectors)).toEqual([
+      [".guchopa-player .guchopa-board[data-celebrating] .guchopa-glyph"],
+    ]);
+  });
+
   it("defines the same dark palette for the system setting and for the attribute", () => {
     const light = sheet.styles.find(
       (entry) => entry.selectors.join() === `.${ROOT}` && entry.media.length === 0,
