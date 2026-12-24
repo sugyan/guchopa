@@ -287,6 +287,28 @@ describe("keyboard input", () => {
     expect(within(first).queryAllByRole("gridcell", { name: /, given/ })).toHaveLength(2);
   });
 
+  it("answers the keys in a dialog of the host, and leaves its own dialogs alone there", async () => {
+    const user = userEvent.setup();
+    render(
+      <dialog open aria-label="Host">
+        <Player puzzle={easy4.puzzle} solution={easy4.solution} />
+      </dialog>,
+    );
+    await user.click(cellAt(0, 2));
+    await user.keyboard("2");
+    expect(content(0, 2)).toBe("paper");
+    await user.keyboard("{Control>}z{/Control}");
+    expect(content(0, 2)).toBe("rock");
+    await user.keyboard("{ArrowDown}");
+    expect(cellAt(1, 2)).toHaveFocus();
+    // The question before a reset lies in a dialog of the player.
+    await user.click(button("Reset"));
+    await user.keyboard("2{ArrowDown}");
+    await user.click(button("Cancel"));
+    expect(content(1, 2)).toBe("empty");
+    expect(cellAt(1, 2)).toHaveAttribute("data-selected");
+  });
+
   it("ignores keys outside the player", async () => {
     const user = userEvent.setup();
     render(

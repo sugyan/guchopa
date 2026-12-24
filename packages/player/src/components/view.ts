@@ -19,43 +19,175 @@ export function focusInView(element: HTMLElement | null) {
   show(element);
 }
 
-/** What is in view of the page around an element. */
+/** What is in view of the page around an element, in pixels. */
 export interface View {
-  /** What scrolls: a box of the host, or the element that stands for the page. */
-  scroller: Element;
-  /** How much of its content the scroller shows at once, in pixels. */
-  shown: number;
-  /** The height that the window shows of it, without what the host says is covered. */
+  /** The height that the window shows of what scrolls there. */
+  height: number;
+  /** That height without what the host says is covered. */
   free: number;
 }
 
-/** A `scroll-padding` in pixels. It can be a share of the scroller, or `auto`. */
+/** A `scroll-padding` in pixels. It can be a share of what scrolls, or `auto`. */
 function pixels(padding: string, shown: number): number {
   const value = Number.parseFloat(padding);
   if (Number.isNaN(value)) return 0;
   return padding.endsWith("%") ? (shown * value) / 100 : value;
 }
 
-function viewIn(scroller: Element, shown: number): View {
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
+/** The view of what shows so many pixels of its content, with the `scroll-padding` of an element. */
+function viewIn(shown: number, styled: Element): View {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(styled);
   const covered = pixels(scrollPaddingTop, shown) + pixels(scrollPaddingBottom, shown);
-  return { scroller, shown, free: Math.min(shown, window.innerHeight) - covered };
+  const height = Math.min(shown, window.innerHeight);
+  // Half of the view and more is no bar, but where the page wants to have what it jumps to.
+  const free = covered < height / 2 ? height - covered : height;
+  return { height, free };
+}
+
+/** What an element lies in on the page. In a shadow tree that can be an element outside of it. */
+function parentOf(element: Element): Element | null {
+  const root = element.getRootNode();
+  const host = root instanceof ShadowRoot ? root.host : null;
+  return element.assignedSlot ?? element.parentElement ?? host;
+}
+
+/** The boxes around an element whose overflow is their own, from the inside to the outside. */
+function boxesAround(element: Element): Element[] {
+  const { documentElement: page, body } = document;
+  const boxes: Element[] = [];
+  for (let box = parentOf(element); box !== null && box !== page; box = parentOf(box)) {
+    // The window takes the overflow of the body, unless the page has one of its own.
+    if (box === body && getComputedStyle(page).overflow === "visible") break;
+    boxes.push(box);
+  }
+  return boxes;
+}
+
+/** Whether a box can be scrolled by hand, up or down. One that has grown with its content cannot. */
+function scrolls(box: Element): boolean {
+  const { overflowY } = getComputedStyle(box);
+  return (overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight;
 }
 
 /**
- * The view that an element is in: that of the nearest box around it which
- * has more content than it shows, or else that of the window. A box that
- * could scroll but grows with its content is none of them. To learn what is
- * going to scroll once the content has grown, make it grow first.
+ * Whether a box has a fixed place in the window, so that nothing around it
+ * scrolls it. In an element that has a `transform`, for example, the position
+ * `fixed` means a place in that element, and the box scrolls with it. The
+ * browser names that element as the parent for offsets; of a box with a place
+ * in the window it names none, or the body.
+ */
+function isFixed(box: Element): boolean {
+  if (getComputedStyle(box).position !== "fixed") return false;
+  const { offsetParent } = box as HTMLElement;
+  return offsetParent === null || offsetParent === document.body;
+}
+
+/**
+ * The view that an element is in: that of the nearest box around it that
+ * scrolls, or else that of the window. To learn what is going to scroll once
+ * the content has grown, make it grow first.
  */
 export function viewOf(element: Element): View {
-  const { documentElement: page, body } = document;
-  for (let box = element.parentElement; box !== null && box !== page; box = box.parentElement) {
-    // The window takes the overflow of the body, unless the page has one of its own.
-    if (box === body && getComputedStyle(page).overflow === "visible") break;
-    const { overflowY } = getComputedStyle(box);
-    const scrolls = overflowY === "auto" || overflowY === "scroll";
-    if (scrolls && box.scrollHeight > box.clientHeight) return viewIn(box, box.clientHeight);
+  for (const box of boxesAround(element)) {
+    if (scrolls(box)) return viewIn(box.clientHeight, box);
+    if (isFixed(box)) break;
   }
-  return viewIn(page, window.innerHeight);
+  // The window has the `scroll-padding` of the root element, also where the body stands for the page.
+  return viewIn(window.innerHeight, document.documentElement);
+}
+
+/**
+ * Whether the lower end of an element could be scrolled to if the element
+ * were so many pixels high. It could on every page that scrolls, however long
+ * that page is for other reasons, but not in a box that has a fixed place or
+ * cuts off what is too much.
+ */
+export function inReach(element: Element, height: number): boolean {
+  const lowest = element.getBoundingClientRect().top + height;
+  for (const box of boxesAround(element)) {
+    if (scrolls(box)) return true;
+    if (isFixed(box)) return false;
+    const { overflowY } = getComputedStyle(box);
+    if (overflowY === "clip" && lowest > box.getBoundingClientRect().bottom) return false;
+    // Nobody scrolls this one by hand, but `show` does.
+    if (overflowY === "hidden" && height > box.clientHeight) return false;
+  }
+  return true;
+}
+
+/** Where the page around an element is scrolled to, as `placeOf` finds it. */
+interface Place {
+  /** How much content is missing under what is in view there; below zero, how much is left. */
+  beyond: () => number;
+  /** Scrolls there again. Returns how much of the way there is missing, in pixels. */
+  goBack: () => number;
+}
+
+/**
+ * Remembers where the page around an element is scrolled to. That is a matter
+ * of the nearest box that is scrolled at all, which can be one that only
+ * `show` scrolls, or else of the window.
+ */
+function placeOf(element: Element): Place {
+  const box = boxesAround(element).find(({ scrollTop }) => scrollTop !== 0);
+  // A page without a doctype scrolls as its body. Where that body has an overflow of its own as
+  // well, no element stands for the window.
+  const scroller = box ?? document.scrollingElement;
+  const shown = box?.clientHeight ?? window.innerHeight;
+  const scrolled = () => scroller?.scrollTop ?? window.scrollY;
+  /** How far down the content the page can be scrolled. */
+  const end = () => (scroller ?? document.documentElement).scrollHeight - shown;
+  // A list that starts at its end (`column-reverse`) counts from there, below zero. The browser
+  // holds its place while the content grows, but only if that is a pixel away from the very end.
+  const top = scrolled();
+  const [fromEnd, away] = top < 0 ? [true, 1] : [false, 0];
+  const place = fromEnd ? end() + top : top;
+  const beyond = () => place + away - end();
+  const goBack = () => {
+    const goal = fromEnd ? place - end() : place;
+    (scroller ?? window).scrollTo({ top: goal, behavior: "instant" });
+    return fromEnd ? beyond() : place - scrolled();
+  };
+  return { beyond, goBack };
+}
+
+/**
+ * Shows an element that the page may end too early for. Where it does, room
+ * is left under the content, at most as much as is given and as little as it
+ * takes: `leave` gets all that is to be there, in pixels.
+ *
+ * Only the page itself can say how little that is. What scrolls need not get
+ * longer by the room, as when the player stands in a dialog with a fixed
+ * place over the page, or not by all of it, as on a page that is zoomed. So
+ * the page has to come back to its place without any room first, which is the
+ * end of it wherever room would change nothing. Then comes a guess, since a
+ * content that is lower than what shows it does not tell how much lower it
+ * is, and the guess is put right a few times at most. When the place is still
+ * out of reach, no room is left.
+ */
+export function showWithRoom(element: Element, room: number, leave: (room: number) => void) {
+  // As far as the page goes by itself. A column with the position `sticky` goes along with the page
+  // up to its own end, and each of the two steps brings it nearer to there.
+  show(element);
+  const first = placeOf(element);
+  leave(room);
+  // The browser keeps what is in view in its place, and that can be what the room pushes down.
+  first.goBack();
+  show(element);
+  const place = placeOf(element);
+  let left = Math.max(0, Math.ceil(room + place.beyond()));
+  /** Tries so much room: how much more it takes or, below zero, how much of it is not needed. */
+  const missing = (tried: number): number => {
+    leave(tried);
+    const short = place.goBack();
+    // The place may be off by the part of a pixel that a page does not scroll by.
+    return short >= 1 ? Math.ceil(short) : Math.min(0, Math.ceil(place.beyond()));
+  };
+  if (missing(0) <= 0) return;
+  let more = missing(left);
+  for (let tries = 0; tries < 3 && more !== 0; tries += 1) {
+    left += more;
+    more = missing(left);
+  }
+  if (more > 0) missing(0);
 }

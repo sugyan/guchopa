@@ -204,8 +204,11 @@ The completion banner appears under the controls, in the place of the line that 
 so the board and the buttons stay where they are when the last cell is filled. Both lie in the element
 of the class `guchopa-outcome` under the controls. Where the window ends above that place, the page
 scrolls just far enough to show the banner, and the line whenever it has something new to say; for
-the line it never scrolls so far that the cell or the button that has the focus goes out of view. The
-player scrolls at once, also on a page that asks for smooth scrolling.
+the line it never scrolls so far that the cell or the button that has the focus goes out of view,
+unless the player stands in a shadow tree, where it does not learn what has the focus. The page
+scrolls to both at once, and so it does to make room for a hint, also where it asks for smooth
+scrolling. To a cell that is reached with the arrow keys the browser scrolls, in the way the page asks
+for.
 
 ### Properties of `Player`
 
@@ -242,7 +245,14 @@ it is taken back. A button that would do nothing, because no cell is selected or
 cell is given, is disabled. Its description tells assistive technology why, and pressing it writes
 the reason under the buttons.
 
-The keyboard works while the focus is inside the player, so several players can share a page.
+The keyboard works while the focus is inside the player, so several players can share a page. In a
+`<dialog>` of the host, the Escape key closes the dialog only when no hint is open and nothing is
+selected. Code of the host that listens for keys itself, as that of a dialog made of other elements
+does, hears every Escape. The player calls `preventDefault` on an Escape that closes its hint or
+takes its selection away, which a listener sees that runs while the event bubbles and not one of the
+capture phase. An Escape that closes a dialog of the player itself (the rules, or a question before
+a reset or before leaving a game) is left to the browser and is not prevented, so a host that closes
+on Escape also looks whether the key comes from a `<dialog>` inside the player.
 
 | Key                                 | Action                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -393,10 +403,40 @@ and never shrinks with a shorter one: it keeps the largest height that a frame o
 far, so Back and Next do not wander under the finger, and gives it up when the hint closes.
 
 Where the player lies in an element of the host that scrolls by itself, all of this holds for that
-element instead of the window. A bar of the host that lies over the page, such as a header with
-`position: sticky`, would cover a part of the board or of the panel: give the element that scrolls
-(for the window that is `html`) the height of the bar as its `scroll-padding`, and the player leaves
-it free.
+element instead of the window, as long as the element fits into the window. It can also lie beyond an
+open shadow root. In an element that is too low for the board and a few lines of text, the panel may
+be as high as the window would leave it, up to the height of the element, which then scrolls to a
+longer frame. In an element that starts at its end, such as the messages of a chat in a
+`flex-direction: column-reverse`, the board stays where it is only in a browser that anchors what is
+in view while the content grows, and not when the window changes its size while a hint is open.
+
+One case is known in which the board still moves once while a long hint is read: a box at or around
+the player that hides what sticks out of it (`overflow: hidden`, or `overflow-x: hidden` on the
+page) and has a few pixels of its own to scroll, on a phone, where the page ends soon under the
+player.
+
+A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
+part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the
+height of the bar as its `scroll-padding`, and the player leaves it free, as long as the board and a
+few lines of text fit beside it. The value counts where the browser reports it as a length or as a
+plain percentage. An expression that keeps a percentage, such as `calc(2% + 45px)` or
+`max(56px, 8%)`, does not count, and neither does a padding of half of the element or more, which is
+no bar.
+
+A dialog that stands in the middle of the window gets higher with the panel, and the board moves up
+by half of that, whatever the player does. Let such a dialog scroll by itself (`overflow-y: auto` with
+a `max-height`, which a `<dialog>` that is opened with `showModal()` has from the browser), so that
+no part of the player is out of reach in a low window. In a dialog that does not scroll, or in an
+element that cuts off what is too much, a window that is too low for the board and a few lines of text
+holds the panel to these few lines, so that its buttons can be reached. That is all the player can
+do there. A dialog that does not scroll and does not stand in the middle of the window, such as one
+that hangs from the top, can lose the buttons of a long hint under the edge of the window, also in a
+window of an ordinary height, and a finger then has no way to close the hint: such a dialog has to
+scroll by itself.
+
+A column with `position: sticky` around the player has to fit into the window together with a hint, or
+to scroll by itself (`overflow-y: auto` with a `max-height`). A column that is higher goes along with
+the page, and the buttons of a hint come into view only where the column ends.
 
 With `hintPlacement="beside"` the panel lies next to the board instead where the window is at least
 80rem wide, so a large board and its explanation are visible together. Beside the board the panel is

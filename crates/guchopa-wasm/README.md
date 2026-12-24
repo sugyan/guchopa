@@ -197,8 +197,8 @@ A function that fails throws a plain object, not an `Error`:
 
 The code is for the program and the message for a person. The message of a request that could
 not be read comes from the reader of the data format and is not the same for JavaScript values
-as for JSON; the module itself words the message for a request that is no object, and for a list or
-anything else that is no plain object in the place of an object inside it.
+as for JSON; the module itself words the message for a request that is no plain object, and for a list
+or anything else that is no plain object in the place of an object inside it.
 
 `target-not-reached` is rare by design: a difficulty is offered only where the generator all
 but always reaches it, so no seed with this answer is known.
