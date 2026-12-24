@@ -488,6 +488,186 @@ describe("solving", () => {
   });
 });
 
+describe("the completion banner", () => {
+  /** What the player does for each value when the board becomes solved. */
+  const endings = [
+    { name: "left out", value: undefined, banner: true, scrolls: true },
+    { name: "scroll", value: "scroll", banner: true, scrolls: true },
+    { name: "show", value: "show", banner: true, scrolls: false },
+    { name: "none", value: "none", banner: false, scrolls: false },
+  ] as const;
+
+  /** The property as a host passes it: one without a wish does not name it. */
+  function wish(value: PlayerProps["completionBanner"]): Partial<PlayerProps> {
+    return value === undefined ? {} : { completionBanner: value };
+  }
+
+  function banners(): number {
+    return document.querySelectorAll(".guchopa-banner").length;
+  }
+
+  /**
+   * Solves a puzzle but for the last open cell of its last row, moves the
+   * selection there and returns the key that is left to press.
+   */
+  async function solveUpToLastEntry(user: UserEvent, fixture: Fixture): Promise<string> {
+    const { puzzle, solution } = fixture;
+    const row = puzzle.size - 1;
+    const col = puzzle.givens[row]?.lastIndexOf(null) ?? -1;
+    const hand = solution[row]?.[col];
+    if (hand === undefined) throw new Error("the last row has no open cell");
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, fixture, (r, c) => r === row && c === col);
+    // The walk through the rows, of which there is an even number, ends in the first column.
+    await user.keyboard("{ArrowRight}".repeat(col));
+    return KEYS[hand][0] ?? "";
+  }
+
+  describe.each([
+    { game: "two hands", fixture: easy4 },
+    { game: "three hands", fixture: threeHands6 },
+  ])("with $game", ({ fixture }) => {
+    it.each(endings)(
+      "does as much as the host asks for, and the rest of the end stays: $name",
+      async ({ value, banner, scrolls: moves }) => {
+        const scrolled = scrolls();
+        const onSolved = vi.fn<(result: SolveResult) => void>();
+        const { user, container } = setup(fixture, { onSolved, ...wish(value) });
+        const board = container.querySelector(".guchopa-board");
+        const outcome = container.querySelector(".guchopa-outcome");
+        await user.click(button("Check"));
+        const lastKey = await solveUpToLastEntry(user, fixture);
+        expect(outcome?.textContent).toBe("");
+        expect(board).not.toHaveAttribute("data-solved");
+        expect(onSolved).not.toHaveBeenCalled();
+        scrolled();
+
+        await user.keyboard(lastKey);
+        expect(scrolled()).toEqual(moves ? ["guchopa-outcome"] : []);
+        expect(banners()).toBe(banner ? 1 : 0);
+        expect(outcome?.textContent).toBe(
+          banner ? "Solved!With 1 check.Puzzle solved." : "Puzzle solved.",
+        );
+        // The rest is the same for every value.
+        expect(board).toHaveAttribute("data-solved");
+        const status = screen.getByRole("status");
+        expect(status).toHaveTextContent(/^Puzzle solved\.$/);
+        expect(status).toHaveClass("guchopa-visually-hidden");
+        expect(button("Check")).toHaveAttribute("aria-disabled", "true");
+        expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 1, hints: 0 } }]]);
+      },
+    );
+  });
+
+  it.each([
+    { completionBanner: "scroll", celebrate: false, banner: 1 },
+    { completionBanner: "show", celebrate: false, banner: 1 },
+    { completionBanner: "none", celebrate: false, banner: 0 },
+    { completionBanner: "none", celebrate: true, banner: 0 },
+  ] as const)(
+    "has nothing to do with the hop of the hands: $completionBanner, $celebrate",
+    async ({ completionBanner, celebrate, banner }) => {
+      const { user, container } = setup(easy4, { completionBanner, celebrate });
+      await user.click(cellAt(0, 0));
+      await solveByKeyboard(user, easy4);
+      const board = container.querySelector(".guchopa-board");
+      expect(board).toHaveAttribute("data-solved");
+      expect(board?.hasAttribute("data-celebrating")).toBe(celebrate);
+      expect(banners()).toBe(banner);
+    },
+  );
+
+  it("takes only its own button for a new puzzle along when it is left out", async () => {
+    const onNewPuzzle = vi.fn<() => void>();
+    const { user } = setup(easy4, { onNewPuzzle, completionBanner: "none" });
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, easy4);
+    // There is exactly one, and it leaves a solved board without a question.
+    const offer = button("New puzzle");
+    expect(offer.closest(".guchopa-header")).not.toBeNull();
+    await user.click(offer);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onNewPuzzle).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { value: "show", banner: 1 },
+    { value: "none", banner: 0 },
+  ] as const)(
+    "does the same when the board becomes solved again after an undo: $value",
+    async ({ value, banner }) => {
+      const scrolled = scrolls();
+      const onSolved = vi.fn<(result: SolveResult) => void>();
+      const { user, container } = setup(easy4, { onSolved, completionBanner: value });
+      const board = container.querySelector(".guchopa-board");
+      await user.click(cellAt(0, 0));
+      await solveByKeyboard(user, easy4);
+      // A solved board takes no entries, whatever the page shows of the end.
+      await user.click(cellAt(0, 0));
+      await user.keyboard("2");
+      await user.keyboard("0");
+      expect(content(0, 0)).toBe("rock");
+
+      await user.click(button("Undo"));
+      expect(board).not.toHaveAttribute("data-solved");
+      expect(banners()).toBe(0);
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(onSolved).toHaveBeenCalledTimes(1);
+      await user.click(button("Redo"));
+      expect(board).toHaveAttribute("data-solved");
+      expect(banners()).toBe(banner);
+      expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+      expect(onSolved).toHaveBeenCalledTimes(2);
+      expect(scrolled()).toEqual([]);
+    },
+  );
+
+  it.each(["show", "none"] as const)(
+    "leaves the scroll to the answer of a check as it is: %s",
+    async (completionBanner) => {
+      const scrolled = scrolls();
+      const { user } = setup(easy4, { completionBanner });
+      const check = async () => {
+        await user.click(button("Check"));
+        const status = screen.getByRole("status");
+        expect(status).toHaveTextContent("No mistakes so far.");
+        expect(status).not.toHaveClass("guchopa-visually-hidden");
+        expect(scrolled()).toEqual(["guchopa-outcome", "guchopa-button"]);
+      };
+      await check();
+      await user.click(cellAt(0, 0));
+      await solveByKeyboard(user, easy4);
+      await user.click(button("Undo"));
+      expect(scrolled()).toEqual([]);
+      // The board was solved in between, and is not any more.
+      await check();
+    },
+  );
+
+  it.each(endings)(
+    "is scrolled to for the last cell that was revealed only where the host leaves it: $name",
+    async ({ value, banner, scrolls: moves }) => {
+      const givens = easy4.solution.map((hands, row) =>
+        hands.map((hand, col) => (row === 3 && col === 3 ? null : hand)),
+      );
+      const scrolled = scrolls();
+      const { user, container } = setup(
+        { ...easy4, puzzle: { ...easy4.puzzle, givens } },
+        { engine: { hint: () => Promise.resolve({ kind: "stuck" }) }, ...wish(value) },
+      );
+      await user.click(button("Hint"));
+      const reveal = await screen.findByRole("button", { name: "Reveal the cell" });
+      scrolled();
+      await user.click(reveal);
+      expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
+      expect(banners()).toBe(banner ? 1 : 0);
+      // The focus goes back to the button that asked for the hint, which stays in view.
+      expect(button("Hint")).toHaveFocus();
+      expect(scrolled().includes("guchopa-outcome")).toBe(moves);
+    },
+  );
+});
+
 describe("undo, redo and reset", () => {
   it("enables its buttons only when there is something to do", async () => {
     const { user } = setup();

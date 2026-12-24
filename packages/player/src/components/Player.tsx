@@ -132,6 +132,20 @@ export interface PlayerProps {
    */
   celebrate?: boolean | undefined;
   /**
+   * How much the player does under the controls to say that the board is
+   * solved: with `scroll` (default) the completion banner appears there, and
+   * the page scrolls just far enough to show it, `show` has the banner and
+   * leaves the page where it is, and `none` has neither. This is for a host
+   * that shows the result of a game itself, from `onSolved`. The board is
+   * marked as solved, assistive technology hears of it and `onSolved` is
+   * called in every case, and `celebrate` is a choice of its own.
+   *
+   * It may change at any time. On a solved board the banner comes and goes
+   * with it, but the page does not scroll: it does so only when the board
+   * becomes solved.
+   */
+  completionBanner?: "scroll" | "show" | "none" | undefined;
+  /**
    * Called with every action that is sent to the game, in their order: the
    * input of the person, and what the player sends on its own, which is the
    * check in place of a hint when entries are wrong and the count of a hint
@@ -260,6 +274,7 @@ function Game({
   onAutoCandidatesChange,
   onSolved,
   celebrate,
+  completionBanner = "scroll",
   onAction,
   onHintRequest,
   symbols = handSymbols,
@@ -435,6 +450,8 @@ function Game({
   // the answer to a press of a button or a key, but there not so far that
   // what has the focus, such as the selected cell, goes out of view. This
   // comes after the effects above, which can give the focus back to a cell.
+  // Where the host wants no scrolling to the banner, `outcome` is empty on a
+  // solved board.
   const reported = useRef(solved);
   useEffect(() => {
     if (solved && !reported.current) {
@@ -838,10 +855,16 @@ function Game({
       />
       {/*
         The banner has the place of the line that reports a check, under the
-        controls: nothing above it moves when the board becomes solved.
+        controls: nothing above it moves when the board becomes solved. Without
+        the ref nothing scrolls here: neither the end of the game nor a notice,
+        such as the one about the last cell when it was revealed, which a
+        solved board does not show.
       */}
-      <div ref={outcome} className="guchopa-outcome">
-        {solved && (
+      <div
+        ref={solved && completionBanner !== "scroll" ? null : outcome}
+        className="guchopa-outcome"
+      >
+        {solved && completionBanner !== "none" && (
           <CompletionBanner
             messages={messages}
             assists={offersCheck ? state.assists : undefined}
