@@ -140,18 +140,21 @@ keyboard stays where the next step is. A request that is cancelled from the form
 focus on the button that sends the form, and the form announces that a puzzle is being generated
 when that takes more than a moment.
 
-| Property         | Type                              | Meaning                                                                                                                                                                    |
-| ---------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine`         | `Engine`                          | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                                          |
-| `initialRequest` | `GenerateRequest` \| `null`       | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                                      |
-| `onGenerated`    | `(request, result) => void`       | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.                |
-| `onCleared`      | `() => void`                      | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                                   |
-| `onRetry`        | `() => void`                      | Optional. "Try again" was pressed: the engine could not say what it offers, or took too long. The app asks again right after the call; a host starts its engine anew here. |
-| `hintPlacement`  | `"below"` \| `"beside"`           | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                                    |
-| `symbols`        | `SymbolSet`                       | Optional. As for `Player`.                                                                                                                                                 |
-| `messages`       | `Messages`                        | Optional. As for `Player`; the strings of the form are under `app`.                                                                                                        |
-| `theme`          | `"auto"` \| `"light"` \| `"dark"` | Optional. As for `Player`.                                                                                                                                                 |
-| `className`      | `string`                          | Optional. An additional class for the outer element.                                                                                                                       |
+| Property           | Type                               | Meaning                                                                                                                                                                    |
+| ------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`           | `Engine`                           | Where the puzzles and the hints come from. Keep it stable; give the app a new `key` to change it.                                                                          |
+| `initialRequest`   | `GenerateRequest` \| `null`        | Optional. A request to generate instead of showing the form, for example from a link. Read once, at mount; see below.                                                      |
+| `onGenerated`      | `(request, result) => void`        | Optional. A puzzle is on show. The request is the one that the engine answered and holds the seed that was used, so the same request gives the same puzzle.                |
+| `onCleared`        | `() => void`                       | Optional. The app went back to its form: "New puzzle" was pressed, or the initial request was cancelled.                                                                   |
+| `onRetry`          | `() => void`                       | Optional. "Try again" was pressed: the engine could not say what it offers, or took too long. The app asks again right after the call; a host starts its engine anew here. |
+| `onSolved`         | `(result) => void`                 | Optional. As for `Player`.                                                                                                                                                 |
+| `celebrate`        | `boolean`                          | Optional. As for `Player`.                                                                                                                                                 |
+| `completionBanner` | `"scroll"` \| `"show"` \| `"none"` | Optional. As for `Player`.                                                                                                                                                 |
+| `hintPlacement`    | `"below"` \| `"beside"`            | Optional. Where the hint panel of the player goes; see [Hints](#hints).                                                                                                    |
+| `symbols`          | `SymbolSet`                        | Optional. As for `Player`.                                                                                                                                                 |
+| `messages`         | `Messages`                         | Optional. As for `Player`; the strings of the form are under `app`.                                                                                                        |
+| `theme`            | `"auto"` \| `"light"` \| `"dark"`  | Optional. As for `Player`.                                                                                                                                                 |
+| `className`        | `string`                           | Optional. An additional class for the outer element.                                                                                                                       |
 
 An initial request is generated as soon as the engine has said what it offers, and it is held to
 that list like the form: where the engine does not offer its game, its size, its style or its
@@ -202,31 +205,40 @@ The completion banner appears under the controls, in the place of the line that 
 so the board and the buttons stay where they are when the last cell is filled. Both lie in the element
 of the class `guchopa-outcome` under the controls. Where the window ends above that place, the page
 scrolls just far enough to show the banner, and the line whenever it has something new to say; for
-the line it never scrolls so far that the cell or the button that has the focus goes out of view. The
-player scrolls at once, also on a page that asks for smooth scrolling.
+the line it never scrolls so far that the cell or the button that has the focus goes out of view,
+unless the player stands in a shadow tree, where it does not learn what has the focus. The page
+scrolls to both at once, and so it does to make room for a hint, also where it asks for smooth
+scrolling. To a cell that is reached with the arrow keys the browser scrolls, in the way the page asks
+for. For a host that wants the page to stay where it is when the board becomes solved, the property
+`completionBanner` takes away the scroll to the banner (`show`), or the banner as well (`none`);
+without the banner the line keeps its room, so an entry that solves the board does not make the
+player lower. A hint that closes because it has solved the board still does, and so does a message
+of two lines that goes away with the last entry.
 
 ### Properties of `Player`
 
-| Property                 | Type                              | Meaning                                                                                                                                                              |
-| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `puzzle`                 | `Puzzle`                          | The puzzle to play.                                                                                                                                                  |
-| `solution`               | `Hand[][]`                        | Its unique solution, used for the check and to detect completion.                                                                                                    |
-| `difficulty`             | `Difficulty`                      | Optional. Shown as a badge above the board.                                                                                                                          |
-| `engine`                 | `Pick<Engine, "hint">`            | Optional. Where hints come from; adds the Hint button.                                                                                                               |
-| `assist`                 | `"hint"` \| `"check"` \| `"none"` | Optional. The buttons for help: `hint` (default) for Check and Hint, `check` for Check alone, `none` for neither; see [Hints](#hints).                               |
-| `hintPlacement`          | `"below"` \| `"beside"`           | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                            |
-| `onNewPuzzle`            | `() => void`                      | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it. |
-| `howToPlay`              | `boolean`                         | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                           |
-| `autoCandidates`         | `boolean`                         | Optional. Three-hand game only: whether a game starts with [automatic candidates](#notes-and-automatic-candidates). Default: `false`. Read when a game starts.       |
-| `onAutoCandidatesChange` | `(on) => void`                    | Optional. The switch of the automatic candidates was used, for a host that keeps the choice from one puzzle to the next.                                             |
-| `onSolved`               | `(result) => void`                | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                       |
-| `onAction`               | `(action) => void`                | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                             |
-| `onHintRequest`          | `() => void`                      | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                              |
-| `symbols`                | `SymbolSet`                       | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                       |
-| `messages`               | `Messages`                        | Optional. Every string of the user interface; `defaultMessages` is English. See [Languages](#languages).                                                             |
-| `ruleFeedback`           | `"live"` \| `"check"`             | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                         |
-| `theme`                  | `"auto"` \| `"light"` \| `"dark"` | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                  |
-| `className`              | `string`                          | Optional. An additional class for the outer element.                                                                                                                 |
+| Property                 | Type                               | Meaning                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `puzzle`                 | `Puzzle`                           | The puzzle to play.                                                                                                                                                                                                                                                                                                                                                                         |
+| `solution`               | `Hand[][]`                         | Its unique solution, used for the check and to detect completion.                                                                                                                                                                                                                                                                                                                           |
+| `difficulty`             | `Difficulty`                       | Optional. Shown as a badge above the board.                                                                                                                                                                                                                                                                                                                                                 |
+| `engine`                 | `Pick<Engine, "hint">`             | Optional. Where hints come from; adds the Hint button.                                                                                                                                                                                                                                                                                                                                      |
+| `assist`                 | `"hint"` \| `"check"` \| `"none"`  | Optional. The buttons for help: `hint` (default) for Check and Hint, `check` for Check alone, `none` for neither; see [Hints](#hints).                                                                                                                                                                                                                                                      |
+| `hintPlacement`          | `"below"` \| `"beside"`            | Optional. Where the hint panel goes; see [Hints](#hints).                                                                                                                                                                                                                                                                                                                                   |
+| `onNewPuzzle`            | `() => void`                       | Optional. Adds a "New puzzle" button above the board and to the completion banner. While a game is in progress, the button above the board asks before it leaves it.                                                                                                                                                                                                                        |
+| `howToPlay`              | `boolean`                          | Optional. `false` removes the "?" button above the board; see [How to play](#how-to-play).                                                                                                                                                                                                                                                                                                  |
+| `autoCandidates`         | `boolean`                          | Optional. Three-hand game only: whether a game starts with [automatic candidates](#notes-and-automatic-candidates). Default: `false`. Read when a game starts.                                                                                                                                                                                                                              |
+| `onAutoCandidatesChange` | `(on) => void`                     | Optional. The switch of the automatic candidates was used, for a host that keeps the choice from one puzzle to the next.                                                                                                                                                                                                                                                                    |
+| `onSolved`               | `(result) => void`                 | Optional. Called each time the board becomes solved, with the number of checks and hints used.                                                                                                                                                                                                                                                                                              |
+| `celebrate`              | `boolean`                          | Optional. `false` keeps the hands of a solved board from hopping, for a host that celebrates in its own way, from `onSolved`. Default: `true`.                                                                                                                                                                                                                                              |
+| `completionBanner`       | `"scroll"` \| `"show"` \| `"none"` | Optional. What the player does under the controls when the board becomes solved: `scroll` (default) shows the completion banner and scrolls the page to it, `show` shows the banner and does not scroll to it, `none` does neither. For a host that shows the result of a game itself, from `onSolved`. In every case the board is marked and announced as solved and `onSolved` is called. |
+| `onAction`               | `(action) => void`                 | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                                                                                                                                                                                                                                                    |
+| `onHintRequest`          | `() => void`                       | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                                                                                                                                                                                                                                                     |
+| `symbols`                | `SymbolSet`                        | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                                                                                                                                                                                                                                              |
+| `messages`               | `Messages`                         | Optional. Every string of the user interface; `defaultMessages` is English. See [Languages](#languages).                                                                                                                                                                                                                                                                                    |
+| `ruleFeedback`           | `"live"` \| `"check"`              | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                                                                                                                                                                                                                                                |
+| `theme`                  | `"auto"` \| `"light"` \| `"dark"`  | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                                                                                                                                                                                                                                         |
+| `className`              | `string`                           | Optional. An additional class for the outer element.                                                                                                                                                                                                                                                                                                                                        |
 
 ### Input
 
@@ -239,7 +251,17 @@ it is taken back. A button that would do nothing, because no cell is selected or
 cell is given, is disabled. Its description tells assistive technology why, and pressing it writes
 the reason under the buttons.
 
-The keyboard works while the focus is inside the player, so several players can share a page.
+The keyboard works while the focus is inside the player, so several players can share a page. In a
+`<dialog>` of the host, the Escape key closes the dialog only when no hint is open and nothing is
+selected. Code of the host that listens for keys itself, as that of a dialog made of other elements
+does, hears every Escape. The player calls `preventDefault` on an Escape that closes its hint or
+takes its selection away. A listener of the host sees that mark when it runs after the player: a
+handler that React calls for an element around the player (`onKeyDown`), or a listener on the
+document or on the window while the event bubbles. A listener of the capture phase, and one that
+`addEventListener` puts on an element inside the root of React, hear the key before the player
+does. An Escape that closes a dialog of the player itself (the rules, or a question before a reset
+or before leaving a game) is left to the browser and is not prevented, so a host that closes on
+Escape also looks whether the key comes from a `<dialog>` inside the player.
 
 | Key                                 | Action                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -390,10 +412,40 @@ and never shrinks with a shorter one: it keeps the largest height that a frame o
 far, so Back and Next do not wander under the finger, and gives it up when the hint closes.
 
 Where the player lies in an element of the host that scrolls by itself, all of this holds for that
-element instead of the window. A bar of the host that lies over the page, such as a header with
-`position: sticky`, would cover a part of the board or of the panel: give the element that scrolls
-(for the window that is `html`) the height of the bar as its `scroll-padding`, and the player leaves
-it free.
+element instead of the window, as long as the element fits into the window. It can also lie beyond an
+open shadow root. In an element that is too low for the board and a few lines of text, the panel may
+be as high as the window would leave it, up to the height of the element, which then scrolls to a
+longer frame. In an element that starts at its end, such as the messages of a chat in a
+`flex-direction: column-reverse`, the board stays where it is only in a browser that anchors what is
+in view while the content grows, and not when the window changes its size while a hint is open.
+
+One case is known in which the board still moves once while a long hint is read: a box at or around
+the player that hides what sticks out of it (`overflow: hidden`, or `overflow-x: hidden` on the
+page) and has a few pixels of its own to scroll, on a phone, where the page ends soon under the
+player.
+
+A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
+part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the
+height of the bar as its `scroll-padding`, and the player leaves it free, as long as the board and a
+few lines of text fit beside it. The value counts where the browser reports it as a length or as a
+plain percentage. An expression that keeps a percentage, such as `calc(2% + 45px)` or
+`max(56px, 8%)`, does not count, and neither does a padding of half of the element or more, which is
+no bar.
+
+A dialog that stands in the middle of the window gets higher with the panel, and the board moves up
+by half of that, whatever the player does. Let such a dialog scroll by itself (`overflow-y: auto` with
+a `max-height`, which a `<dialog>` that is opened with `showModal()` has from the browser), so that
+no part of the player is out of reach in a low window. In a dialog that does not scroll, or in an
+element that cuts off what is too much, a window that is too low for the board and a few lines of text
+holds the panel to these few lines, so that its buttons can be reached. That is all the player can
+do there. A dialog that does not scroll and does not stand in the middle of the window, such as one
+that hangs from the top, can lose the buttons of a long hint under the edge of the window, also in a
+window of an ordinary height, and a finger then has no way to close the hint: such a dialog has to
+scroll by itself.
+
+A column with `position: sticky` around the player has to fit into the window together with a hint, or
+to scroll by itself (`overflow-y: auto` with a `max-height`). A column that is higher goes along with
+the page, and the buttons of a hint come into view only where the column ends.
 
 With `hintPlacement="beside"` the panel lies next to the board instead where the window is at least
 80rem wide, so a large board and its explanation are visible together. Beside the board the panel is
@@ -447,8 +499,8 @@ are one step for undo; a host that wants to know when an action came notes the t
 else: the hints that were shown, once per board, and the cells that were revealed.
 
 The host hears nothing from a player that is unmounted or hidden by an `<Activity>`, which gives up
-a hint that the engine still works on. An error that one of the two functions throws is reported
-like an uncaught one, and the game goes on.
+a hint that the engine still works on. An error that `onAction`, `onHintRequest` or `onSolved`
+throws is reported like an uncaught one, and the game goes on.
 
 ### Languages
 
@@ -526,6 +578,30 @@ the number of cells on a side of the board. With three hands the palette stands 
 96 pixels high, so a host that fits the board to the height of the window gives it a smaller
 `--guchopa-board-max` there, as the web app of this repository does, and lets a board of few cells get
 smaller than one of many.
+
+A board fills the width that it is given, between its smallest and its largest cells. Where not even
+the smallest cells fit, the board scrolls sideways inside its frame, the element of the class
+`guchopa-board-frame`, and the page around it does not move. The generator of this project makes
+boards of up to 12 by 12 cells, which can do that on a phone. What a host has to know about it:
+
+- **When it scrolls.** The least width of a board is that of its cells at `--guchopa-cell-min` with a
+  `--guchopa-gap` between two of them. With the defaults that is 17.25rem for 10 by 10 cells and
+  20.75rem for 12 by 12, and the cells are 24 pixels wide then, which is small for a finger. With a
+  `--guchopa-cell-min` of `2rem`, as in the web app of this repository, it is 22.25rem and 26.75rem.
+- **`--guchopa-board-max` comes first.** A board never gets wider than that, and its cells get smaller
+  than `--guchopa-cell-min` for it. A host that takes this width from the height of the window gives a
+  larger board more room, by its `data-size`.
+- **What the player does.** It scrolls the frame to the cells that a hint marks, with every frame of the
+  hint, and to the wrong entries that a check finds, also where the check takes the place of a hint. When
+  the wrong entries are too far apart to be in view together, one of them is. To a cell that is reached
+  with the arrow keys the browser scrolls the frame, as it does the page. A swipe across the board
+  scrolls it and enters nothing. A `Board` on its own scrolls to a new `highlight`, and to the entries of
+  a new `flagged` list on the same `cells`.
+- **What is left to the host.** A swipe over the board belongs to its frame, so a host does not give it
+  a meaning of its own, such as the way to the next puzzle. `overscroll-behavior-x: contain` on the
+  frame keeps a swipe that reaches the end of the board from going back in the history of the browser.
+  The frame has no mark at the edge where the board goes on. A host can let it reach over the margins
+  of its page to the edge of the window, as the web app does, which cuts a cell off there.
 
 The colours have a light and a dark palette. The dark one applies when the system prefers a dark
 colour scheme, or always with `theme="dark"`; `theme="light"` keeps the light one. Animations run

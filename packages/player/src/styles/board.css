@@ -1,12 +1,15 @@
 @layer guchopa {
   /*
    * The frame scrolls sideways when a board does not fit even with the
-   * smallest cells; otherwise it is invisible.
+   * smallest cells; otherwise it is invisible. Columns count from the left,
+   * also on a page that is written from right to left, so a board that scrolls
+   * starts with its first ones there as well.
    */
   .guchopa-player.guchopa-board-frame,
   .guchopa-player .guchopa-board-frame {
     max-width: 100%;
     overflow-x: auto;
+    direction: ltr;
   }
 
   /*
@@ -23,8 +26,6 @@
     position: relative;
     width: fit-content;
     margin-inline: auto;
-    /* Columns count from the left, also on a page that is written from right to left. */
-    direction: ltr;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;

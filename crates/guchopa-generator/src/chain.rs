@@ -404,6 +404,11 @@ impl SwitchChain {
 /// `sampler_stats` of this crate repeats them, and the README of the crate
 /// has their numbers.
 ///
+/// It is part of what a seed means for the two-hand puzzles of 10x10 and
+/// 12x12, together with the start of the chain, its moves and the order of
+/// the draws of a proposal. A change to any of them needs a new
+/// [`GENERATOR_VERSION`](crate::GENERATOR_VERSION).
+///
 /// # Two hands
 ///
 /// On the boards that are few enough to list, the distribution of the

@@ -103,7 +103,10 @@ describe("a request with something else in the place of an object", () => {
       it.each(Object.entries(others))(
         `is refused by ${method}: ${place === "" ? "the request" : place} is %s`,
         (_what, by) => {
-          const words = place === "" ? "an object with the field" : `${place} is no plain object`;
+          const words =
+            place === ""
+              ? "is a plain object, without a toJSON, with the field"
+              : `${place} is no plain object`;
           expectRefusal(thrownBy(method, exchanged(params, path, by)), words);
         },
       );

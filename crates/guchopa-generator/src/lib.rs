@@ -32,6 +32,11 @@ use capability::capability;
 /// number stays the same. It grows by one with every change that makes a
 /// seed give a different puzzle, in either game. It stays when a request
 /// that was refused before gets a puzzle.
+///
+/// What a seed means at a size includes how its full boards are drawn. For
+/// the boards of 10x10 and 12x12 that is the chain of [`sample_solution`]:
+/// the board it starts from, its moves, the order of the draws of a proposal
+/// and the number of its proposals.
 pub const GENERATOR_VERSION: u32 = 3;
 
 /// The largest number of attempts that [`generate`] makes at a puzzle of a
@@ -60,12 +65,12 @@ pub const MAX_WHAT_IF_STEPS: u32 = 3;
 /// style, in ascending order: the sizes of the [capability
 /// table](capabilities).
 ///
-/// These are 4, 6 and 8 for the two-hand game and 6 and 9 for the
+/// These are 4, 6, 8, 10 and 12 for the two-hand game and 6 and 9 for the
 /// three-hand game. [`sample_solution`], [`reduce`] and [`reduce_within`]
 /// also work for larger boards of both games.
 pub const fn supported_sizes(rules: Rules) -> &'static [u8] {
     match rules.hands {
-        Hands::Two => &[4, 6, 8],
+        Hands::Two => &[4, 6, 8, 10, 12],
         Hands::Three => &[6, 9],
     }
 }
@@ -468,7 +473,13 @@ mod tests {
         let mut seen = [false; 5];
         for entry in capabilities() {
             let params = asked(entry, None);
-            let seeds = if entry.size >= 8 { 2 } else { 12 };
+            // The larger the board, the longer an attempt takes, above all
+            // without optimisation.
+            let seeds = match entry.size {
+                0..=6 => 12,
+                7..=9 => 2,
+                _ => 1,
+            };
             for seed in 0..seeds {
                 let generated = generate_seeded(seed, &params).unwrap();
                 check(&generated, &params, &format!("{entry:?}, seed {seed}"));
@@ -723,7 +734,7 @@ mod tests {
 
     #[test]
     fn what_the_table_does_not_list_is_refused_before_a_number_is_drawn() {
-        assert_eq!(supported_sizes(TWO), [4, 6, 8]);
+        assert_eq!(supported_sizes(TWO), [4, 6, 8, 10, 12]);
         assert_eq!(supported_sizes(THREE), [6, 9]);
         let difficulties = Difficulty::ALL.map(Some).into_iter().chain([None]);
         let mut refused = 0;
@@ -837,14 +848,14 @@ mod tests {
     fn large_boards_are_refused_although_they_are_sampled() {
         for &size in sampled_sizes(TWO) {
             let generated = generate_seeded(1, &GeneratorParams::new(TWO, size));
-            assert_eq!(generated.is_ok(), size <= 8, "{size}");
-            assert_eq!(supported_sizes(TWO).contains(&size), size <= 8);
+            assert_eq!(generated.is_ok(), size <= 12, "{size}");
+            assert_eq!(supported_sizes(TWO).contains(&size), size <= 12);
         }
         assert_eq!(
-            generate_seeded(1, &GeneratorParams::new(TWO, 10)),
+            generate_seeded(1, &GeneratorParams::new(TWO, 14)),
             Err(GenerateError::Unsupported {
                 rules: TWO,
-                size: 10,
+                size: 14,
                 style: Style::Mixed,
                 difficulty: None,
             })
@@ -878,8 +889,8 @@ mod tests {
         // The message names the request as far as the first part that is
         // not offered.
         assert_eq!(
-            unsupported(TWO, 10, Style::Classic, Some(Difficulty::Easy)),
-            "puzzles of size 10 with 2 hands are not offered"
+            unsupported(TWO, 14, Style::Classic, Some(Difficulty::Easy)),
+            "puzzles of size 14 with 2 hands are not offered"
         );
         assert_eq!(
             unsupported(THREE, 12, Style::Mixed, None),

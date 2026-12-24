@@ -50,8 +50,8 @@ struct GenerateArgs {
     #[arg(long, value_enum, default_value_t = HandsArg::Two)]
     hands: HandsArg,
 
-    /// Number of rows and columns of the board: 4, 6 or 8 with two hands, 6
-    /// or 9 with three
+    /// Number of rows and columns of the board: 4, 6, 8, 10 or 12 with two
+    /// hands, 6 or 9 with three
     #[arg(long, value_name = "N")]
     size: u8,
 
@@ -564,7 +564,11 @@ offered:
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)";
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+  size 10: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+  size 12: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)";
 
     /// What it offers with three.
     const OFFERED_WITH_THREE_HANDS: &str = "\
@@ -605,8 +609,8 @@ sign-heavy (easy, medium, hard, expert); classic (easy, hard, expert)";
             CliError::Generate(hands, error).to_string()
         };
         assert_eq!(
-            unsupported(Hands::Two, 10),
-            format!("puzzles of size 10 with 2 hands are not offered\n{OFFERED}")
+            unsupported(Hands::Two, 14),
+            format!("puzzles of size 14 with 2 hands are not offered\n{OFFERED}")
         );
         assert_eq!(
             unsupported(Hands::Three, 12),

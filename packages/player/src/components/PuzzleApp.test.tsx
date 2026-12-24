@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type {
   Engine,
@@ -126,6 +126,21 @@ function seedField(): HTMLInputElement {
   return screen.getByRole("textbox", { name: "Seed" });
 }
 
+/** Solves the 4x4 fixture by clicks alone; `beforeEntry` runs before every cell that it fills. */
+async function solveEasy4(user: UserEvent, beforeEntry: () => void = () => undefined) {
+  const { puzzle, solution } = fixtures.easy4;
+  for (const [row, hands] of solution.entries()) {
+    for (const [col, hand] of hands.entries()) {
+      if (puzzle.givens[row]?.[col] !== null) continue;
+      beforeEntry();
+      const name = new RegExp(`^Row ${row + 1}, column ${col + 1},`);
+      const cell = screen.getByRole("gridcell", { name });
+      // The first click puts rock into the cell and the second one paper.
+      for (let clicks = 0; clicks <= hand; clicks++) await user.click(cell);
+    }
+  }
+}
+
 describe("the form", () => {
   it("is built from what the engine offers", async () => {
     setup();
@@ -146,6 +161,27 @@ describe("the form", () => {
       "Optional. The same seed and settings always give the same puzzle.",
     );
     expect(screen.queryByRole("grid")).toBeNull();
+  });
+
+  it("moves the chips of the sizes together only where there are many", async () => {
+    const dense = () =>
+      ["Size", "Clues", "Difficulty"].filter((name) =>
+        screen.getByRole("group", { name }).hasAttribute("data-dense"),
+      );
+    const sized = (...sizes: number[]): GameInfo => ({
+      rules: { hands: 2 },
+      sizes: sizes.map((size) => ({ size, styles: [{ style: "mixed", difficulties: ["easy"] }] })),
+    });
+    const few = setup({ engine: offering(sized(4, 6, 8)) });
+    await form();
+    expect(dense()).toEqual([]);
+    few.unmount();
+
+    setup({ engine: offering(sized(4, 6, 8, 10, 12)) });
+    await form();
+    expect(dense()).toEqual(["Size"]);
+    // They look closer together, and are named as before.
+    expect(choices("Size")).toEqual(["4 × 4", "6 × 6", "8 × 8", "10 × 10", "12 × 12"]);
   });
 
   it("asks the engine once what it offers", async () => {
@@ -714,6 +750,63 @@ describe("generating", () => {
     await user.click(button("Hint"));
     const panel = await screen.findByRole("region", { name: "Hint" });
     expect(panel).toHaveTextContent("Pair");
+  });
+
+  it("tells the host when the puzzle is solved, and leaves the celebration to it if asked to", async () => {
+    const onSolved = vi.fn<NonNullable<PuzzleAppProps["onSolved"]>>();
+    const { user, container } = setup({ onSolved, celebrate: false });
+    await form();
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    await solveEasy4(user, () => {
+      expect(onSolved).not.toHaveBeenCalled();
+    });
+    expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
+    const board = container.querySelector(".guchopa-board");
+    expect(board).toHaveAttribute("data-solved");
+    expect(board).not.toHaveAttribute("data-celebrating");
+  });
+
+  it("leaves the end of a game to the host, and its own way to the next puzzle stays", async () => {
+    const { user, container, onCleared } = setup({ completionBanner: "none" });
+    await form();
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    await solveEasy4(user);
+    expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
+    expect(container.querySelector(".guchopa-banner")).toBeNull();
+    expect(screen.queryByText("Solved!")).toBeNull();
+    // The only button for a new puzzle is the one above the board.
+    const offer = button("New puzzle");
+    expect(offer.closest(".guchopa-header")).not.toBeNull();
+    expect(onCleared).not.toHaveBeenCalled();
+    await user.click(offer);
+    await form();
+    expect(onCleared).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "left out", props: {}, scrolled: ["guchopa-outcome"] },
+    { name: "show", props: { completionBanner: "show" }, scrolled: [] },
+  ] as const)("shows the banner and scrolls to it as the player does: $name", async (ending) => {
+    const { user, container } = setup(ending.props);
+    await form();
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => {
+      scroll.mockRestore();
+    });
+    await solveEasy4(user);
+    expect(container.querySelectorAll(".guchopa-banner")).toHaveLength(1);
+    expect(scroll.mock.instances.map((element) => (element as Element).className)).toEqual(
+      ending.scrolled,
+    );
   });
 
   it("moves the focus to the app when the form gives way to the player", async () => {

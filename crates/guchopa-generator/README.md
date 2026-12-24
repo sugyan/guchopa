@@ -76,15 +76,17 @@ assert_eq!(generated.stats.attempts, 3);
 
 ## What is offered
 
-`generate` serves the two-hand game on boards of size 4, 6 and 8 and the three-hand game on
-boards of size 6 and 9. For each size and style it offers the difficulties of this table, and a
+`generate` serves the two-hand game on boards of size 4, 6, 8, 10 and 12 and the three-hand game
+on boards of size 6 and 9. For each size and style it offers the difficulties of this table, and a
 request without a difficulty wherever the table has a line:
 
 | Game | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|---|
 | two hands | 4 | easy, medium, expert | easy, medium, expert | easy |
 | two hands | 6 | easy to master | easy to master | easy, medium |
-| two hands | 8 | easy to master | easy to master | easy, medium |
+| two hands | 8 | easy to master | easy to master | easy, medium, expert |
+| two hands | 10 | easy to master | easy to master | easy to master |
+| two hands | 12 | easy to master | easy to master | easy to master |
 | three hands | 6 | easy to expert | easy to expert | easy |
 | three hands | 9 | easy to expert | easy to expert | easy, hard, expert |
 
@@ -96,19 +98,22 @@ logic solver, but not made. And its boards of 12x12 come from a chain that is no
 every board, so no puzzles are made of them. Without a sign no puzzle of this game is medium,
 because every technique of that tier looks through one.
 
+The two-hand boards of 10x10 and 12x12 come from such a chain as well. They are *randomised, not
+proven uniform*: every one of them keeps the rules, and every puzzle has one solution and its rating
+like any other, but it is not proven that the chain reaches every board, nor that it draws all of
+them equally often. [Full boards](#full-boards) tells what is known about it. The boards of 14x14
+and 16x16 are drawn in the same way, and no puzzles are made of them.
+
 The steps behind `generate` reach further than the table. `sample_solution`, `reduce` and
 `reduce_within` work for every size of the three-hand game and for the two-hand game up to 16x16.
 
-The table is a decision with a rule behind it. A difficulty is listed for a size and a style when at
-least five in a hundred attempts under that cap are rated with it and a puzzle of it does not take
-too long on average. The time of a puzzle is the mean time of an attempt divided by the share of the
-attempts that reach the difficulty. It depends on the machine, so the limit on it has a margin:
-
-- With two hands a puzzle takes at most 50 milliseconds. Below 40 milliseconds a difficulty is
-  listed, above 60 it is not, and in between the table decides.
-- With three hands it takes at most 400 milliseconds, which is about one second in a browser. Below
-  320 milliseconds a difficulty is listed, above 480 it is not, and in between it is listed when
-  at least ten in a hundred attempts reach it.
+The table is a decision with a rule behind it, the same one in both games. A difficulty is listed
+for a size and a style when at least five in a hundred attempts under that cap are rated with it and
+a puzzle of it takes at most 400 milliseconds on average, which is about one second in a browser.
+The time of a puzzle is the mean time of an attempt divided by the share of the attempts that reach
+the difficulty. It depends on the machine, so the limit on it has a margin: below 320 milliseconds a
+difficulty is listed, above 480 it is not, and in between it is listed when at least ten in a
+hundred attempts reach it.
 
 The command `report yield --times` of `guchopa-analysis`, with `--hands 3` for the three-hand game,
 measures both numbers and names every line on which the rule and the table disagree; so far there is
@@ -121,16 +126,18 @@ The
 [record of the calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table)
 has the rule and the numbers of every line of the two-hand game.
 
-They are why some lists have a gap or stop early. No attempt at size 4 is rated hard, although
-some need a what-if, and a long what-if is found by one attempt in a hundred with many signs
-and by fewer otherwise. Without signs few puzzles need a technique above `medium` at all: one
-in seventy at size 6, and at size 8 one in thirteen needs a short what-if, so that finding an
-expert puzzle takes far longer than the rule allows.
+They are why some lists have a gap or stop early. No attempt at size 4 is rated hard, although some
+need a what-if, and a long what-if is found by one attempt in a hundred with many signs and by fewer
+otherwise. Without signs few puzzles of the small boards need a technique above `medium` at all: one
+in seventy at size 6. At size 8 one in thirteen is an expert puzzle, which is enough, and hard and
+master ones stay too rare. From size 10 on every difficulty is reached often enough in every style.
+The share alone decides all of these lists. No time comes near its limit: the slowest puzzles are
+the master ones of 12x12 with many signs, which take less than half of what the rule allows.
 
 The table says what can be asked for, not what a rating can be. A puzzle that is made without
 a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
 list lacks: about 1 in a hundred sign-heavy puzzles of size 4 and classic puzzles of size 6,
-about 1 in 600 mixed puzzles of size 4, and about 11 in a hundred classic puzzles of size 8. A
+about 1 in 600 mixed puzzles of size 4, and about 3 in a hundred classic puzzles of size 8. A
 program that shows the rating of a puzzle must not look it up in the list.
 
 ### The lists of three hands
@@ -171,8 +178,9 @@ stopped:
    Every valid board has the same chance in each try, so the boards that come out are exactly
    uniformly distributed. The number of tries grows fast with the board: about 14 at 4x4, 700
    at 6x6 and 144,000 at 8x8 with two hands, and 15,000 at 6x6 with three hands. The boards of
-   9x9 are exactly uniform as well, but drawn in another way, and those above 9x9, which
-   `generate` does not offer, in a third one: [Full boards](#full-boards) describes them.
+   9x9 are exactly uniform as well, but drawn in another way. Those above 9x9 are drawn in a
+   third one, by a chain of random moves, and are not proven to be uniform:
+   [Full boards](#full-boards) describes all three.
 2. **Every clue.** The board is given away completely: a hand in every cell and a sign on every
    edge. With three hands a sign says which hand wins, never just that the hands differ.
 3. **Removal under a cap.** `reduce_within` tries to take each clue away once, in a random
@@ -302,10 +310,18 @@ Nothing in an attempt is approximated or cut short to save time: every removal i
 described, and the measured times leave room. For the two-hand game, the
 [table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
 made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
-average there at 4x4 and 6x6. At 8x8 it took 7 to 19 milliseconds, of which 7 went into drawing the
-full board. A whole call of `generate` took less than 50 milliseconds on average for every request.
-The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
-longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mixed style.
+average there at 4x4 and 6x6. At 8x8 it took 7 to 17 milliseconds, of which 6 went into drawing the
+full board, at 10x10 it took 5 to 58 and at 12x12 12 to 146. The attempts under the cap `master` with
+many signs take longest: the solver is asked after every removal whether it still gets through, and
+where that takes a what-if, the answer takes it many times as long as elsewhere.
+
+A whole call of `generate` took 0.15 seconds or less on average for every request. The slowest are
+those for a puzzle of 12x12 with many signs that is a master puzzle or may have any difficulty. Such
+a call is nearly always one attempt. The next slowest is the one for an expert puzzle of 8x8 without
+signs, which takes thirteen attempts and 0.10 seconds. The longest attempt of the sample took 0.36
+seconds, and the longest calls 0.34, one for an expert puzzle of 8x8 without signs and one for a
+master puzzle of 10x10 with many. A seed can take longer still: in another sample, a master puzzle
+of 12x12 with many signs took 0.92 seconds.
 
 With three hands, the [table of times](../../docs/logic-solver-analysis.md#times-1) of that game was
 made on a machine that was as busy. An attempt under a cap that is offered took 2 to 5 milliseconds
@@ -327,12 +343,13 @@ seconds more, once: the squares of that size are counted then.
 | two hands | 10, 12, 14, 16 | chain of switch and cycle moves | randomised, not proven uniform |
 | three hands | 12 | chain of switch moves and trades | randomised, not proven uniform |
 
-`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with an exact method.
-Everything that decides which board the random numbers give is part of what a seed means: for the
-squares, on which the three-hand puzzles of 9x9 depend, the order of the choices and of the draws.
-No puzzle depends on the boards above 9x9 yet, because `generate` offers none of these sizes. Once
-it does, the same is true of the start of a chain, its moves, the order of its draws and the number
-of its proposals. A change to any of this then needs a new `GENERATOR_VERSION`.
+`sampled_sizes` lists all of these sizes and `exact_sizes` the ones with an exact method. Everything
+that decides which board the random numbers give is part of what a seed means. For the squares, on
+which the three-hand puzzles of 9x9 depend, that is the order of the choices and of the draws. For
+the chain, on which the two-hand puzzles of 10x10 and 12x12 depend, it is the start, the moves, the
+order of the draws of a proposal and the number of the proposals. A change to any of this needs a
+new `GENERATOR_VERSION`. No puzzle depends on the boards of 14x14 and 16x16 with two hands and of
+12x12 with three, because `generate` offers none of these sizes.
 
 ### Two hands
 
@@ -672,10 +689,12 @@ The same seed, the same parameters and the same `GENERATOR_VERSION` give the sam
 platform, natively and in WebAssembly. What a seed means is therefore made of everything that a
 puzzle comes out of, in either game: the draws of the full board, the order of the removal, the
 tests of the removal, and with them the techniques of the logic solver, their limits, the comfort
-condition and `MAX_WHAT_IF_STEPS`. A change that gives one seed another puzzle raises the version. A
-difficulty that the table did not list and lists now does not, with one exception: when it is the
-last one of a line of the three-hand game, it is the new cap of a request without a difficulty, and
-these puzzles change.
+condition and `MAX_WHAT_IF_STEPS`. For the two-hand boards of 10x10 and 12x12, the draws of the full
+board are those of the chain, so the board that it starts from, its moves, the order of its draws
+and the number of its proposals must stay as they are. A change that gives one seed another puzzle
+raises the version. A difficulty that the table did not list and lists now does not, with one
+exception: when it is the last one of a line of the three-hand game, it is the new cap of a request
+without a difficulty, and these puzzles change.
 
 - `GameRng::new(seed)` is ChaCha with 20 rounds. The seed fills the first eight bytes of the key
   in little-endian order and the rest of the key is zero.

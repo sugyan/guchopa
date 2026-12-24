@@ -54,6 +54,12 @@ export interface PuzzleAppProps {
    * host whose engine does not recover by itself starts it anew here.
    */
   onRetry?: (() => void) | undefined;
+  /** Called once each time the puzzle on show becomes solved; see `Player`. */
+  onSolved?: PlayerProps["onSolved"];
+  /** Whether the hands of a solved board hop; see `Player`. Default: `true`. */
+  celebrate?: PlayerProps["celebrate"];
+  /** What the player does under the controls of a solved board; see `Player`. Default: `scroll`. */
+  completionBanner?: PlayerProps["completionBanner"];
   /** Where the hint panel of the player goes; see `Player`. Default: `below`. */
   hintPlacement?: PlayerProps["hintPlacement"];
   /** How the hands are drawn and named. Default: `handSymbols`. */
@@ -180,6 +186,9 @@ export function PuzzleApp({
   onGenerated,
   onCleared,
   onRetry,
+  onSolved,
+  celebrate,
+  completionBanner,
   hintPlacement,
   symbols = handSymbols,
   messages = defaultMessages,
@@ -404,6 +413,9 @@ export function PuzzleApp({
           engine={engine}
           hintPlacement={hintPlacement}
           onNewPuzzle={newPuzzle}
+          onSolved={onSolved}
+          celebrate={celebrate}
+          completionBanner={completionBanner}
           autoCandidates={autoCandidates}
           onAutoCandidatesChange={setAutoCandidates}
           symbols={symbols}

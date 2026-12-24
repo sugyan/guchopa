@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { Activity, StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type { Engine, Hand, Hint } from "../engine/types.js";
 import { defaultMessages } from "../messages.js";
@@ -606,6 +606,108 @@ describe("messages and symbols", () => {
   });
 });
 
+describe("completionBanner", () => {
+  /** The 4x4 puzzle with every cell given but the last one, which a click fills with its hand. */
+  const lastCell: Fixture = {
+    ...easy4,
+    puzzle: {
+      ...easy4.puzzle,
+      givens: easy4.solution.map((row, r) =>
+        row.map((hand, c) => (r === 3 && c === 3 ? null : hand)),
+      ),
+    },
+  };
+
+  /** Such a player, with what the page has scrolled to since the last look, each by its class. */
+  function setupLastCell(
+    completionBanner: PlayerProps["completionBanner"],
+    props: Partial<PlayerProps> = {},
+  ) {
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => {
+      scroll.mockRestore();
+    });
+    const onSolved = vi.fn<(result: SolveResult) => void>();
+    const view = setup(lastCell, { completionBanner, onSolved, ...props });
+    return {
+      ...view,
+      onSolved,
+      change: (value: PlayerProps["completionBanner"]) => {
+        view.rerender(view.player({ completionBanner: value }));
+      },
+      scrolled: () =>
+        scroll.mock.instances.splice(0).map((element) => (element as Element).className),
+    };
+  }
+
+  function bannerIsThere(): boolean {
+    return screen.queryByText("Solved!") !== null;
+  }
+
+  it("comes and goes with the property on a solved board, and nothing scrolls", async () => {
+    const { user, onSolved, change, scrolled, container } = setupLastCell("none");
+    await user.click(cellAt(3, 3));
+    expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
+    expect(bannerIsThere()).toBe(false);
+    for (const value of ["show", "none", "scroll", "none", undefined, "show"] as const) {
+      change(value);
+      expect(bannerIsThere()).toBe(value !== "none");
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent(/^Puzzle solved\.$/);
+      // Without the banner the line has its room, and only what it says is hidden.
+      expect(status.classList.contains("guchopa-visually-hidden")).toBe(value !== "none");
+      expect(status.querySelectorAll(".guchopa-visually-hidden")).toHaveLength(
+        value === "none" ? 1 : 0,
+      );
+    }
+    expect(scrolled()).toEqual([]);
+    expect(onSolved).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes away when it was scrolled to and the host does without it after all", async () => {
+    const { user, onSolved, change, scrolled } = setupLastCell("scroll");
+    await user.click(cellAt(3, 3));
+    expect(bannerIsThere()).toBe(true);
+    expect(scrolled()).toEqual(["guchopa-outcome"]);
+    change("none");
+    expect(bannerIsThere()).toBe(false);
+    expect(scrolled()).toEqual([]);
+    expect(onSolved).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not scrolled to later for the line about a cell that was revealed", async () => {
+    const { engine, answer } = waiting();
+    const { user, change, scrolled } = setupLastCell("none", { engine });
+    await user.click(button("Hint"));
+    await answer({ kind: "stuck" });
+    await user.click(button("Reveal the cell"));
+    expect(handsOnShow(4)).toEqual(easy4.solution);
+    scrolled();
+    change("scroll");
+    expect(bannerIsThere()).toBe(true);
+    expect(scrolled()).toEqual([]);
+  });
+
+  it("is scrolled to by the value of the moment at which the board becomes solved", async () => {
+    const { user, onSolved, change, scrolled } = setupLastCell("none");
+    change("scroll");
+    await user.click(cellAt(3, 3));
+    expect(scrolled()).toEqual(["guchopa-outcome"]);
+    await user.click(button("Undo"));
+    change("show");
+    await user.click(button("Redo"));
+    expect(bannerIsThere()).toBe(true);
+    expect(scrolled()).toEqual([]);
+    await user.click(button("Undo"));
+    change(undefined);
+    await user.click(button("Redo"));
+    expect(scrolled()).toEqual(["guchopa-outcome"]);
+    expect(onSolved).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("a host", () => {
   it("is called by the functions that it passed last", async () => {
     const { engine, answer } = waiting();
@@ -718,4 +820,39 @@ describe("a host", () => {
     // The selection, the hand and the request.
     expect(reported.mock.calls).toEqual([[failure], [failure], [failure]]);
   });
+
+  it.each([
+    { name: "left out", props: {}, banner: true },
+    { name: "show", props: { completionBanner: "show" }, banner: true },
+    { name: "none", props: { completionBanner: "none" }, banner: false },
+  ] as const)(
+    "may fail to celebrate a solved board, which stays on the page: the banner $name",
+    async (ending) => {
+      const reported = vi.fn<(error: unknown) => void>();
+      vi.stubGlobal("reportError", reported);
+      const failure = new Error("no confetti");
+      const onSolved = vi.fn<(result: SolveResult) => void>(() => {
+        throw failure;
+      });
+      const { user, container } = setup(easy4, { onSolved, ...ending.props });
+      for (const [row, hands] of easy4.solution.entries()) {
+        for (const [col, hand] of hands.entries()) {
+          if (easy4.puzzle.givens[row]?.[col] !== null) continue;
+          await user.click(cellAt(row, col));
+          await user.keyboard(hand === 0 ? "r" : "p");
+        }
+      }
+      expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
+      expect(reported.mock.calls).toEqual([[failure]]);
+      // The mistake of the host took nothing from the page.
+      const board = container.querySelector(".guchopa-board");
+      expect(board).toHaveAttribute("data-solved");
+      expect(screen.queryAllByText("Solved!")).toHaveLength(ending.banner ? 1 : 0);
+      expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+      expect(handsOnShow(4)).toEqual(easy4.solution);
+      await user.click(button("Undo"));
+      expect(board).not.toHaveAttribute("data-solved");
+      expect(screen.queryByText("Solved!")).toBeNull();
+    },
+  );
 });

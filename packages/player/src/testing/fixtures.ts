@@ -207,7 +207,7 @@ const groupCount8: Fixture = {
   ),
 };
 
-/** The largest board the player is laid out for: 10x10. */
+/** A 10x10 puzzle, the largest board of the fixtures. */
 const easy10: Fixture = {
   name: "10x10 easy",
   difficulty: "easy",
