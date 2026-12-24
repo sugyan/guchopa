@@ -541,7 +541,13 @@ describe("completionBanner", () => {
     for (const value of ["show", "none", "scroll", "none", undefined, "show"] as const) {
       change(value);
       expect(bannerIsThere()).toBe(value !== "none");
-      expect(screen.getByRole("status")).toHaveTextContent(/^Puzzle solved\.$/);
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent(/^Puzzle solved\.$/);
+      // Without the banner the line has its room, and only what it says is hidden.
+      expect(status.classList.contains("guchopa-visually-hidden")).toBe(value !== "none");
+      expect(status.querySelectorAll(".guchopa-visually-hidden")).toHaveLength(
+        value === "none" ? 1 : 0,
+      );
     }
     expect(scrolled()).toEqual([]);
     expect(onSolved).toHaveBeenCalledTimes(1);

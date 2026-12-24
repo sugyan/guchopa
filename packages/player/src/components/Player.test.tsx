@@ -581,14 +581,36 @@ describe("the completion banner", () => {
         );
         // The rest is the same for every value.
         expect(board).toHaveAttribute("data-solved");
-        const status = screen.getByRole("status");
-        expect(status).toHaveTextContent(/^Puzzle solved\.$/);
-        expect(status).toHaveClass("guchopa-visually-hidden");
+        expect(screen.getByRole("status")).toHaveTextContent(/^Puzzle solved\.$/);
         expect(button("Check")).toHaveAttribute("aria-disabled", "true");
         expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 1, hints: 0 } }]]);
       },
     );
   });
+
+  it.each(endings)(
+    "is announced to assistive technology alone, by a line that keeps its room without it: $name",
+    async ({ value, banner }) => {
+      const { user } = setup(lastCellOf(easy4), wish(value));
+      const status = screen.getByRole("status");
+      expect(status).toHaveClass("guchopa-status", { exact: true });
+      await user.click(cellAt(3, 3));
+      expect(screen.getByRole("status")).toBe(status);
+      if (banner) {
+        // The banner has the room, and the line is hidden as a whole.
+        expect(status).toHaveClass("guchopa-status guchopa-visually-hidden", { exact: true });
+        expect(status.innerHTML).toBe("Puzzle solved.");
+      } else {
+        expect(status).toHaveClass("guchopa-status", { exact: true });
+        expect(status.innerHTML).toBe(
+          '<span class="guchopa-visually-hidden">Puzzle solved.</span>',
+        );
+      }
+      await user.click(button("Undo"));
+      expect(status).toHaveClass("guchopa-status", { exact: true });
+      expect(status).toBeEmptyDOMElement();
+    },
+  );
 
   it.each([
     { completionBanner: "scroll", celebrate: false, banner: 1 },

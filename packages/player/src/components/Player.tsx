@@ -301,6 +301,7 @@ function Game({
   const solved = state.status === "solved";
   /** The board is solved, and its host wants the page to stay where it is. */
   const keepsPlace = solved && completionBanner !== "scroll";
+  const showsBanner = solved && completionBanner !== "none";
 
   const offersCheck = assist !== "none";
   // A player that offers no hints is the same as one without an engine.
@@ -882,10 +883,13 @@ function Game({
       />
       {/*
         The banner has the place of the line that reports a check, under the
-        controls: nothing above it moves when the board becomes solved.
+        controls: nothing above it moves when the board becomes solved. Without
+        the banner the line keeps its height, with nothing in it to be seen: a
+        player that got lower would move the page where that is scrolled to its
+        end, and the board in a dialog in the middle of the window.
       */}
       <div ref={outcome} className="guchopa-outcome">
-        {solved && completionBanner !== "none" && (
+        {showsBanner && (
           <CompletionBanner
             messages={messages}
             assists={offersCheck ? state.assists : undefined}
@@ -893,12 +897,14 @@ function Game({
           />
         )}
         <p
-          className={classNames("guchopa-status", solved && "guchopa-visually-hidden")}
+          className={classNames("guchopa-status", showsBanner && "guchopa-visually-hidden")}
           role="status"
         >
-          {solved
-            ? messages.solvedAnnouncement
-            : notice !== null && <span key={notice.id}>{notice.text}</span>}
+          {showsBanner && messages.solvedAnnouncement}
+          {solved && !showsBanner && (
+            <span className="guchopa-visually-hidden">{messages.solvedAnnouncement}</span>
+          )}
+          {!solved && notice !== null && <span key={notice.id}>{notice.text}</span>}
         </p>
       </div>
       {resetting && (
