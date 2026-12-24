@@ -494,6 +494,25 @@ test.describe("the board of a game", { tag: LAYOUT }, () => {
       expect(await overflow(page)).toBe(0);
       expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
     });
+
+    test("starts with its first columns, also on a page written from right to left", async ({
+      page,
+    }) => {
+      for (const direction of ["ltr", "rtl"]) {
+        await page.addInitScript((dir) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.dir = dir;
+          });
+        }, direction);
+        await page.goto(`./?size=${largest}&seed=0`);
+        await expect(page.getByRole("grid")).toBeVisible();
+        const { scrolled, beyond } = await shownBoard(page);
+        expect(beyond.across).toBeGreaterThan(0);
+        expect(scrolled, direction).toBe(0);
+        await expect(cellAt(page, { row: 0, col: 0 })).toBeInViewport({ ratio: 1 });
+        expect(await overflow(page)).toBe(0);
+      }
+    });
   });
 });
 
