@@ -361,6 +361,18 @@ describe("marks", () => {
     rerender(<Board puzzle={easy4.puzzle} cells={easy4.solution} solved />);
     expect(board).toHaveAttribute("data-solved");
   });
+
+  it("celebrates in the completed state alone, unless it is told not to", () => {
+    const { puzzle, solution } = easy4;
+    const { container, rerender } = render(<Board puzzle={puzzle} cells={solution} />);
+    const board = container.querySelector(".guchopa-board");
+    expect(board).not.toHaveAttribute("data-celebrating");
+    rerender(<Board puzzle={puzzle} cells={solution} solved />);
+    expect(board).toHaveAttribute("data-celebrating");
+    rerender(<Board puzzle={puzzle} cells={solution} solved celebrate={false} />);
+    expect(board).toHaveAttribute("data-solved");
+    expect(board).not.toHaveAttribute("data-celebrating");
+  });
 });
 
 describe("highlight", () => {
