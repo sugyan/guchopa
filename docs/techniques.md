@@ -19,8 +19,8 @@ Each game has techniques of its own, and you can read the part about one without
   column. What is said about rocks holds for papers, if you swap the two everywhere. Left and right
   can be swapped, too.
 - *Three in a row* means three equal hands next to each other, in a row or in a column.
-- A row of a 4x4 board may hold each hand twice, one of a 6x6 board three times and one of an 8x8
-  board four times. A row is *full* of a hand when it holds it that often.
+- A row may hold each hand in half of its cells: twice on a 4x4 board, three times on a 6x6 board,
+  and so on up to six times on a 12x12 board. A row is *full* of a hand when it holds it that often.
 
 Every example is a board with a step below it. It is the first step that the solver, the program
 behind the hints, takes there. Most of these boards are almost empty, so that nothing distracts from
@@ -321,7 +321,7 @@ cells on each side. Columns 2 and 3 are not both rocks, or columns 2 to 4 would 
 So there is a paper in them. In the same way there is one in columns 5 and 6. That makes four. The
 cell in column 8 is a rock.
 
-You need this one on boards of 8x8. On smaller boards *last one* finds the same cells.
+You need this one on boards of 8x8 and larger. On smaller boards *last one* finds the same cells.
 
 ### 11. Balanced block (`balanced-block`)
 
@@ -391,9 +391,9 @@ paper? You follow what that forces, step by step, until something breaks. Then t
 paper. It is a rock. This is no guess. You do not hope that you were right; you prove that you
 would be wrong.
 
-On a board of 8x8 you may still find a row that gives something away here: it has more than three
-completions, and all of them agree on a cell. Nobody asks you to list that many. If you do it all
-the same, you need no "what if?" at this point.
+On a board of 8x8 or larger you may still find a row that gives something away here: it has more
+than three completions, and all of them agree on a cell. Nobody asks you to list that many. If you
+do it all the same, you need no "what if?" at this point.
 
 ```text
 +---------+
