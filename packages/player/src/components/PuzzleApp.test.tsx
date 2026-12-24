@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { StrictMode, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type {
   Engine,
@@ -124,6 +124,21 @@ function choices(legend: string): string[] {
 
 function seedField(): HTMLInputElement {
   return screen.getByRole("textbox", { name: "Seed" });
+}
+
+/** Solves the 4x4 fixture by clicks alone; `beforeEntry` runs before every cell that it fills. */
+async function solveEasy4(user: UserEvent, beforeEntry: () => void = () => undefined) {
+  const { puzzle, solution } = fixtures.easy4;
+  for (const [row, hands] of solution.entries()) {
+    for (const [col, hand] of hands.entries()) {
+      if (puzzle.givens[row]?.[col] !== null) continue;
+      beforeEntry();
+      const name = new RegExp(`^Row ${row + 1}, column ${col + 1},`);
+      const cell = screen.getByRole("gridcell", { name });
+      // The first click puts rock into the cell and the second one paper.
+      for (let clicks = 0; clicks <= hand; clicks++) await user.click(cell);
+    }
+  }
 }
 
 describe("the form", () => {
@@ -723,21 +738,54 @@ describe("generating", () => {
     await user.click(size(4));
     await user.click(button("Generate"));
     await screen.findByRole("grid");
-    const { puzzle, solution } = fixtures.easy4;
-    for (const [row, hands] of solution.entries()) {
-      for (const [col, hand] of hands.entries()) {
-        if (puzzle.givens[row]?.[col] !== null) continue;
-        expect(onSolved).not.toHaveBeenCalled();
-        const name = new RegExp(`^Row ${row + 1}, column ${col + 1},`);
-        const cell = screen.getByRole("gridcell", { name });
-        // The first click puts rock into the cell and the second one paper.
-        for (let clicks = 0; clicks <= hand; clicks++) await user.click(cell);
-      }
-    }
+    await solveEasy4(user, () => {
+      expect(onSolved).not.toHaveBeenCalled();
+    });
     expect(onSolved.mock.calls).toEqual([[{ assists: { checks: 0, hints: 0 } }]]);
     const board = container.querySelector(".guchopa-board");
     expect(board).toHaveAttribute("data-solved");
     expect(board).not.toHaveAttribute("data-celebrating");
+  });
+
+  it("leaves the end of a game to the host, and its own way to the next puzzle stays", async () => {
+    const { user, container, onCleared } = setup({ completionBanner: "none" });
+    await form();
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    await solveEasy4(user);
+    expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
+    expect(container.querySelector(".guchopa-banner")).toBeNull();
+    expect(screen.queryByText("Solved!")).toBeNull();
+    // The only button for a new puzzle is the one above the board.
+    const offer = button("New puzzle");
+    expect(offer.closest(".guchopa-header")).not.toBeNull();
+    expect(onCleared).not.toHaveBeenCalled();
+    await user.click(offer);
+    await form();
+    expect(onCleared).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "left out", props: {}, scrolled: ["guchopa-outcome"] },
+    { name: "show", props: { completionBanner: "show" }, scrolled: [] },
+  ] as const)("shows the banner and scrolls to it as the player does: $name", async (ending) => {
+    const { user, container } = setup(ending.props);
+    await form();
+    await user.click(size(4));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => {
+      scroll.mockRestore();
+    });
+    await solveEasy4(user);
+    expect(container.querySelectorAll(".guchopa-banner")).toHaveLength(1);
+    expect(scroll.mock.instances.map((element) => (element as Element).className)).toEqual(
+      ending.scrolled,
+    );
   });
 
   it("moves the focus to the app when the form gives way to the player", async () => {

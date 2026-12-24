@@ -71,8 +71,11 @@ export interface BoardHighlight {
 
 /** What a host can ask of a rendered board. */
 export interface BoardHandle {
-  /** Moves the keyboard focus to a cell. */
-  focusCell(cell: Cell): void;
+  /**
+   * Moves the keyboard focus to a cell. The browser scrolls to a cell that is
+   * out of view unless the options say `preventScroll`.
+   */
+  focusCell(cell: Cell, options?: FocusOptions): void;
 }
 
 /** The properties of `Board`. */
@@ -214,8 +217,8 @@ export function Board({
   useImperativeHandle(
     ref,
     () => ({
-      focusCell(cell) {
-        if (grid.current !== null) elementOfCell(grid.current, cell)?.focus();
+      focusCell(cell, options) {
+        if (grid.current !== null) elementOfCell(grid.current, cell)?.focus(options);
       },
     }),
     [],
