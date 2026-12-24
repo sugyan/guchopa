@@ -444,6 +444,8 @@ function Game({
     const keepInWindow = (reached: number) => {
       // Where room was left, the player itself has scrolled the box.
       if (inReach(below, 0) || end.style.marginBlockEnd !== "") return;
+      // So it does where a box hides what is too much: only what is out after that is out of reach.
+      show(element);
       const { height } = element.getBoundingClientRect();
       const longest = Math.max(height, reached);
       // Room under the controls moves the box as the panel does: one in the middle of the window
@@ -474,8 +476,8 @@ function Game({
       element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
       showWithRoom(element, growth, leave);
       element.style.removeProperty("scroll-margin-block-end");
-      keepInWindow(reached);
     }
+    keepInWindow(reached);
     // The browser has laid out all of this by now, so nothing is left that a
     // transition could start with.
     for (const { style } of parts) style.removeProperty("transition-property");
