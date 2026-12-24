@@ -367,13 +367,14 @@ function Game({
     const leave = (room: number) => {
       end.style.setProperty("margin-block-end", room > 0 ? `${room}px` : "");
     };
+    // The place of the panel in the stage, wherever a transition draws it meanwhile.
+    const placeInStage = () => (below.offsetParent === element ? below.offsetTop : 0);
     /**
      * Gives the panel its room in the view of the long page, and returns how
      * far down the stage it can reach.
      */
     const measure = (view: View): number => {
-      // The place of the panel in the stage, wherever a transition draws it meanwhile.
-      const above = below.offsetParent === element ? below.offsetTop : 0;
+      const above = placeInStage();
       const least = above + HINT_MIN_ROOM;
       // The panel has to fit into what the host leaves free of the view. A
       // `scroll-padding` that takes the least of a hint away is no bar over
@@ -412,6 +413,28 @@ function Game({
       end.style.setProperty("margin-block-end", before);
       return reached;
     };
+    /**
+     * Nobody scrolls a box with a fixed place that does not scroll by itself,
+     * such as a dialog that hangs from the top. Where the longest frame, which
+     * reaches so far down the stage, would push the buttons out of the window
+     * there, the panel gets lower, but not lower than the least of a hint.
+     */
+    const keepInWindow = (reached: number) => {
+      // Where room was left, the player itself has scrolled the box.
+      if (inReach(below, 0) || end.style.marginBlockEnd !== "") return;
+      const { height } = element.getBoundingClientRect();
+      const longest = Math.max(height, reached);
+      // Room under the controls moves the box as the panel does: one in the middle of the window
+      // goes up by half of it.
+      leave(longest - height);
+      const over = element.getBoundingClientRect().top + longest - window.innerHeight;
+      leave(0);
+      // The edge of the panel under the buttons may be out: the text keeps its room for that.
+      const edge = Number.parseFloat(getComputedStyle(below).paddingBottom) || 0;
+      if (!(over > edge)) return;
+      const room = Math.floor(longest - placeInStage() - over - STAGE_MARGIN);
+      element.style.setProperty("--guchopa-hint-room", `${Math.max(room, HINT_MIN_ROOM)}px`);
+    };
     // A host can have a transition on every property, even with `!important`.
     // What is set here would then not be there yet when it is looked at, and
     // the panel would get lower for a moment, in which the page falls back.
@@ -423,11 +446,13 @@ function Game({
     // where the longest one is in view now, so that the board does not move
     // while the hint is read. Where the page ends too early for that before
     // the panel has grown, it gets what it lacks under the controls.
-    const growth = measureLong() - element.getBoundingClientRect().height;
+    const reached = measureLong();
+    const growth = reached - element.getBoundingClientRect().height;
     if (growth > 0) {
       element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
       showWithRoom(element, growth, leave);
       element.style.removeProperty("scroll-margin-block-end");
+      keepInWindow(reached);
     }
     // The browser has laid out all of this by now, so nothing is left that a
     // transition could start with.
@@ -435,7 +460,9 @@ function Game({
     // The page is where the reader has scrolled it by now. A list that starts at its end moves
     // when it gets longer, and does not come back when that is taken away again.
     const measureAgain = () => {
-      keepPlace(element, measureLong);
+      keepPlace(element, () => {
+        keepInWindow(measureLong());
+      });
     };
     window.addEventListener("resize", measureAgain);
     return () => {

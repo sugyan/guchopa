@@ -26,10 +26,10 @@ const PLAYER_ALONE = `
  * a transition on everything, keep the page from being scrolled by hand, or
  * let something stick out of what hides it, so that two things scroll there.
  * A list that starts at its end moves when it gets longer and shorter again.
- * In three of them the page gets no longer by what the player leaves free
- * under its controls: a dialog that lies in the middle of the window, over a
- * page of its own that is scrolled, a wrapper of a fixed height that cuts off
- * the rest, and a column beside the player that is longer.
+ * In four of them the page gets no longer by what the player leaves free
+ * under its controls: two dialogs that lie in the middle of the window or hang
+ * from its top, over a page of its own that is scrolled, a wrapper of a fixed
+ * height that cuts off the rest, and a column beside the player that is longer.
  */
 export const HOSTS = {
   /** The height of the bars, in pixels. */
@@ -81,6 +81,12 @@ export const HOSTS = {
     #root {
       position: fixed; inset: 0; display: grid; place-items: center;
       background: rgb(0 0 0 / 40%);
+    }${PLAYER_ALONE}`,
+  /** A dialog that hangs from the top of the window and does not scroll by itself. */
+  hanging: `
+    body::before { content: ""; display: block; height: 2000px; }
+    #root {
+      position: fixed; inset: 0; padding-top: 40px; background: rgb(0 0 0 / 40%);
     }${PLAYER_ALONE}`,
   wrapper: `
     #root { height: 1100px; overflow: clip; }

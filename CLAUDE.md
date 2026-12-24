@@ -748,12 +748,13 @@ An npm workspace with two packages; both have a README.
   longer by the room that the player leaves under its controls, so how much it lacks is tried out on
   the page (`showWithRoom`) and never concluded from a length. A window that is too low for the board
   and a hint lets the panel grow, because the page scrolls to its buttons; only where a box would keep
-  them out of reach (`inReach`) the panel stays low. The banner, the line under the controls and the
-  room for a hint are scrolled to with `show`, which does not wait for a page that scrolls smoothly;
-  to a cell that is reached with the arrow keys the browser scrolls when it gets the focus
+  them out of reach (`inReach`) the panel stays low, and in a dialog that does not scroll it gives up
+  what would push them out of the window (`keepInWindow`). The banner, the line under the controls and
+  the room for a hint are scrolled to with `show`, which does not wait for a page that scrolls
+  smoothly; to a cell that is reached with the arrow keys the browser scrolls when it gets the focus
   (`focusCell`), in the way the page asks for. All but the last is in `view.ts`. The browser tests
   measure all of this in several hosts (`HOSTS` in `e2e/layout.ts`); a new way to measure needs a host
-  whose page gets no longer.
+  whose page gets no longer, and one in which a box and the window both scroll.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.

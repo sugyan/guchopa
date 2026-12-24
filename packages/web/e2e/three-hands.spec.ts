@@ -1060,6 +1060,36 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     });
   });
 
+  for (const height of [664, 844]) {
+    test.describe(`in a dialog that hangs from the top of a window of 390 by ${height}`, () => {
+      test.use({ viewport: { width: 390, height } });
+
+      test("keeps the board and its buttons in the window with every text", async ({ page }) => {
+        await inHost(page, HOSTS.hanging, 600);
+        await games["three hands"](page);
+        const seen: Places[] = [];
+        await stepThrough(
+          page,
+          async () => {
+            seen.push(await placesOf(page));
+          },
+          tap,
+        );
+        const [opened] = seen;
+        for (const now of seen) {
+          expect(now.board).toEqual(opened?.board);
+          expect(now.board.top).toBeGreaterThanOrEqual(0);
+          expect(now.buttons.bottom).toBeLessThanOrEqual(height);
+        }
+        // Nothing scrolls there, so a longer text does so in the panel.
+        expect(Math.max(...seen.map(({ hidden }) => hidden))).toBeGreaterThan(100);
+        expect(await spareRoom(page)).toBe(0);
+        await tap(hintPanel(page).getByRole("button", { name: "Close" }));
+        await expect(hintPanel(page)).toBeHidden();
+      });
+    });
+  }
+
   test.describe("beside a longer column in a window that is too low for the board and a hint", () => {
     test.use({ viewport: { width: 844, height: 390 } });
 

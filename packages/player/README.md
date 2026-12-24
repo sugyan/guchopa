@@ -421,15 +421,15 @@ plain percentage. An expression that keeps a percentage, such as `calc(2% + 45px
 no bar.
 
 A dialog that stands in the middle of the window gets higher with the panel, and the board moves up
-by half of that, whatever the player does. Let such a dialog scroll by itself (`overflow-y: auto` with
-a `max-height`, which a `<dialog>` that is opened with `showModal()` has from the browser), so that
-no part of the player is out of reach in a low window. In a dialog that does not scroll, or in an
-element that cuts off what is too much, a window that is too low for the board and a few lines of text
-holds the panel to these few lines, so that its buttons can be reached. That is all the player can
-do there. A dialog that does not scroll and does not stand in the middle of the window, such as one
-that hangs from the top, can lose the buttons of a long hint under the edge of the window, also in a
-window of an ordinary height, and a finger then has no way to close the hint: such a dialog has to
-scroll by itself.
+by half of that, whatever the player does. Let a dialog around the player scroll by itself
+(`overflow-y: auto` with a `max-height`, which a `<dialog>` that is opened with `showModal()` has from
+the browser), so that no part of the player is out of reach in a low window. In a dialog with a fixed
+place that does not scroll, the player can only keep the panel low: where a longer text would push the
+buttons of the hint out of the window, the text scrolls inside the panel instead, which never gets
+lower than a few lines of text. A window that is too low even for these few lines under the board can
+keep the buttons from a finger there, sooner in a dialog that hangs from the top of the window than in
+one that stands in the middle. In an element that cuts off what is too much, such a window holds the
+panel to these few lines as well.
 
 A column with `position: sticky` around the player has to fit into the window together with a hint, or
 to scroll by itself (`overflow-y: auto` with a `max-height`). A column that is higher goes along with
