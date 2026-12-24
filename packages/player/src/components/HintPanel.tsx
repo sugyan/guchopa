@@ -6,6 +6,7 @@ import { handSymbols } from "../symbols/hands.js";
 import type { SymbolSet } from "../symbols/types.js";
 import { Button } from "./Button.js";
 import { classNames, customProperties, Root, type Theme } from "./root.js";
+import { show } from "./view.js";
 
 /** What a host can ask of a rendered hint panel. */
 export interface HintPanelHandle {
@@ -13,6 +14,13 @@ export interface HintPanelHandle {
   focus(): void;
   /** Whether the keyboard focus is inside the panel. */
   hasFocus(): boolean;
+  /**
+   * The height that the longest frame of the open hint asks of the panel, in
+   * pixels, as wide as the panel was when the hint opened. A host that makes
+   * room for all of the hint at once does not have to do so while it is
+   * read. `NaN` where nothing is laid out, and while no hint is open.
+   */
+  fullHeight(): number;
 }
 
 /** The properties of `HintPanel`. */
@@ -21,6 +29,8 @@ export interface HintPanelProps {
    * The frames of the open hint, as `hintFrames` returns them. With `null`
    * or without frames the panel is closed: it takes no room and keeps only
    * its live region, so that the first frame of the next hint is announced.
+   * Keep the list stable while the hint is open: another list is another
+   * hint, for which the panel starts with a height of its own.
    */
   frames: readonly HintFrame[] | null;
   /** The frame to show, counted from zero. */
@@ -38,6 +48,14 @@ export interface HintPanelProps {
   theme?: Theme | undefined;
   className?: string | undefined;
   ref?: Ref<HintPanelHandle> | undefined;
+}
+
+/**
+ * The height of an element in pixels, as it is laid out, whatever a transition
+ * draws meanwhile. `NaN` where nothing is laid out, as in a test.
+ */
+function heightOf(element: Element): number {
+  return Number.parseFloat(getComputedStyle(element).height);
 }
 
 /** One hand in a list of the panel, or the place of a cell that holds none. */
@@ -165,6 +183,37 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
   }
 }
 
+/** A frame of a hint: its title, its place among the others, and its pieces. */
+function Frame({
+  frame,
+  position,
+  total,
+  symbols,
+  messages,
+}: {
+  frame: HintFrame;
+  position: number;
+  total: number;
+  symbols: SymbolSet;
+  messages: Messages;
+}) {
+  return (
+    <div className="guchopa-hint-frame" data-kind={frame.kind}>
+      <p className="guchopa-hint-head">
+        <span className="guchopa-hint-title">{frame.title}</span>
+        {total > 1 && (
+          <span className="guchopa-hint-progress">
+            {messages.hints.progress(position + 1, total)}
+          </span>
+        )}
+      </p>
+      {frame.pieces.map((piece, at) => (
+        <Piece key={at} piece={piece} symbols={symbols} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * Shows a hint one frame at a time, with buttons to step back and forth, to
  * apply the hint from its last frame and to close it. The panel is part of
@@ -173,6 +222,11 @@ function Piece({ piece, symbols }: { piece: HintPiece; symbols: SymbolSet }) {
  * the window, the page scrolls just far enough to show the panel. When the
  * panel is given less height than a frame needs, the text of the frame
  * scrolls inside it and the buttons stay in view.
+ *
+ * The buttons lie under the text, and texts differ in length. So that the
+ * buttons do not wander while a hint is read, the panel never gets shorter as
+ * long as the hint is open: it keeps the largest height that one of its
+ * frames has had so far.
  *
  * Assistive technology hears every frame, because the text sits in a live
  * region that exists before the first frame arrives. Render the panel for
@@ -195,6 +249,13 @@ export function HintPanel({
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const leading = useRef<HTMLButtonElement>(null);
+  const copies = useRef<HTMLDivElement>(null);
+  /** The largest height that the panel has had for the hint on show, in pixels. */
+  const kept = useRef(0);
+  /** The height of the longest frame of the hint on show, in pixels. */
+  const longest = useRef(NaN);
+  /** The hint whose frames have been measured. */
+  const [measured, setMeasured] = useState<readonly HintFrame[] | null>(null);
   const [scrolls, setScrolls] = useState(false);
 
   useImperativeHandle(
@@ -205,6 +266,11 @@ export function HintPanel({
       },
       hasFocus() {
         return root.current?.contains(document.activeElement) ?? false;
+      },
+      fullHeight() {
+        const [panel, region] = [root.current, text.current];
+        if (panel === null || region === null) return NaN;
+        return heightOf(panel) - heightOf(region) + longest.current;
       },
     }),
     [],
@@ -219,12 +285,42 @@ export function HintPanel({
   // as it takes to keep the whole panel, with its buttons, in view.
   const open = frame !== undefined;
 
-  // A text that scrolls starts at its top, and the keyboard can reach it.
+  // The height that the frames of a hint have needed goes with the hint, and
+  // also when an `<Activity>` hides the panel: a hint that is shown once more
+  // is measured once more.
   useLayoutEffect(() => {
+    const panel = root.current;
+    if (panel === null || !open) return;
+    return () => {
+      kept.current = 0;
+      longest.current = NaN;
+      setMeasured(null);
+      panel.style.removeProperty("--guchopa-hint-kept");
+    };
+  }, [open, frames]);
+
+  // A new hint has all of its frames in the page once, unseen, to tell how
+  // long the longest is. They are gone before the browser draws anything.
+  useLayoutEffect(() => {
+    if (copies.current === null) return;
+    longest.current = Math.max(...Array.from(copies.current.children, heightOf));
+    setMeasured(frames);
+  }, [frames]);
+
+  // A frame that needs more height than those before it sets the height from
+  // then on; the style sheet holds the panel to it. A text that scrolls
+  // starts at its top, and the keyboard can reach it.
+  useLayoutEffect(() => {
+    const panel = root.current;
     const region = text.current;
-    if (region === null || !open) return;
+    if (panel === null || region === null || !open) return;
     region.scrollTop = 0;
     const measure = () => {
+      const height = heightOf(panel);
+      if (height > kept.current) {
+        kept.current = height;
+        panel.style.setProperty("--guchopa-hint-kept", `${height}px`);
+      }
       setScrolls(region.scrollHeight > region.clientHeight + 1);
     };
     measure();
@@ -235,10 +331,10 @@ export function HintPanel({
     return () => {
       observer.disconnect();
     };
-  }, [open, position]);
+  }, [open, frames, position]);
 
   useEffect(() => {
-    if (open) root.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (open) show(root.current);
   }, [open, position]);
 
   return (
@@ -259,19 +355,30 @@ export function HintPanel({
         data-scrolls={(open && scrolls) || undefined}
       >
         {frame !== undefined && (
-          <div key={position} className="guchopa-hint-frame" data-kind={frame.kind}>
-            <p className="guchopa-hint-head">
-              <span className="guchopa-hint-title">{frame.title}</span>
-              {total > 1 && (
-                <span className="guchopa-hint-progress">{hints.progress(position + 1, total)}</span>
-              )}
-            </p>
-            {frame.pieces.map((piece, at) => (
-              <Piece key={at} piece={piece} symbols={symbols} />
-            ))}
-          </div>
+          <Frame
+            key={position}
+            frame={frame}
+            position={position}
+            total={total}
+            symbols={symbols}
+            messages={messages}
+          />
         )}
       </div>
+      {open && frames !== measured && (
+        <div ref={copies} className="guchopa-hint-copies" aria-hidden="true">
+          {frames?.map((copy, at) => (
+            <Frame
+              key={at}
+              frame={copy}
+              position={at}
+              total={total}
+              symbols={symbols}
+              messages={messages}
+            />
+          ))}
+        </div>
+      )}
       {frame !== undefined && (
         <div className="guchopa-hint-actions">
           {total > 1 && (

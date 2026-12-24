@@ -17,6 +17,8 @@ use scope::{Amounts, PerSize, Scope};
 
 mod case;
 mod document;
+mod games;
+mod limits;
 mod making;
 mod markdown;
 mod orders;
@@ -24,6 +26,7 @@ mod parallel;
 mod profile;
 mod report;
 mod rule;
+mod rungs;
 mod samples;
 mod scope;
 
@@ -46,8 +49,8 @@ enum Command {
 #[derive(Debug, Args)]
 struct ReportArgs {
     /// Parts of the report: ladder, minimal, limits, yield, techniques,
-    /// what-if, comfort, texture or times, of which the three-hand game has
-    /// yield and times [default: all but times]
+    /// what-if, comfort, texture, hints or times, of which the two-hand game
+    /// has all but hints [default: all but times]
     #[arg(value_name = "PART", value_parser = parse_part)]
     parts: Vec<Part>,
 
@@ -59,8 +62,8 @@ struct ReportArgs {
     #[arg(long)]
     times: bool,
 
-    /// Write the report between the two marker lines of a document instead
-    /// of to standard output
+    /// Write the report between the two marker lines that a document has for
+    /// the game instead of to standard output
     #[arg(long, value_name = "FILE", conflicts_with = "parts")]
     write: Option<PathBuf>,
 
@@ -145,7 +148,7 @@ fn parse_hands(text: &str) -> Result<Hands, String> {
 
 impl ReportArgs {
     /// Refuses what the game does not have: a size of which no full board
-    /// can be drawn, and a part of the report that is not made for it.
+    /// can be drawn, and a part of the report that it does not have.
     fn check(&self) -> Result<(), AnalysisError> {
         let hands = self.hands;
         let is_measured = |&size: &u8| scope::is_measured(Rules { hands }, size);
@@ -276,11 +279,8 @@ enum AnalysisError {
     /// No full boards of a size can be drawn in the game with this number of
     /// hands.
     Size(Hands),
-    /// A part of the report is not made for the game with this number of
-    /// hands.
+    /// The game with this number of hands does not have a part of the report.
     Part(Part, Hands),
-    /// The puzzle belongs to a game that the program does not describe.
-    UnsupportedGame(Hands),
     /// The puzzle contradicts itself.
     NoSolution,
     /// The puzzle has at least two solutions.
@@ -302,11 +302,8 @@ impl fmt::Display for AnalysisError {
                 let (part, served) = (part.name(), markdown::enumerated(&served));
                 write!(
                     f,
-                    "the part {part} is not made with {hands} hands yet; the parts are {served}"
+                    "the part {part} is not made with {hands} hands; the parts are {served}"
                 )
-            }
-            AnalysisError::UnsupportedGame(hands) => {
-                write!(f, "puzzles with {hands} hands are not supported yet")
             }
             AnalysisError::NoSolution => f.write_str("the puzzle has no solution"),
             AnalysisError::ManySolutions => f.write_str("the puzzle has more than one solution"),
@@ -340,8 +337,9 @@ fn report(args: &ReportArgs) -> Result<(), AnalysisError> {
     let read = |path: &Path| {
         fs::read_to_string(path).map_err(|error| AnalysisError::Io(name.clone(), error))
     };
+    let markers = document::markers(args.hands);
     let insert = |document: &str, part: &str| {
-        document::with_part(document, part)
+        document::with_part(document, markers, part)
             .map_err(|error| AnalysisError::Document(name.clone(), error))
     };
     // A document without the markers is refused before minutes of work.
@@ -358,12 +356,6 @@ fn puzzle(args: &PuzzleArgs) -> Result<(), AnalysisError> {
     let puzzle: Puzzle = text
         .parse()
         .map_err(|error| AnalysisError::Parse(name, error))?;
-    // The description goes by the techniques of the two-hand game, whatever
-    // the solver knows.
-    let hands = puzzle.rules().hands;
-    if hands != Hands::Two {
-        return Err(AnalysisError::UnsupportedGame(hands));
-    }
     // The logic solver cannot tell a puzzle with several solutions from one
     // that is too hard for it.
     match ExactSolver::new().uniqueness(&puzzle) {
@@ -460,10 +452,14 @@ mod tests {
         assert_eq!(args.scope().rules, THREE);
         assert_eq!(args.scope().sizes, scope::default_sizes(THREE));
         assert_eq!(args.scope().amounts, Amounts::FULL);
-        // The three-hand game has the part on the yield and the times.
-        assert_eq!(args.parts(), [Part::Yield]);
-        let parts = report_args("--hands 3 --times").parts();
-        assert_eq!(parts, [Part::Yield, Part::Times]);
+        // Each game has its parts, and the two-hand game has one less.
+        let untimed = |parts: &[Part]| parts.iter().all(|part| !part.is_timed());
+        assert_eq!(args.parts().len(), Part::ALL.len() - 1);
+        assert!(untimed(&args.parts()));
+        assert_eq!(report_args("--hands 3 --times").parts(), Part::ALL);
+        let mut two = args.parts();
+        two.retain(|&part| part != Part::Hints);
+        assert_eq!(report_args("").parts(), two);
     }
 
     #[test]
@@ -479,22 +475,21 @@ mod tests {
         let sizes = "the sizes are 6, 9 and 12 with 3 hands";
         assert_eq!(refusal("--hands 3 --sizes 6,8"), Err(String::from(sizes)));
         for part in Part::ALL {
-            assert_eq!(refusal(part.name()), Ok(()));
-            let served = [Part::Yield, Part::Times].contains(&part);
-            let expected = format!(
-                "the part {} is not made with 3 hands yet; the parts are yield and times",
-                part.name()
-            );
-            let answer = refusal(&format!("yield {} --hands 3", part.name()));
-            assert_eq!(answer, if served { Ok(()) } else { Err(expected) });
+            assert_eq!(refusal(&format!("{} --hands 3", part.name())), Ok(()));
+            let answer = refusal(&format!("yield {}", part.name()));
+            assert_eq!(answer.is_ok(), part != Part::Hints);
         }
+        let hints = "the part hints is not made with 2 hands; the parts are ladder, minimal, \
+                     limits, yield, techniques, what-if, comfort, texture and times";
+        assert_eq!(refusal("hints"), Err(String::from(hints)));
     }
 
     #[test]
     fn the_times_are_only_there_when_they_are_asked_for() {
-        assert!(!report_args("").parts().contains(&Part::Times));
-        assert_eq!(report_args("").parts().len(), Part::ALL.len() - 1);
-        assert_eq!(report_args("--times").parts(), Part::ALL);
+        let plain = report_args("").parts();
+        assert!(!plain.contains(&Part::Times));
+        let timed = report_args("--times").parts();
+        assert_eq!(timed, [&plain[..], &[Part::Times]].concat());
         assert_eq!(report_args("ladder").parts(), [Part::Ladder]);
         let parts = report_args("ladder --times").parts();
         assert_eq!(parts, [Part::Ladder, Part::Times]);

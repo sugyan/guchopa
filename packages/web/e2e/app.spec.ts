@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import type { Cell, Difficulty, Hand, Style } from "../../player/src/engine/types.js";
+import type { Cell, Hand } from "../../player/src/engine/types.js";
 import {
   boardNames,
   cellAt,
@@ -19,9 +19,19 @@ import {
   shownSigns,
   signMarks,
   startSettings,
+  STYLE_NAMES,
+  TIER_NAMES,
   TIERS,
 } from "./contract.js";
-import { expectOneRow, LAYOUT, lines, overflow, shownButtons } from "./layout.js";
+import {
+  excess,
+  expectOneRow,
+  expectTouchTargets,
+  LAYOUT,
+  lines,
+  overflow,
+  shownButtons,
+} from "./layout.js";
 
 // Puzzles that the contract file pins, each with the link that leads to it.
 const small = generated("generate-with-defaults");
@@ -34,20 +44,6 @@ const largest = Math.max(...sizes);
 // and never name a size, a style or a difficulty of their own, so that they
 // hold for whatever the engine offers next.
 const start = startSettings();
-
-const TIER_NAMES: Record<Difficulty, string> = {
-  easy: "Easy",
-  medium: "Medium",
-  hard: "Hard",
-  expert: "Expert",
-  master: "Master",
-};
-
-const STYLE_NAMES: Record<Style, string> = {
-  mixed: "Mixed",
-  "sign-heavy": "Mostly signs",
-  classic: "Hands only",
-};
 
 /** The name of a size in the form. */
 function sizeName(size: number): string {
@@ -69,7 +65,7 @@ test.describe("the page before its script has run", { tag: LAYOUT }, () => {
     });
     await page.goto("./", { waitUntil: "commit" });
     await expect(page.getByRole("heading", { level: 1, name: "guchopa" })).toBeVisible();
-    await expect(page.getByText("A logic puzzle played with rock and paper.")).toBeVisible();
+    await expect(page.getByText("Logic puzzles with rock, paper, scissors.")).toBeVisible();
     const line = page.getByText("Loading…");
     await expect(line).toBeVisible();
     const top = (await line.boundingBox())?.y;
@@ -186,6 +182,16 @@ test.describe("the start screen", () => {
       await page.goto("./");
       await expect(page.getByRole("form", { name: "New puzzle" })).toBeVisible();
       expect(await overflow(page)).toBe(0);
+      // The whole form is in view for either game, down to the button that sends it.
+      const names = page.getByRole("group", { name: "Game" }).getByRole("radio");
+      await expect(names).toHaveCount(2);
+      for (const game of ["Rock, paper and scissors", "Rock and paper"]) {
+        await page.getByRole("radio", { name: game }).tap();
+        await expect(page.getByRole("radio", { name: game })).toBeChecked();
+        await expect(page.getByRole("button", { name: "Generate" })).toBeInViewport({ ratio: 1 });
+        expect(await excess(page)).toBe(0);
+        await expectTouchTargets(page.getByRole("form").getByRole("radio"));
+      }
       const smallest = Math.min(...sizes);
       await page.getByRole("radio", { name: sizeName(smallest) }).tap();
       await expect(page.getByRole("radio", { name: sizeName(smallest) })).toBeChecked();
@@ -217,6 +223,7 @@ test.describe("the start screen", () => {
           expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
           expect(hidden, `what ${name} does not show of its label`).toBe(0);
         }
+        await expectTouchTargets(form.getByRole("radio"));
         expect(await overflow(page)).toBe(0);
       });
     });

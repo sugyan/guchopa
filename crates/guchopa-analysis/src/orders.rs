@@ -5,7 +5,7 @@ use guchopa_generator::{Draw, GameRng};
 use guchopa_solver::logic::Difficulty;
 
 use crate::making::capped;
-use crate::profile::{apply, empty_cells, instances, places, width};
+use crate::profile::{Position, places, width};
 
 /// What some random orders of play on one puzzle met.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -14,6 +14,8 @@ pub struct Orders {
     pub opened: u64,
     /// The orders that were played.
     pub played: u64,
+    /// The boards with two or more empty cells on all orders together.
+    pub boards: u64,
     /// The orders that met at least one bottleneck.
     pub narrow: u64,
     /// The bottlenecks on all orders together.
@@ -25,10 +27,10 @@ pub struct Orders {
 
 impl Orders {
     /// Plays `puzzle` `played` times. On every board the next deduction is
-    /// drawn from all instances of the techniques of a line up to
-    /// `max_tier`, each with the same chance, and all its moves are made. A
-    /// *bottleneck* is a board with two or more empty cells on which every
-    /// instance fills the same cells.
+    /// drawn from all instances of the techniques up to `max_tier`, without
+    /// the what-if, each with the same chance, and everything that it says is
+    /// done. A *bottleneck* is a board with two or more empty cells on which
+    /// every instance does something to the same cells.
     ///
     /// The random numbers are those of the seed at the other end of the
     /// range, `u64::MAX - seed`, so that they are not the ones that made
@@ -36,27 +38,29 @@ impl Orders {
     pub fn play(puzzle: &Puzzle, max_tier: Difficulty, played: u64, seed: u64) -> Orders {
         let solver = capped(max_tier);
         let mut rng = GameRng::new(u64::MAX - seed);
+        let givens = Position::new(puzzle);
         let mut orders = Orders {
-            opened: width(&places(&instances(&solver, puzzle, puzzle.givens()))),
+            opened: width(&places(&givens.instances(&solver))),
             played,
             ..Orders::default()
         };
         for _ in 0..played {
-            let mut placed = puzzle.givens().clone();
+            let mut position = givens.clone();
             let mut bottlenecks = 0;
             loop {
-                let empty = empty_cells(&placed);
+                let empty = position.empty_cells();
                 if empty == 0 {
                     break;
                 }
-                let instances = instances(&solver, puzzle, &placed);
+                let instances = position.instances(&solver);
                 if instances.is_empty() {
                     orders.stuck += 1;
                     break;
                 }
+                orders.boards += u64::from(empty >= 2);
                 bottlenecks += u64::from(empty >= 2 && places(&instances).len() == 1);
                 let count = u32::try_from(instances.len()).expect("a board has few instances");
-                apply(&mut placed, &instances[rng.below(count) as usize]);
+                position.apply(&instances[rng.below(count) as usize]);
             }
             orders.narrow += u64::from(bottlenecks > 0);
             orders.bottlenecks += bottlenecks;
@@ -70,7 +74,7 @@ mod tests {
     use guchopa_generator::Style;
 
     use super::*;
-    use crate::making::{TWO, attempt, generated_without_comfort};
+    use crate::making::{Demands, THREE, TWO, attempt, attempt_with};
 
     #[test]
     fn the_orders_of_a_seed_are_the_same_every_time() {
@@ -87,14 +91,30 @@ mod tests {
     #[test]
     fn comfort_takes_bottlenecks_away() {
         let (mut with, mut without) = (0, 0);
+        let demands = Demands {
+            comfort: false,
+            ..Demands::of_the_generator(TWO, Difficulty::Easy)
+        };
         for seed in 0..10 {
             let puzzle = attempt(seed, TWO, 6, Style::SignHeavy, Difficulty::Easy);
             with += Orders::play(&puzzle, Difficulty::Easy, 4, seed).bottlenecks;
-            let made = generated_without_comfort(seed, 6, Style::SignHeavy, Difficulty::Easy)
-                .expect("every attempt is easy");
-            without += Orders::play(&made.puzzle, Difficulty::Easy, 4, seed).bottlenecks;
+            let puzzle = attempt_with(seed, TWO, 6, Style::SignHeavy, &demands);
+            without += Orders::play(&puzzle, Difficulty::Easy, 4, seed).bottlenecks;
         }
         assert!(2 * with < without, "{with} with, {without} without");
+    }
+
+    #[test]
+    fn an_order_of_three_hands_goes_on_from_what_is_ruled_out() {
+        // Hard puzzles have steps that fill no cell. An order that forgot
+        // them would take such a step again and again and never end.
+        for seed in 0..6 {
+            let puzzle = attempt(seed, THREE, 6, Style::SignHeavy, Difficulty::Hard);
+            let orders = Orders::play(&puzzle, Difficulty::Hard, 4, seed);
+            assert_eq!((orders.played, orders.stuck), (4, 0), "seed {seed}");
+            assert!(orders.narrow <= orders.bottlenecks, "seed {seed}");
+            assert!(orders.bottlenecks <= orders.boards, "seed {seed}");
+        }
     }
 
     #[test]

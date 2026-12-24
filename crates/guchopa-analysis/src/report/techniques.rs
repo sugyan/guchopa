@@ -1,11 +1,12 @@
 //! How often each technique makes a step in the puzzles of the generator.
 
+use guchopa_core::Hands;
 use guchopa_generator::Style;
 use guchopa_solver::logic::{Difficulty, Technique};
 
-use super::{NOT_OFFERED, first_seed};
+use super::{NOT_OFFERED, first_seed, rungs};
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
-use crate::profile::rung;
+use crate::profile::ladder;
 use crate::samples::{Generated, Samples};
 
 /// Makes the part of the report.
@@ -39,12 +40,15 @@ pub fn part(samples: &Samples<'_>) -> String {
         ];
         columns.extend(groups.iter().map(|group| (group.name(), Align::Right)));
         let mut table = Table::new(columns);
-        for technique in Technique::LADDER {
+        for &technique in ladder(scope.rules) {
             let mut row = vec![format!("`{technique}`"), technique.difficulty().to_string()];
             row.extend(groups.iter().map(|group| group.cell(technique)));
             table.row(row);
         }
         part += &format!("\nAt {}:\n\n{table}", board(size));
+    }
+    if scope.rules.hands == Hands::Three {
+        part += &format!("\n{}", rungs::part(samples));
     }
     part
 }
@@ -69,16 +73,15 @@ impl Group<'_> {
 
     /// The use of a technique: `1.23 (45.6 %)`.
     fn cell(&self, technique: Technique) -> String {
-        let rung = rung(technique);
         let sum = |number: &dyn Fn(&Generated) -> u64| -> u64 {
             self.made.iter().map(|made| number(made)).sum()
         };
-        let steps = sum(&|made| made.sum(|profile| profile.steps[rung]));
+        let steps = sum(&|made| made.sum(|profile| profile.steps_by(technique)));
         if steps == 0 {
             return String::from(NOTHING);
         }
         let puzzles = sum(&Generated::count);
-        let used = sum(&|made| made.having(|profile| profile.steps[rung] > 0));
+        let used = sum(&|made| made.having(|profile| profile.steps_by(technique) > 0));
         format!("{} ({})", mean(steps, puzzles), percent(used, puzzles))
     }
 }

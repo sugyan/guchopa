@@ -39,22 +39,38 @@ without a new entry of the history, so it says what is on show.
 
 A link without a difficulty leads to a puzzle of whatever rating came up for its seed. That can
 be a rating that cannot be asked for with the size and style of the link: the engine lists the
-difficulties that it can aim at, and now and then a seed gives a puzzle that is harder than all
-of them. The badge and the title of the page show the rating; the address stays without one. The
-form starts with the easiest puzzles, so it makes such a link only for a visitor who chose "Any".
+difficulties that it can aim at, and with two hands a seed now and then gives a puzzle that is harder
+than all of them. A three-hand puzzle is never harder than the last difficulty of its list. The badge
+and the title of the page show the rating; the address stays without one. The form starts with the
+easiest puzzles, so it makes such a link only for a visitor who chose "Any".
 
 Every generated puzzle and every return to the form is an entry of the history of the browser, so
 the back and forward buttons move between them. A step through the history generates the puzzle
 of the address again; it starts fresh. The title of the page names the puzzle on show, for example
-`6 × 6 Hard, seed 123 · guchopa`, so the entries can be told apart in the history and in the tabs
-of the browser.
+`6 × 6 Hard, seed 123 · guchopa` or `6 × 6 Hard with three hands, seed 123 · guchopa`, so the entries
+can be told apart in the history and in the tabs of the browser.
+
+## Room on the page
+
+`src/app.css` fits the board to the height of the window (`--guchopa-board-max`), so that everything
+from the board to the controls is in view on a desktop screen. The board of the three-hand game leaves
+room for the palette under it as well. On a phone with a window of 360 by 740 pixels both games show
+everything from the board to the controls without scrolling, and the form shows everything down to its
+button.
+
+The board has a least size, which keeps its cells large enough wherever the window is wide enough
+for it: with three hands 44 pixels for a cell of 6 by 6 and 32 pixels for one of 9 by 9. The line
+that answers a press stands under the controls, and the banner of a solved board, which is higher,
+takes its place. A window of 740 pixels has room for the banner in both games. In a lower one, such
+as that of a small laptop or of a phone that shows the bars of its browser, the page scrolls just
+far enough to show the line or the banner when it appears, and the board stays in view with it down
+to a height of about 610 pixels.
 
 ## The engine
 
 The app takes its puzzles and its hints through the `Engine` interface of the player. Its engine
 is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `info`, `generate` and
-`hint`. None of the four exports of the module serves the three-hand game yet, although the logic
-solver of the project rates it already, so the app offers the two-hand game only.
+`hint`. The module serves both games, so the form offers the three-hand game as well.
 
 - `npm run build:wasm` builds the module with wasm-pack into `src/engine/pkg/`: a `.wasm` file
   and the JavaScript that loads it. The directory is not kept in git.
@@ -81,12 +97,13 @@ solver of the project rates it already, so the app offers the two-hand game only
   that met the failure and the calls that still wait, all with the code `internal`, stops the
   worker and starts a new one with the next call.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
-  and the answer is dropped. The request that follows it waits that long: a
-  few milliseconds for the sizes 4 and 6, and less than a tenth of a second for most puzzles of
-  size 8. The slowest requests that the engine offers, hard and master puzzles of 8 by 8 cells
-  with mixed clues, take about 0.05 seconds on average on a desktop machine, and a third of a
-  second for one seed in a few hundred, when the generator needs many attempts. The
-  [README of the module](../../crates/guchopa-wasm/README.md) has the measurements.
+  and the answer is dropped. The request that follows it waits that long: a few milliseconds for the
+  sizes 4 and 6, and less than a tenth of a second for most puzzles of the sizes 8 and 9; the first
+  puzzle of size 9 takes about a tenth of a second more. The slowest requests that the engine offers,
+  hard and master puzzles of 8 by 8 cells with mixed clues, take about 0.05 seconds on average on a
+  desktop machine, and a third of a second for one seed in a few hundred, when the generator needs
+  many attempts. The [README of the module](../../crates/guchopa-wasm/README.md) has the
+  measurements.
 
 ## Structure
 
@@ -120,12 +137,18 @@ solver of the project rates it already, so the app offers the two-hand game only
   reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
   history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
-  solves puzzles by their hints alone and by the keyboard alone, and blocks the `.wasm` file to
-  see the app report it and recover. It also lets the module of the first worker throw like a
-  trap, to see that one hint fail and the next one come from a new worker. A few tests need a
-  puzzle that only some seeds give: a rating that cannot be asked for, a game with a hint of
-  each of the two techniques that are explained in stages, and a board whose hint is a chain of
-  more than 12 deductions. `contract.ts` names those seeds with the version of the generator
+  solves puzzles of the two-hand game by their hints alone and by the keyboard alone, and blocks the
+  `.wasm` file to see the app report it and recover. It also lets the module of the first worker
+  throw like a trap, to see that one hint fail and the next one come from a new worker.
+  `three-hands.spec.ts` does the same for the other game: a puzzle of every size and style from the
+  form, whole games by touch with the palette and with notes, by hints alone with and without
+  automatic candidates, and by the keyboard alone, the way from one game to the other and back, and
+  the room on the page. It also holds the hint panel of both games to its place from frame to frame.
+  `hints.ts` reads the panel for both files and expects the board to change as the last frame of a
+  hint says. A few tests need a puzzle that only some seeds give: a rating that cannot be asked for,
+  a game with a hint of each of the two techniques that are explained in stages, a board whose hint
+  is a chain of more than 12 deductions, three-hand games with few hints, and one with a hint that is
+  much longer than its room. `contract.ts` names those seeds with the version of the generator
   that they were found with, and says how to find others.
 - `scripts/require-wasm.js` stops a script that needs the module when it has not been built or is
   older than the Rust sources, which `scripts/wasm-state.js` finds out, and
@@ -152,34 +175,40 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
   module. An error has to be a plain object with the code of the file. The message of an error
   is compared as well, except where the request could not be read at all: that message comes
   from the reader of the data and differs between JSON and JavaScript values.
-- **Whole games.** `certificates.test.ts` generates puzzles of every size up to 8, every style and
-  every difficulty that the engine says it offers, and plays each to the end by its hints, through
-  the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a step by its own
-  reason without a solver; every list of a step has to be in the order that the contract fixes
-  (`order.ts`) and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
+- **Requests that only JavaScript can make.** `requests.test.ts` puts lists, a `Map` and a getter
+  that throws into the places of a request where an object belongs. Each has to come back as an
+  error with a code, and the module has to go on after thousands of them.
+- **Whole games.** `certificates.test.ts` generates puzzles of both games in every size up to 9, every
+  style and every difficulty that the engine says it offers, and plays each to the end by its hints,
+  through the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a
+  step by its own reason without a solver, with three hands also by the notes of the game; every list
+  of a step has to be in the order that the contract fixes (`order.ts`), which goes down to the order
+  of the deductions inside a round of a what-if, and inside the board (`places.ts`); `hintFrames` has to turn the step into frames
   that point at cells of the board, and the reason of every move of a what-if has to hold on
   the board that its frame shows; the game has to end in the solution of the engine, and the
-  hardest technique among the steps has to have the difficulty that the engine gave the puzzle.
+  hardest technique among the steps has to have the difficulty that the engine gave the puzzle. A
+  three-hand game has to have the same hints with automatic candidates and without.
   Wrong entries have to come back as exactly the cells that `findMistakes` of the player finds.
-  One more test looks, on the smallest board, for a puzzle without a wanted difficulty whose
-  rating is not among the difficulties that the engine lists for its size and style, and plays
-  it like the others: the list says what can be asked for, not what a rating can be.
-  The hints of the contract file go through the same checks on the boards of their calls. One of
-  them is a what-if with a chain of more than 12 deductions, which no rating follows and which the
-  engine gives where a right entry has left nothing shorter; its game is played on to the end.
+  One more test looks, on the smallest board, for a two-hand puzzle without a wanted difficulty
+  whose rating is not among the difficulties that the engine lists for its size and style, and plays
+  it like the others: the list says what can be asked for, not what a rating can be. With three hands
+  no such puzzle may be harder than the last difficulty of its list.
+  The hints of the contract file go through the same checks on the boards of their calls. One in each
+  game is a what-if of more than 12 deductions, which no rating follows and which the engine gives
+  where nothing shorter is left; their games are played on to the end.
 - **The canned data of the player.** `player-data.test.ts` shows the fixtures and the sample steps
   of `guchopa-player/testing` to the engine: the fixture engine has to list the techniques of the
-  real one with their tiers, and every fixture of the two-hand game has to have the solution that
-  the engine finds and to be solved by the hints of the engine with the difficulty that the fixture
-  states. Every sample step of the two-hand game has to stand on a board that the engine finds no
-  mistake on, and to keep the order and the places of the contract. The hand-built samples of a
-  `last-pair` and of a `group-count` are compared with what the engine gives: some with the shape of
-  an answer in the contract file, some with a step that the engine takes in a game on the same
-  fixture. The two sample steps that are answers of the engine, the chain that is longer than a
-  rating follows and the chain that ends in a line that cannot be completed, have to be its hints
-  for their boards to the letter. The module does not serve the three-hand game yet and has to
-  refuse its fixtures; the sample steps of that game (`threeHandSampleSteps`) are left to the reader
-  of the player until it does.
+  real one with their tiers and to have a three-hand puzzle for everything that the real one offers
+  in that game, and every fixture has to have the solution that the engine finds and to be solved by
+  the hints of the engine with the difficulty that the fixture states. Every sample step has to stand
+  on a board that the engine finds no mistake on, and to keep the order and the places of the
+  contract. The hand-built samples of a `last-pair` and of a `group-count` are compared with what the
+  engine gives: some with the shape of an answer in the contract file, some with a step that the
+  engine takes in a game on the same fixture. The two sample steps of the two-hand game that are
+  answers of the engine, the chain that is longer than a rating follows and the chain that ends in a
+  line that cannot be completed, have to be its hints for their boards to the letter. No step of the
+  three-hand game is built by hand: the steps of its fixtures and all of its sample steps have to be
+  the hints of the engine.
 
 A change to a shape, to a technique or to an order of the contract has to be made on both sides,
 and these tests fail until it is. After a change to the Rust crates, run `npm run build:wasm`

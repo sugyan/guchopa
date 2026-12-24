@@ -412,6 +412,7 @@ export function PuzzleApp({
         <ul className="guchopa-app-summary" aria-label={app.summaryLabel}>
           {app
             .summary({
+              hands: request.rules.hands,
               size: request.size,
               style: result.style,
               difficulty:
@@ -512,6 +513,7 @@ export function PuzzleApp({
     shown === null
       ? app.label
       : app.shownLabel({
+          hands: shown.request.rules.hands,
           size: shown.request.size,
           style: shown.result.style,
           difficulty:

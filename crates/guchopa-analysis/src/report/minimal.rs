@@ -1,12 +1,14 @@
 //! The ratings of minimal puzzles, with the limits of the solver and with
 //! others.
 
+use guchopa_core::Hands;
 use guchopa_generator::Style;
 use guchopa_solver::logic::{Difficulty, LogicConfig};
 
-use super::first_seed;
+use super::{changed, first_seed};
+use crate::limits::{Limit, limits};
 use crate::markdown::{Align, NOTHING, Table, board, enumerated, percent, wrapped};
-use crate::samples::{Limit, Limits, Minimal, Samples, limits};
+use crate::samples::{Minimal, Samples};
 
 /// Two columns with the given names and the columns of the ratings.
 fn columns(first: &str, second: &str) -> Vec<(String, Align)> {
@@ -46,7 +48,7 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
     let scope = samples.scope;
     let mut table = Table::new(columns("Size", "Limits"));
     for &size in &scope.sizes {
-        for (index, limits) in limits().iter().enumerate() {
+        for (index, limits) in limits(scope.rules).iter().enumerate() {
             let (mut rated, mut puzzles) = ([0; 6], 0);
             for minimal in samples.minimal().iter().filter(|group| group.size == size) {
                 puzzles += minimal.puzzles;
@@ -54,33 +56,49 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
                     *sum += count;
                 }
             }
-            let mut row = vec![board(size), name_of(limits)];
+            let name = limits.changed.map(name_of);
+            let name = name.unwrap_or_else(|| String::from("as they are"));
+            let mut row = vec![board(size), name];
             row.extend(rated.map(|count| percent(count, puzzles)));
             table.row(row);
         }
     }
     let styles = scope.styles.iter().map(Style::to_string);
+    let (lists, more_than_all) = match scope.rules.hands {
+        Hands::Two => (
+            "a line with more completions than `max_completions` is left to a what-if",
+            "",
+        ),
+        Hands::Three => (
+            "`max_completions` and `max_fits` end the lists of a `line-fit` and of a `hand-fit`, \
+             beyond which a line is left to the what-if",
+            ", although a line of nine cells can have more completions than that",
+        ),
+    };
     let text = wrapped(&format!(
         "The same minimal puzzles, those of the styles {} together ({} in every style, from the \
          seed {} on), rated with the limits of the solver as they are and with one of them \
          changed at a time. The limit `short_chain` separates expert from master and \
-         `long_chain` master from unrated, and a line with more completions than \
-         `max_completions` is left to a what-if. The largest value that a limit can have, {}, \
-         stands for no limit.",
+         `long_chain` master from unrated, and {lists}. The largest value that a limit can have, \
+         {}, stands for no limit{more_than_all}.",
         enumerated(&styles.collect::<Vec<String>>()),
         scope.amounts.minimal.describe(&scope.sizes, "puzzles"),
         scope.first_seed,
         u8::MAX,
     ));
-    format!(
+    let mut part = format!(
         "### Ratings under other limits\n\n{text}\n{table}\n{}",
-        chains(samples.minimal())
-    )
+        chains(samples.minimal(), scope.rules.hands)
+    );
+    if scope.rules.hands == Hands::Three {
+        part += &format!("\n{}", changed::part(samples));
+    }
+    part
 }
 
 /// The lengths of the chains in the minimal puzzles when no limit ends
 /// them.
-fn chains(all: &[Minimal]) -> String {
+fn chains(all: &[Minimal], hands: Hands) -> String {
     let limits = LogicConfig::default();
     let (short, long) = (
         usize::from(limits.short_chain),
@@ -115,21 +133,34 @@ fn chains(all: &[Minimal]) -> String {
         });
         table.row(row);
     }
+    let (by, chain, longer) = match hands {
+        Hands::Two => (
+            "the number of deductions in their chains",
+            "a chain of any length",
+            format!("with a chain of more than {short} deductions"),
+        ),
+        Hands::Three => (
+            "their length",
+            "a what-if of any length",
+            format!("that are longer than {short}"),
+        ),
+    };
     let text = wrapped(&format!(
-        "The what-if steps of the same puzzles by the number of deductions in their chains, for a \
-         solver that follows a chain of any length. No limit has shaped these lengths, neither \
-         one of the removal nor one of the solver. *Above {short}* is the share of the \
-         steps with a chain of more than {short} deductions."
+        "The what-if steps of the same puzzles by {by}, for a solver that follows {chain}. No \
+         limit has shaped these lengths, neither one of the removal nor one of the solver. \
+         *Above {short}* is the share of the steps {longer}."
     ));
     format!("{text}\n{table}")
 }
 
-/// How a set of limits is named in the table.
-fn name_of(limits: &Limits) -> String {
-    match limits.changed {
-        None => String::from("as they are"),
-        Some(Limit::ShortChain(value)) => format!("`short_chain` {value}"),
-        Some(Limit::LongChain(value)) => format!("`long_chain` {value}"),
-        Some(Limit::MaxCompletions(value)) => format!("`max_completions` {value}"),
+/// How a limit is named in a table.
+pub fn name_of(limit: Limit) -> String {
+    match limit {
+        Limit::ShortChain(value) => format!("`short_chain` {value}"),
+        Limit::LongChain(value) => format!("`long_chain` {value}"),
+        Limit::MaxCompletions(value) => format!("`max_completions` {value}"),
+        Limit::MaxFits(value) => format!("`max_fits` {value}"),
+        Limit::WhatIfs(None) => String::from("any number of what-ifs"),
+        Limit::WhatIfs(Some(value)) => format!("at most {value} what-ifs"),
     }
 }

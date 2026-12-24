@@ -1,4 +1,4 @@
-import type { Cell, Difficulty, Line, Style, Technique } from "./engine/types.js";
+import type { Cell, Difficulty, Line, Rules, Style, Technique } from "./engine/types.js";
 import type { EntryRefusal } from "./state/reducer.js";
 import type { Assists } from "./state/types.js";
 
@@ -600,10 +600,12 @@ export interface AppMessages {
   label: string;
   /**
    * The accessible name of the app while a puzzle is on show, which is
-   * announced when the puzzle arrives. `difficulty` is the name of the
-   * wanted difficulty, or `null` for any.
+   * announced when the puzzle arrives. `hands` is the number of hands of
+   * its game, and `difficulty` the name of the wanted difficulty, or `null`
+   * for any.
    */
   shownLabel(parts: {
+    hands: Rules["hands"];
     size: number;
     style: Style;
     difficulty: string | null;
@@ -659,10 +661,15 @@ export interface AppMessages {
   summaryLabel: string;
   /**
    * The settings a puzzle was asked for, as the items of that line; the seed
-   * follows them. `difficulty` is the name of the wanted difficulty, or
-   * `null` for any.
+   * follows them. `hands` is the number of hands of its game, and
+   * `difficulty` the name of the wanted difficulty, or `null` for any.
    */
-  summary(parts: { size: number; style: Style; difficulty: string | null }): string[];
+  summary(parts: {
+    hands: Rules["hands"];
+    size: number;
+    style: Style;
+    difficulty: string | null;
+  }): string[];
 }
 
 /**
@@ -1480,10 +1487,18 @@ function sizeName(size: number): string {
   return `${size}\u00a0×\u00a0${size}`;
 }
 
+/** What a puzzle was asked for. Only the three-hand game is named, as in a link to a puzzle. */
+const settingNames: AppMessages["summary"] = ({ hands, size, style, difficulty }) => [
+  ...(hands === 3 ? ["Three hands"] : []),
+  sizeName(size),
+  STYLES[style],
+  difficulty ?? "Any difficulty",
+];
+
 const app: AppMessages = {
   label: "Puzzles",
-  shownLabel: ({ size, style, difficulty, seed }) =>
-    `Puzzle: ${sizeName(size)}, ${STYLES[style]}, ${difficulty ?? "Any difficulty"}, seed ${seed}`,
+  shownLabel: ({ seed, ...settings }) =>
+    `Puzzle: ${[...settingNames(settings), `seed ${seed}`].join(", ")}`,
   formTitle: "New puzzle",
   game: "Game",
   gameName: (hands) => capitalised(listed(hands)),
@@ -1515,11 +1530,7 @@ const app: AppMessages = {
   invalidRequest: "The generator did not accept these settings.",
   failed: "The puzzle could not be generated. Try again.",
   summaryLabel: "This puzzle",
-  summary: ({ size, style, difficulty }) => [
-    sizeName(size),
-    STYLES[style],
-    difficulty ?? "Any difficulty",
-  ],
+  summary: settingNames,
 };
 
 const palette: PaletteMessages = {

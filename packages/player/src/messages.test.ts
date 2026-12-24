@@ -6,6 +6,7 @@ import {
   type HintExclusion,
 } from "./messages.js";
 import { allSampleSteps } from "./testing/steps.js";
+import { threeHandSampleSteps } from "./testing/three-hand-samples.js";
 
 const cell: CellDescription = {
   row: 1,
@@ -541,16 +542,33 @@ describe("the form and the notices of the app", () => {
   });
 
   it("sums up the settings of a puzzle", () => {
-    expect(app.summary({ size: 6, style: "mixed", difficulty: null })).toEqual([
+    expect(app.summary({ hands: 2, size: 6, style: "mixed", difficulty: null })).toEqual([
       "6\u00a0×\u00a06",
       "Mixed",
       "Any difficulty",
     ]);
-    expect(app.summary({ size: 8, style: "classic", difficulty: "Hard" })).toEqual([
+    expect(app.summary({ hands: 2, size: 8, style: "classic", difficulty: "Hard" })).toEqual([
       "8\u00a0×\u00a08",
       "Hands only",
       "Hard",
     ]);
+    // A board of six by six cells is one of either game.
+    expect(app.summary({ hands: 3, size: 6, style: "sign-heavy", difficulty: "Easy" })).toEqual([
+      "Three hands",
+      "6\u00a0×\u00a06",
+      "Mostly signs",
+      "Easy",
+    ]);
+  });
+
+  it("names the puzzle on show", () => {
+    const settings = { size: 6, style: "mixed", difficulty: "Hard", seed: "7" } as const;
+    expect(app.shownLabel({ hands: 2, ...settings })).toBe(
+      "Puzzle: 6\u00a0×\u00a06, Mixed, Hard, seed 7",
+    );
+    expect(app.shownLabel({ hands: 3, ...settings, difficulty: null })).toBe(
+      "Puzzle: Three hands, 6\u00a0×\u00a06, Mixed, Any difficulty, seed 7",
+    );
   });
 });
 
@@ -795,8 +813,10 @@ describe("hint texts of the three-hand game", () => {
 });
 
 describe("the names of the techniques", () => {
-  /** The techniques that the sample steps of the two-hand game cover, which are all of them. */
-  const TWO_HANDS: ReadonlySet<string> = new Set(allSampleSteps.map(({ step }) => step.technique));
+  /** The techniques of each game: its sample steps cover all of them. */
+  const GAMES = [allSampleSteps, Object.values(threeHandSampleSteps)].map(
+    (samples): ReadonlySet<string> => new Set(samples.map(({ step }) => step.technique)),
+  );
 
   it("are those of the document that explains them", () => {
     // A heading gives the name and the technique: "5. Blocked = pair (`equal-pair-capped`)". The
@@ -807,13 +827,16 @@ describe("the names of the techniques", () => {
         name,
       ]),
     );
-    // The document is about the two-hand game.
-    const names = Object.entries(messages.hints.technique)
-      .filter(([technique]) => TWO_HANDS.has(technique))
-      .map(([technique, { name }]) => [
-        technique,
-        name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
-      ]);
+    // First all techniques of the two-hand game and then all of the other one.
+    const names = GAMES.flatMap((game) =>
+      Object.entries(messages.hints.technique)
+        .filter(([technique]) => game.has(technique))
+        .map(([technique, { name }]) => [
+          technique,
+          name.replaceAll("\u00a0", " ").replaceAll("×", "x"),
+        ]),
+    );
+    expect(names).toHaveLength(14 + 12);
     expect(titles).toEqual(names);
   });
 });

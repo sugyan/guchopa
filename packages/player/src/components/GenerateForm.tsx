@@ -1,4 +1,4 @@
-import { useId, type Ref } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import type { Options, Settings } from "../app/options.js";
 import type { Difficulty, Hand } from "../engine/types.js";
 import type { Messages } from "../messages.js";
@@ -47,13 +47,22 @@ export interface GenerateFormProps {
   generateRef?: Ref<HTMLButtonElement> | undefined;
 }
 
+interface Option<T extends string | number> {
+  value: T;
+  label: string;
+  /** Drawn in place of the label, which then only names the option. */
+  picture?: ReactNode;
+}
+
 interface ChoiceProps<T extends string | number> {
   legend: string;
   /** The name that groups the radio buttons; unique on the page. */
   name: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly Option<T>[];
   value: T;
   onChange: (value: T) => void;
+  /** The legend stands in the row of the options, not above it. */
+  inline?: boolean;
 }
 
 /** One choice among a few options, as a row of radio buttons that look like chips. */
@@ -63,13 +72,18 @@ function Choice<T extends string | number>({
   options,
   value,
   onChange,
+  inline = false,
 }: ChoiceProps<T>) {
   return (
-    <fieldset className="guchopa-choice">
+    <fieldset className="guchopa-choice" data-inline={inline || undefined}>
       <legend className="guchopa-label">{legend}</legend>
       <div className="guchopa-choice-options">
         {options.map((option) => (
-          <label key={option.value} className="guchopa-chip">
+          <label
+            key={option.value}
+            className="guchopa-chip"
+            title={option.picture === undefined ? undefined : option.label}
+          >
             <input
               type="radio"
               name={name}
@@ -78,11 +92,33 @@ function Choice<T extends string | number>({
                 onChange(option.value);
               }}
             />
-            <span>{option.label}</span>
+            <span>
+              {option.picture === undefined ? (
+                option.label
+              ) : (
+                <>
+                  <span className="guchopa-visually-hidden">{option.label}</span>
+                  {option.picture}
+                </>
+              )}
+            </span>
           </label>
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** The hands of a game side by side, in the colour of the text around them. */
+function HandRow({ hands, symbols }: { hands: readonly Hand[]; symbols: SymbolSet }) {
+  return (
+    <span className="guchopa-chip-hands" aria-hidden="true">
+      {hands.map((hand) => (
+        <span key={hand} className="guchopa-chip-hand">
+          {symbols.hands[hand].render()}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -91,7 +127,9 @@ const ANY = "any";
 
 /**
  * The form that asks for a puzzle: the game when there is more than one, the
- * size, the clue style, the difficulty and an optional seed. It shows the
+ * size, the clue style, the difficulty and an optional seed. The games are
+ * told apart by pictures of their hands, which need less room than the names
+ * and are what the board will show. It shows the
  * choices it is given and reports every change; `PuzzleApp` owns the state.
  * The form stays usable while a puzzle is being generated: nothing in it is
  * locked, and its height does not change with the Cancel button, which
@@ -121,8 +159,14 @@ export function GenerateForm({
   const { app } = messages;
   // What stands under the seed field: one line at a time.
   const note = seedInvalid ? "invalid" : error === null ? "help" : "failure";
-  const gameName = (hands: Settings["hands"]) =>
-    app.gameName(handsInPlay({ hands }).map((hand: Hand) => symbols.hands[hand].label));
+  const games = options.games.map((game) => {
+    const hands = handsInPlay({ hands: game });
+    return {
+      value: game,
+      label: app.gameName(hands.map((hand) => symbols.hands[hand].label)),
+      picture: <HandRow hands={hands} symbols={symbols} />,
+    };
+  });
 
   return (
     <form
@@ -145,8 +189,9 @@ export function GenerateForm({
         <Choice
           legend={app.game}
           name={`${id}-game`}
-          options={options.games.map((hands) => ({ value: hands, label: gameName(hands) }))}
+          options={games}
           value={settings.hands}
+          inline
           onChange={(hands) => {
             onSettingsChange({ hands });
           }}

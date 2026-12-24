@@ -1,46 +1,51 @@
 //! The measurements of a single puzzle, for a look at one case.
 
-use guchopa_core::{Hand, Puzzle};
+use guchopa_core::{Cell, Hand, Hands, Line, Puzzle};
 use guchopa_solver::logic::{
-    Action, Contradiction, LogicSolver, Reason, Step, Technique, deductions,
+    Action, Contradiction, Implication, LogicSolver, Reason, Step, chain_length, deductions,
 };
 
-use crate::markdown::{Align, Table, board, mean};
-use crate::profile::{Profile, technique_of};
+use crate::markdown::{Align, Table, board, enumerated, mean};
+use crate::profile::{Profile, ladder, technique_of};
 use crate::report::texture;
 
-/// Describes a puzzle of the two-hand game in Markdown: the numbers that
-/// the report averages over many puzzles, the steps of each technique, and
-/// every what-if step with its chain.
-///
-/// # Panics
-///
-/// Panics if the puzzle is one of the three-hand game.
+/// Describes a puzzle in Markdown: the numbers that the report averages over
+/// many puzzles, the steps of each technique, and every what-if step with
+/// its chain.
 pub fn describe(puzzle: &Puzzle) -> String {
     let profile = Profile::of(puzzle);
     let rating = profile.rating.map_or("unrated", |rating| rating.name());
 
-    let mut table = texture::table(["Size", "Rating"]);
+    let rules = puzzle.rules();
+    let mut table = texture::table(rules, ["Size", "Rating"]);
     let path = &profile.path;
-    table.row(vec![
+    let mut row = vec![
         board(puzzle.size()),
         String::from(rating),
         profile.givens.to_string(),
         profile.signs.to_string(),
         profile.all_steps().to_string(),
         profile.steps_of_the_tier().to_string(),
+    ];
+    if rules.hands == Hands::Three {
+        let ruling_out = profile.steps_with(|step| step.fills == 0);
+        row.push(ruling_out.to_string());
+    }
+    row.extend([
         path.first.to_string(),
         mean(path.widths, path.boards),
         path.least.to_string(),
         path.single.to_string(),
     ]);
+    table.row(row);
 
     let mut techniques = Table::new([
         ("Technique", Align::Left),
         ("Tier", Align::Left),
         ("Steps", Align::Right),
     ]);
-    for (technique, steps) in Technique::LADDER.into_iter().zip(profile.steps) {
+    for &technique in ladder(rules) {
+        let steps = profile.steps_by(technique);
         if steps > 0 {
             techniques.row(vec![
                 format!("`{technique}`"),
@@ -56,7 +61,7 @@ pub fn describe(puzzle: &Puzzle) -> String {
 
     let steps = LogicSolver::default()
         .solve_with_difficulty(puzzle)
-        .expect("a puzzle of the two-hand game")
+        .expect("the solver knows both games")
         .steps;
     for (index, step) in steps.iter().enumerate() {
         if let Some(chain) = what_if(index + 1, step) {
@@ -78,22 +83,24 @@ fn what_if(number: usize, step: &Step) -> Option<String> {
     else {
         return None;
     };
-    let action = |cell, hand| shown(&Action::Place { cell, hand });
     let length = deductions(chain).count();
-    let rounds = chain.last().map_or(0, |link| link.round);
-    let deductions_word = if length == 1 {
-        "deduction"
-    } else {
-        "deductions"
-    };
-    let rounds_word = if rounds == 1 { "round" } else { "rounds" };
+    let rounds = usize::from(chain.last().map_or(0, |link| link.round));
     let mut text = format!(
-        "Step {number} is a `{}`: {} fails after {length} {deductions_word} in {rounds} \
-         {rounds_word}, so {}.\n\n",
+        "Step {number} is a `{}`: {} fails after {} in {}, so {}.",
         step.technique,
-        action(*cell, *assumed),
+        place(*cell, *assumed),
+        counted(length, "deduction"),
+        counted(rounds, "round"),
         shown_all(&step.actions),
     );
+    // What a reader has to see at the end counts in the length as well.
+    if chain_length(chain, contradiction) > length {
+        text += &format!(
+            " What it ends in counts one more: the length is {}.",
+            chain_length(chain, contradiction)
+        );
+    }
+    text += "\n\n";
     for deduction in deductions(chain) {
         let actions: Vec<Action> = deduction.iter().map(|link| link.action).collect();
         text += &format!(
@@ -103,28 +110,77 @@ fn what_if(number: usize, step: &Step) -> Option<String> {
             shown_all(&actions),
         );
     }
-    let contradiction = match contradiction {
-        Contradiction::Conflict { cell } => format!(
-            "{} and {} at once",
-            action(*cell, Hand::Rock),
-            action(*cell, Hand::Paper)
-        ),
-        Contradiction::Rule { violation } => violation.to_string(),
-        Contradiction::NoHand { .. } | Contradiction::NoPlace { .. } => {
-            panic!("a contradiction of the three-hand game")
-        }
-    };
-    text += &format!("- contradiction: {contradiction}\n");
+    text += &format!("- contradiction: {}\n", end(chain, contradiction));
     Some(text)
 }
 
-/// An action as the command-line tool lists it, such as `r3c5=P`, with the
-/// row and the column counted from 1.
+/// A number with the word for what is counted.
+fn counted(count: usize, one: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {one}{plural}")
+}
+
+/// What a chain ends in, in words.
+fn end(chain: &[Implication], contradiction: &Contradiction) -> String {
+    match contradiction {
+        Contradiction::Conflict { cell } => {
+            // The chain puts two different hands into the cell.
+            let actions = chain.iter().map(|link| link.action);
+            let mut hands: Vec<Hand> = actions
+                .filter(|action| action.cell() == *cell)
+                .map(Action::hand)
+                .collect();
+            hands.sort_unstable();
+            let places: Vec<String> = hands.into_iter().map(|hand| place(*cell, hand)).collect();
+            format!("{} at once", enumerated(&places))
+        }
+        Contradiction::Rule { violation } => violation.to_string(),
+        Contradiction::NoHand { cell, .. } => {
+            let hands = Hand::ALL.map(|hand| {
+                let action = Action::Eliminate { cell: *cell, hand };
+                shown(&action)
+            });
+            format!("no hand is left for a cell: {}", hands.join(" "))
+        }
+        Contradiction::NoPlace {
+            line,
+            hand,
+            cells,
+            blocked,
+        } => {
+            let line = match line {
+                Line::Row(row) => format!("row {}", row + 1),
+                Line::Col(col) => format!("column {}", col + 1),
+            };
+            let out: Vec<Action> = blocked
+                .iter()
+                .map(|excluded| Action::Eliminate {
+                    cell: excluded.cell,
+                    hand: excluded.hand,
+                })
+                .collect();
+            let there = counted(cells.len(), "time");
+            format!(
+                "{line} holds {hand} {there} and has too few places for more: {}",
+                shown_all(&out)
+            )
+        }
+    }
+}
+
+/// A hand in a cell.
+fn place(cell: Cell, hand: Hand) -> String {
+    shown(&Action::Place { cell, hand })
+}
+
+/// An action as the command-line tool lists it, such as `r3c5=P` for a hand
+/// that goes into a cell and `r3c5!=P` for one that is ruled out there, with
+/// the row and the column counted from 1.
 fn shown(action: &Action) -> String {
     let (cell, hand) = (action.cell(), action.hand());
     let relation = match action {
-        Action::Place { .. } => '=',
-        Action::Eliminate { .. } => '!',
+        Action::Place { .. } => "=",
+        Action::Eliminate { .. } => "!=",
     };
     let (row, col) = (usize::from(cell.row) + 1, usize::from(cell.col) + 1);
     format!("r{row}c{col}{relation}{}", hand.letter())
@@ -133,38 +189,4 @@ fn shown(action: &Action) -> String {
 /// Some actions, one after the other.
 fn shown_all(actions: &[Action]) -> String {
     actions.iter().map(shown).collect::<Vec<_>>().join(" ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[should_panic(expected = "a puzzle of the two-hand game")]
-    fn a_puzzle_of_the_three_hand_game_is_not_described() {
-        // The technique `sign` alone solves this one, and both games have
-        // it: no step would give the other game away.
-        let puzzle: Puzzle = "hands=3
-            +-------------+
-            | R=.<.=.<.=. |
-            | v           |
-            | .=.<.=.<.=. |
-            | v           |
-            | .=.<.=.<.=. |
-            | v           |
-            | .=.<.=.<.=. |
-            | v           |
-            | .=.<.=.<.=. |
-            | v           |
-            | .=.<.=.<.=. |
-            +-------------+"
-            .parse()
-            .expect("the text draws a puzzle");
-        let result = LogicSolver::default().solve_with_difficulty(&puzzle);
-        let result = result.expect("the solver knows the game");
-        assert!(result.difficulty.is_some(), "the solver rates the puzzle");
-        let signs = |step: &Step| step.technique == Technique::Sign;
-        assert!(result.steps.iter().all(signs), "only `sign` is used");
-        describe(&puzzle);
-    }
 }

@@ -1,10 +1,21 @@
 # How to play guchopa
 
-guchopa is a logic puzzle. You fill a square board with two hands of janken, which is
-rock-paper-scissors: rock and paper. This page explains the rules, shows one puzzle from start to
-end, and tells what you can rely on.
+guchopa is a logic puzzle. You fill a square board with the hands of janken, which is
+rock-paper-scissors. There are two games:
 
-## The board
+- [The game with two hands](#the-game-with-two-hands) has rock and paper. It is the simpler one.
+- [The game with three hands](#the-game-with-three-hands) has scissors as well, and it matters which
+  hand beats which. You can start with it and leave the other one out.
+
+This page explains the rules of each game and shows one puzzle of it from start to end. The rest of
+the page is about both games. It tells what you can rely on, how hard a puzzle can be, and which
+puzzles there are.
+
+## The game with two hands
+
+This game has two hands of janken: rock and paper.
+
+### The board
 
 The board has as many rows as columns, and their number is even: 4, 6 or 8. Every cell takes one
 hand, rock or paper. Some hands are there from the start and never change. Between some
@@ -29,7 +40,7 @@ It starts with three hands and three signs. The `=` stands between two cells of 
 column. One `x` stands between two cells of the fourth column, and one between two cells of the
 last row.
 
-## The rules
+### The rules
 
 Fill every cell so that all of this is true:
 
@@ -44,7 +55,7 @@ That is all. Two rows may look the same, and so may two columns; some related pu
 that, this one does not. Two equal hands next to each other need no `=` between them: a missing
 sign tells you nothing.
 
-## One puzzle from start to end
+### One puzzle from start to end
 
 This is the puzzle from above again. Rows are counted from the top and columns from the left.
 
@@ -107,7 +118,226 @@ The board is full and every rule holds, so the puzzle is solved. No cell was a g
 followed from what was there before. You can also take the steps in another order. The end is
 always the same.
 
+## The game with three hands
+
+This game has all three hands of janken: rock, paper and scissors. Rock beats scissors, scissors
+beat paper, and paper beats rock. Two equal hands tie.
+
+### The board with three hands
+
+The board has 6 or 9 rows and as many columns. Every cell takes one of the three hands. Some hands
+are there from the start and never change. Between some neighbouring cells stands a sign. It tells
+how the two hands do against each other:
+
+| In a row | In a column | What it says |
+|---|---|---|
+| `=` | `=` | The two hands tie, so they are the same. |
+| `>` | `v` | The left cell wins, or the upper one. |
+| `<` | `^` | The right cell wins, or the lower one. |
+
+Such a sign is always open towards the winner. `P>R` is right, because paper beats rock. `R>P` is
+wrong.
+
+On this page a rock is an `R`, a paper is a `P`, scissors are an `S`, and an empty cell is a dot.
+Here is a small puzzle. (The line above the board only says which game it belongs to.)
+
+```text
+hands=3
++-------------+
+| .=S . . R=. |
+|             |
+| . . . . S R |
+|     ^       |
+| .=. .=. . . |
+|             |
+| . . . P>. S |
+|             |
+| . . . .<. . |
+| =   ^       |
+| P . R . . . |
++-------------+
+```
+
+It starts with eight hands and nine signs. Look at three of the signs. The `>` in row 4 stands
+between columns 4 and 5, and the cell in column 4 wins. The `<` in row 5 stands between the same
+columns, and there the cell in column 5 wins. The lower `^` in column 3 stands between rows 5 and 6,
+and the cell in row 6 wins.
+
+### The rules with three hands
+
+Fill every cell so that all of this is true:
+
+1. **Never three in a row.** No more than two equal hands stand next to each other, neither in a row
+   nor in a column.
+2. **Every hand equally often.** Every row and every column holds rock, paper and scissors equally
+   often. On a board with six columns that is two of each in every row, and on one with nine columns
+   it is three.
+3. **The signs hold.** The two cells beside an `=` have the same hand. Beside any other sign, the
+   hand on the open side beats the other one.
+
+That is all. A missing sign tells you nothing: two cells without a sign between them can tie, and
+either of them can win.
+
+On a board of 6x6 the second rule takes care of the first. A row that holds only two rocks cannot
+have three in a row. On a board of 9x9 you need both.
+
+### A puzzle with three hands from start to end
+
+This is the puzzle from above again. Rows are counted from the top and columns from the left.
+
+**The `=` signs.** Three of them have a hand on one side, and the other side is the same. So row 1
+has scissors in column 1 and a rock in column 6. In column 1, row 5 has the paper of row 6.
+
+**The other signs.** In row 4, the paper in column 4 wins against the cell in column 5. Paper beats
+rock, so that cell is a rock. In column 3, the rock in row 6 wins against the cell in row 5. Rock
+beats scissors, so that cell is scissors. The board looks like this:
+
+```text
+hands=3
++-------------+
+| S=S . . R=R |
+|             |
+| . . . . S R |
+|     ^       |
+| .=. .=. . . |
+|             |
+| . . . P>R S |
+|             |
+| P . S .<. . |
+| =   ^       |
+| P . R . . . |
++-------------+
+```
+
+**Row 1** has its two scissors and its two rocks. Its last two cells, in columns 3 and 4, are paper.
+
+**Row 2** has no paper yet and needs two. Where can they go? Not into column 1: that column has its
+two papers already, in rows 5 and 6. Not into column 4 either: that one has them in rows 1 and 4.
+Two cells are left for two papers, in columns 2 and 3. Both are paper.
+
+**Two more signs.** The upper `^` in column 3 stands between rows 2 and 3, and the cell in row 3
+wins. It has to beat the paper in row 2, so it is scissors. In row 3, the `=` beside these scissors
+makes the cell in column 4 scissors, too.
+
+**Row 5** has no rock yet and needs two. Column 5 has its two rocks, in rows 1 and 4, and column 6
+has them in rows 1 and 2. Two cells are left, in columns 2 and 4, and both are rocks. The `<` says
+that the cell in column 5 wins against the rock in column 4, so it is a paper. Now the row has two
+papers, two rocks and one of its scissors. The last cell, in column 6, is scissors.
+
+```text
+hands=3
++-------------+
+| S=S P P R=R |
+|             |
+| . P P . S R |
+|     ^       |
+| .=. S=S . . |
+|             |
+| . . . P>R S |
+|             |
+| P R S R<P S |
+| =   ^       |
+| P . R . . . |
++-------------+
+```
+
+**Row 3** has its two scissors, so its cell in column 1 is not scissors. It is not a paper either,
+because column 1 has its two papers. So it is a rock, and the `=` makes the cell in column 2 a rock
+as well. The last two cells of the row, in columns 5 and 6, are paper.
+
+**Column 3** has two papers and two scissors, and one rock. Its last cell, in row 4, is a rock.
+**Column 6** has two rocks and two scissors, and one paper. Its last cell, in row 6, is a paper. Now
+row 6 has its two papers, and column 5 has its two rocks. The cell where they cross, in row 6 and
+column 5, is scissors.
+
+```text
+hands=3
++-------------+
+| S=S P P R=R |
+|             |
+| . P P . S R |
+|     ^       |
+| R=R S=S P P |
+|             |
+| . . R P>R S |
+|             |
+| P R S R<P S |
+| =   ^       |
+| P . R . S P |
++-------------+
+```
+
+**Row 4** has its two rocks, and column 1 has its two papers. So the cell in row 4 and column 1 is
+scissors. The last cell of the row, in column 2, is a paper. **Column 1** needs one more rock, and
+its last cell, in row 2, takes it. The last cell of **row 2**, in column 4, is then scissors.
+**Column 4** needs one more rock, in row 6. And the last cell of **row 6**, in column 2, is
+scissors.
+
+```text
+hands=3
++-------------+
+| S=S P P R=R |
+|             |
+| R P P S S R |
+|     ^       |
+| R=R S=S P P |
+|             |
+| S P R P>R S |
+|             |
+| P R S R<P S |
+| =   ^       |
+| P S R R S P |
++-------------+
+```
+
+The board is full and every rule holds, so the puzzle is solved. Again no cell was a guess, and the
+steps can be taken in another order.
+
+### When a step fills no cell
+
+In the puzzle above, every step filled a cell. In a harder one that is not always so. This is new
+when you come from the game with two hands. There, a cell that is not a rock is a paper. Here, a
+cell that is not a rock can still be a paper or scissors. You have learned something, but you cannot
+fill the cell yet. **So write down what a cell can still be**, small, in the cell itself.
+
+This is what such a step looks like. Only one row matters here, so the rest of the board is left
+empty:
+
+```text
+hands=3
++-------------+
+| R . .>.>. S |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+```
+
+Two signs join the cells in columns 3, 4 and 5 of row 1. Each of the first two wins against the cell
+on its right. So there are only three ways to fill the three cells: `R S P`, `P R S` and `S P R`.
+You do not know yet which one it is. But each of them has exactly one rock.
+
+Together with the rock in column 1 that makes two rocks, as many as the row may hold. So the cell in
+column 2 is not a rock. That is a step, and it fills no cell. Write a small paper and small scissors
+into the cell.
+
+Now count the scissors in the same way. One is among the three cells, and one is in column 6. So the
+cell in column 2 is not scissors either. In your note only the paper is left: the cell is a paper.
+
+You need notes for hard and expert puzzles only. In an easy or a medium puzzle there is always a
+step that fills a cell. The app has notes for this game, and its hints read them: a hint does not
+repeat a step that your notes show already.
+
 ## What every puzzle promises
+
+This goes for both games.
 
 - **It has exactly one solution.** Every puzzle is checked for that before you see it.
 - **You can find the solution by reasoning alone.** You never have to guess. Every puzzle can be
@@ -115,25 +345,29 @@ always the same.
   to go. [The techniques](techniques.md) are explained one by one, with an example each. When you
   are stuck, the hints of the app show you which one to use, and where.
 - **It has nothing to spare.** Take away any one of its hands or signs, and the puzzle breaks a
-  promise of this page: it has more than one solution, or it is harder than it says, or, if you
-  asked for an easy or a medium one, it is no longer comfortable in the way described
-  [below](#the-five-difficulties).
+  promise of this page. It has more than one solution, or it is harder than it says. Or, if it is
+  one of those that have to be comfortable, it is no longer so in the way described
+  [below](#what-comfortable-means). Or, if it is an expert puzzle with three hands, it asks
+  "what if?" more often than [it may](#the-difficulties-with-three-hands).
 
 ## Three kinds of clues
 
 You choose what the puzzle starts with. The names are those of the app; the name in brackets is
 the one that links and the command-line tool use.
 
-- **Mixed** (`mixed`): some hands and some signs. On the smallest board it happens now and then
-  that no sign is left.
+- **Mixed** (`mixed`): some hands and some signs. On a board of 4x4 it happens now and then that no
+  sign is left.
 - **Mostly signs** (`sign-heavy`): many signs and hardly any hands. Nearly always there is a
-  single hand. An easy puzzle now and then has two.
+  single hand. An easy puzzle now and then has two, and with three hands a medium one can as well.
 - **Hands only** (`classic`): no signs at all, and more hands.
 
 ## The five difficulties
 
 The difficulty is that of the hardest technique that the puzzle needs. Most steps of a hard puzzle
-are easy ones too. It is the one step in between that makes it hard.
+are easy ones too. It is the one step in between that makes it hard. The five names are the same in
+both games, but the techniques behind them are not.
+
+### The difficulties with two hands
 
 - **Easy.** Four simple ideas solve the whole puzzle. Two equal hands stand side by side, or with
   one empty cell between them. A sign stands next to a filled cell. A row or a column has all its
@@ -149,8 +383,28 @@ are easy ones too. It is the one step in between that makes it hard.
   a way through every expert puzzle on which it never takes more than four steps of reasoning.
 - **Master.** The same, but at least once the reasoning is longer: five to twelve steps.
 
-**When you ask for an easy or a medium puzzle, you get a comfortable one.** This is what that
-means, exactly:
+### The difficulties with three hands
+
+- **Easy.** Three simple ideas solve the whole puzzle. A sign stands next to a filled cell. Two
+  hands are ruled out in a cell, so it takes the third. A row or a column has only as many places
+  left for a hand as it still needs.
+- **Medium.** The same ideas, but you also look through a sign, at the empty cell behind it. If this
+  cell were a rock, that one would have to be a paper. And if that one cannot be a paper, this one
+  is not a rock. You look through one sign and no further.
+- **Hard.** You have to [write down](#when-a-step-fills-no-cell) what a cell can still be. You look
+  along several signs, you count a whole row at once, or you go through the few ways in which a hand
+  or a whole row still fits. You do not need a "what if?" yet.
+- **Expert.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
+  suppose a hand in one cell and follow what it forces, until something breaks. So the cell does not
+  hold that hand, and one or two others are left. There is a way through every expert puzzle on
+  which you ask no more than three times, and never need more than four steps of reasoning for it.
+- **Master.** The same with longer reasoning, five to twelve steps. You will not get such a puzzle.
+  The list of [puzzles](#which-puzzles-there-are) says why.
+
+### What comfortable means
+
+**When you ask for an easy or a medium puzzle, you get a comfortable one.** This is so in both
+games. This is what it means, exactly:
 
 - At the start there are at least three cells that you can work out.
 - There are two orders of play on which you never come to a board with only one place to look, as
@@ -158,26 +412,34 @@ means, exactly:
   places where a technique of this difficulty, or an easier one, works. One of the two orders
   always takes the first place on that list, and the other one always takes the last.
 
-It does not mean more than that. If you go another way, you can still come to a board where only
-one place helps you on. That is not rare. When easy puzzles of 6x6 with mixed clues are played in
-a random order, it happens in a little less than half of the games. With mostly signs it is about
-two games in three, and with hands only about one in nine. Without the condition it would happen
-far more often. [The record of the measurements](logic-solver-analysis.md#comfort) has the
-numbers for every board.
+It does not mean more than that. If you go another way, you can still come to a board where only one
+place helps you on. That is not rare. When easy puzzles of 6x6 with two hands and mixed clues are
+played in a random order, it happens in a little less than half of the games. With mostly signs it
+is about two games in three, and with hands only about one in nine. With three hands it is a little
+more than half of the games with mixed clues, and about three in four with mostly signs. With hands
+only it did not happen in a single one. Without the condition it would happen far more often, except
+in those last puzzles, which hardly ever need it. The record of the measurements has the numbers for
+every board, with [two hands](logic-solver-analysis.md#comfort) and with
+[three](logic-solver-analysis.md#comfort-1).
 
 Hard, expert and master puzzles make no such promise. Neither does a puzzle for which you left the
 difficulty open, even when it turns out to be easy or medium. On a board of 6x6 with mixed clues,
-most of the easy and medium puzzles that come up this way are not comfortable.
+most of the easy and medium puzzles that come up this way are not comfortable, in either game.
+
+There is one exception. With three hands, hands only and a board of 6x6, every puzzle is made as an
+easy one. So it is comfortable even when you left the difficulty open.
 
 ## Which puzzles there are
 
-| Board | Mixed | Mostly signs | Hands only |
-|---|---|---|---|
-| 4x4 | easy, medium, expert | easy, medium, expert | easy |
-| 6x6 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
-| 8x8 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
+| Game | Board | Mixed | Mostly signs | Hands only |
+|---|---|---|---|---|
+| Two hands | 4x4 | easy, medium, expert | easy, medium, expert | easy |
+| Two hands | 6x6 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
+| Two hands | 8x8 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
+| Three hands | 6x6 | easy, medium, hard, expert | easy, medium, hard, expert | easy |
+| Three hands | 9x9 | easy, medium, hard, expert | easy, medium, hard, expert | easy, hard, expert |
 
-Some combinations are missing, each for a reason:
+Some combinations are missing, each for a reason. With two hands:
 
 - **No hard puzzles of 4x4.** A row of four cells is too short for the hard techniques. Where the
   easy and the medium ones stop, only a "what if?" is left.
@@ -187,20 +449,33 @@ Some combinations are missing, each for a reason:
   On the 4x4 board every such puzzle is easy. On the larger boards hard and master puzzles hardly
   ever come up. Expert ones do at 8x8, but looking for one takes too long.
 
+With three hands:
+
+- **No master puzzles.** With signs they would be easy to make. But on average, one of 6x6 would
+  make you ask "what if?" eight or nine times, and one of 9x9 more than sixteen times. That is a lot
+  of work, so the game leaves them out. With hands only they are rare anyway.
+- **No medium puzzles with hands only.** What makes a puzzle medium is a look through a sign, and
+  here there is none.
+- **Hands only is easy at 6x6.** Harder ones exist, but among thousands of puzzles not one came up.
+
 The app starts with easy puzzles until you choose something else. You can also ask for any
 difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
-when it is there. Now and then it is one that this table does not have. When you want an easy or a
-medium puzzle that is [comfortable](#the-five-difficulties), ask for it by its difficulty.
+when it is there. With two hands it is now and then one that this table does not have. With three
+hands it is always one of those that stand in the table for its board and its clues. When you want
+an easy or a medium puzzle that is [comfortable](#what-comfortable-means), ask for it by its
+difficulty.
 
 ## Seeds: the same puzzle again
 
 Every puzzle is made from a number, its seed. It can be any whole number from 0 to
 18446744073709551615. If you name none, one is drawn for you.
 
-The same seed with the same size, the same kind of clues and the same choice of difficulty always
-gives the same puzzle, on every device. The puzzle on this page, for example, is the easy 4x4 puzzle
-with mixed clues and the seed 13. In the web app, the address of a puzzle holds everything that was
-asked for, so you can send somebody the address and both of you play the same puzzle.
+The same seed with the same game, the same size, the same kind of clues and the same choice of
+difficulty always gives the same puzzle, on every device. The first puzzle on this page, for
+example, is the easy 4x4 puzzle with two hands, mixed clues and the seed 13. The one with three
+hands is the easy 6x6 puzzle with mixed clues and the seed 28. In the web app, the address of a
+puzzle holds everything that was asked for, so you can send somebody the address and both of you
+play the same puzzle.
 
 If you tell somebody the seed in words, tell them your choice of difficulty as well, and not the
 difficulty that the app shows. *Any* is a choice of its own. A puzzle that you got with it may turn
@@ -209,9 +484,3 @@ out easy, but whoever asks for an *easy* one with the same seed can get another 
 There is one condition: both sides need the same version of the generator, the part of the program
 that makes the puzzles. When it is improved, a seed can start to give another puzzle, and the
 version goes up by one. This page was written for version 3.
-
-## A game with three hands
-
-A second game is planned, with scissors as the third hand. Every row and column will hold each of
-the three hands equally often. A sign will tell that two neighbours tie, or which of the two wins.
-It cannot be played yet.

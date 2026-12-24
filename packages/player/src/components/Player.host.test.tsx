@@ -652,6 +652,27 @@ describe("a host", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
+  it("does not scroll to an old line once more when it shows the player again", async () => {
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => undefined);
+    const { user, player, rerender } = setup(easy6);
+    const show = (mode: "visible" | "hidden") => {
+      rerender(<Activity mode={mode}>{player()}</Activity>);
+    };
+    show("visible");
+    await user.click(button("Check"));
+    expect(scroll).toHaveBeenCalled();
+    scroll.mockClear();
+    show("hidden");
+    show("visible");
+    expect(screen.getByRole("status")).toHaveTextContent("No mistakes so far.");
+    expect(scroll).not.toHaveBeenCalled();
+    await user.click(button("Check"));
+    expect(scroll).toHaveBeenCalled();
+    scroll.mockRestore();
+  });
+
   it("may fail without an effect on the game", async () => {
     const reported = vi.fn<(error: unknown) => void>();
     vi.stubGlobal("reportError", reported);

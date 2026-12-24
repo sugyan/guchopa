@@ -114,7 +114,12 @@ function choices(legend: string): string[] {
   const group = screen.getByRole("group", { name: legend });
   return within(group)
     .getAllByRole("radio")
-    .map((input) => input.closest("label")?.textContent.replaceAll(" ", " ") ?? "");
+    .map((input) => {
+      // The name of the option, also where a picture is drawn in its place.
+      const option = input.closest("label");
+      const name = option?.querySelector(".guchopa-visually-hidden") ?? option;
+      return name?.textContent.replaceAll(" ", " ") ?? "";
+    });
 }
 
 function seedField(): HTMLInputElement {
@@ -166,6 +171,50 @@ describe("the form", () => {
     expect(choices("Size")).toEqual(["9 × 9"]);
     expect(choices("Clues")).toEqual(["Hands only"]);
     expect(choices("Difficulty")).toEqual(["Any", "Master"]);
+  });
+
+  it("shows the hands of a game in place of its name, which assistive technology still reads", async () => {
+    setup({ engine: offering(rich, threeHands), symbols: letterSymbols });
+    await form();
+    const chips = within(screen.getByRole("group", { name: "Game" }))
+      .getAllByRole("radio")
+      .map((input) => input.closest("label"));
+    expect(chips.map((chip) => chip?.title)).toEqual([
+      "Rock and paper",
+      "Rock, paper and scissors",
+    ]);
+    const pictures = chips.map((chip) => chip?.querySelector(".guchopa-chip-hands"));
+    expect(pictures.map((picture) => picture?.textContent)).toEqual(["RP", "RPS"]);
+    for (const picture of pictures) expect(picture).toHaveAttribute("aria-hidden", "true");
+    // The other choices are read as they are written.
+    expect(size(6).closest("label")).not.toHaveAttribute("title");
+  });
+
+  it("settles on what the other game offers, there and back", async () => {
+    const generate = vi.fn<Engine["generate"]>(() => new Promise(() => undefined));
+    const { user } = setup({ engine: engineWith({ generate }) });
+    await form();
+    const [two, three] = ["Rock and paper", "Rock, paper and scissors"];
+    const all = () => ["Size", "Clues", "Difficulty"].map(choices);
+    const offeredWithTwo = all();
+    await user.click(size(8));
+    await user.click(radio("Any"));
+    await user.click(radio(three));
+    // Nine is nearer to eight than six is, and any difficulty is a wish of its own.
+    expect(size(9)).toBeChecked();
+    expect(radio("Any")).toBeChecked();
+    expect(choices("Size")).toEqual(["6 × 6", "9 × 9"]);
+    await user.click(size(6));
+    await user.click(radio("Expert"));
+
+    await user.click(radio(two));
+    expect(size(6)).toBeChecked();
+    expect(radio("Expert")).toBeChecked();
+    expect(all()).toEqual(offeredWithTwo);
+    await user.click(button("Generate"));
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({ rules: { hands: 2 }, size: 6, difficulty: "expert" }),
+    );
   });
 
   it("offers the styles of the size and the difficulties of the size and style", async () => {
@@ -460,6 +509,27 @@ describe("generating", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["6 × 6", "Mixed", "Easy", "Seed 123456789"]);
+  });
+
+  it("names the three-hand game under the player and to assistive technology", async () => {
+    const { container, user } = setup({ engine: engineWith({}, "7") });
+    await form();
+    await user.click(radio("Rock, paper and scissors"));
+    await user.click(button("Generate"));
+    await screen.findByRole("grid");
+    const items = within(screen.getByRole("list", { name: "This puzzle" })).getAllByRole(
+      "listitem",
+    );
+    expect(items.map((item) => item.textContent.replaceAll(" ", " "))).toEqual([
+      "Three hands",
+      "6 × 6",
+      "Mixed",
+      "Easy",
+      "Seed 7",
+    ]);
+    expect(container.firstElementChild).toHaveAccessibleName(
+      "Puzzle: Three hands, 6 × 6, Mixed, Easy, seed 7",
+    );
   });
 
   it("names the difficulty that was asked for, next to the one the puzzle has", async () => {

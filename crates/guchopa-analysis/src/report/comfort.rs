@@ -1,5 +1,7 @@
-//! What the comfort condition does to the easy and the medium puzzles.
+//! What the comfort condition does to the easy and the medium puzzles, and
+//! with three hands what it would do to the hard ones.
 
+use guchopa_core::Hands;
 use guchopa_solver::logic::Difficulty;
 
 use super::{first_seed, request_cells, shown};
@@ -21,7 +23,13 @@ pub fn part(samples: &Samples<'_>) -> String {
         names.into_iter().chain(numbers).collect()
     };
     let mut cost = Table::new(numbers(&["Reached", "Givens", "Signs", "Opened", "Least"]));
-    let mut orders = Table::new(numbers(&["Puzzles", "Orders", "Boards per order"]));
+    let mut met = vec!["Puzzles", "Orders", "Boards per order"];
+    // With three hands the share of the boards says how rare they are.
+    let of_the_boards = scope.rules.hands == Hands::Three;
+    if of_the_boards {
+        met.push("Of the boards");
+    }
+    let mut orders = Table::new(numbers(&met));
     let mut stuck = 0;
     for comfort in samples.comfort() {
         for (played, with) in [(&comfort.without, "without"), (&comfort.with, "with")] {
@@ -43,21 +51,41 @@ pub fn part(samples: &Samples<'_>) -> String {
             let narrow = sum(&|one| u64::from(one.orders.narrow > 0));
             other.push(percent(narrow, puzzles));
             other.push(percent(sum(&|one| one.orders.narrow), all_orders));
-            other.push(mean(sum(&|one| one.orders.bottlenecks), all_orders));
+            let bottlenecks = sum(&|one| one.orders.bottlenecks);
+            other.push(mean(bottlenecks, all_orders));
+            if of_the_boards {
+                other.push(percent(bottlenecks, sum(&|one| one.orders.boards)));
+            }
             orders.row(other);
             stuck += sum(&|one| one.orders.stuck);
         }
     }
 
+    let (none_asked, does, boards) = match scope.rules.hands {
+        Hands::Two => (
+            "",
+            "fills",
+            " and the number of such boards on an average order",
+        ),
+        Hands::Three => (
+            " Of a hard puzzle the generator asks nothing of this kind. There the lines *without* \
+             are about the puzzles that it makes, and the lines *with* about a removal that asks \
+             for it with the techniques up to the hard tier.",
+            "does something to",
+            " the number of such boards on an average order, and their share of all boards with \
+             two or more empty cells",
+        ),
+    };
     let text = wrapped(&format!(
         "The generator sees to it that a puzzle is comfortable when it is asked for an easy or a \
-         medium one: the givens open at least three cells, and on two ways through the puzzle, the one that always takes \
-         the first deduction of the solver's order and the one that always takes the last, no \
-         board leaves a single place to look. The lines *without* are about the same requests \
-         with a removal that does not ask for it. The first table shows what the condition \
-         costs and what it does to the start: the share of the first attempts that reach the \
-         difficulty, the average numbers of given hands and of signs, and the number of cells \
-         that the givens open, on average and at least. The sample has {} for every line. {}",
+         medium one: the givens open at least three cells, and on two ways through the puzzle, \
+         the one that always takes the first deduction of the solver's order and the one that \
+         always takes the last, no board leaves a single place to look. The lines *without* are \
+         about the same requests with a removal that does not ask for it.{none_asked} The first \
+         table shows what the condition costs and what it does to the start: the share of the \
+         first attempts that reach the difficulty, the average numbers of given hands and of \
+         signs, and the number of cells that the givens open, on average and at least. The \
+         sample has {} for every line. {}",
         scope.amounts.played.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
     ));
@@ -72,9 +100,8 @@ pub fn part(samples: &Samples<'_>) -> String {
          each of these puzzles was played {} times, and every time the next deduction was drawn \
          from all that the board had, up to the techniques of the difficulty. It counts the \
          boards with two or more empty cells and a single place to look, which means that every \
-         deduction fills the same cells: the share of the puzzles on which at least one of the \
-         orders met such a board, the share of all orders that did, and the number of such \
-         boards on an average order. {stuck}",
+         deduction {does} the same cells: the share of the puzzles on which at least one of the \
+         orders met such a board, the share of all orders that did,{boards}. {stuck}",
         scope.amounts.orders,
     ));
     format!(
@@ -119,9 +146,16 @@ fn without_a_request(samples: &Samples<'_>) -> String {
         }
     }
     let scope = samples.scope;
+    let cap = match scope.rules.hands {
+        Hands::Two => "the cap master, which does not ask for comfort,",
+        Hands::Three => {
+            "the last difficulty of its line in the capability table, which does not ask for \
+             comfort where it is above medium,"
+        }
+    };
     let text = wrapped(&format!(
-        "A puzzle that is made without a difficulty is made under the cap master, which does not \
-         ask for comfort, and its rating can be easy or medium all the same. The third table \
+        "A puzzle that is made without a difficulty is made under {cap} and its rating can be \
+         easy or medium all the same. The third table \
          shows how many of {} for every size and style have these ratings, and how many of them \
          are not comfortable for the techniques up to their rating: the share of those that \
          fail the condition in any of its parts, and of those whose givens open fewer than \

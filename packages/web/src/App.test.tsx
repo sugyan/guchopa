@@ -217,7 +217,7 @@ describe("the start", () => {
   });
 
   it("shows the game that the engine has in place of the three-hand game of a link", async () => {
-    // The real engine offers the two-hand game only.
+    // An engine need not offer both games.
     const twoHands = allFixtures.filter(({ puzzle }) => puzzle.rules.hands === 2);
     const engine = createFixtureEngine({ fixtures: twoHands });
     const generate = vi.spyOn(engine, "generate");
@@ -341,6 +341,12 @@ describe("the address", () => {
 });
 
 describe("the title of the page", () => {
+  it("names the game with three hands", async () => {
+    visit("/?hands=3&size=6&seed=5");
+    await screen.findByRole("grid");
+    expect(document.title).toMatch(/^6\s×\s6 \w+ with three hands, seed 5 · guchopa$/);
+  });
+
   it("names the puzzle of a link, with the rating that the puzzle has", async () => {
     visit("/?size=6&difficulty=medium&style=mixed&seed=123");
     expect(document.title).toBe("guchopa");

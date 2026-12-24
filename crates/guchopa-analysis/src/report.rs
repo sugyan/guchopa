@@ -9,9 +9,12 @@ use crate::markdown::{Table, board, wrapped};
 use crate::samples::Samples;
 use crate::scope::Scope;
 
+mod changed;
 mod comfort;
+mod hints;
 mod ladder;
 mod minimal;
+mod rungs;
 mod techniques;
 pub mod texture;
 mod times;
@@ -25,7 +28,8 @@ pub enum Part {
     Ladder,
     /// The ratings of puzzles that are minimal for the uniqueness alone.
     Minimal,
-    /// The same ratings under other limits of the solver.
+    /// The same ratings under other limits of the solver, and with three
+    /// hands what the generator would make with other limits.
     Limits,
     /// How often an attempt reaches each difficulty, and the capability
     /// table.
@@ -39,13 +43,15 @@ pub enum Part {
     Comfort,
     /// Clues, steps and places to look.
     Texture,
+    /// What the hints of the three-hand game are worth that read the notes.
+    Hints,
     /// The times, which depend on the machine.
     Times,
 }
 
 impl Part {
     /// Every part in the order of the report.
-    pub const ALL: [Part; 9] = [
+    pub const ALL: [Part; 10] = [
         Part::Ladder,
         Part::Minimal,
         Part::Limits,
@@ -54,6 +60,7 @@ impl Part {
         Part::WhatIf,
         Part::Comfort,
         Part::Texture,
+        Part::Hints,
         Part::Times,
     ];
 
@@ -68,6 +75,7 @@ impl Part {
             Part::WhatIf => "what-if",
             Part::Comfort => "comfort",
             Part::Texture => "texture",
+            Part::Hints => "hints",
             Part::Times => "times",
         }
     }
@@ -84,13 +92,10 @@ impl Part {
     }
 
     /// Whether the part can be made for the game with `hands` hands. The
-    /// others count the steps of the two-hand ladder or speak of what its
-    /// techniques do, and are not made for the three-hand game yet.
+    /// hints of the two-hand game do not read the notes, so there is nothing
+    /// to compare.
     pub fn serves(self, hands: Hands) -> bool {
-        match hands {
-            Hands::Two => true,
-            Hands::Three => matches!(self, Part::Yield | Part::Times),
-        }
+        hands == Hands::Three || self != Part::Hints
     }
 
     /// Makes the part.
@@ -102,7 +107,7 @@ impl Part {
         let hands = samples.scope.rules.hands;
         assert!(self.serves(hands), "{} with {hands} hands", self.name());
         match self {
-            Part::Ladder => ladder::part(),
+            Part::Ladder => ladder::part(samples.scope.rules),
             Part::Minimal => minimal::ratings(samples),
             Part::Limits => minimal::other_limits(samples),
             Part::Yield => yields::part(samples),
@@ -110,6 +115,7 @@ impl Part {
             Part::WhatIf => what_if::part(samples),
             Part::Comfort => comfort::part(samples),
             Part::Texture => texture::part(samples),
+            Part::Hints => hints::part(samples),
             Part::Times => times::part(samples),
         }
     }

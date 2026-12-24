@@ -207,6 +207,24 @@ const STUCK: &str = "\
 +-------------+
 ";
 
+/// The puzzle of `generate --hands 3 --size 6 --seed 1`.
+const THREE_HAND_SEED_1: &str = "\
+hands=3
++-------------+
+| . .<. .>.<. |
+|   =     ^   |
+| . . . . . . |
+|             |
+| . S .<. . . |
+| v           |
+| R . .<. . . |
+|   =         |
+| . . . . P . |
+|         ^   |
+| P . . . . . |
++-------------+
+";
+
 /// What a run of the program gave.
 struct Run {
     /// The exit code.
@@ -488,8 +506,79 @@ fn generate_without_a_seed_announces_the_seed_it_took() {
     assert_eq!(again, (run.stdout, rating.to_owned()));
 }
 
-/// What the program offers, as the message about a request that it does
-/// not serve lists it.
+#[test]
+fn generate_makes_puzzles_of_the_game_that_is_asked_for() {
+    let base = ["generate", "--size", "6", "--seed", "1"];
+    // The game with two hands is the one that nobody has to ask for.
+    assert_eq!(
+        generated(&[&base[..], &["--hands", "2"]].concat()),
+        generated(&base)
+    );
+    let three = [&base[..], &["--hands", "3"]].concat();
+    assert_eq!(
+        generated(&three),
+        (THREE_HAND_SEED_1.to_owned(), String::from("hard"))
+    );
+
+    // In JSON the rules name the game, and 2 stands for scissors.
+    let text = output(&[&three[..], &["--format", "json"]].concat(), "");
+    let value: Value = serde_json::from_str(&text).expect("the output is JSON");
+    assert_eq!(value["puzzle"]["rules"], json!({ "hands": 3 }));
+    assert_eq!(value["puzzle"]["givens"][2][1], json!(2));
+    let puzzle: Puzzle = serde_json::from_value(value["puzzle"].clone()).expect("a puzzle");
+    assert_eq!(format!("{puzzle}\n"), THREE_HAND_SEED_1);
+    let grid: Grid = serde_json::from_value(value["solution"].clone()).expect("a board");
+    let solution = Solution::new(puzzle.rules(), &grid).expect("a full board");
+    assert_eq!(
+        output(&["solve"], THREE_HAND_SEED_1),
+        format!("{solution}\n")
+    );
+    assert_eq!(value["difficulty"], json!("hard"));
+    assert_eq!(value["generatorVersion"], json!(GENERATOR_VERSION));
+}
+
+#[test]
+fn a_three_hand_puzzle_can_be_piped_into_the_other_commands() {
+    // The puzzle names its game in its first line, and the other commands
+    // read it from there.
+    let cases = [
+        ("6", "mixed", Some("expert")),
+        ("6", "classic", Some("easy")),
+        ("6", "sign-heavy", None),
+        ("9", "mixed", Some("medium")),
+        ("9", "sign-heavy", Some("hard")),
+        ("9", "classic", None),
+    ];
+    for (size, style, difficulty) in cases {
+        let args = ["generate", "--hands", "3", "--seed", "2"];
+        let line = ["--size", size, "--style", style];
+        let difficulty: Vec<&str> = difficulty
+            .into_iter()
+            .flat_map(|difficulty| ["--difficulty", difficulty])
+            .collect();
+        let args = [&args[..], &line, &difficulty].concat();
+        let (puzzle, rating) = generated(&args);
+        assert!(puzzle.starts_with("hands=3\n+"), "{puzzle}");
+        assert!(difficulty.get(1).is_none_or(|&asked| asked == rating));
+
+        assert_eq!(output(&["solve", "--count", "2"], &puzzle), "1\n");
+        let solution = output(&["solve"], &puzzle);
+        assert!(solution.starts_with("hands=3\n+"), "{solution}");
+        let report = output(&["rate"], &puzzle);
+        let first = report.lines().next().expect("a first line");
+        assert_eq!(first, format!("difficulty: {rating}"), "{args:?}");
+        // The hint on the givens is the first step of the rating.
+        let hint: Value = serde_json::from_str(&output(&["hint", "--format", "json"], &puzzle))
+            .expect("the output is JSON");
+        let technique = hint["step"]["technique"].as_str().expect("a step");
+        let steps = output(&["rate", "--steps"], &puzzle);
+        let (_, steps) = steps.split_once("\n\n").expect("an empty line");
+        assert_eq!(steps.split_whitespace().nth(1), Some(technique), "{args:?}");
+    }
+}
+
+/// What the program offers with two hands, as the message about a request
+/// that it does not serve lists it.
 const OFFERED: &str = "\
 offered:
   size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
@@ -499,10 +588,52 @@ sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
 ";
 
+/// What it offers with three hands.
+const OFFERED_WITH_THREE_HANDS: &str = "\
+offered:
+  size 6: mixed (easy, medium, hard, expert); \
+sign-heavy (easy, medium, hard, expert); classic (easy)
+  size 9: mixed (easy, medium, hard, expert); \
+sign-heavy (easy, medium, hard, expert); classic (easy, hard, expert)
+";
+
+#[test]
+fn generate_refuses_what_the_three_hand_game_does_not_offer() {
+    let cases: [(&[&str], &str); 6] = [
+        // Sizes of the other game and of none, and the largest one of this
+        // game, whose boards the generator draws.
+        (&["--size", "4"], "puzzles of size 4 with 3 hands"),
+        (&["--size", "8"], "puzzles of size 8 with 3 hands"),
+        (&["--size", "0"], "puzzles of size 0 with 3 hands"),
+        (&["--size", "12"], "puzzles of size 12 with 3 hands"),
+        (
+            &["--size", "6", "--difficulty", "master"],
+            "puzzles of size 6 with 3 hands in the style mixed and of the difficulty master",
+        ),
+        (
+            &[
+                "--size",
+                "9",
+                "--style",
+                "classic",
+                "--difficulty",
+                "medium",
+            ],
+            "puzzles of size 9 with 3 hands in the style classic and of the difficulty medium",
+        ),
+    ];
+    for (args, request) in cases {
+        // No seed is announced for a puzzle that is not made.
+        assert_eq!(
+            failure(&[&["generate", "--hands", "3"], args].concat(), ""),
+            format!("guchopa: {request} are not offered\n{OFFERED_WITH_THREE_HANDS}")
+        );
+    }
+}
+
 #[test]
 fn generate_refuses_sizes_that_are_not_offered() {
-    // Boards of 9x9 belong to the three-hand game, which the command does not
-    // make.
+    // Boards of 9x9 belong to the three-hand game.
     for size in ["0", "2", "5", "9", "10", "16", "255"] {
         // No seed is announced for a puzzle that is not made.
         assert_eq!(
@@ -514,7 +645,7 @@ fn generate_refuses_sizes_that_are_not_offered() {
 
 #[test]
 fn a_malformed_command_line_is_a_usage_error() {
-    let cases: [&[&str]; 17] = [
+    let cases: [&[&str]; 19] = [
         &[],
         &["generate"],
         &["generate", "--size", "six"],
@@ -525,6 +656,8 @@ fn a_malformed_command_line_is_a_usage_error() {
         &["generate", "--size", "6", "--difficulty", "classic"],
         &["generate", "--size", "6", "--difficulty", "Easy"],
         &["generate", "--size", "6", "--format", "xml"],
+        &["generate", "--size", "6", "--hands", "4"],
+        &["generate", "--size", "6", "--hands", "three"],
         &["solve", "--count", "0"],
         &["rate", "one.txt", "two.txt"],
         &["rate", "--format", "json"],

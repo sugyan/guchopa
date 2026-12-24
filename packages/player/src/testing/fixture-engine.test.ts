@@ -64,7 +64,7 @@ describe("info", () => {
           size: 9,
           styles: [
             offer("mixed", "easy", "medium", "hard", "expert"),
-            offer("sign-heavy", "easy", "medium", "hard"),
+            offer("sign-heavy", "easy", "medium", "hard", "expert"),
             offer("classic", "easy", "hard", "expert"),
           ],
         },
