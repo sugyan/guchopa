@@ -279,6 +279,11 @@ describe("the hint button", () => {
     expect(given()).toEqual(["374px", "374px"]);
     shown = 150;
     expect(given()).toEqual(["160px", "134px"]);
+    // One that has the room for both, but not beside what the host says is covered, counts whole.
+    shown = 600;
+    container.style.setProperty("scroll-padding-top", "241px");
+    expect(given()).toEqual(["244px", "584px"]);
+    container.style.removeProperty("scroll-padding-top");
     shown = 390;
     // Nor does the window have the room: a long text is scrolled to, in the box ...
     window.innerHeight = 499;
@@ -437,8 +442,14 @@ describe("the hint button", () => {
           await user.click(button("Next"));
           expect(page.scrolled()).toBe(place);
         }
+        // The bar of a phone browser that comes and goes changes nothing about that.
+        fireEvent(window, new Event("resize"));
+        expect(page.end.style.marginBlockEnd).toBe(margin);
+        expect(page.scrolled()).toBe(place);
+        // Nothing of this stays in the way of the host once the hint is closed.
         await user.click(button("Close"));
-        expect(page.end.style.marginBlockEnd).toBe("");
+        const parts = container.querySelectorAll(".guchopa-stage, .guchopa-hint, .guchopa-outcome");
+        expect([...parts].map((part) => part.getAttribute("style") ?? "")).toEqual(["", "", ""]);
       });
     }
 

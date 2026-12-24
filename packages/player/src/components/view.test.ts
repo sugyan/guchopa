@@ -200,8 +200,9 @@ describe("showing an element that the page may end too early for", () => {
    * A box around an element, laid out by hand: it shows 740 pixels of a
    * content that is so many pixels high, and higher by a share of the room
    * that is left under it. The element is in view once the box is scrolled
-   * down by `goal`. With `fromEnd` the box counts from its end, and with
-   * `along` it keeps what the room pushes down in its place.
+   * down by `goal`. With `fromEnd` the box counts from its end, with `along`
+   * it keeps what the room pushes down in its place, and with `whole` it goes
+   * back to a place in whole pixels only.
    */
   function content(
     high: number,
@@ -211,7 +212,15 @@ describe("showing an element that the page may end too early for", () => {
       least = 0,
       fromEnd = false,
       along = false,
-    }: { goal: number; share?: number; least?: number; fromEnd?: boolean; along?: boolean },
+      whole = false,
+    }: {
+      goal: number;
+      share?: number;
+      least?: number;
+      fromEnd?: boolean;
+      along?: boolean;
+      whole?: boolean;
+    },
   ) {
     const scroller = box(body, "");
     const element = box(scroller, "");
@@ -230,8 +239,8 @@ describe("showing an element that the page may end too early for", () => {
       scrollHeight: { get: () => Math.round(height()) },
       scrollTop: { get: top },
     });
-    const scrollTo = vi.fn((options: ScrollToOptions) => {
-      scrolled = options.top ?? 0;
+    const scrollTo = vi.fn(({ top: place = 0 }: ScrollToOptions) => {
+      scrolled = whole ? Math.floor(place) : place;
     });
     Object.assign(scroller, { scrollTo });
     vi.spyOn(element, "scrollIntoView").mockImplementation(() => {
@@ -295,6 +304,17 @@ describe("showing an element that the page may end too early for", () => {
     const beside = content(700, { goal: 260, least: 1000 });
     showWithRoom(beside.element, 200, beside.leave);
     expect(beside.rooms).toEqual([200, 0]);
+  });
+
+  it("takes no room for the part of a pixel that a page does not scroll by", () => {
+    // Without any room the page ends that much above the place, or it has the room and stops there.
+    const page = content(1000, { goal: 260.4 });
+    showWithRoom(page.element, 200, page.leave);
+    expect(page.rooms).toEqual([200, 0]);
+    const short = content(900, { goal: 300.4, whole: true });
+    showWithRoom(short.element, 200, short.leave);
+    expect(short.rooms).toEqual([200, 0, 141]);
+    expect(short.at()).toBe(300);
   });
 
   it("gives up a place that it does not come back to, and the room with it", () => {

@@ -919,8 +919,20 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
         expect(Math.max(...seen.map(({ panel }) => panel))).toBeGreaterThan(
           (opened?.panel ?? NaN) + 100,
         );
-        // Room under the controls is there only as far as the page lacks it for that.
-        expect(await spareRoom(page)).toBeLessThan(limit);
+        // Room under the controls is there only as far as the page lacks it for that, and it stays
+        // while the bar of the browser comes and goes.
+        const room = await spareRoom(page);
+        expect(room).toBeLessThan(limit);
+        await changeHeight(page, 788);
+        await changeHeight(page, 844);
+        expect(await spareRoom(page)).toBe(room);
+        // The host finds nothing of it on the player once the hint is closed.
+        await tap(hintPanel(page).getByRole("button", { name: "Close" }));
+        await expect(hintPanel(page)).toBeHidden();
+        expect(await spareRoom(page)).toBe(0);
+        for (const part of ["stage", "hint", "outcome"]) {
+          await expect(page.locator(`.guchopa-${part}`)).toHaveAttribute("style", "");
+        }
         expect(await page.evaluate(() => document.compatMode)).toBe(
           doctype ? "CSS1Compat" : "BackCompat",
         );
