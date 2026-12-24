@@ -242,13 +242,14 @@ Step 14 is a `what-if-short`: r3c2=P fails after 2 deductions in 1 round, so r3c
 ## The rule of the capability table
 
 The generator lists a difficulty for a size and a style when at least 5 % of the attempts reach it
-and a puzzle does not take too long on average. The time depends on the machine, so the limit has a
-margin around it:
+and a puzzle takes at most 400 ms on average, which is about one second in a browser. The rule is
+the same in both games. The time depends on the machine, so the limit has a margin around it:
 
-| Game | A puzzle takes at most | Listed below | Not listed above | In between |
-|---|---|---|---|---|
-| two hands | 50 ms | 40 ms | 60 ms | the table decides |
-| three hands | 400 ms | 320 ms | 480 ms | listed from 10 % of the attempts on |
+| A puzzle takes | The difficulty is listed |
+|---|---|
+| less than 320 ms | from 5 % of the attempts on |
+| 320 to 480 ms | from 10 % of the attempts on |
+| more than 480 ms | never |
 
 The part `yield` shows the first half of the rule and the part `times` both. A small sample cannot
 decide on a share close to the limit: from 4 to 6 %, the share is taken from 3,000 attempts or more.

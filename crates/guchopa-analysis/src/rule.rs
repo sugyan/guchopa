@@ -3,8 +3,7 @@
 //! The table is a decision, and this rule is its reason: a difficulty is
 //! listed for a size and a style when enough attempts reach it and a puzzle
 //! of it does not take too long. The comment of the table in the generator
-//! tells more. The two games ask for the same share of the attempts;
-//! [`limit`] has the time that each of them allows.
+//! tells more. The rule is the same in both games.
 
 use guchopa_core::{Hands, Rules};
 use guchopa_solver::logic::Difficulty;
@@ -13,54 +12,18 @@ use guchopa_solver::logic::Difficulty;
 /// that have to be rated with it.
 pub const SHARE: u64 = 5;
 
-/// The time in milliseconds that a puzzle of the two-hand game may take on
-/// average: the mean time of an attempt divided by the share.
-pub const TIME: f64 = 50.0;
+/// The time in milliseconds that a puzzle may take on average, which is about
+/// one second in a browser: the mean time of an attempt divided by the share.
+pub const TIME: f64 = 400.0;
 
-/// The times in milliseconds between which the rule of the two-hand game
-/// leaves the decision to the table, because a time depends on the machine.
-pub const MARGIN: (f64, f64) = (40.0, 60.0);
+/// The times in milliseconds between which the rule looks at the share once
+/// more, because a time depends on the machine: below the first one a
+/// difficulty is listed, and above the second one it is not.
+pub const MARGIN: (f64, f64) = (320.0, 480.0);
 
-/// The time in milliseconds that a puzzle of the three-hand game may take
-/// on average, which is about one second in a browser.
-pub const THREE_HANDS_TIME: f64 = 400.0;
-
-/// The times in milliseconds between which the rule of the three-hand game
-/// looks at the share once more, because a time depends on the machine.
-pub const THREE_HANDS_MARGIN: (f64, f64) = (320.0, 480.0);
-
-/// The share of the attempts, in percent, from which the three-hand game
-/// lists a difficulty whose time lies within the margin.
-pub const THREE_HANDS_SHARE_WITHIN: u64 = 10;
-
-/// What the rule of a game says about the time of a puzzle.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Limit {
-    /// The time in milliseconds that a puzzle may take on average.
-    pub time: f64,
-    /// The margin around it: below the first time a difficulty is listed,
-    /// and above the second one it is not.
-    pub margin: (f64, f64),
-    /// The share of the attempts, in percent, that decides within the
-    /// margin, or `None` where the table does.
-    pub share_within: Option<u64>,
-}
-
-/// The limit on the time in the game with the rules `rules`.
-pub const fn limit(rules: Rules) -> Limit {
-    match rules.hands {
-        Hands::Two => Limit {
-            time: TIME,
-            margin: MARGIN,
-            share_within: None,
-        },
-        Hands::Three => Limit {
-            time: THREE_HANDS_TIME,
-            margin: THREE_HANDS_MARGIN,
-            share_within: Some(THREE_HANDS_SHARE_WITHIN),
-        },
-    }
-}
+/// The share of the attempts, in percent, from which a difficulty is listed
+/// whose time lies within the margin.
+pub const SHARE_WITHIN: u64 = 10;
 
 /// Whether the game never lists a difficulty, whatever the rule would say
 /// about it: the three-hand game makes no master puzzles.
@@ -80,19 +43,11 @@ fn has_share(percent: u64, reached: u64, attempts: u64) -> bool {
     100 * reached >= percent * attempts
 }
 
-/// What the whole rule says about a difficulty that `reached` of
-/// `attempts` attempts are rated with, when a puzzle of it takes `time`
-/// milliseconds and the game has the limit `limit`: whether it is listed,
-/// or `None` when the rule leaves that to the table.
-pub fn is_to_be_listed(limit: Limit, reached: u64, attempts: u64, time: f64) -> Option<bool> {
-    if !is_enough(reached, attempts) || time > limit.margin.1 {
-        Some(false)
-    } else if time < limit.margin.0 {
-        Some(true)
-    } else {
-        let decides = |percent| has_share(percent, reached, attempts);
-        limit.share_within.map(decides)
-    }
+/// Whether the whole rule lists a difficulty that `reached` of `attempts`
+/// attempts are rated with, when a puzzle of it takes `time` milliseconds.
+pub fn is_to_be_listed(reached: u64, attempts: u64, time: f64) -> bool {
+    let share = if time < MARGIN.0 { SHARE } else { SHARE_WITHIN };
+    time <= MARGIN.1 && has_share(share, reached, attempts)
 }
 
 #[cfg(test)]
@@ -110,35 +65,24 @@ mod tests {
     fn a_difficulty_is_listed_for_its_share_and_its_time() {
         assert!(is_enough(5, 100));
         assert!(!is_enough(49, 1000));
-        let two = |reached, time| is_to_be_listed(limit(TWO), reached, 100, time);
-        assert_eq!(two(5, 39.9), Some(true));
-        assert_eq!(two(5, 40.0), None);
-        assert_eq!(two(90, 60.0), None);
-        assert_eq!(two(5, 60.1), Some(false));
-        assert_eq!(two(4, 0.1), Some(false));
+        let listed = |reached, time| is_to_be_listed(reached, 100, time);
+        assert!(listed(5, 319.9));
+        assert!(!listed(4, 319.9));
+        assert!(!listed(4, 0.1));
+        // Within the margin a larger share decides.
+        assert!(!listed(9, 320.0));
+        assert!(listed(10, 320.0));
+        assert!(!listed(9, 480.0));
+        assert!(listed(10, 480.0));
+        assert!(!listed(90, 480.1));
         // A difficulty that no attempt reaches has no time either.
-        assert_eq!(two(0, f64::INFINITY), Some(false));
+        assert!(!listed(0, f64::INFINITY));
     }
 
     #[test]
-    fn the_share_decides_within_the_margin_of_the_three_hand_game() {
-        let three = |reached, time| is_to_be_listed(limit(THREE), reached, 100, time);
-        assert_eq!(three(5, 319.9), Some(true));
-        assert_eq!(three(4, 319.9), Some(false));
-        assert_eq!(three(9, 320.0), Some(false));
-        assert_eq!(three(10, 320.0), Some(true));
-        assert_eq!(three(9, 480.0), Some(false));
-        assert_eq!(three(10, 480.0), Some(true));
-        assert_eq!(three(90, 480.1), Some(false));
-        assert_eq!(three(0, f64::INFINITY), Some(false));
-    }
-
-    #[test]
-    fn the_time_of_a_game_lies_within_its_margin() {
-        for rules in [TWO, THREE] {
-            let Limit { time, margin, .. } = limit(rules);
-            assert!(margin.0 < time && time < margin.1, "{rules:?}");
-        }
+    fn the_time_lies_within_its_margin() {
+        const { assert!(MARGIN.0 < TIME && TIME < MARGIN.1) }
+        const { assert!(SHARE < SHARE_WITHIN) }
     }
 
     #[test]
@@ -150,10 +94,11 @@ mod tests {
         }
     }
 
-    /// The combinations of the two-hand game that enough attempts reach and
-    /// that the table leaves out all the same, because a puzzle takes too
-    /// long to find. The three-hand game has none.
-    const TOO_SLOW: [(u8, Style, Difficulty); 1] = [(8, Style::Classic, Difficulty::Expert)];
+    /// The combinations that enough attempts reach and that the table leaves
+    /// out all the same. A puzzle of this one took too long to find while the
+    /// two-hand game had a limit of 50 milliseconds.
+    const TOO_SLOW: [(Rules, u8, Style, Difficulty); 1] =
+        [(TWO, 8, Style::Classic, Difficulty::Expert)];
 
     /// What is wrong with a line of the capability table, if anything:
     /// whether enough attempts reach the difficulty, whether the table
@@ -218,7 +163,7 @@ mod tests {
                 assert!(!listed, "size {size}, {style}, {cap} is held back");
                 continue;
             }
-            let too_slow = rules == TWO && TOO_SLOW.contains(&(size, style, cap));
+            let too_slow = TOO_SLOW.contains(&(rules, size, style, cap));
             if let Some(objection) = objection(is_enough(reached, all), listed, too_slow) {
                 wrong.push(format!(
                     "size {size}, {style}, {cap} {objection}: {reached} of {all}"
