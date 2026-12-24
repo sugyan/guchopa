@@ -112,10 +112,21 @@ describe("HowToPlay", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("closes when the browser closes it, as the Escape key does", () => {
+  it("closes when the browser closes it", () => {
     const { onClose } = setup();
     dialog().close();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on Escape, once, and marks the key as used", async () => {
+    const user = userEvent.setup();
+    const { onClose } = setup();
+    const heard = vi.fn<(event: KeyboardEvent) => void>();
+    document.addEventListener("keydown", heard);
+    await user.keyboard("{Escape}");
+    document.removeEventListener("keydown", heard);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(heard.mock.lastCall?.[0].defaultPrevented).toBe(true);
   });
 
   it("closes on a click outside, but not on a click inside", () => {

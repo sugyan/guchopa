@@ -97,6 +97,13 @@ function toggle(name: string): HTMLElement {
   return screen.getByRole("switch", { name });
 }
 
+/** The names of the dialogs of the player that are open. */
+function openDialogs(): (string | null)[] {
+  return [...document.querySelectorAll<HTMLDialogElement>(".guchopa-dialog")]
+    .filter(({ open }) => open)
+    .map((dialog) => dialog.querySelector("h2")?.textContent ?? null);
+}
+
 function hintIsOpen(): boolean {
   return screen.queryByRole("region", { name: "Hint" }) !== null;
 }
@@ -587,6 +594,53 @@ describe("a host", () => {
     await user.click(button("Check"));
     expect(scroll).toHaveBeenCalled();
     scroll.mockRestore();
+  });
+
+  it("can close a dialog of its own on every Escape that the player has not used", async () => {
+    const { engine, answer } = waiting();
+    const onNewPuzzle = vi.fn<() => void>();
+    const { user, player, rerender } = setup(easy6, { engine });
+    // Both listeners run after the player: a handler that React calls around it, and one on the
+    // document while the event bubbles.
+    const closed = { around: vi.fn<() => void>(), document: vi.fn<() => void>() };
+    const closeOn =
+      (close: () => void) => (event: Pick<KeyboardEvent, "key" | "defaultPrevented">) => {
+        if (event.key === "Escape" && !event.defaultPrevented) close();
+      };
+    rerender(<div onKeyDown={closeOn(closed.around)}>{player({ onNewPuzzle })}</div>);
+    const listen = closeOn(closed.document);
+    document.addEventListener("keydown", listen);
+    const escape = () => user.keyboard("{Escape}");
+
+    await user.click(cellAt(0, 0));
+    for (const [opener, title] of [
+      ["How to play", "How to play"],
+      ["Reset", "Reset the puzzle?"],
+      ["New puzzle", "Leave this puzzle?"],
+    ] as const) {
+      await user.click(button(opener));
+      expect(openDialogs()).toEqual([title]);
+      await escape();
+      expect(openDialogs()).toEqual([]);
+    }
+    await user.click(button("Hint"));
+    await answer(step);
+    expect(hintIsOpen()).toBe(true);
+    await escape();
+    expect(hintIsOpen()).toBe(false);
+    cellAt(0, 0).focus();
+    expect(cellAt(0, 0)).toHaveAttribute("data-selected");
+    await escape();
+    expect(cellAt(0, 0)).not.toHaveAttribute("data-selected");
+    expect(closed.around).not.toHaveBeenCalled();
+    expect(closed.document).not.toHaveBeenCalled();
+    // Nothing is left that the player could close.
+    await escape();
+    expect(closed.around).toHaveBeenCalledTimes(1);
+    expect(closed.document).toHaveBeenCalledTimes(1);
+    document.removeEventListener("keydown", listen);
+    expect(onNewPuzzle).not.toHaveBeenCalled();
+    expect(handsOnShow(6)[0]?.[0]).toBe(0);
   });
 
   it("may fail without an effect on the game", async () => {

@@ -246,16 +246,15 @@ cell is given, is disabled. Its description tells assistive technology why, and 
 the reason under the buttons.
 
 The keyboard works while the focus is inside the player, so several players can share a page. In a
-`<dialog>` of the host, the Escape key closes the dialog only when no hint is open and nothing is
-selected. Code of the host that listens for keys itself, as that of a dialog made of other elements
-does, hears every Escape. The player calls `preventDefault` on an Escape that closes its hint or
-takes its selection away. A listener of the host sees that mark when it runs after the player: a
-handler that React calls for an element around the player (`onKeyDown`), or a listener on the
-document or on the window while the event bubbles. A listener of the capture phase, and one that
-`addEventListener` puts on an element inside the root of React, hear the key before the player
-does. An Escape that closes a dialog of the player itself (the rules, or a question before a reset
-or before leaving a game) is left to the browser and is not prevented, so a host that closes on
-Escape also looks whether the key comes from a `<dialog>` inside the player.
+`<dialog>` of the host, the Escape key closes that dialog only when the player has nothing left that
+the key closes: no dialog of its own, no open hint and no selection. Code of the host that listens
+for keys itself, as that of a dialog made of other elements does, hears every Escape. The player
+calls `preventDefault` on every Escape that it uses: one that closes the rules, the question before a
+reset or the question before leaving a game, one that closes a hint, and one that takes the selection
+away. A listener of the host sees that mark when it runs after the player: a handler that React calls
+for an element around the player (`onKeyDown`), or a listener on the document or on the window while
+the event bubbles. A listener of the capture phase, and one that `addEventListener` puts on an element
+inside the root of React, hear the key before the player does.
 
 | Key                                 | Action                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

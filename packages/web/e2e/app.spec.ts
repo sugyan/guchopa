@@ -563,6 +563,67 @@ test.describe("the rules of the game", () => {
   });
 });
 
+test.describe("in a dialog of the site around it", () => {
+  // The browser closes the first one on an Escape that nobody has used, and the second one is made
+  // of other elements, for which a script of the site does the same.
+  for (const kind of ["dialog", "div"] as const) {
+    test(`a game uses the Escape key first, and the ${kind} closes last`, async ({ page }) => {
+      const place = first(emptyCells(easy.puzzle), "empty cell");
+      await page.goto(easy.link);
+      await expect(page.getByRole("grid")).toBeVisible();
+      await page.locator("#root").evaluate((app, name) => {
+        const around = document.createElement(name);
+        around.id = "around";
+        app.before(around);
+        around.append(app);
+        if (around instanceof HTMLDialogElement) around.showModal();
+        else {
+          document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !event.defaultPrevented) around.hidden = true;
+          });
+        }
+      }, kind);
+      const around = page.locator("#around");
+      await expect(around).toBeVisible();
+      await cellAt(page, place).click();
+
+      for (const [opener, title] of [
+        ["How to play", "How to play"],
+        ["Reset", "Reset the puzzle?"],
+        ["New puzzle", "Leave this puzzle?"],
+      ] as const) {
+        const button = around.getByRole("button", { name: opener });
+        const dialog = page.getByRole("dialog", { name: title });
+        // The second time a press on the title of the dialog has taken the focus from its content.
+        for (const pressed of [false, true]) {
+          await button.click();
+          await expect(dialog).toBeVisible();
+          if (pressed) await dialog.getByRole("heading").first().click();
+          await page.keyboard.press("Escape");
+          await expect(dialog).toHaveCount(0);
+          await expect(button).toBeFocused();
+          await expect(around).toBeVisible();
+        }
+      }
+
+      const hint = page.getByRole("region", { name: "Hint" });
+      await around.getByRole("button", { name: "Hint", exact: true }).click();
+      await expect(hint).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(hint).toBeHidden();
+      await expect(around).toBeVisible();
+      const selected = page.locator(".guchopa-cell[data-selected]");
+      await expect(selected).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(selected).toHaveCount(0);
+      await expect(around).toBeVisible();
+      // The game has nothing left that the key could close.
+      await page.keyboard.press("Escape");
+      await expect(around).toBeHidden();
+    });
+  }
+});
+
 test.describe("the rules of the game on a tablet", () => {
   test.use({ hasTouch: true, viewport: { width: 768, height: 1024 } });
 
