@@ -21,9 +21,9 @@ natively.
 | `info()` | The versions, the ladders of techniques and what `generate` offers. |
 | `solve({ puzzle })` | The solution of a puzzle that comes without it. |
 
-All of them serve both games, the one with two hands and the one with three. `hint` and `solve` take
-puzzles of every size that a game has, whatever `generate` offers: with three hands also those of
-12x12.
+All of them serve both games, the one with two hands and the one with three. `hint` and `solve`
+take puzzles of every size that a game has, whatever `generate` offers: with two hands also
+those of 14x14 and 16x16, and with three also those of 12x12.
 
 The values are those of the engine contract, which the player package `guchopa-player` defines
 as TypeScript types. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
@@ -145,7 +145,9 @@ game, its size and its style are listed and its difficulty, if it has one, is am
 | Hands | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|---|
 | 2 | 4 | easy, medium, expert | easy, medium, expert | easy |
-| 2 | 6, 8 | easy to master | easy to master | easy, medium |
+| 2 | 6 | easy to master | easy to master | easy, medium |
+| 2 | 8 | easy to master | easy to master | easy, medium, expert |
+| 2 | 10, 12 | easy to master | easy to master | easy to master |
 | 3 | 6 | easy to expert | easy to expert | easy |
 | 3 | 9 | easy to expert | easy to expert | easy, hard, expert |
 
@@ -158,12 +160,12 @@ ladder, so that of the three-hand game ends with a `master` technique although n
 `difficulties` lists what a request can ask for, which is what the generator reaches often
 enough. It does not list every rating that an answer can have: a puzzle that is made without a
 difficulty keeps the rating that it happens to get, and now and then that is one that the list
-of its size and style lacks. With two hands, about 11 in a hundred classic puzzles of size 8 are
-rated above medium, and so is about 1 in seventy of size 6; about 1 in a hundred sign-heavy
-puzzles of size 4 and about 1 in 600 mixed puzzles of that size are master puzzles. The other
-lists of that game have every rating that their puzzles get. With three hands no such puzzle is
-harder than the last difficulty of its list. Do not look the `difficulty` of an answer up in the
-list of `info`.
+of its size and style lacks. With two hands, about 3 in a hundred classic puzzles of size 8 are
+rated hard or master, and about 1 in seventy of size 6 is rated above medium; about 1 in a
+hundred sign-heavy puzzles of size 4 and about 1 in 600 mixed puzzles of that size are master
+puzzles. The other lists of that game have every rating that their puzzles get. With three
+hands no such puzzle is harder than the last difficulty of its list. Do not look the
+`difficulty` of an answer up in the list of `info`.
 
 ### `solve`
 
@@ -184,7 +186,7 @@ puzzle that the techniques do not solve has one too.
 A function that fails throws a plain object, not an `Error`:
 
 ```json
-{ "code": "unsupported", "message": "puzzles of size 10 with 2 hands are not offered" }
+{ "code": "unsupported", "message": "puzzles of size 14 with 2 hands are not offered" }
 ```
 
 | Code | Meaning |
@@ -287,7 +289,7 @@ let result = generate(&request).expect("the request is offered");
 assert_eq!(result.difficulty, Difficulty::Hard);
 assert_eq!(result.stats.attempts, 3);
 
-request.size = 10;
+request.size = 14;
 assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 ```
 

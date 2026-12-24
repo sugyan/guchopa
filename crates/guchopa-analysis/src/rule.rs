@@ -95,10 +95,9 @@ mod tests {
     }
 
     /// The combinations that enough attempts reach and that the table leaves
-    /// out all the same. A puzzle of this one took too long to find while the
-    /// two-hand game had a limit of 50 milliseconds.
-    const TOO_SLOW: [(Rules, u8, Style, Difficulty); 1] =
-        [(TWO, 8, Style::Classic, Difficulty::Expert)];
+    /// out all the same, because a puzzle takes too long to find. Neither game
+    /// has one at the sizes that it offers.
+    const TOO_SLOW: [(Rules, u8, Style, Difficulty); 0] = [];
 
     /// What is wrong with a line of the capability table, if anything:
     /// whether enough attempts reach the difficulty, whether the table
@@ -131,8 +130,8 @@ mod tests {
 
     /// Holds the capability table of a game against the part of its rule
     /// that does not depend on the machine, on the seeds from 0 on: 3,000
-    /// attempts at 4x4 and 6x6, 1,000 at 8x8 and 300 at 9x9 for every style
-    /// and difficulty.
+    /// attempts at 4x4 and 6x6, 1,000 at 8x8 and 300 on every larger board,
+    /// for every style and difficulty.
     ///
     /// When this fails, a change to the generator or to the solver has moved
     /// what an attempt gives, and the table has to be looked at. The command
@@ -174,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "makes a hundred thousand attempts: one to four minutes in release mode"]
+    #[ignore = "makes a hundred thousand attempts, also at 12x12: minutes in release mode"]
     fn the_capability_table_of_two_hands_keeps_its_rule() {
         check_the_table(TWO);
     }

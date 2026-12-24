@@ -392,8 +392,8 @@ fn generate_refuses_a_difficulty_that_is_not_offered() {
             "puzzles of size 6 with 2 hands in the style classic and of the difficulty master",
         ),
         (
-            ["--size", "10", "--style", "classic", "--difficulty", "easy"],
-            "puzzles of size 10 with 2 hands",
+            ["--size", "14", "--style", "classic", "--difficulty", "easy"],
+            "puzzles of size 14 with 2 hands",
         ),
     ];
     for (args, request) in cases {
@@ -415,7 +415,7 @@ fn a_generated_puzzle_can_be_piped_into_solve() {
 
 #[test]
 fn every_size_and_style_gives_a_puzzle_with_one_solution() {
-    for size in ["4", "6", "8"] {
+    for size in ["4", "6", "8", "10", "12"] {
         for style in ["mixed", "sign-heavy", "classic"] {
             let args = ["generate", "--size", size, "--seed", "7", "--style", style];
             let (text, _) = generated(&args);
@@ -585,7 +585,11 @@ offered:
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+  size 10: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+  size 12: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
 ";
 
 /// What it offers with three hands.
@@ -634,7 +638,7 @@ fn generate_refuses_what_the_three_hand_game_does_not_offer() {
 #[test]
 fn generate_refuses_sizes_that_are_not_offered() {
     // Boards of 9x9 belong to the three-hand game.
-    for size in ["0", "2", "5", "9", "10", "16", "255"] {
+    for size in ["0", "2", "5", "9", "14", "16", "255"] {
         // No seed is announced for a puzzle that is not made.
         assert_eq!(
             failure(&["generate", "--size", size], ""),
@@ -880,7 +884,13 @@ fn rate_lists_every_step() {
 
 #[test]
 fn a_generated_puzzle_can_be_piped_into_rate() {
-    for (size, style) in [("4", "classic"), ("6", "mixed"), ("8", "sign-heavy")] {
+    for (size, style) in [
+        ("4", "classic"),
+        ("6", "mixed"),
+        ("8", "sign-heavy"),
+        ("10", "mixed"),
+        ("12", "classic"),
+    ] {
         let args = ["generate", "--size", size, "--seed", "3", "--style", style];
         let (puzzle, announced) = generated(&args);
         let report = output(&["rate", "--steps"], &puzzle);

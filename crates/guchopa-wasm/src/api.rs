@@ -876,7 +876,7 @@ mod tests {
             );
         }
         // Sizes that they allow and that the generator does not offer.
-        for (rules, size) in [(2, 10), (2, 16), (3, 12)] {
+        for (rules, size) in [(2, 14), (2, 16), (3, 12)] {
             assert_eq!(
                 code(rules, size).unwrap_err(),
                 ErrorCode::Unsupported,
@@ -884,6 +884,7 @@ mod tests {
             );
         }
         assert!(code(2, 4).is_ok());
+        assert!(code(2, 10).is_ok());
         assert!(code(3, 6).is_ok());
 
         // A difficulty that the size and the style do not reach.
@@ -1241,7 +1242,7 @@ mod tests {
 
     #[test]
     fn solve_finds_the_solution_that_the_generator_returns() {
-        for (size, seed) in [(4, "0"), (6, "1"), (8, "2")] {
+        for (size, seed) in [(4, "0"), (6, "1"), (8, "2"), (10, "3"), (12, "4")] {
             let mut value = with_seed(seed);
             value["size"] = json!(size);
             let result = generate(&request(value).unwrap()).unwrap();
@@ -1362,7 +1363,7 @@ mod tests {
         };
         let sizes = |game: &GameInfo| -> Vec<u8> { game.sizes.iter().map(|s| s.size).collect() };
         assert_eq!(two.rules, TWO);
-        assert_eq!(sizes(two), [4, 6, 8]);
+        assert_eq!(sizes(two), [4, 6, 8, 10, 12]);
         assert_eq!(two.techniques, None);
         // The three-hand game brings its own, up to a tier that it does not
         // make puzzles of.

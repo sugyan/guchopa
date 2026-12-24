@@ -254,8 +254,8 @@ the same in both games. The time depends on the machine, so the limit has a marg
 The part `yield` shows the first half of the rule and the part `times` both. A small sample cannot
 decide on a share close to the limit: from 4 to 6 %, the share is taken from 3,000 attempts or more.
 For each game, a test holds the table to the first half, which does not depend on the machine, and
-names what is left out for its time alone. The two tests are slow, so they only run when they are
-asked for:
+names what is left out for its time alone, which is nothing so far. The two tests are slow, so they
+only run when they are asked for:
 
 ```bash
 cargo test --release -p guchopa-analysis -- --include-ignored

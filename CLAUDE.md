@@ -20,7 +20,8 @@ Two games share the engine:
 
 - **Two hands** (rock, paper): an n×n board with n even. No three equal hands are consecutive in
   a row or column, every row and column holds n/2 of each hand, `=` joins equal hands and `x`
-  joins different hands. These are the rules of the puzzle known as Tango or Binairo+.
+  joins different hands. These are the rules of the puzzle known as Tango or Binairo+. The generator
+  makes puzzles of 4x4 to 12x12 cells in up to five difficulties.
 - **Three hands** (rock, paper, scissors): n is a multiple of three, every row and column holds n/3
   of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<` for "this side wins".
   Every layer from the core to the web app serves this game too; the generator makes puzzles of 6x6
@@ -366,9 +367,10 @@ never add `rand` or `getrandom` to it.
   drawn from the squares of `squares.rs`, starting over when a line holds three equal hands; the
   boards of 6x6 stay with the rows, because seeds of that size are in use. The other
   `sampled_sizes`, two hands from 10x10 to 16x16 and three hands at 12x12, come from the chain of
-  `chain.rs`: randomised, not proven uniform. Every other size is refused with `NotSampled`.
-  `generate` offers fewer sizes than are drawn, so a loop over what can be generated goes over
-  `supported_sizes` or `capabilities()`, not over `sampled_sizes`.
+  `chain.rs`: randomised, not proven uniform. Puzzles are made of its boards with two hands at 10x10
+  and 12x12. Every other size is refused with `NotSampled`. `generate` offers fewer sizes than are
+  drawn, so a loop over what can be generated goes over `supported_sizes` or `capabilities()`, not
+  over `sampled_sizes`.
 - `squares.rs`: `FrequencySquares`, the squares of 6x6 and of 9x9 that hold rock, paper and
   scissors equally often in every line. How such a square can go on depends only on how often the
   columns hold every hand, so the squares are counted case by case, from the last row upwards, and
@@ -377,15 +379,16 @@ never add `rand` or `getrandom` to it.
   the process (4.6 MB at 9x9). A test derives every count of the table again, and others pin the
   order of the choices and of the draws, which is part of what a seed means at 9x9: the puzzles of
   three hands at that size depend on it, so a change to it needs a new `GENERATOR_VERSION`.
-- `chain.rs`: `SwitchChain`, a Markov chain on full boards, for both games. A move is refused
-  when a line would then hold three equal hands. A switch move exchanges the two hands of a
-  checkerboard at the crossings of two rows and two columns. With two hands one proposal in
-  eight is a cycle move, which exchanges the hands of six cells that alternate along three rows
-  and three columns. A sample is the board after `chain_proposals(n)` = n^5 proposals from the
-  `diagonal_board`. The start, the moves, the order of the three draws of a proposal and the
-  number of proposals are part of what a seed means; tests pin the draws and the boards of a few
-  seeds, and compare short chains with their exact distribution. The README of the crate has the
-  evidence behind the chain and what is not known about it.
+- `chain.rs`: `SwitchChain`, a Markov chain on full boards, for both games. A move is refused when a
+  line would then hold three equal hands. A switch move exchanges the two hands of a checkerboard at
+  the crossings of two rows and two columns. With two hands one proposal in eight is a cycle move,
+  which exchanges the hands of six cells that alternate along three rows and three columns. A sample
+  is the board after `chain_proposals(n)` = n^5 proposals from the `diagonal_board`. The start, the
+  moves, the order of the three draws of a proposal and the number of proposals are part of what a
+  seed means: the two-hand puzzles of 10x10 and 12x12 depend on them, so a change to any of them
+  needs a new `GENERATOR_VERSION`. Tests pin the draws and the boards of a few seeds, and compare
+  short chains with their exact distribution. The README of the crate has the evidence behind the
+  chain and what is not known about it.
 - `chain/trade.rs`: the moves and the proposals of the three-hand game. One proposal in four is a
   *trade*, which exchanges two rows in three columns, or two columns in three rows, where one
   line holds `x y z` and the other `y z x`; the others are switch moves, which cannot leave the
@@ -410,15 +413,16 @@ never add `rand` or `getrandom` to it.
   above `medium` and often under the two with comfort. Both functions share `Removal` and serve
   both games at every size; the test of `reduce_within` is the function `acceptable`, which the
   unit tests hold to its definition, and a further condition on a removal belongs there.
-- `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for
-  every game, size and style. The table is a decision, and a rule is its reason: enough
-  attempts have to reach a difficulty, and a puzzle of it must not take too long to find.
-  `docs/logic-solver-analysis.md` has the rule with the numbers of both games, and the README of the
-  crate the time that the rule allows in each game and the shares of the three-hand game.
-  `guchopa-analysis report yield --times`, with `--hands 3` for three hands, measures both parts
-  of the rule. Nobody changes the table on the strength of a measurement alone: a line on which
-  the rule and the table disagree is reported and decided first. The three-hand game never lists
-  `master` and holds the boards of 12x12 back.
+- `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for every
+  game, size and style. The table is a decision, and a rule is its reason: at least 5 % of the
+  attempts have to reach a difficulty, and a puzzle of it must take at most 400 ms on average, in
+  both games alike. `docs/logic-solver-analysis.md` has the rule with the numbers of both games, and
+  the README of the crate the rule with its margin and the shares of the three-hand game.
+  `guchopa-analysis report yield --times`, with `--hands 3` for three hands, measures both parts of
+  the rule. Nobody changes the table on the strength of a measurement alone: a line on which the
+  rule and the table disagree is reported and decided first. The three-hand game never lists
+  `master` and holds the boards of 12x12 back; the two-hand game offers 10x10 and 12x12 and holds
+  14x14 and 16x16 back.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
   `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS`, `MAX_WHAT_IF_STEPS` and
   `GENERATOR_VERSION`. A request that the table does not list is refused before a random number is
@@ -430,11 +434,14 @@ never add `rand` or `getrandom` to it.
   difficulty the first attempt is the puzzle; with one, the first attempt whose rating is that
   difficulty. After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
   `supported_sizes` lists the sizes of a game that the table has.
-- What a seed means is fixed in both games. For three hands it is made of the draws of the board
-  (rows at 6x6, squares at 9x9), the order of the removal and its test, which rests on the
-  techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig`, the comfort condition and
-  `MAX_WHAT_IF_STEPS`. A change to any of them needs a new `GENERATOR_VERSION`, and so does a new
-  last difficulty of a line of the table, because it moves the puzzles without a difficulty. A
+- What a seed means is fixed in both games. For two hands it is made of the draws of the board (rows
+  up to 8x8; at 10x10 and 12x12 the start of the chain, its moves, the order of its draws and the
+  number of its proposals), the order of the removal and its test, which rests on the techniques of
+  `LADDER`, the limits of `LogicConfig` and the comfort condition. For three hands it is made of the
+  draws of the board (rows at 6x6, squares at 9x9), the order of the removal and its test, which
+  rests on the techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig`, the comfort condition
+  and `MAX_WHAT_IF_STEPS`. A change to any of them needs a new `GENERATOR_VERSION`, and so does a
+  new last difficulty of a line of the table, because it moves the puzzles without a difficulty. A
   request that was refused before needs none.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
   read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
@@ -442,12 +449,13 @@ never add `rand` or `getrandom` to it.
 - `testing.rs`: helpers for the unit tests: full boards from text and as text, and random number
   generators, among them one that repeats its first numbers, so that no attempt of `generate`
   differs from the first.
-- `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each
-  with its rating and its number of attempts; for three hands there is one for every request that
-  the table offers, and a test asks for it. A change that gives a seed another puzzle raises
-  `GENERATOR_VERSION` and replaces these texts; any other change must leave them alone. A
-  change to the ladder of the logic solver, to a technique, to a limit of `LogicConfig` or to
-  the comfort condition moves the puzzles as well, because the removal asks the solver.
+- `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each with
+  its rating and its number of attempts; for two hands there is one of every size and one of every
+  style at 10x10 and at 12x12, and for three hands one for every request that the table offers, and
+  tests ask for them. A change that gives a seed another puzzle raises `GENERATOR_VERSION` and
+  replaces these texts; any other change must leave them alone. A change to the ladder of the logic
+  solver, to a technique, to a limit of `LogicConfig` or to the comfort condition moves the puzzles
+  as well, because the removal asks the solver.
 - `examples/sampler_stats/`: the measurements behind the large boards. `main.rs` has the sections
   for two hands: connectivity and exact mixing on the small boards, comparisons with all boards of
   8x8, the decay of the agreement with an earlier board, diagnostics at 10x10 to 16x16, the boards
@@ -631,10 +639,11 @@ itself.
   state what was measured and how; what follows from it belongs in the document around them.
   `src/markdown.rs` lays out tables and numbers, and `src/document.rs` replaces what stands
   between the markers, of which each game has its own two.
-- `src/rule.rs`: the rule of the capability table, with the limit on the time for each game
-  (`limit`) and what a game holds back whatever the rule says (`is_held_back`). Its two ignored
-  tests, one for each game, hold the table to the part of the rule that does not depend on the
-  machine and name the combinations that are left out for their time alone. When one fails, the
+- `src/rule.rs`: the rule of the capability table, which is one for both games: the share, the limit
+  on the time with its margin and the share that decides within it. What a game holds back whatever
+  the rule says is there as well (`is_held_back`). Two ignored tests, one for each game, hold the
+  table to the part of the rule that does not depend on the machine and name the combinations that
+  are left out for their time alone (`TOO_SLOW`), of which there are none. When one fails, the
   disagreement is reported and decided; the table is not changed to make it pass.
 - `src/case.rs`: the text of `puzzle`.
 - `tests/program.rs` runs the built program: the tables of the quick report of each game, the same
