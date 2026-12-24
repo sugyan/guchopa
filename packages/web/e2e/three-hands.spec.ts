@@ -997,6 +997,26 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     });
   });
 
+  test.describe("at the end of a page in a low window", () => {
+    test.use({ viewport: { width: 360, height: 470 } });
+
+    test("leaves the board where it is when the window has been higher for a while", async ({
+      page,
+    }) => {
+      await inHost(page, HOSTS.below, 5000);
+      await games["three hands"](page);
+      const before = await placesOf(page);
+      expect(before.board.top).toBeGreaterThanOrEqual(0);
+      expect(before.buttons.bottom).toBeLessThanOrEqual(470);
+      // The page cannot be scrolled as far then, also with a panel that has room for all of its text.
+      // The browser remembers how far it was, unless a script scrolls it.
+      await changeHeight(page, 844);
+      expect((await placesOf(page)).board.top).toBeGreaterThan(before.board.top + 50);
+      await changeHeight(page, 470);
+      expectSamePlaces(await placesOf(page), before);
+    });
+  });
+
   test.describe("in a dialog with a fixed place over a page that is scrolled to its end", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

@@ -70,6 +70,8 @@ export const HOSTS = {
       content: ""; position: absolute; left: 0; bottom: -12px; width: 40px; height: 20px;
       background: gray;
     }${PLAYER_ALONE}`,
+  /** The player under a good deal of other content, and nothing below it. */
+  below: `body::before { content: ""; display: block; height: 900px; }${PLAYER_ALONE}`,
   /** A list that starts at its end, such as the messages of a chat, with more above and below. */
   reversed: `
     #root { display: flex; flex-direction: column-reverse; height: 100vh; overflow: auto; }

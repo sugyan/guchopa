@@ -417,37 +417,30 @@ describe("keeping the place of a page", () => {
     return { scroller, element: box(scroller, ""), scrollTo: vi.spyOn(scroller, "scrollTo") };
   }
 
-  it("goes back to where everything was before a change", () => {
-    const outer = scrolledBy(120);
-    const inner = scrolledBy(30);
-    outer.element.append(inner.scroller);
-    keepPlace(inner.element, () => {
-      outer.scroller.scrollTop = 0;
-      inner.scroller.scrollTop = 400;
-    });
-    expect(outer.scroller.scrollTop).toBe(120);
-    expect(inner.scroller.scrollTop).toBe(30);
-    expect(inner.scrollTo.mock.calls).toEqual([[{ top: 30, behavior: "instant" }]]);
-  });
-
   it("goes back in a list that counts from its end, however long that has become", () => {
-    const { scroller, element } = scrolledBy(-400);
+    const { scroller, element, scrollTo } = scrolledBy(-400);
     keepPlace(element, () => {
       measures(scroller, 740, 1900);
       scroller.scrollTop = -900;
     });
     // The place is 860 pixels down the content.
     expect(scroller.scrollTop).toBe(-300);
+    expect(scrollTo.mock.calls).toEqual([[{ top: -300, behavior: "instant" }]]);
   });
 
-  it("scrolls nothing that has not moved, which could stop a finger that scrolls", () => {
-    const { element, scrollTo } = scrolledBy(120);
+  it("scrolls nothing else, since the browser would forget what it holds in place", () => {
+    const list = scrolledBy(-400);
+    const page = scrolledBy(120);
+    list.element.append(page.scroller);
     const ofWindow = vi.spyOn(window, "scrollTo");
-    const change = vi.fn<() => void>();
-    keepPlace(element, change);
-    expect(change).toHaveBeenCalledTimes(1);
-    expect(scrollTo).not.toHaveBeenCalled();
-    expect(ofWindow).not.toHaveBeenCalled();
+    keepPlace(page.element, () => {
+      page.scroller.scrollTop = 90;
+    });
+    // The list has not moved.
+    for (const scrollTo of [list.scrollTo, page.scrollTo, ofWindow]) {
+      expect(scrollTo).not.toHaveBeenCalled();
+    }
+    expect(page.scroller.scrollTop).toBe(90);
   });
 });
 

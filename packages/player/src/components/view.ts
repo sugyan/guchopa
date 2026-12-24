@@ -119,8 +119,8 @@ export function inReach(element: Element, height: number): boolean {
 interface Place {
   /** How much content is missing under what is in view there; below zero, how much is left. */
   beyond: () => number;
-  /** Whether it is scrolled to another place by now. */
-  moved: () => boolean;
+  /** Whether this is a list that starts at its end and has been moved away from there. */
+  lost: () => boolean;
   /** Scrolls there again. Returns how much of the way there is missing, in pixels. */
   goBack: () => number;
 }
@@ -141,12 +141,12 @@ function placeIn(box?: Element): Place {
   const place = fromEnd ? end() + top : top;
   const goal = () => (fromEnd ? place - end() : place);
   const beyond = () => place + away - end();
-  const moved = () => scrolled() !== goal();
+  const lost = () => fromEnd && scrolled() !== goal();
   const goBack = () => {
     (scroller ?? window).scrollTo({ top: goal(), behavior: "instant" });
     return fromEnd ? beyond() : place - scrolled();
   };
-  return { beyond, moved, goBack };
+  return { beyond, lost, goBack };
 }
 
 /**
@@ -162,14 +162,16 @@ function placesAround(element: Element): Place[] {
 }
 
 /**
- * Does something that can move the page around an element, and goes back to
- * where the page was. It does not scroll where nothing has moved, since that
- * could stop a page that the reader has just set going with a finger.
+ * Does something that makes the page around an element longer for a moment.
+ * A list that starts at its end can lose its place by that and is scrolled
+ * back. Everything else is left to the browser: it holds the place of a page
+ * that starts at its top, and it also remembers where that was before the
+ * window got too high for it, but only until a script scrolls the page.
  */
 export function keepPlace(element: Element, change: () => void) {
   const places = placesAround(element);
   change();
-  for (const place of places) if (place.moved()) place.goBack();
+  for (const place of places) if (place.lost()) place.goBack();
 }
 
 /**
