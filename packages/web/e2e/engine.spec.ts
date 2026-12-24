@@ -32,7 +32,7 @@ import {
   type Generated,
 } from "./contract.js";
 import { boardMarks, followHints, hintPanel, kindsOf } from "./hints.js";
-import { excess, expectOneRow, LAYOUT, overflow, shownButtons } from "./layout.js";
+import { excess, expectOneRow, LAYOUT, overflow, shownBoard, shownButtons } from "./layout.js";
 
 const puzzles = allGenerated();
 /** Those of the two-hand game; `three-hands.spec.ts` plays the others. */
@@ -111,20 +111,48 @@ test.describe("the hints of the engine", () => {
     expect(problems).toEqual([]);
   });
 
-  test("solve every two-hand puzzle of the contract file with a what-if rating on a phone", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    const problems = consoleProblems(page);
+  test.describe("on a phone", () => {
+    test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+    // Every puzzle that needs a what-if, and every one that is larger than most.
     const tiers = whatIfDifficulties();
-    for (const puzzle of twoHandPuzzles.filter(({ result }) => tiers.includes(result.difficulty))) {
-      await page.goto(puzzle.link);
-      await expect(page.getByRole("grid")).toBeVisible();
-      const hints = await followHints(page);
-      expect(hints.some((frames) => kindsOf(frames).includes("contradiction"))).toBe(true);
-      expect(await shownNames(page)).toEqual(solvedNames(puzzle.puzzle, puzzle.solution));
+    const played = twoHandPuzzles.filter(
+      ({ puzzle, result }) => tiers.includes(result.difficulty) || puzzle.size >= 10,
+    );
+    for (const { name, puzzle, result, solution, link } of played) {
+      test(`solve the ${result.difficulty} puzzle ${name}, and show the cells that they fill`, async ({
+        page,
+      }) => {
+        // The largest board takes a few hundred frames.
+        test.setTimeout(180_000);
+        const problems = consoleProblems(page);
+        await page.goto(link);
+        await expect(page.getByRole("grid")).toBeVisible();
+        const { beyond } = await shownBoard(page);
+        const places = new Set<number>();
+        const hints = await followHints(page, {
+          press: (button) => button.tap(),
+          look: async () => {
+            // A board that is wider than its frame has scrolled to the cells,
+            // unless they are too far apart to be in view together.
+            const { frame, scrolled, targets } = await shownBoard(page);
+            places.add(scrolled);
+            if (targets === null) return;
+            if (targets.right - targets.left > frame.right - frame.left - 16) return;
+            expect(targets.left).toBeGreaterThanOrEqual(frame.left);
+            expect(targets.right).toBeLessThanOrEqual(frame.right);
+          },
+        });
+        expect(hints.some((frames) => kindsOf(frames).includes("contradiction"))).toBe(
+          tiers.includes(result.difficulty),
+        );
+        expect(await shownNames(page)).toEqual(solvedNames(puzzle, solution));
+        // The hints lead to both sides of a board that scrolls, and move no other one.
+        if (beyond.across > 0) expect(Math.max(...places)).toBeGreaterThan(beyond.across / 2);
+        else expect([...places]).toEqual([0]);
+        expect(problems).toEqual([]);
+      });
     }
-    expect(problems).toEqual([]);
   });
 
   for (const technique of ["last-pair", "group-count"] as const) {
@@ -579,9 +607,12 @@ test.describe("an engine whose module breaks down", () => {
 });
 
 test.describe("a solved board", { tag: LAYOUT }, () => {
-  const largest = first(
-    [...twoHandPuzzles].sort((a, b) => b.puzzle.size - a.puzzle.size),
-    "generated puzzle",
+  const bySize = [...twoHandPuzzles].sort((a, b) => b.puzzle.size - a.puzzle.size);
+  const largest = first(bySize, "generated puzzle");
+  // The next one is whole on a phone, where the largest one scrolls in its frame.
+  const next = first(
+    bySize.filter(({ puzzle }) => puzzle.size < largest.puzzle.size),
+    "generated puzzle that is smaller than the largest",
   );
 
   for (const [width, height] of [
@@ -591,32 +622,41 @@ test.describe("a solved board", { tag: LAYOUT }, () => {
     test.describe(`in a window of ${width} by ${height}`, () => {
       test.use({ viewport: { width, height } });
 
-      test("keeps its controls in place and the whole page in view", async ({ page }) => {
-        await page.goto(largest.link);
-        await expect(page.getByRole("grid")).toBeVisible();
-        const places = () =>
-          Promise.all(
-            ["Undo", "Reset", "Check"].map((name) =>
-              page.getByRole("button", { name, exact: true }).boundingBox(),
-            ),
-          );
-        const before = await places();
-        await expectOneRow(page);
+      for (const { puzzle, solution, link } of [largest, next]) {
+        const size = `${puzzle.size} by ${puzzle.size}`;
+        test(`of ${size} cells keeps its controls in place and the page in view`, async ({
+          page,
+        }) => {
+          await page.goto(link);
+          await expect(page.getByRole("grid")).toBeVisible();
+          const places = () =>
+            Promise.all(
+              ["Undo", "Reset", "Check"].map((name) =>
+                page.getByRole("button", { name, exact: true }).boundingBox(),
+              ),
+            );
+          const before = await places();
+          await expectOneRow(page);
+          expect(await excess(page)).toBe(0);
+          const { beyond } = await shownBoard(page);
 
-        await typeSolution(page, largest.solution);
-        await expect(page.getByText("Solved!")).toBeVisible();
-        expect(await places()).toEqual(before);
-        for (const { name, space, hidden } of await shownButtons(page)) {
-          expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
-          expect(hidden, `what ${name} does not show of its label`).toBe(0);
-        }
-        // The banner offers the next puzzle, under the controls.
-        const next = page.getByRole("button", { name: "New puzzle" }).last();
-        await expect(next).toBeInViewport({ ratio: 1 });
-        expect((await next.boundingBox())?.y).toBeGreaterThan(before[0]?.y ?? Infinity);
-        expect(await excess(page)).toBe(0);
-        expect(await page.evaluate(() => window.scrollY)).toBe(0);
-      });
+          await typeSolution(page, solution);
+          await expect(page.getByText("Solved!")).toBeVisible();
+          expect(await places()).toEqual(before);
+          for (const { name, space, hidden } of await shownButtons(page)) {
+            expect(space, `the space beside the label of ${name}`).toBeGreaterThan(4);
+            expect(hidden, `what ${name} does not show of its label`).toBe(0);
+          }
+          // The banner offers the next puzzle, under the controls.
+          const again = page.getByRole("button", { name: "New puzzle" }).last();
+          await expect(again).toBeInViewport({ ratio: 1 });
+          await expect(page.locator(".guchopa-banner")).toBeInViewport({ ratio: 1 });
+          expect((await again.boundingBox())?.y).toBeGreaterThan(before[0]?.y ?? Infinity);
+          // Under a board that does not fit into the window, the line with the seed is not in view.
+          if (beyond.across === 0) expect(await excess(page)).toBe(0);
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        });
+      }
     });
   }
 

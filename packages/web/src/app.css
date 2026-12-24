@@ -92,6 +92,42 @@ body {
 }
 
 /*
+ * A cell of the two-hand game is never smaller than 2rem, 32 pixels, however
+ * low or narrow the window is. The boards of 10 by 10 and of 12 by 12 cells
+ * have a least width for that, which is the one of such cells with the space
+ * between them; any other board has it at 18rem.
+ */
+.app .guchopa-game[data-hands="2"] {
+  --app-board-least: 18rem;
+  --guchopa-cell-min: 2rem;
+  --guchopa-board-max: min(35rem, max(var(--app-board-least), 100dvh - 20rem));
+}
+
+.app .guchopa-game[data-hands="2"][data-size="10"] {
+  --app-board-least: 22.25rem;
+}
+
+.app .guchopa-game[data-hands="2"][data-size="12"] {
+  --app-board-least: 26.75rem;
+}
+
+/*
+ * Where the page is narrower than that, the frame of the board takes the
+ * margins of the page as well, as far as the board needs them: a board of 10 by
+ * 10 cells is whole in a window of 360 pixels. One that does not fit even then
+ * scrolls inside its frame. It starts in line with the rest of the page and
+ * goes on to the edge of the window, which shows that there is more of it. A
+ * swipe that reaches its end stays there and does not leave the page.
+ */
+.app .guchopa-game[data-hands="2"] .guchopa-board-frame {
+  --app-board-lack: (var(--app-board-least) - 100%);
+  max-width: none;
+  margin-inline: calc(-1 * clamp(0rem, var(--app-board-lack) / 2, 1rem));
+  padding-inline: clamp(0rem, (var(--app-board-lack) - 2rem) * 1000, 1rem);
+  overscroll-behavior-x: contain;
+}
+
+/*
  * With three hands the palette with its switches stands under the board and
  * takes most of the 6rem that this board is lower than the other one. It
  * never gets smaller than 20rem for that, which gives a cell of the largest

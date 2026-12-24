@@ -30,6 +30,7 @@ import {
   LAYOUT,
   lines,
   overflow,
+  shownBoard,
   shownButtons,
 } from "./layout.js";
 
@@ -426,12 +427,73 @@ test.describe("generating", () => {
 test.describe("the buttons of a game on the narrowest phone", { tag: LAYOUT }, () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
 
-  test("share one row under a board that fills the window", async ({ page }) => {
-    // The largest board that the engine offers.
+  test("share one row under the largest board", async ({ page }) => {
     await page.goto(`./?size=${largest}&seed=0`);
     await expect(page.getByRole("grid")).toBeVisible();
     await expectOneRow(page);
     expect(await overflow(page)).toBe(0);
+  });
+});
+
+test.describe("the board of a game", { tag: LAYOUT }, () => {
+  /** The least width of a cell, in pixels. */
+  const LEAST = 32;
+
+  for (const [width, height] of [
+    [360, 740],
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test.describe(`in a window of ${width} by ${height}`, () => {
+      test.use({ viewport: { width, height } });
+
+      test("has cells for a finger in every size, and scrolls in its frame where it is wider", async ({
+        page,
+      }) => {
+        for (const size of sizes) {
+          await page.goto(`./?size=${size}&seed=0`);
+          await expect(page.getByRole("grid")).toHaveAccessibleName(
+            `Puzzle board, ${size} by ${size} cells`,
+          );
+          const { cell, frame, beyond } = await shownBoard(page);
+          expect(cell, `a cell of ${size} by ${size}`).toBeGreaterThanOrEqual(LEAST);
+          expect(frame.left).toBeGreaterThanOrEqual(0);
+          expect(frame.right).toBeLessThanOrEqual(width);
+          expect(beyond.down).toBe(0);
+          // Cells of this size and the space between them, 4 pixels each.
+          const least = size * LEAST + (size - 1) * 4;
+          if (least <= width) expect(beyond.across, `${size} by ${size}`).toBe(0);
+          else expect(beyond.across, `${size} by ${size}`).toBeGreaterThanOrEqual(least - width);
+
+          // The page is as wide as the window, and everything down to the controls is in view.
+          await expectOneRow(page);
+          expect(await overflow(page)).toBe(0);
+          expect(await excess(page)).toBe(0);
+        }
+      });
+    });
+  }
+
+  test.describe("that is wider than a phone", () => {
+    test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+    test("scrolls to the cell that the keyboard selects, and the page stays", async ({ page }) => {
+      await page.goto(`./?size=${largest}&seed=0`);
+      await expect(page.getByRole("grid")).toBeVisible();
+      expect((await shownBoard(page)).beyond.across).toBeGreaterThan(0);
+      const corner = cellAt(page, { row: 0, col: 0 });
+      const end = cellAt(page, { row: 0, col: largest - 1 });
+      await corner.focus();
+      for (let step = 1; step < largest; step += 1) await page.keyboard.press("ArrowRight");
+      await expect(end).toBeFocused();
+      await expect(end).toBeInViewport({ ratio: 1 });
+      await expect(corner).not.toBeInViewport();
+      for (let step = 1; step < largest; step += 1) await page.keyboard.press("ArrowLeft");
+      await expect(corner).toBeFocused();
+      await expect(corner).toBeInViewport({ ratio: 1 });
+      expect(await overflow(page)).toBe(0);
+      expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
+    });
   });
 });
 

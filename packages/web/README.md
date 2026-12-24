@@ -59,12 +59,18 @@ everything from the board to the controls without scrolling, and the form shows 
 button.
 
 The board has a least size, which keeps its cells large enough wherever the window is wide enough
-for it: with three hands 44 pixels for a cell of 6 by 6 and 32 pixels for one of 9 by 9. The line
-that answers a press stands under the controls, and the banner of a solved board, which is higher,
-takes its place. A window of 740 pixels has room for the banner in both games. In a lower one, such
-as that of a small laptop or of a phone that shows the bars of its browser, the page scrolls just
-far enough to show the line or the banner when it appears, and the board stays in view with it down
-to a height of about 610 pixels.
+for it: with three hands 44 pixels for a cell of 6 by 6 and 32 pixels for one of 9 by 9. With two hands
+no cell is ever smaller than 32 pixels. The board of 10 by 10 cells is 356 pixels wide then and takes a
+part of the margins of the page, so it is whole in a window of 360 pixels. The board of 12 by 12 cells
+needs 428 pixels. In a narrower window it scrolls sideways inside its frame, which goes from edge to
+edge of the window, while the page stays where it is, and a hint scrolls it to the cells that it marks.
+
+The line that answers a press stands under the controls, and the banner of a solved board, which is
+higher, takes its place. A window of 740 pixels has room for the banner in both games; under the board of
+12 by 12 cells the line that names the puzzle is then below the window. In a lower one, such as that of a
+small laptop or of a phone that shows the bars of its browser, the page scrolls just far enough to show
+the line or the banner when it appears, and the board stays in view with it down to a height of about 610
+pixels.
 
 ## The engine
 
@@ -98,12 +104,12 @@ is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `in
   worker and starts a new one with the next call.
 - The engine has no cancellation. A request that is no longer wanted is answered all the same,
   and the answer is dropped. The request that follows it waits that long: a few milliseconds for the
-  sizes 4 and 6, and less than a tenth of a second for most puzzles of the sizes 8 and 9; the first
-  puzzle of size 9 takes about a tenth of a second more. The slowest requests that the engine offers,
-  hard and master puzzles of 8 by 8 cells with mixed clues, take about 0.05 seconds on average on a
-  desktop machine, and a third of a second for one seed in a few hundred, when the generator needs
-  many attempts. The [README of the module](../../crates/guchopa-wasm/README.md) has the
-  measurements.
+  sizes 4 and 6, and less than a tenth of a second for most puzzles of the sizes 8 to 12; the first
+  puzzle of size 9 takes about a tenth of a second more. Two kinds of requests take longest in Chromium
+  on a desktop machine. Master puzzles of 12 by 12 cells with mostly signs take 0.2 seconds on average,
+  because every attempt is a long one. Expert puzzles of 8 by 8 cells without signs take 0.16 seconds,
+  because the generator needs many attempts. Either takes up to 0.7 seconds for one seed in a hundred or
+  two. The [README of the module](../../crates/guchopa-wasm/README.md) has the measurements.
 
 ## Structure
 
@@ -136,9 +142,11 @@ is the WebAssembly module of `crates/guchopa-wasm`, of whose exports it uses `in
 - `e2e/` holds the browser tests, which run the built app with the real engine. `contract.ts`
   reads the puzzles they play from the contract file of the engine. `smoke.spec.ts` plays one
   small puzzle by mouse, touch and keyboard, `app.spec.ts` covers the form, the links, the
-  history and the hint panel, and `engine.spec.ts` shows every puzzle of the contract file,
-  solves puzzles of the two-hand game by their hints alone and by the keyboard alone, and blocks the
-  `.wasm` file to see the app report it and recover. It also lets the module of the first worker
+  history, the hint panel and the board of every size on a phone, and `engine.spec.ts` shows every
+  puzzle of the contract file, solves puzzles of the two-hand game by their hints alone and by the
+  keyboard alone, and blocks the `.wasm` file to see the app report it and recover. The puzzles of
+  10 by 10 and 12 by 12 cells are among those that hints solve on a phone, with every cell that a hint
+  fills in view. It also lets the module of the first worker
   throw like a trap, to see that one hint fail and the next one come from a new worker.
   `three-hands.spec.ts` does the same for the other game: a puzzle of every size and style from the
   form, whole games by touch with the palette and with notes, by hints alone with and without
@@ -178,7 +186,7 @@ it from there. They run in Node on the module that `build:wasm` built, as a part
 - **Requests that only JavaScript can make.** `requests.test.ts` puts lists, a `Map` and a getter
   that throws into the places of a request where an object belongs. Each has to come back as an
   error with a code, and the module has to go on after thousands of them.
-- **Whole games.** `certificates.test.ts` generates puzzles of both games in every size up to 9, every
+- **Whole games.** `certificates.test.ts` generates puzzles of both games in every size, every
   style and every difficulty that the engine says it offers, and plays each to the end by its hints,
   through the reducer of the player. Every step has to pass `verifyStep` of the player, which checks a
   step by its own reason without a solver, with three hands also by the notes of the game; every list

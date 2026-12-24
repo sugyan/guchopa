@@ -137,7 +137,7 @@ test.describe("the form", () => {
     const start = startSettings();
     await expect(chips("Size")).toHaveText(sizes(2));
 
-    // The hardest puzzles of the largest two-hand board: neither is there with three hands.
+    // Neither the size nor the difficulty is there with three hands.
     await form.getByRole("radio", { name: "8 × 8" }).check();
     await form.getByRole("radio", { name: "Master" }).check();
     await form.getByRole("radio", { name: THREE }).check();
