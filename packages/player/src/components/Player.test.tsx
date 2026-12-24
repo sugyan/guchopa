@@ -715,10 +715,9 @@ describe("the completion banner", () => {
       // line about the cell, which the solved board does not show, both ask for the place of the
       // banner, the line no further than the focus stays in view.
       expect(button("Hint")).toHaveFocus();
-      expect(scrolled()).toEqual([
-        "guchopa-button",
-        ...(moves ? ["guchopa-outcome", "guchopa-outcome", "guchopa-button"] : []),
-      ]);
+      expect(scrolled()).toEqual(
+        moves ? ["guchopa-button", "guchopa-outcome", "guchopa-outcome", "guchopa-button"] : [],
+      );
     },
   );
 

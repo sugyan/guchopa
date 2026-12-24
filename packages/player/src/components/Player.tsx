@@ -366,12 +366,16 @@ function Game({
       returnFocus.current = false;
       const before = focusBeforeHint.current;
       focusBeforeHint.current = null;
-      if (before?.isConnected === true) focusInView(before);
-      else if (stage.current !== null) {
-        focusInView(elementOfCell(stage.current, selected.current ?? { row: 0, col: 0 }));
-      }
+      const place =
+        before?.isConnected === true
+          ? before
+          : stage.current && elementOfCell(stage.current, selected.current ?? { row: 0, col: 0 });
+      // A hint that closes on a solved board has just solved it. Where the page
+      // is to stay where it is, it does not follow the focus either.
+      if (keepsPlace) place?.focus({ preventScroll: true });
+      else focusInView(place);
     }
-  }, [hintOpen]);
+  }, [hintOpen, keepsPlace]);
 
   // An open hint may be as high as the view leaves beside what lies above it,
   // so that the board it talks about stays in view with it.
