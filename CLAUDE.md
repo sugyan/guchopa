@@ -772,9 +772,9 @@ An npm workspace with two packages; both have a README.
   under the controls the page goes back to the height of what has the focus with `showAtHeight`
   (`sideways.ts`), which leaves the frame of a wide board where a check has scrolled it. The browser
   tests measure all of this but two things, which only the unit tests of the player look at:
-  `completionBanner`, and that an edit which changes the flags does not scroll the frame. They
-  measure the scrolling of the page in several hosts (`HOSTS` in `e2e/layout.ts`); a new way to
-  measure needs a host whose page gets no longer.
+  `completionBanner`, and that an edit which changes the flags does not scroll the frame. The
+  browser tests put the page into several hosts (`HOSTS` in `e2e/layout.ts`) to measure how it
+  scrolls; a new way to measure needs a host whose page gets no longer.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.
