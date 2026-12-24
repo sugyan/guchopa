@@ -33,6 +33,7 @@ import {
 import { askForHint, followHints, hintPanel, kindsOf, stepThrough, type Press } from "./hints.js";
 import {
   atRest,
+  changeHeight,
   excess,
   expectOneRow,
   expectRow,
@@ -956,6 +957,31 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
           expect(buttons.bottom).toBeLessThanOrEqual(740);
         }
       }
+    });
+  });
+
+  test.describe("in a list that starts at its end", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("leaves the board where it is when the bar of the browser has come and gone", async ({
+      page,
+    }) => {
+      await inHost(page, HOSTS.reversed);
+      await games["three hands"](page);
+      const next = hintPanel(page).getByRole("button", { name: "Next" });
+      const { panel: opened } = await placesOf(page);
+      // The list counts from another place once the panel has grown.
+      while ((await placesOf(page)).panel < opened + 50) await next.tap();
+      const before = await placesOf(page);
+      expect(before.board.top).toBeGreaterThanOrEqual(0);
+      expect(before.buttons.bottom).toBeLessThanOrEqual(844);
+      // The end of the list, from which it counts, goes up with the edge of the window.
+      await changeHeight(page, 788);
+      const lower = await placesOf(page);
+      expect(lower.board.top).toBeCloseTo(before.board.top - 56, 0);
+      expect(lower.buttons.bottom).toBeLessThanOrEqual(788);
+      await changeHeight(page, 844);
+      expectSamePlaces(await placesOf(page), before);
     });
   });
 

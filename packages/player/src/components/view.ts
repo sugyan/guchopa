@@ -119,6 +119,8 @@ export function inReach(element: Element, height: number): boolean {
 interface Place {
   /** How much content is missing under what is in view there; below zero, how much is left. */
   beyond: () => number;
+  /** Whether it is scrolled to another place by now. */
+  moved: () => boolean;
   /** Scrolls there again. Returns how much of the way there is missing, in pixels. */
   goBack: () => number;
 }
@@ -137,13 +139,14 @@ function placeIn(box?: Element): Place {
   const top = scrolled();
   const [fromEnd, away] = top < 0 ? [true, 1] : [false, 0];
   const place = fromEnd ? end() + top : top;
+  const goal = () => (fromEnd ? place - end() : place);
   const beyond = () => place + away - end();
+  const moved = () => scrolled() !== goal();
   const goBack = () => {
-    const goal = fromEnd ? place - end() : place;
-    (scroller ?? window).scrollTo({ top: goal, behavior: "instant" });
+    (scroller ?? window).scrollTo({ top: goal(), behavior: "instant" });
     return fromEnd ? beyond() : place - scrolled();
   };
-  return { beyond, goBack };
+  return { beyond, moved, goBack };
 }
 
 /**
@@ -156,6 +159,17 @@ function placeIn(box?: Element): Place {
 function placesAround(element: Element): Place[] {
   const boxes = boxesAround(element).filter(({ scrollTop }) => scrollTop !== 0);
   return [...boxes.map((box) => placeIn(box)), placeIn()];
+}
+
+/**
+ * Does something that can move the page around an element, and goes back to
+ * where the page was. It does not scroll where nothing has moved, since that
+ * could stop a page that the reader has just set going with a finger.
+ */
+export function keepPlace(element: Element, change: () => void) {
+  const places = placesAround(element);
+  change();
+  for (const place of places) if (place.moved()) place.goBack();
 }
 
 /**

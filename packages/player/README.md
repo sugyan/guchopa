@@ -411,7 +411,7 @@ open shadow root. In an element that is too low for the board and a few lines of
 be as high as the window would leave it, up to the height of the element, which then scrolls to a
 longer frame. In an element that starts at its end, such as the messages of a chat in a
 `flex-direction: column-reverse`, the board stays where it is only in a browser that anchors what is
-in view while the content grows, and not when the window changes its size while a hint is open.
+in view while the content grows.
 
 A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
 part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the

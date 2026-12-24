@@ -52,7 +52,7 @@ import { HowToPlay } from "./HowToPlay.js";
 import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
-import { focusInView, inReach, show, showWithRoom, viewOf, type View } from "./view.js";
+import { focusInView, inReach, keepPlace, show, showWithRoom, viewOf, type View } from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -432,9 +432,14 @@ function Game({
     // The browser has laid out all of this by now, so nothing is left that a
     // transition could start with.
     for (const { style } of parts) style.removeProperty("transition-property");
-    window.addEventListener("resize", measureLong);
+    // The page is where the reader has scrolled it by now. A list that starts at its end moves
+    // when it gets longer, and does not come back when that is taken away again.
+    const measureAgain = () => {
+      keepPlace(element, measureLong);
+    };
+    window.addEventListener("resize", measureAgain);
     return () => {
-      window.removeEventListener("resize", measureLong);
+      window.removeEventListener("resize", measureAgain);
       element.style.removeProperty("--guchopa-hint-view");
       element.style.removeProperty("--guchopa-hint-room");
       end.style.removeProperty("margin-block-end");

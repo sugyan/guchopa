@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusInView, inReach, show, showWithRoom, viewOf } from "./view.js";
+import { focusInView, inReach, keepPlace, show, showWithRoom, viewOf } from "./view.js";
 
 /** Adds an element with a style to another one. */
 function box(parent: Element, style: string): HTMLElement {
@@ -385,6 +385,49 @@ describe("showing an element that the page may end too early for", () => {
     showWithRoom(element, 100, leave);
     expect(scrollTo).toHaveBeenCalledWith({ top: 120, behavior: "instant" });
     expect(rooms).toEqual([100, 0, 100, 0]);
+  });
+});
+
+describe("keeping the place of a page", () => {
+  /** A box that is scrolled so far, and an element in it. */
+  function scrolledBy(top: number) {
+    const scroller = box(body, "");
+    measures(scroller, 740, 2000);
+    scroller.scrollTop = top;
+    return { scroller, element: box(scroller, ""), scrollTo: vi.spyOn(scroller, "scrollTo") };
+  }
+
+  it("goes back to where everything was before a change", () => {
+    const outer = scrolledBy(120);
+    const inner = scrolledBy(30);
+    outer.element.append(inner.scroller);
+    keepPlace(inner.element, () => {
+      outer.scroller.scrollTop = 0;
+      inner.scroller.scrollTop = 400;
+    });
+    expect(outer.scroller.scrollTop).toBe(120);
+    expect(inner.scroller.scrollTop).toBe(30);
+    expect(inner.scrollTo.mock.calls).toEqual([[{ top: 30, behavior: "instant" }]]);
+  });
+
+  it("goes back in a list that counts from its end, however long that has become", () => {
+    const { scroller, element } = scrolledBy(-400);
+    keepPlace(element, () => {
+      measures(scroller, 740, 1900);
+      scroller.scrollTop = -900;
+    });
+    // The place is 860 pixels down the content.
+    expect(scroller.scrollTop).toBe(-300);
+  });
+
+  it("scrolls nothing that has not moved, which could stop a finger that scrolls", () => {
+    const { element, scrollTo } = scrolledBy(120);
+    const ofWindow = vi.spyOn(window, "scrollTo");
+    const change = vi.fn<() => void>();
+    keepPlace(element, change);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(ofWindow).not.toHaveBeenCalled();
   });
 });
 

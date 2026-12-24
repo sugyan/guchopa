@@ -25,6 +25,7 @@ const PLAYER_ALONE = `
  * lie over the page and say so with a `scroll-padding`, scroll smoothly, have
  * a transition on everything, keep the page from being scrolled by hand, or
  * let something stick out of what hides it, so that two things scroll there.
+ * A list that starts at its end moves when it gets longer and shorter again.
  * In three of them the page gets no longer by what the player leaves free
  * under its controls: a dialog that lies in the middle of the window, over a
  * page of its own that is scrolled, a wrapper of a fixed height that cuts off
@@ -69,6 +70,12 @@ export const HOSTS = {
       content: ""; position: absolute; left: 0; bottom: -12px; width: 40px; height: 20px;
       background: gray;
     }${PLAYER_ALONE}`,
+  /** A list that starts at its end, such as the messages of a chat, with more above and below. */
+  reversed: `
+    #root { display: flex; flex-direction: column-reverse; height: 100vh; overflow: auto; }
+    #root > * { flex: none; }
+    #root::before, #root::after { content: ""; flex: none; height: 300px; background: gray; }
+    ${PLAYER_ALONE}`,
   dialog: `
     body::before { content: ""; display: block; height: 2000px; }
     #root {
@@ -111,6 +118,24 @@ export async function withoutDoctype(page: Page) {
       await route.fulfill({ response, body });
     },
   );
+}
+
+/** Gives the window another height, and waits until the page has heard of it. */
+export async function changeHeight(page: Page, height: number) {
+  const { width } = page.viewportSize() ?? { width: 0 };
+  const heard = page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const drawn = () => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        };
+        window.addEventListener("resize", drawn, { once: true });
+      }),
+  );
+  await page.setViewportSize({ width, height });
+  await heard;
 }
 
 /** Waits until a page that scrolls smoothly has come to rest. */
