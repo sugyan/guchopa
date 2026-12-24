@@ -439,7 +439,7 @@ function Game({
   useEffect(() => {
     if (solved && !reported.current) {
       show(outcome.current);
-      solvedHandler.current?.({ assists: state.assists });
+      callHost(solvedHandler.current, { assists: state.assists });
     }
     reported.current = solved;
   }, [solved, state.assists]);

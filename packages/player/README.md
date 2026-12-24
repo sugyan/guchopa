@@ -450,8 +450,8 @@ are one step for undo; a host that wants to know when an action came notes the t
 else: the hints that were shown, once per board, and the cells that were revealed.
 
 The host hears nothing from a player that is unmounted or hidden by an `<Activity>`, which gives up
-a hint that the engine still works on. An error that one of the two functions throws is reported
-like an uncaught one, and the game goes on.
+a hint that the engine still works on. An error that `onAction`, `onHintRequest` or `onSolved`
+throws is reported like an uncaught one, and the game goes on.
 
 ### Theming
 
