@@ -8,19 +8,38 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** The tag of the tests that measure where things are, how large they are and whether they fit. */
 export const LAYOUT = "@layout";
 
+const APP = `
+    html, body { height: 100%; overflow: hidden; }
+    body { display: grid; grid-template-rows: 56px minmax(0, 1fr); }
+    body::before { content: ""; background: gray; }
+    #root { overflow: auto; }`;
+
+/** Leaves nothing of the page of the app but the player. */
+const PLAYER_ALONE = `
+    .app { width: 100%; min-height: 0; padding-block: 0; }
+    .app-header, .guchopa-app-summary { display: none; }`;
+
 /**
  * What another site can do to the page around the player, as the rules of a
  * style sheet: put it into a box that scrolls by itself under a bar, let a bar
- * lie over the page and say so with a `scroll-padding`, or scroll smoothly.
+ * lie over the page and say so with a `scroll-padding`, scroll smoothly, have
+ * a transition on everything, or keep the page from being scrolled by hand.
+ * In three of them the page gets no longer by what the player leaves free
+ * under its controls: a dialog that lies in the middle of the window, over a
+ * page of its own that is scrolled, a wrapper of a fixed height that cuts off
+ * the rest, and a column beside the player that is longer.
  */
 export const HOSTS = {
   /** The height of the bars, in pixels. */
   bar: 56,
-  app: `
-    html, body { height: 100%; overflow: hidden; }
-    body { display: grid; grid-template-rows: 56px minmax(0, 1fr); }
-    body::before { content: ""; background: gray; }
-    #root { overflow: auto; }`,
+  alone: PLAYER_ALONE,
+  app: APP,
+  /** The same with nothing but the player in the part that scrolls. */
+  appAlone: APP + PLAYER_ALONE,
+  /** A box on a longer page, lower than the board and a hint. */
+  box: `
+    #root { height: 400px; overflow: auto; }
+    body::after { content: ""; display: block; height: 1200px; }`,
   sticky: `
     html { scroll-padding-top: 56px; }
     body::before {
@@ -28,17 +47,54 @@ export const HOSTS = {
       background: gray;
     }`,
   smooth: "html { scroll-behavior: smooth; }",
+  /** Nothing on the page gets another look or size at once. */
+  gradual: `* { transition: all 0.2s !important; }${PLAYER_ALONE}`,
+  /** Only a script scrolls here, as the player does. */
+  still: `html, body { height: 100%; overflow: hidden; }${PLAYER_ALONE}`,
+  /** On a page without a doctype, no element stands for the window with this. */
+  sideways: `html, body { overflow-x: hidden; }${PLAYER_ALONE}`,
+  dialog: `
+    body::before { content: ""; display: block; height: 2000px; }
+    #root {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      background: rgb(0 0 0 / 40%);
+    }${PLAYER_ALONE}`,
+  wrapper: `
+    #root { height: 1100px; overflow: clip; }
+    body::after { content: ""; display: block; height: 1200px; }`,
+  columns: `
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 200px; }
+    body::after { content: ""; height: 3600px; background: gray; }${PLAYER_ALONE}`,
 };
 
-/** Puts every page that is opened from now on into a host, which is one of `HOSTS`. */
-export async function inHost(page: Page, rules: string) {
-  await page.addInitScript((text) => {
-    document.addEventListener("DOMContentLoaded", () => {
-      const style = document.createElement("style");
-      style.textContent = text;
-      document.head.append(style);
-    });
-  }, rules);
+/**
+ * Puts every page that is opened from now on into a host, which is one of
+ * `HOSTS`, and scrolls it down by so many pixels.
+ */
+export async function inHost(page: Page, rules: string, scrolled = 0) {
+  await page.addInitScript(
+    ([text, top]) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = text;
+        document.head.append(style);
+        window.scrollTo(0, top);
+      });
+    },
+    [rules, scrolled] as const,
+  );
+}
+
+/** Takes the doctype from every page that is opened from now on, as an old site has none. */
+export async function withoutDoctype(page: Page) {
+  await page.route(
+    (url) => url.pathname.endsWith("/"),
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/^<!doctype html>/i, "");
+      await route.fulfill({ response, body });
+    },
+  );
 }
 
 /** Waits until a page that scrolls smoothly has come to rest. */
@@ -161,6 +217,24 @@ export async function expectTouchTargets(elements: Locator) {
 /** Expects the buttons under the board in one row, as `expectRow` does. */
 export async function expectOneRow(page: Page) {
   await expectRow(page, ".guchopa-controls .guchopa-button", 5);
+}
+
+/** Waits until every transition of the page has come to its end. */
+export async function settled(page: Page) {
+  await page.evaluate(async () => {
+    // One can start others, such as that of a box that gets its size from another one.
+    while (document.getAnimations().length > 0) {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    }
+  });
+}
+
+/** The room that the player leaves under its controls while a hint is open, in pixels. */
+export function spareRoom(page: Page): Promise<number> {
+  return page.locator(".guchopa-outcome").evaluate((end) => {
+    const { marginBlockEnd } = getComputedStyle(end);
+    return Number.parseFloat(marginBlockEnd);
+  });
 }
 
 /** How far the page is higher than the window, in pixels. */

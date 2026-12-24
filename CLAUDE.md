@@ -744,8 +744,16 @@ An npm workspace with two packages; both have a README.
   buttons stay where they are from frame to frame (`HintPanel.tsx`), and the page makes room for the
   longest frame when the hint opens, so that the board does not move while the hint is read
   (`Player.tsx`). A host can put the player into a box that scrolls by itself, so what is in view is
-  asked of `viewOf` and never of the window, and the player scrolls through `show` alone, which does
-  not wait for a page that scrolls smoothly (`view.ts`). The browser tests measure all of this.
+  asked of `viewOf`, and of the window only where that box is too low for a hint. A page need not get
+  longer by the room that the player leaves under its controls, so how much it lacks is tried out on
+  the page (`showWithRoom`) and never concluded from a length. A window that is too low for the board
+  and a hint lets the panel grow, because the page scrolls to its buttons; only where a box would keep
+  them out of reach (`inReach`) the panel stays low. The banner, the line under the controls and the
+  room for a hint are scrolled to with `show`, which does not wait for a page that scrolls smoothly;
+  to a cell that is reached with the arrow keys the browser scrolls when it gets the focus
+  (`focusCell`), in the way the page asks for. All but the last is in `view.ts`. The browser tests
+  measure all of this in several hosts (`HOSTS` in `e2e/layout.ts`); a new way to measure needs a host
+  whose page gets no longer.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.
