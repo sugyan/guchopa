@@ -72,11 +72,12 @@ that is a judgement about readers, like the next two limits.
 
 The limit also has to leave enough master puzzles. The attempts under the cap master are the same
 puzzles whatever `short_chain` is, so the table behind the yield can tell what another value would
-do. At 10x10 without signs, the poorest combination that is offered, 9.1 % of them are master
-puzzles now. A limit of 5 would leave 6.2 %, and a limit of 6 only 3.8 %, which is less than the 5 %
-that the capability table asks for. At 6x6 with mixed clues it is 11.4 % now, and 7.8 % and 4.9 %
-would be left. A limit of 3 would cut the common chains in two: with signs, those of 4 deductions
-are as frequent as those of 3 at 6x6 and more frequent on the larger boards.
+do. Of the boards for which master puzzles are offered, those of 10x10 without signs give the
+fewest: 9.1 % of the attempts are master puzzles now. A limit of 5 would leave 6.2 %, and a limit of
+6 only 3.8 %, which is less than the 5 % that the capability table asks for. At 6x6 with mixed clues
+it is 11.4 % now, and 7.8 % and 4.9 % would be left. A limit of 3 would cut the common chains in
+two: with signs, those of 4 deductions are as frequent as those of 3 at 6x6 and more frequent on the
+larger boards.
 
 **A long chain has at most 12 deductions.** This is a judgement about readers and not a point that a
 table singles out. A chain of 12 deductions fills 12 to 21 cells, and somebody has to keep them in
