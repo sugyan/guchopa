@@ -225,11 +225,13 @@ and must not be called again: load a new one, which in a browser means a new wor
 
 ## Time
 
-The module runs the same code as the native engine, about two times slower. The numbers of
-this section were measured with Node.js over 400 seeds per request, those of the two-hand game on
-a desktop machine. They are what these seeds took and no bounds: a call makes attempts until one
-has the difficulty that was asked for, the seed decides how many, and the time grows with their
-number. `generate` gives up after 300 attempts and no sooner.
+The module runs the same code as the native engine, about two times slower. The numbers of this
+section were measured with Node.js over 400 seeds per request, those of the two-hand game on a
+desktop machine. The two-hand puzzles of size 10 and 12 and the expert puzzles of size 8
+without signs were measured on another machine, over 100 seeds per request. The numbers are
+what these seeds took and no bounds: a call makes attempts until one has the difficulty that
+was asked for, the seed decides how many, and the time grows with their number. `generate`
+gives up after 300 attempts and no sooner.
 
 With two hands on boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for
 every request, and no call of these seeds took 20, except for a hard and a master puzzle in the
@@ -239,16 +241,29 @@ and 53 attempts. Over 10,000 seeds the number of their attempts falls off as it 
 independent attempts: one call in 450 and one in 135 makes more than 40 attempts, and the
 most were 74 and 106, which took 53 and about 85 milliseconds.
 
-At size 8 an attempt takes 12 to 27 milliseconds on average and `generate` 12 to 50. An easy
-or a medium puzzle of that size takes 21 or less on average. With signs it is nearly always
-the first attempt, and the slowest call of these seeds took 71 milliseconds. Without signs a
-medium puzzle needs an attempt and a half on average, and one of these seeds needed seven
-attempts and 0.13 seconds; no other easy or medium call took 0.1 seconds. The slowest
-requests are a master and a hard puzzle in the mixed style at size 8, which take three
-attempts on average: 49 and 41 milliseconds on average, more than 0.1 seconds for one seed in
-ten and for one in fourteen, and 0.28 and 0.35 seconds for the slowest of these seeds, with
-14 and 20 attempts. A device that is a few times slower than a desktop machine takes a second
-or more for such a seed, and a call cannot be cancelled, so a caller should show that it is
+At size 8 an attempt takes 12 to 27 milliseconds on average, and `generate` 12 to 50 for every
+request but one: an expert puzzle without signs takes thirteen attempts and 0.17 seconds on
+average, and the slowest of these seeds took 43 attempts and 0.56 seconds. An easy or a medium
+puzzle of that size takes 21 or less on average. With signs it is nearly always the first
+attempt, and the slowest call of these seeds took 71 milliseconds. Without signs a medium
+puzzle needs an attempt and a half on average, and one of these seeds needed seven attempts and
+0.13 seconds; no other easy or medium call took 0.1 seconds. The slowest of the other requests
+are a master and a hard puzzle in the mixed style at size 8, which take three attempts on
+average: 49 and 41 milliseconds on average, more than 0.1 seconds for one seed in ten and for
+one in fourteen, and 0.28 and 0.35 seconds for the slowest of these seeds, with 14 and 20
+attempts.
+
+At size 10 `generate` takes 10 to 112 milliseconds on average, and at size 12 between 27 and 229.
+An easy or a medium puzzle is nearly always the first attempt there and takes much the same time
+for every seed: 38 milliseconds or less on average at size 10, 99 or less at size 12, and never
+more than 0.12 seconds. The slowest requests are a master puzzle with many signs and one without
+a difficulty in that style, with 0.1 seconds on average at size 10 and 0.23 at size 12. The
+slowest of these seeds took 0.73 and 0.58 seconds, with one attempt each. A master puzzle of
+size 10 without signs needs between ten and eleven attempts and 0.11 seconds on average, and up
+to 61 attempts and 0.61 seconds.
+
+A device that is a few times slower than a desktop machine takes a second or more for the slow
+seeds of the sizes from 8 on, and a call cannot be cancelled, so a caller should show that it is
 working. The README of `guchopa-generator` tells where the time goes.
 
 With three hands, `generate` takes less than 10 milliseconds on average for every request at size 6,

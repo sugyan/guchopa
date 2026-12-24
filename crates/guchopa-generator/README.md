@@ -310,10 +310,18 @@ Nothing in an attempt is approximated or cut short to save time: every removal i
 described, and the measured times leave room. For the two-hand game, the
 [table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
 made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
-average there at 4x4 and 6x6. At 8x8 it took 7 to 19 milliseconds, of which 7 went into drawing the
-full board. A whole call of `generate` took less than 50 milliseconds on average for every request.
-The slowest were the master puzzles of 8x8, which need up to three attempts on average, and the
-longest call of the sample took 0.20 seconds, for a hard puzzle of 8x8 in the mixed style.
+average there at 4x4 and 6x6. At 8x8 it took 7 to 17 milliseconds, of which 6 went into drawing the
+full board, at 10x10 it took 5 to 58 and at 12x12 12 to 146. The attempts under the cap `master` with
+many signs take longest: the solver is asked after every removal whether it still gets through, and
+where that takes a what-if, the answer takes it many times as long as elsewhere.
+
+A whole call of `generate` took 0.15 seconds or less on average for every request. The slowest are
+those for a puzzle of 12x12 with many signs that is a master puzzle or may have any difficulty. Such
+a call is nearly always one attempt. The next slowest is the one for an expert puzzle of 8x8 without
+signs, which takes thirteen attempts and 0.10 seconds. The longest attempt of the sample took 0.36
+seconds, and the longest calls 0.34, one for an expert puzzle of 8x8 without signs and one for a
+master puzzle of 10x10 with many. A seed can take longer still: in another sample, a master puzzle
+of 12x12 with many signs took 0.92 seconds.
 
 With three hands, the [table of times](../../docs/logic-solver-analysis.md#times-1) of that game was
 made on a machine that was as busy. An attempt under a cap that is offered took 2 to 5 milliseconds
