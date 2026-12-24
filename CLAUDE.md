@@ -741,13 +741,19 @@ An npm workspace with two packages; both have a README.
   the system, so the layout may not depend on the width of a word: the tests that measure it
   carry the tag `@layout` and run twice, the second time in a font with wide letters
   (`e2e/wide-font.conf`), and a new test that measures a box takes the tag as well.
-- The form is built from `info` alone, so a size, a style or a difficulty that the engine lists is on
-  the page without a change to the page. An address (`hands=3`), the title of the page and the line
+- The form is built from `info` alone, so a size, a style or a difficulty that the engine lists is
+  on the page without a change to the page; only the least width of a larger board has to be written
+  down (`--app-board-least`, below). An address (`hands=3`), the title of the page and the line
   under the player name the game only when it is the one with three hands.
 - The board is as large as the window allows (`--guchopa-board-max` in `packages/web/src/app.css`),
   and with three hands it leaves room for the palette under it: in a window of 360 by 740 pixels
-  everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be at
-  least 32 pixels wide, one of a 6x6 board 44. What the player has to say, and the banner of a solved
+  everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be
+  at least 32 pixels wide, one of a 6x6 board 44. A cell of the two-hand game is never narrower than
+  32 pixels: `--app-board-least` in the same file is the width that a board of 10x10 or 12x12 needs
+  for that. The frame of the board (`guchopa-board-frame`) takes the margins of the page where the
+  board needs them, and a board that is wider still scrolls sideways in it, never the page. `Board`
+  then scrolls its frame to the columns that a highlight marks (`sideways.ts`), so that a hint does
+  not speak of cells that are out of sight. What the player has to say, and the banner of a solved
   board, appear under the controls (`guchopa-outcome` in `Player.tsx`); a window can end above them,
   so the page scrolls to them. The hint panel never gets lower while a hint is open, so that its
   buttons stay where they are from frame to frame (`HintPanel.tsx`), and the page makes room for the
