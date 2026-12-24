@@ -163,7 +163,7 @@ export interface PlayerProps {
 
 /**
  * Tells something in the words of the host. What is on show is kept like this
- * and not as a text, so that it follows when the host changes the language.
+ * and not as a text, so that it follows when the host changes its words.
  */
 type Telling<Told> = (messages: Messages, symbols: SymbolSet) => Told;
 

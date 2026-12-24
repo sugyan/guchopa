@@ -4,11 +4,11 @@ import { Activity, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type { Engine, Hand, Hint } from "../engine/types.js";
-import { japaneseMessages } from "../messages-ja.js";
+import { defaultMessages } from "../messages.js";
 import { handsOf, shownNotes } from "../state/notes.js";
 import { createGame, gameReducer } from "../state/reducer.js";
 import type { GameAction } from "../state/types.js";
-import { japaneseHandSymbols } from "../symbols/hands.js";
+import { handSymbols } from "../symbols/hands.js";
 import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
 import { sampleSteps } from "../testing/steps.js";
@@ -496,7 +496,36 @@ describe("assist", () => {
 });
 
 describe("messages and symbols", () => {
-  const japanese = { messages: japaneseMessages, symbols: japaneseHandSymbols };
+  /** The default texts, each between two marks that tell it from a text that is not a message. */
+  function marked<Texts>(texts: Texts): Texts {
+    const mark = (value: unknown): unknown => {
+      if (typeof value === "function") {
+        return (...parts: unknown[]) => mark((value as (...parts: unknown[]) => unknown)(...parts));
+      }
+      if (Array.isArray(value)) return value.map(mark);
+      if (typeof value === "object" && value !== null) {
+        return Object.fromEntries(Object.entries(value).map(([key, text]) => [key, mark(text)]));
+      }
+      return `⟦${String(value)}⟧`;
+    };
+    return mark(texts) as Texts;
+  }
+
+  const [rock, paper, scissors] = handSymbols.hands;
+  const other = {
+    messages: marked(defaultMessages),
+    symbols: {
+      hands: [
+        { ...rock, label: "ROCK" },
+        { ...paper, label: "PAPER" },
+        { ...scissors, label: "SCISSORS" },
+      ],
+    },
+  } satisfies Partial<PlayerProps>;
+
+  function unmarked(element: HTMLElement): string {
+    return element.textContent.replace(/⟦[^⟧]*⟧/g, "");
+  }
 
   function status(): HTMLElement {
     return screen.getByRole("status");
@@ -510,12 +539,12 @@ describe("messages and symbols", () => {
     await user.click(button("Next"));
     expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be rock.");
     news();
-    rerender(player(japanese));
-    expect(panel).toHaveAccessibleName("ヒント");
-    expect(panel).toHaveTextContent("だから、3・6列目のマスはグーに決まります。");
-    expect(panel).not.toHaveTextContent(/[a-z]/i);
+    rerender(player(other));
+    expect(panel).toHaveAccessibleName("⟦Hint⟧");
+    expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be ROCK.");
+    expect(unmarked(panel)).not.toMatch(/[a-z]/i);
     expect(news()).toEqual([]);
-    await user.click(button("反映"));
+    await user.click(button("⟦Apply⟧"));
     expect(news().map((action) => action !== "asked" && action.type)).toEqual(["applyHint"]);
   });
 
@@ -524,11 +553,11 @@ describe("messages and symbols", () => {
     const { user, player, rerender } = setup(easy6, { engine });
     await user.click(button("Hint"));
     const panel = await screen.findByRole("region", { name: "Hint" });
-    rerender(player(japanese));
-    expect(panel).toHaveTextContent("ヒントはありません");
-    expect(panel).not.toHaveTextContent(/[a-z]/i);
-    await user.click(button("答えを見る"));
-    expect(status()).toHaveTextContent("1行1列のマスの答えはグーです。");
+    rerender(player(other));
+    expect(panel).toHaveAccessibleName("⟦Hint⟧");
+    expect(unmarked(panel)).not.toMatch(/[a-z]/i);
+    await user.click(button("⟦Reveal the cell⟧"));
+    expect(status()).toHaveTextContent("⟦Revealed: the cell in row 1, column 1 is ROCK.⟧");
     rerender(player());
     expect(status()).toHaveTextContent("Revealed: the cell in row 1, column 1 is rock.");
   });
@@ -537,7 +566,7 @@ describe("messages and symbols", () => {
     const { user, player, rerender } = setup(threeSignsHard6);
     const said: string[] = [];
     const both = () => {
-      for (const props of [{}, japanese]) {
+      for (const props of [{}, other]) {
         rerender(player(props));
         said.push(status().textContent);
       }
@@ -552,11 +581,11 @@ describe("messages and symbols", () => {
     both();
     expect(said).toEqual([
       "Select a cell first.",
-      "先にマスを選んでください。",
+      "⟦Select a cell first.⟧",
       "Notes are off: a hand fills the cell.",
-      "メモをオフにしました。手はマスに入ります。",
+      "⟦Notes are off: a hand fills the cell.⟧",
       "No mistakes so far.",
-      "いまのところ、間違いはありません。",
+      "⟦No mistakes so far.⟧",
     ]);
   });
 
@@ -569,11 +598,11 @@ describe("messages and symbols", () => {
       vi.advanceTimersByTime(1000);
     });
     expect(status()).toHaveTextContent("Looking for a hint…");
-    rerender(player(japanese));
-    expect(status()).toHaveTextContent("ヒントを探しています…");
+    rerender(player(other));
+    expect(status()).toHaveTextContent("⟦Looking for a hint…⟧");
     await answer(step);
     expect(status()).toBeEmptyDOMElement();
-    expect(screen.getByRole("region", { name: "ヒント" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "⟦Hint⟧" })).toBeInTheDocument();
   });
 });
 

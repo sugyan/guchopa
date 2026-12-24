@@ -8,10 +8,10 @@
  *
  * Query parameters: `view` (player, hint, stuck, highlight, large, app),
  * `fixture` (a name from the fixtures), `sample` (a name from the sample
- * steps, for the hint view), `theme` (light, dark), `language` (en, ja),
- * `symbols` (hands, letters), `feedback` (live, check), `placement` (below,
- * beside: where the hint panel goes) and `candidates` (off, on: whether a
- * three-hand puzzle starts with automatic candidates).
+ * steps, for the hint view), `theme` (light, dark), `symbols` (hands,
+ * letters), `feedback` (live, check), `placement` (below, beside: where
+ * the hint panel goes) and `candidates` (off, on: whether a three-hand puzzle
+ * starts with automatic candidates).
  *
  * The player view has links to all fixtures. Those of the three-hand game
  * come with every step from the givens to the solution, so the engine has the
@@ -42,8 +42,6 @@ import {
   defaultMessages,
   handSymbols,
   hintFrames,
-  japaneseHandSymbols,
-  japaneseMessages,
   letterSymbols,
   type Difficulty,
   type Engine,
@@ -81,11 +79,8 @@ const sampleNames = Object.keys(samples) as (keyof typeof samples)[];
 const sampleName = choice("sample", sampleNames, "pair");
 const sample: SampleStep = samples[sampleName];
 const theme = choice<Theme>("theme", ["auto", "light", "dark"], "auto");
-const language = choice("language", ["en", "ja"], "en");
-const messages = language === "ja" ? japaneseMessages : defaultMessages;
-const hands = language === "ja" ? japaneseHandSymbols : handSymbols;
 const symbols =
-  choice("symbols", ["hands", "letters"], "hands") === "hands" ? hands : letterSymbols;
+  choice("symbols", ["hands", "letters"], "hands") === "hands" ? handSymbols : letterSymbols;
 const feedback = choice<RuleFeedback>("feedback", ["live", "check"], "live");
 const placement = choice("placement", ["below", "beside"], "below");
 const candidates = choice("candidates", ["off", "on"], "off") === "on";
@@ -256,7 +251,7 @@ function pattern(size: number): { puzzle: Puzzle; cells: Hand[][] } {
 
 /** The board of a sample step with its notes, and the hint panel with its frames. */
 function SampleHint({ fixture: { puzzle }, cells, notes, step }: SampleStep) {
-  const frames = hintFrames(step, { puzzle, cells, symbols, messages });
+  const frames = hintFrames(step, { puzzle, cells, symbols, messages: defaultMessages });
   const [index, setIndex] = useState(Number(query.get("frame") ?? 1) - 1);
   const frame = frames[index];
   return (
@@ -271,7 +266,6 @@ function SampleHint({ fixture: { puzzle }, cells, notes, step }: SampleStep) {
           marks={frame?.marks}
           highlight={frame?.highlight}
           symbols={symbols}
-          messages={messages}
         />
         <HintPanel
           frames={frames}
@@ -284,7 +278,6 @@ function SampleHint({ fixture: { puzzle }, cells, notes, step }: SampleStep) {
             setIndex(0);
           }}
           symbols={symbols}
-          messages={messages}
         />
       </div>
     </div>
@@ -294,20 +287,12 @@ function SampleHint({ fixture: { puzzle }, cells, notes, step }: SampleStep) {
 function Gallery() {
   if (galleryApp !== null) {
     return (
-      <PuzzleApp
-        engine={galleryApp}
-        hintPlacement={placement}
-        theme={theme}
-        symbols={symbols}
-        messages={messages}
-      />
+      <PuzzleApp engine={galleryApp} hintPlacement={placement} theme={theme} symbols={symbols} />
     );
   }
   if (view === "large") {
     const { puzzle, cells } = pattern(Number(query.get("size") ?? 16));
-    return (
-      <Board puzzle={puzzle} cells={cells} theme={theme} symbols={symbols} messages={messages} />
-    );
+    return <Board puzzle={puzzle} cells={cells} theme={theme} symbols={symbols} />;
   }
   if (view === "highlight") {
     const cells = fixture.puzzle.givens.map((row, r) =>
@@ -319,7 +304,6 @@ function Gallery() {
         cells={cells}
         theme={theme}
         symbols={symbols}
-        messages={messages}
         highlight={{
           lines: [{ row: 2 }],
           cells: [
@@ -369,7 +353,6 @@ function Gallery() {
           hintPlacement={placement}
           theme={theme}
           symbols={symbols}
-          messages={messages}
           ruleFeedback={feedback}
         />
         {menu}
@@ -388,15 +371,12 @@ function Gallery() {
         autoCandidates={candidates}
         theme={theme}
         symbols={symbols}
-        messages={messages}
         ruleFeedback={feedback}
       />
       <Menu parameter="fixture" items={fixtures} current={fixtureName} />
     </>
   );
 }
-
-document.documentElement.lang = language;
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("The page has no #root element.");

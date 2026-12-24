@@ -17,10 +17,9 @@ export type { HowToPlayProps } from "./components/HowToPlay.js";
 export type { Theme } from "./components/root.js";
 
 // How the hands look and what the user interface says.
-export { handSymbols, japaneseHandSymbols, letterSymbols } from "./symbols/index.js";
+export { handSymbols, letterSymbols } from "./symbols/index.js";
 export type { HandSymbol, SymbolSet } from "./symbols/index.js";
 export { defaultMessages } from "./messages.js";
-export { japaneseMessages } from "./messages-ja.js";
 export type {
   AppMessages,
   CellDescription,
