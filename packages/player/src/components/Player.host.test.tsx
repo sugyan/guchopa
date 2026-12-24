@@ -506,7 +506,10 @@ describe("completionBanner", () => {
   };
 
   /** Such a player, with what the page has scrolled to since the last look, each by its class. */
-  function setupLastCell(completionBanner: PlayerProps["completionBanner"]) {
+  function setupLastCell(
+    completionBanner: PlayerProps["completionBanner"],
+    props: Partial<PlayerProps> = {},
+  ) {
     const scroll = vi
       .spyOn(Element.prototype, "scrollIntoView")
       .mockImplementation(() => undefined);
@@ -514,7 +517,7 @@ describe("completionBanner", () => {
       scroll.mockRestore();
     });
     const onSolved = vi.fn<(result: SolveResult) => void>();
-    const view = setup(lastCell, { completionBanner, onSolved });
+    const view = setup(lastCell, { completionBanner, onSolved, ...props });
     return {
       ...view,
       onSolved,
@@ -553,6 +556,19 @@ describe("completionBanner", () => {
     expect(bannerIsThere()).toBe(false);
     expect(scrolled()).toEqual([]);
     expect(onSolved).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not scrolled to later for the line about a cell that was revealed", async () => {
+    const { engine, answer } = waiting();
+    const { user, change, scrolled } = setupLastCell("none", { engine });
+    await user.click(button("Hint"));
+    await answer({ kind: "stuck" });
+    await user.click(button("Reveal the cell"));
+    expect(handsOnShow(4)).toEqual(easy4.solution);
+    scrolled();
+    change("scroll");
+    expect(bannerIsThere()).toBe(true);
+    expect(scrolled()).toEqual([]);
   });
 
   it("is scrolled to by the value of the moment at which the board becomes solved", async () => {

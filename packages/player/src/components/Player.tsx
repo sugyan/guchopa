@@ -299,6 +299,8 @@ function Game({
   const outcome = useRef<HTMLDivElement>(null);
   const helpId = useId();
   const solved = state.status === "solved";
+  /** The board is solved, and its host wants the page to stay where it is. */
+  const keepsPlace = solved && completionBanner !== "scroll";
 
   const offersCheck = assist !== "none";
   // A player that offers no hints is the same as one without an engine.
@@ -470,26 +472,28 @@ function Game({
   // the answer to a press of a button or a key, but there not so far that
   // what has the focus, such as the selected cell, goes out of view. This
   // comes after the effects above, which can give the focus back to a cell.
-  // Where the host wants no scrolling to the banner, `outcome` is empty on a
-  // solved board.
+  // Where the host wants the page to keep its place, a solved board scrolls
+  // to neither. A notice can come with the end of a game: the one about the
+  // last cell, when that was revealed.
   const reported = useRef(solved);
   useEffect(() => {
     if (solved && !reported.current) {
-      show(outcome.current);
+      if (!keepsPlace) show(outcome.current);
       callHost(solvedHandler.current, { assists: state.assists });
     }
     reported.current = solved;
-  }, [solved, state.assists]);
+  }, [solved, keepsPlace, state.assists]);
   const noticeId = notice?.id;
   /** The notice that the page has scrolled to: one that is shown again does not scroll it again. */
   const answered = useRef(0);
   useEffect(() => {
     if (noticeId === undefined || noticeId === answered.current) return;
     answered.current = noticeId;
+    if (keepsPlace) return;
     show(outcome.current);
     const active = document.activeElement;
     if (root.current?.contains(active) === true) show(active);
-  }, [noticeId]);
+  }, [noticeId, keepsPlace]);
 
   useEffect(() => {
     if (!searching) return;
@@ -878,15 +882,9 @@ function Game({
       />
       {/*
         The banner has the place of the line that reports a check, under the
-        controls: nothing above it moves when the board becomes solved. Without
-        the ref nothing scrolls here: neither the end of the game nor a notice,
-        such as the one about the last cell when it was revealed, which a
-        solved board does not show.
+        controls: nothing above it moves when the board becomes solved.
       */}
-      <div
-        ref={solved && completionBanner !== "scroll" ? null : outcome}
-        className="guchopa-outcome"
-      >
+      <div ref={outcome} className="guchopa-outcome">
         {solved && completionBanner !== "none" && (
           <CompletionBanner
             messages={messages}

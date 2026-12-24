@@ -528,6 +528,15 @@ describe("the completion banner", () => {
     return document.querySelectorAll(".guchopa-banner").length;
   }
 
+  /** A puzzle with every cell given but the last one. */
+  function lastCellOf(fixture: Fixture): Fixture {
+    const last = fixture.puzzle.size - 1;
+    const givens = fixture.solution.map((hands, row) =>
+      hands.map((hand, col) => (row === last && col === last ? null : hand)),
+    );
+    return { ...fixture, puzzle: { ...fixture.puzzle, givens } };
+  }
+
   /**
    * Solves a puzzle but for the last open cell of its last row, moves the
    * selection there and returns the key that is left to press.
@@ -669,23 +678,40 @@ describe("the completion banner", () => {
   it.each(endings)(
     "is scrolled to for the last cell that was revealed only where the host leaves it: $name",
     async ({ value, banner, scrolls: moves }) => {
-      const givens = easy4.solution.map((hands, row) =>
-        hands.map((hand, col) => (row === 3 && col === 3 ? null : hand)),
-      );
       const scrolled = scrolls();
-      const { user, container } = setup(
-        { ...easy4, puzzle: { ...easy4.puzzle, givens } },
-        { engine: { hint: () => Promise.resolve({ kind: "stuck" }) }, ...wish(value) },
-      );
+      const { user, container } = setup(lastCellOf(easy4), {
+        engine: { hint: () => Promise.resolve({ kind: "stuck" }) },
+        ...wish(value),
+      });
       await user.click(button("Hint"));
       const reveal = await screen.findByRole("button", { name: "Reveal the cell" });
       scrolled();
       await user.click(reveal);
       expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
       expect(banners()).toBe(banner ? 1 : 0);
-      // The focus goes back to the button that asked for the hint, which stays in view.
+      // The focus goes back to the button that asked for the hint. Then the end of the game and the
+      // line about the cell, which the solved board does not show, both ask for the place of the
+      // banner, the line no further than the focus stays in view.
       expect(button("Hint")).toHaveFocus();
-      expect(scrolled().includes("guchopa-outcome")).toBe(moves);
+      expect(scrolled()).toEqual([
+        "guchopa-button",
+        ...(moves ? ["guchopa-outcome", "guchopa-outcome", "guchopa-button"] : []),
+      ]);
+    },
+  );
+
+  it.each(endings)(
+    "is scrolled to for a key that still says something only where the host leaves it: $name",
+    async ({ value, scrolls: moves }) => {
+      const { user, container } = setup(lastCellOf(threeHands6), wish(value));
+      await user.click(cellAt(5, 5));
+      await user.keyboard(KEYS[threeHands6.solution[5]?.[5] ?? 0][0] ?? "");
+      expect(container.querySelector(".guchopa-board")).toHaveAttribute("data-solved");
+      const scrolled = scrolls();
+      // The notes can be switched on a solved board, and the line that says so is not on show.
+      await user.keyboard("n");
+      expect(screen.getByRole("switch", { name: "Notes" })).toBeChecked();
+      expect(scrolled()).toEqual(moves ? ["guchopa-outcome", "guchopa-cell"] : []);
     },
   );
 });
