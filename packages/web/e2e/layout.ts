@@ -219,6 +219,50 @@ export async function expectOneRow(page: Page) {
   await expectRow(page, ".guchopa-controls .guchopa-button", 5);
 }
 
+/** Where the board is in the window and in its frame, which can scroll sideways, in pixels. */
+export interface ShownBoard {
+  /** The width of a cell. */
+  cell: number;
+  /** The frame in the window. */
+  frame: { left: number; right: number };
+  /** How far the board is wider than what the frame shows of it, and how far it is higher. */
+  beyond: { across: number; down: number };
+  /** How far the frame is scrolled. */
+  scrolled: number;
+  /** The cells that a hint is about to change: the edges of all of them together, in the window. */
+  targets: { left: number; right: number } | null;
+}
+
+export function shownBoard(page: Page): Promise<ShownBoard> {
+  return page.locator(".guchopa-board-frame").evaluate((frame) => {
+    const edges = (selector: string) =>
+      [...frame.querySelectorAll(selector)].map((element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return { left, right };
+      });
+    const [cell] = edges(".guchopa-cell");
+    if (cell === undefined) throw new Error("the board has no cells");
+    const { left, right } = frame.getBoundingClientRect();
+    const targets = edges(".guchopa-cell[data-highlight='target']");
+    return {
+      cell: cell.right - cell.left,
+      frame: { left, right },
+      beyond: {
+        across: frame.scrollWidth - frame.clientWidth,
+        down: frame.scrollHeight - frame.clientHeight,
+      },
+      scrolled: frame.scrollLeft,
+      targets:
+        targets.length === 0
+          ? null
+          : {
+              left: Math.min(...targets.map((target) => target.left)),
+              right: Math.max(...targets.map((target) => target.right)),
+            },
+    };
+  });
+}
+
 /** Waits until every transition of the page has come to its end. */
 export async function settled(page: Page) {
   await page.evaluate(async () => {

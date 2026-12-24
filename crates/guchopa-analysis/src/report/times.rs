@@ -12,7 +12,7 @@ use super::yields::name_of;
 use super::{first_seed, request_cells, yes_or_no};
 use crate::making::{attempt, minimal, rating};
 use crate::markdown::{Align, NOTHING, Table, board, enumerated, percent, wrapped};
-use crate::rule::{Limit, SHARE, is_held_back, is_to_be_listed, limit};
+use crate::rule::{MARGIN, SHARE, SHARE_WITHIN, TIME, is_held_back, is_to_be_listed};
 use crate::samples::{Attempts, Samples};
 
 /// How often every call is timed. The fastest time counts, so that other
@@ -75,7 +75,6 @@ fn printed(millis: f64) -> String {
 pub fn part(samples: &Samples<'_>) -> String {
     let scope = samples.scope;
     let rules = scope.rules;
-    let limit = limit(rules);
     // The samples that the tables need are made before anything is timed.
     // With them a board of every size is drawn, so the tables that a
     // process makes once, when it draws the first board of a size, are
@@ -100,7 +99,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         ("`generate`", Align::Right),
         ("Longest", Align::Right),
     ]);
-    let mut verdicts = Vec::new();
+    let mut against = Vec::new();
     for attempts in all {
         let request = attempts.request;
         let times = Times::over(seeds(request.size), |seed| {
@@ -109,7 +108,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         });
         let per_puzzle = per_puzzle(times.mean(), attempts);
         let held_back = is_held_back(rules, attempts.cap);
-        let rule = is_to_be_listed(limit, attempts.reached(), attempts.all(), per_puzzle);
+        let rule = is_to_be_listed(attempts.reached(), attempts.all(), per_puzzle);
         let mut row = request_cells(&request);
         row.extend([printed(times.mean()), printed(millis(times.longest))]);
         row.push(percent(attempts.reached(), attempts.all()));
@@ -121,7 +120,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         row.push(if held_back {
             String::from("held back")
         } else {
-            rule.map_or_else(|| String::from("open"), yes_or_no)
+            yes_or_no(rule)
         });
         row.push(yes_or_no(request.is_offered()));
         row.extend(if request.is_offered() {
@@ -133,9 +132,9 @@ pub fn part(samples: &Samples<'_>) -> String {
             [NOTHING; 2].map(String::from)
         });
         table.row(row);
-        if !held_back && rule.is_none_or(|rule| rule != request.is_offered()) {
+        if !held_back && rule != request.is_offered() {
             let time = printed(per_puzzle);
-            verdicts.push((rule, format!("{} ({time} ms)", name_of(&request))));
+            against.push(format!("{} ({time} ms)", name_of(&request)));
         }
     }
 
@@ -166,8 +165,8 @@ pub fn part(samples: &Samples<'_>) -> String {
         scope.amounts.timed.describe(&scope.sizes, "seeds"),
         first_seed(scope),
     ));
-    let rule = wrapped(&rule_in_words(limit, rules.hands));
-    let agreement = wrapped(&agreement(&verdicts));
+    let rule = wrapped(&rule_in_words(rules.hands));
+    let agreement = wrapped(&agreement(&against));
     let drawing = wrapped(&format!(
         "Drawing the full board, which every attempt starts with, takes {} on average.",
         enumerated(&boards)
@@ -180,19 +179,7 @@ pub fn part(samples: &Samples<'_>) -> String {
 }
 
 /// The rule of the capability table and the columns of its table.
-fn rule_in_words(limit: Limit, hands: Hands) -> String {
-    let Limit { time, margin, .. } = limit;
-    let within = match limit.share_within {
-        None => format!(
-            "the rule is *open* between {} and {} ms, and the table decides there",
-            margin.0, margin.1
-        ),
-        Some(percent) => format!(
-            "the limit has a margin: between {} and {} ms a share of at least {percent} % is \
-             needed, and only above that is a difficulty left out for its time",
-            margin.0, margin.1
-        ),
-    };
+fn rule_in_words(hands: Hands) -> String {
     let without = match hands {
         Hands::Two => "a call without a difficulty is one attempt under the cap master.",
         Hands::Three => {
@@ -202,11 +189,13 @@ fn rule_in_words(limit: Limit, hands: Hands) -> String {
     };
     format!(
         "The rule of the capability table: a difficulty is listed when at least {SHARE} % of the \
-         attempts reach it and a puzzle takes at most {time} ms on average, which is the mean \
-         time of an attempt divided by the share. Because the times depend on the machine, \
-         {within}. The share is that of the section on the yield. The last two columns are the \
-         mean and the longest time of a whole call of `generate` for what the table lists; \
-         {without}"
+         attempts reach it and a puzzle takes at most {TIME} ms on average, which is the mean \
+         time of an attempt divided by the share. Because the times depend on the machine, the \
+         limit has a margin: between {} and {} ms a share of at least {SHARE_WITHIN} % is needed, \
+         and only above that is a difficulty left out for its time. The share is that of the \
+         section on the yield. The last two columns are the mean and the longest time of a whole \
+         call of `generate` for what the table lists; {without}",
+        MARGIN.0, MARGIN.1
     )
 }
 
@@ -220,26 +209,17 @@ fn per_puzzle(attempt: f64, attempts: &Attempts) -> f64 {
     }
 }
 
-/// Whether the rule and the capability table agree, in words. `verdicts`
-/// are the lines on which they do not or on which the rule is open.
-fn agreement(verdicts: &[(Option<bool>, String)]) -> String {
-    let named = |open: bool| -> Vec<&str> {
-        let lines = verdicts.iter().filter(|(rule, _)| rule.is_none() == open);
-        lines.map(|(_, name)| name.as_str()).collect()
-    };
-    let (open, against) = (named(true), named(false));
-    let mut text = if against.is_empty() {
+/// Whether the rule and the capability table agree, in words. `against` are
+/// the lines on which they do not.
+fn agreement(against: &[String]) -> String {
+    if against.is_empty() {
         String::from("The rule contradicts the capability table on no line.")
     } else {
         format!(
             "**The rule contradicts the capability table** on {}.",
-            enumerated(&against)
+            enumerated(against)
         )
-    };
-    if !open.is_empty() {
-        text += &format!(" It is open on {}.", enumerated(&open));
     }
-    text
 }
 
 /// The times of the logic solver on minimal puzzles of all styles
@@ -331,19 +311,28 @@ mod tests {
     }
 
     #[test]
-    fn the_lines_against_the_table_are_told_apart_from_the_open_ones() {
-        let name = |style: Style| style.to_string();
+    fn the_lines_against_the_table_are_named() {
         assert_eq!(
             agreement(&[]),
             "The rule contradicts the capability table on no line."
         );
-        let text = agreement(&[
-            (None, name(Style::Mixed)),
-            (Some(true), name(Style::Classic)),
-        ]);
         assert_eq!(
-            text,
-            "**The rule contradicts the capability table** on classic. It is open on mixed."
+            agreement(&Style::ALL.map(|style| style.to_string())),
+            "**The rule contradicts the capability table** on mixed, sign-heavy and classic."
         );
+    }
+
+    #[test]
+    fn the_two_games_have_one_rule() {
+        let [two, three] = [Hands::Two, Hands::Three].map(rule_in_words);
+        let rule = |text: &str| {
+            let (rule, _) = text
+                .split_once("a call without a difficulty")
+                .expect("told last");
+            String::from(rule)
+        };
+        assert_eq!(rule(&two), rule(&three));
+        assert!(rule(&two).contains("at most 400 ms on average"));
+        assert_ne!(two, three);
     }
 }

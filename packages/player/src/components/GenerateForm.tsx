@@ -63,6 +63,8 @@ interface ChoiceProps<T extends string | number> {
   onChange: (value: T) => void;
   /** The legend stands in the row of the options, not above it. */
   inline?: boolean;
+  /** The options move together where that keeps them in one row. */
+  dense?: boolean;
 }
 
 /** One choice among a few options, as a row of radio buttons that look like chips. */
@@ -73,9 +75,14 @@ function Choice<T extends string | number>({
   value,
   onChange,
   inline = false,
+  dense = false,
 }: ChoiceProps<T>) {
   return (
-    <fieldset className="guchopa-choice" data-inline={inline || undefined}>
+    <fieldset
+      className="guchopa-choice"
+      data-inline={inline || undefined}
+      data-dense={dense || undefined}
+    >
       <legend className="guchopa-label">{legend}</legend>
       <div className="guchopa-choice-options">
         {options.map((option) => (
@@ -121,6 +128,9 @@ function HandRow({ hands, symbols }: { hands: readonly Hand[]; symbols: SymbolSe
     </span>
   );
 }
+
+/** So many sizes have room in one row of the form on a phone with chips of the usual width. */
+const ROOMY_SIZES = 3;
 
 /** Stands for "any difficulty" among the values of the difficulty choice. */
 const ANY = "any";
@@ -202,6 +212,7 @@ export function GenerateForm({
         name={`${id}-size`}
         options={options.sizes.map((size) => ({ value: size, label: app.sizeName(size) }))}
         value={settings.size}
+        dense={options.sizes.length > ROOMY_SIZES}
         onChange={(size) => {
           onSettingsChange({ size });
         }}

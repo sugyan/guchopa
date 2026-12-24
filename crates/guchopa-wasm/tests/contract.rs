@@ -137,9 +137,10 @@ impl StepCase {
 
 /// Boards for a step of every technique and of every kind of reason, found
 /// by a search through the puzzles of the first seeds; each is the one with
-/// the shortest answer on the smallest board. The comments tell what the
-/// reason of a step shows beyond its kind.
-const STEPS: [StepCase; 22] = [
+/// the shortest answer on the smallest board, but for the last one, which is
+/// there for the size of its board. The comments tell what the reason of a
+/// step shows beyond its kind.
+const STEPS: [StepCase; 23] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -280,6 +281,14 @@ const STEPS: [StepCase; 22] = [
         (6, Style::SignHeavy, Some(Difficulty::Expert), 38),
         6,
         Technique::WhatIfShort,
+    ),
+    // A chain of ten deductions on the largest board that is offered, where
+    // rows and columns have numbers of two digits.
+    StepCase::new(
+        "what-if-long-at-size-12",
+        (12, Style::Mixed, None, 1),
+        57,
+        Technique::WhatIfLong,
     ),
 ];
 
@@ -438,6 +447,16 @@ fn generate_calls() -> Vec<Call> {
             "generate-master",
             json!({ "rules": two, "size": 6, "seed": "4", "difficulty": "master", "style": "sign-heavy" }),
         ),
+        // The full boards of the two largest sizes come from a chain of random
+        // moves, which has to give the same board on both sides.
+        (
+            "generate-size-10",
+            json!({ "rules": two, "size": 10, "seed": "1", "difficulty": "expert", "style": "sign-heavy" }),
+        ),
+        (
+            "generate-size-12",
+            json!({ "rules": two, "size": 12, "seed": "1" }),
+        ),
         // A seed that no number of JavaScript holds exactly.
         (
             "generate-with-the-largest-seed",
@@ -540,6 +559,8 @@ fn solve_calls() -> Vec<Call> {
         ("solve-size-4", puzzle(4)),
         ("solve-size-6", puzzle(6)),
         ("solve-size-8", puzzle(8)),
+        ("solve-size-10", puzzle(10)),
+        ("solve-size-12", puzzle(12)),
         ("solve-beyond-the-techniques", beyond_the_techniques()),
     ];
     named(
@@ -604,7 +625,7 @@ fn error_calls() -> Vec<Call> {
         // the largest boards of the other game among them.
         (
             "error-unsupported-size",
-            json!({ "rules": two, "size": 10, "seed": "1" }),
+            json!({ "rules": two, "size": 14, "seed": "1" }),
         ),
         (
             "error-unsupported-difficulty",
@@ -914,7 +935,7 @@ fn show_every_shape_of_two_hands(entries: &[&Value]) {
     let sizes: BTreeSet<u64> = puzzles()
         .filter_map(|(_, result)| result["puzzle"]["size"].as_u64())
         .collect();
-    assert_eq!(sizes, BTreeSet::from([4, 6, 8]));
+    assert_eq!(sizes, BTreeSet::from([4, 6, 8, 10, 12]));
     let styles: BTreeSet<&str> = puzzles()
         .filter_map(|(_, result)| result["style"].as_str())
         .collect();
@@ -931,7 +952,7 @@ fn show_every_shape_of_two_hands(entries: &[&Value]) {
         .filter(|(entry, _)| entry["method"] == "solve")
         .filter_map(|(_, rows)| rows.as_array().map(Vec::len))
         .collect();
-    assert_eq!(solved, BTreeSet::from([4, 6, 8]));
+    assert_eq!(solved, BTreeSet::from([4, 6, 8, 10, 12]));
 
     // An error of every code that a caller can provoke, for each method
     // that can fail with it.

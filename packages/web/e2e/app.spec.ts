@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { Cell, Hand } from "../../player/src/engine/types.js";
 import {
+  allGenerated,
   boardNames,
   cellAt,
   cellName,
@@ -30,6 +31,7 @@ import {
   LAYOUT,
   lines,
   overflow,
+  shownBoard,
   shownButtons,
 } from "./layout.js";
 
@@ -426,12 +428,137 @@ test.describe("generating", () => {
 test.describe("the buttons of a game on the narrowest phone", { tag: LAYOUT }, () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
 
-  test("share one row under a board that fills the window", async ({ page }) => {
-    // The largest board that the engine offers.
+  test("share one row under the largest board", async ({ page }) => {
     await page.goto(`./?size=${largest}&seed=0`);
     await expect(page.getByRole("grid")).toBeVisible();
     await expectOneRow(page);
     expect(await overflow(page)).toBe(0);
+  });
+});
+
+test.describe("the board of a game", { tag: LAYOUT }, () => {
+  /** The least width of a cell, in pixels. */
+  const LEAST = 32;
+
+  for (const [width, height] of [
+    [360, 740],
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    test.describe(`in a window of ${width} by ${height}`, () => {
+      test.use({ viewport: { width, height } });
+
+      test("has cells for a finger in every size, and scrolls in its frame where it is wider", async ({
+        page,
+      }) => {
+        for (const size of sizes) {
+          await page.goto(`./?size=${size}&seed=0`);
+          await expect(page.getByRole("grid")).toHaveAccessibleName(
+            `Puzzle board, ${size} by ${size} cells`,
+          );
+          const { cell, frame, beyond } = await shownBoard(page);
+          expect(cell, `a cell of ${size} by ${size}`).toBeGreaterThanOrEqual(LEAST);
+          expect(frame.left).toBeGreaterThanOrEqual(0);
+          expect(frame.right).toBeLessThanOrEqual(width);
+          expect(beyond.down).toBe(0);
+          // Cells of this size and the space between them, 4 pixels each.
+          const least = size * LEAST + (size - 1) * 4;
+          if (least <= width) expect(beyond.across, `${size} by ${size}`).toBe(0);
+          else expect(beyond.across, `${size} by ${size}`).toBeGreaterThanOrEqual(least - width);
+
+          // The page is as wide as the window, and everything down to the controls is in view.
+          await expectOneRow(page);
+          expect(await overflow(page)).toBe(0);
+          expect(await excess(page)).toBe(0);
+        }
+      });
+    });
+  }
+
+  test.describe("that is wider than a phone", () => {
+    test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+    test("scrolls to the cell that the keyboard selects, and the page stays", async ({ page }) => {
+      await page.goto(`./?size=${largest}&seed=0`);
+      await expect(page.getByRole("grid")).toBeVisible();
+      expect((await shownBoard(page)).beyond.across).toBeGreaterThan(0);
+      const corner = cellAt(page, { row: 0, col: 0 });
+      const end = cellAt(page, { row: 0, col: largest - 1 });
+      await corner.focus();
+      for (let step = 1; step < largest; step += 1) await page.keyboard.press("ArrowRight");
+      await expect(end).toBeFocused();
+      await expect(end).toBeInViewport({ ratio: 1 });
+      await expect(corner).not.toBeInViewport();
+      for (let step = 1; step < largest; step += 1) await page.keyboard.press("ArrowLeft");
+      await expect(corner).toBeFocused();
+      await expect(corner).toBeInViewport({ ratio: 1 });
+      expect(await overflow(page)).toBe(0);
+      expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
+    });
+
+    // A hint on a board with a wrong entry is a check: it marks the entry and tells of it.
+    const tap = (name: string) => (page: Page) =>
+      page.getByRole("button", { name, exact: true }).tap();
+    for (const [name, ask] of [
+      ["the button of the check", tap("Check")],
+      ["the button of a hint", tap("Hint")],
+      ["the key of a hint", (page: Page) => page.keyboard.press("h")],
+    ] as const) {
+      test(`scrolls to a wrong entry out of sight that ${name} finds`, async ({ page }) => {
+        const { puzzle, solution, link } = first(
+          allGenerated().filter(
+            ({ puzzle: { rules, size } }) => rules.hands === 2 && size === largest,
+          ),
+          "puzzle of the largest size",
+        );
+        const emptyIn = (column: number) =>
+          first(
+            emptyCells(puzzle).filter(({ col }) => col === column),
+            `empty cell in column ${column + 1}`,
+          );
+        const enter = async (cell: Cell, hand: Hand) => {
+          // Rock comes with the first tap and paper with the second one.
+          for (let taps = 0; taps <= hand; taps += 1) await cellAt(page, cell).tap();
+          await expect(cellAt(page, cell)).toHaveAccessibleName(holding(cell, hand));
+        };
+        const [near, far] = [emptyIn(0), emptyIn(largest - 1)];
+        await page.goto(link);
+        await expect(page.getByRole("grid")).toBeVisible();
+        await enter(far, handAt(solution, far) === 0 ? 1 : 0);
+        await enter(near, handAt(solution, near));
+
+        // The cell in the first column has the focus. It does so each time that it is asked.
+        for (let times = 0; times < 2; times += 1) {
+          await cellAt(page, { row: far.row, col: 0 }).scrollIntoViewIfNeeded();
+          await expect(cellAt(page, far)).not.toBeInViewport();
+          await ask(page);
+          await expect(page.getByRole("status")).toHaveText(/^1 entry is incorrect\./);
+          await expect(cellAt(page, far)).toHaveAccessibleName(/, incorrect/);
+          await expect(cellAt(page, far)).toBeInViewport({ ratio: 1 });
+          expect(await overflow(page)).toBe(0);
+          expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
+        }
+      });
+    }
+
+    test("starts with its first columns, also on a page written from right to left", async ({
+      page,
+    }) => {
+      for (const direction of ["ltr", "rtl"]) {
+        await page.addInitScript((dir) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.dir = dir;
+          });
+        }, direction);
+        await page.goto(`./?size=${largest}&seed=0`);
+        await expect(page.getByRole("grid")).toBeVisible();
+        const { scrolled, beyond } = await shownBoard(page);
+        expect(beyond.across).toBeGreaterThan(0);
+        expect(scrolled, direction).toBe(0);
+        await expect(cellAt(page, { row: 0, col: 0 })).toBeInViewport({ ratio: 1 });
+        expect(await overflow(page)).toBe(0);
+      }
+    });
   });
 });
 
@@ -559,6 +686,25 @@ test.describe("the rules of the game", () => {
       await expect(close).toBeInViewport();
       await close.tap();
       await expect(dialog).toHaveCount(0);
+    });
+
+    test("have the same pictures whatever the size of the board", async ({ page }) => {
+      const pictures = async (link: string) => {
+        await page.goto(link);
+        await page.getByRole("button", { name: "How to play" }).tap();
+        const boards = page.getByRole("dialog").locator(".guchopa-board-frame");
+        await expect(boards).toHaveCount(3);
+        return boards.evaluateAll((frames) =>
+          frames.map((frame) => {
+            const { left, right } = frame.getBoundingClientRect();
+            return { left, right, beyond: frame.scrollWidth - frame.clientWidth };
+          }),
+        );
+      };
+      const [small, large] = [Math.min(...sizes), largest].map((size) => `./?size=${size}&seed=0`);
+      const shown = await pictures(small ?? "");
+      expect(shown.map(({ beyond }) => beyond)).toEqual([0, 0, 0]);
+      expect(await pictures(large ?? "")).toEqual(shown);
     });
   });
 });

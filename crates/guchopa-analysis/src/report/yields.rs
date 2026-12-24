@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_size_that_is_not_offered_is_no_difference() {
-        let text = agreement(&[attempts(10, Style::Mixed, Difficulty::Hard, 50)]);
+        let text = agreement(&[attempts(14, Style::Mixed, Difficulty::Hard, 50)]);
         assert!(text.contains("No difficulty"), "{text}");
         assert!(text.contains("does not have at all"), "{text}");
     }

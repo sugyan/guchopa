@@ -76,7 +76,8 @@ cargo run --release -p guchopa-analysis -- report --times --write docs/logic-sol
 [`docs/logic-solver-analysis.md`](../../docs/logic-solver-analysis.md) is that document: the record
 of the calibration, with the report on each game in the middle of its part. A test refuses it when
 its tables are those of another version of the generator or of another ladder. The samples behind
-the part on three hands are those that [the section on that game](#three-hands) names.
+the two parts are larger than the usual ones on the large boards: those that the next paragraphs
+name, and for three hands those of [the section on that game](#three-hands).
 
 **The pages for players** are held to the engine by the same tests:
 [How to play](../../docs/rules.md) and [The techniques](../../docs/techniques.md). Every board there
@@ -103,9 +104,19 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-The full report takes about ten minutes of processor time, which the threads share: on four cores
-that other work used as well, it was there after four to eight minutes. The times are taken on
-one thread and add two or three. The quick report takes one or two seconds.
+The full report takes about a quarter of an hour of processor time, which the threads share: on
+four cores that other work used as well, it was there after four minutes. The times are taken on one
+thread and add three. The quick report takes a few seconds.
+
+With the defaults the samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five
+points off. This is the report with samples in which it is good to a point or two, those of the
+record:
+
+```bash
+cargo run --release -p guchopa-analysis -- report --times \
+    --minimal 3000,1000 --attempts 5000,1000,3000 --puzzles 1000,300 --played 500,300 \
+    --timed 200,100
+```
 
 ### Three hands
 
@@ -242,19 +253,20 @@ Step 14 is a `what-if-short`: r3c2=P fails after 2 deductions in 1 round, so r3c
 ## The rule of the capability table
 
 The generator lists a difficulty for a size and a style when at least 5 % of the attempts reach it
-and a puzzle does not take too long on average. The time depends on the machine, so the limit has a
-margin around it:
+and a puzzle takes at most 400 ms on average, which is about one second in a browser. The rule is
+the same in both games. The time depends on the machine, so the limit has a margin around it:
 
-| Game | A puzzle takes at most | Listed below | Not listed above | In between |
-|---|---|---|---|---|
-| two hands | 50 ms | 40 ms | 60 ms | the table decides |
-| three hands | 400 ms | 320 ms | 480 ms | listed from 10 % of the attempts on |
+| A puzzle takes | The difficulty is listed |
+|---|---|
+| less than 320 ms | from 5 % of the attempts on |
+| 320 to 480 ms | from 10 % of the attempts on |
+| more than 480 ms | never |
 
 The part `yield` shows the first half of the rule and the part `times` both. A small sample cannot
 decide on a share close to the limit: from 4 to 6 %, the share is taken from 3,000 attempts or more.
 For each game, a test holds the table to the first half, which does not depend on the machine, and
-names what is left out for its time alone. The two tests are slow, so they only run when they are
-asked for:
+names what is left out for its time alone, which is nothing so far. The two tests are slow, so they
+only run when they are asked for:
 
 ```bash
 cargo test --release -p guchopa-analysis -- --include-ignored

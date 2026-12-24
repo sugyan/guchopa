@@ -17,8 +17,8 @@ This game has two hands of janken: rock and paper.
 
 ### The board
 
-The board has as many rows as columns, and their number is even: 4, 6 or 8. Every cell takes one
-hand, rock or paper. Some hands are there from the start and never change. Between some
+The board has as many rows as columns, and their number is even: 4, 6, 8, 10 or 12. Every cell takes
+one hand, rock or paper. Some hands are there from the start and never change. Between some
 neighbouring cells stands a sign, `=` or `x`. (The app draws the `x` as `×`.)
 
 On this page a rock is an `R`, a paper is a `P`, and an empty cell is a dot. Here is a small
@@ -383,6 +383,10 @@ both games, but the techniques behind them are not.
   a way through every expert puzzle on which it never takes more than four steps of reasoning.
 - **Master.** The same, but at least once the reasoning is longer: five to twelve steps.
 
+The difficulty tells how hard the hardest step is, and not how much there is to do. A bigger board
+has more of everything. Most expert puzzles of 4x4 ask "what if?" just once. One of 12x12 with signs
+does it four or five times on average, and a master puzzle of that size nine or ten times.
+
 ### The difficulties with three hands
 
 - **Easy.** Three simple ideas solve the whole puzzle. A sign stands next to a filled cell. Two
@@ -415,12 +419,13 @@ games. This is what it means, exactly:
 It does not mean more than that. If you go another way, you can still come to a board where only one
 place helps you on. That is not rare. When easy puzzles of 6x6 with two hands and mixed clues are
 played in a random order, it happens in a little less than half of the games. With mostly signs it
-is about two games in three, and with hands only about one in nine. With three hands it is a little
-more than half of the games with mixed clues, and about three in four with mostly signs. With hands
-only it did not happen in a single one. Without the condition it would happen far more often, except
-in those last puzzles, which hardly ever need it. The record of the measurements has the numbers for
-every board, with [two hands](logic-solver-analysis.md#comfort) and with
-[three](logic-solver-analysis.md#comfort-1).
+is about two games in three, and with hands only about one in nine. The bigger the board, the more
+often it happens: on one of 12x12 with mostly signs, in nine games out of ten. With three hands and
+a board of 6x6 it is a little more than half of the games with mixed clues, and about three in four
+with mostly signs. With hands only it did not happen in a single one. Without the condition it would
+happen far more often, except in those last puzzles, which hardly ever need it. The record of the
+measurements has the numbers for every board, with [two hands](logic-solver-analysis.md#comfort) and
+with [three](logic-solver-analysis.md#comfort-1).
 
 Hard, expert and master puzzles make no such promise. Neither does a puzzle for which you left the
 difficulty open, even when it turns out to be easy or medium. On a board of 6x6 with mixed clues,
@@ -435,7 +440,9 @@ easy one. So it is comfortable even when you left the difficulty open.
 |---|---|---|---|---|
 | Two hands | 4x4 | easy, medium, expert | easy, medium, expert | easy |
 | Two hands | 6x6 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
-| Two hands | 8x8 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
+| Two hands | 8x8 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, expert |
+| Two hands | 10x10 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, hard, expert, master |
+| Two hands | 12x12 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, hard, expert, master |
 | Three hands | 6x6 | easy, medium, hard, expert | easy, medium, hard, expert | easy |
 | Three hands | 9x9 | easy, medium, hard, expert | easy, medium, hard, expert | easy, hard, expert |
 
@@ -445,9 +452,10 @@ Some combinations are missing, each for a reason. With two hands:
   easy and the medium ones stop, only a "what if?" is left.
 - **No master puzzles of 4x4.** They exist, but they are rare: with mostly signs about one puzzle
   in a hundred, with mixed clues even fewer.
-- **Hands only stops early.** Many of the harder ideas start from a sign, and here there is none.
-  On the 4x4 board every such puzzle is easy. On the larger boards hard and master puzzles hardly
-  ever come up. Expert ones do at 8x8, but looking for one takes too long.
+- **Hands only has fewer on the small boards.** Many of the harder ideas start from a sign, and here
+  there is none. On the 4x4 board every such puzzle is easy. At 6x6 and at 8x8, hard and master
+  puzzles hardly ever come up. Expert ones do at 8x8, about one time in thirteen, and that is often
+  enough. A row of ten or twelve cells has room for more, so there you can ask for everything.
 
 With three hands:
 
@@ -460,10 +468,13 @@ With three hands:
 
 The app starts with easy puzzles until you choose something else. You can also ask for any
 difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
-when it is there. With two hands it is now and then one that this table does not have. With three
-hands it is always one of those that stand in the table for its board and its clues. When you want
-an easy or a medium puzzle that is [comfortable](#what-comfortable-means), ask for it by its
-difficulty.
+when it is there. With two hands it is now and then one that this table does not have, and on the
+two largest boards with signs it is a master puzzle more often than not. With three hands it is
+always one of those that stand in the table for its board and its clues. When you want an easy or a
+medium puzzle that is [comfortable](#what-comfortable-means), ask for it by its difficulty.
+
+A board of 12x12 is wider than most phones. The app then shows a part of it, and you swipe sideways
+to see the rest.
 
 ## Seeds: the same puzzle again
 

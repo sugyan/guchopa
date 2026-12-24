@@ -3,7 +3,7 @@
 //! A seed, its parameters and the version of the generator name a puzzle
 //! for good, on every platform. These tests notice a change to the stream
 //! of random numbers, to the order of the line table, to the sampler of
-//! the boards up to 8x8, to the removal, to the attempts at a difficulty,
+//! the full boards, to the removal, to the attempts at a difficulty,
 //! to an answer of the exact solver to the question whether a puzzle has
 //! one solution, or to an answer of the logic solver to the questions
 //! whether it solves a puzzle within a tier, whether the puzzle is
@@ -12,9 +12,12 @@
 //!
 //! # Two hands
 //!
-//! No puzzle here is larger than 8x8, because the generator offers none.
-//! The tests of the sampler pin full boards of the larger sizes, which are
-//! drawn in another way.
+//! There is a puzzle of every size that the generator offers of this game.
+//! The boards up to 8x8 are drawn row by row, and those of 10x10 and 12x12
+//! come from the chain of the sampler, so at these sizes the tests notice a
+//! change to its start, to its moves, to the order of its draws and to the
+//! number of its proposals. Each of the two has a puzzle in every style, one
+//! of them without a difficulty.
 //!
 //! # Three hands
 //!
@@ -36,7 +39,9 @@
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::capabilities;
-use guchopa_generator::{GENERATOR_VERSION, GeneratorParams, Style, generate_seeded};
+use guchopa_generator::{
+    GENERATOR_VERSION, GeneratorParams, Style, exact_sizes, generate_seeded, supported_sizes,
+};
 use guchopa_solver::logic::Difficulty::{self, Easy, Expert, Hard, Master, Medium};
 use guchopa_solver::logic::LogicSolver;
 
@@ -57,7 +62,7 @@ struct Case {
     attempts: u32,
 }
 
-const CASES: [Case; 10] = [
+const CASES: [Case; 17] = [
     Case {
         size: 4,
         style: Style::Mixed,
@@ -241,8 +246,7 @@ const CASES: [Case; 10] = [
     Case {
         size: 8,
         style: Style::Classic,
-        // A rating that cannot be asked for at this size and in this
-        // style.
+        // An expert puzzle that nobody asked for as one.
         target: None,
         seed: 1,
         text: "\
@@ -293,6 +297,231 @@ const CASES: [Case; 10] = [
         rating: Master,
         clues: (1, 11),
         attempts: 1,
+    },
+    Case {
+        size: 8,
+        style: Style::Classic,
+        target: Some(Expert),
+        seed: 2,
+        text: "\
++-----------------+
+| . . R . R . . . |
+|                 |
+| . . . . P P . P |
+|                 |
+| P . . . . . R . |
+|                 |
+| . . . . R . . . |
+|                 |
+| . P . R . . P . |
+|                 |
+| . . . . . P . . |
+|                 |
+| . R . R . R R . |
+|                 |
+| . . . R . . . . |
++-----------------+",
+        rating: Expert,
+        clues: (17, 0),
+        attempts: 3,
+    },
+    Case {
+        size: 10,
+        style: Style::Mixed,
+        target: None,
+        seed: 0,
+        text: "\
++---------------------+
+| . . . . . . . . . . |
+|                 =   |
+| P . R . . P . .=. R |
+|               x     |
+| . . . . . . . . . . |
+|   x               x |
+| . . . . . .=. . . . |
+|       x             |
+| . . . P . .x. . . . |
+| =                   |
+| . . . . . . . . . . |
+|                     |
+| . R . . R . P . . R |
+| x                   |
+| . R . . . P . R . R |
+|                     |
+| . . . . . . . . . . |
+|                     |
+| . . . . R . . . . . |
++---------------------+",
+        rating: Master,
+        clues: (14, 10),
+        attempts: 1,
+    },
+    Case {
+        size: 10,
+        style: Style::SignHeavy,
+        target: Some(Expert),
+        seed: 3,
+        text: "\
++---------------------+
+| . .=. . . . . . . . |
+|     =           =   |
+| . . . . . . .=. . . |
+|         x   =       |
+| . . . . . . . . . . |
+|       x         x   |
+| . . . . . . . . . . |
+|                     |
+| . . . . .x. .=. . . |
+|             x       |
+| . . .x.xP . .x. .x. |
+|           =         |
+| . . .=. .=. . . . . |
+|                     |
+| . . . . . . . . . . |
+|               x x   |
+| .=. . . . . . .=. . |
+|                     |
+| .=. . . .x. . . . . |
++---------------------+",
+        rating: Expert,
+        clues: (1, 24),
+        attempts: 1,
+    },
+    Case {
+        size: 10,
+        style: Style::Classic,
+        target: Some(Master),
+        seed: 2,
+        text: "\
++---------------------+
+| P R . . P . . . . . |
+|                     |
+| . . . R . . R R . . |
+|                     |
+| R R . . . . R R . . |
+|                     |
+| . R . . . . . . . . |
+|                     |
+| . . . . . . . . . . |
+|                     |
+| R . . . . R . R . . |
+|                     |
+| . . . P P . R . . R |
+|                     |
+| . P . . . . . . P . |
+|                     |
+| . . . . R . . . . . |
+|                     |
+| . . P . . . R . . . |
++---------------------+",
+        rating: Master,
+        clues: (23, 0),
+        attempts: 4,
+    },
+    Case {
+        size: 12,
+        style: Style::Mixed,
+        target: Some(Hard),
+        seed: 3,
+        text: "\
++-------------------------+
+| .x.x. . . . R .x. R . . |
+|     x                   |
+| . . . R R . . . . . . . |
+|   =         =           |
+| . . . . . . . . . .=. . |
+|                       x |
+| . . . .=. . . . . . P . |
+|                         |
+| . . . . . . . . . . . . |
+|         =               |
+| R . . . P .=. . R . . R |
+|                         |
+| P . R . . .=. . . . P . |
+|     =                   |
+| . . . . . .=. . . .x. . |
+|                         |
+| . . . . . .x. . .=. . . |
+|                         |
+| . . . . .xR . . R . . . |
+| =                 =     |
+| . . . . . . . .=. . . . |
+|     =                   |
+| . .=. . . .x. . . . . P |
++-------------------------+",
+        rating: Hard,
+        clues: (15, 24),
+        attempts: 2,
+    },
+    Case {
+        size: 12,
+        style: Style::SignHeavy,
+        target: None,
+        seed: 0,
+        text: "\
++-------------------------+
+| .x. . . . . . . . . .x. |
+| =                       |
+| . . . . .x. . .x. . . . |
+|         =   =   x       |
+| .=. . . . . . . . . . . |
+|     x           x       |
+| . . . . . . . . . . .=. |
+| x     x             x   |
+| . .x. . . . . . . . . R |
+|         x   =       x   |
+| . . .=. . . . .=. .=. . |
+|                   =     |
+| . . . . . . . . . . . . |
+| x     =                 |
+| .=. . . . .=. . . . . . |
+|                         |
+| . . . . . . . . .x. . . |
+|     =               =   |
+| .x. . . .x. . . . . . . |
+|         x =             |
+| . . . . . . . . . . . . |
+|                         |
+| . . . . . . . . . .=. . |
++-------------------------+",
+        rating: Master,
+        clues: (1, 35),
+        attempts: 1,
+    },
+    Case {
+        size: 12,
+        style: Style::Classic,
+        target: Some(Expert),
+        seed: 1,
+        text: "\
++-------------------------+
+| . . . . P P . . . . . . |
+|                         |
+| . R . . . . . . . . . R |
+|                         |
+| P . P . . . R . . . . R |
+|                         |
+| . . . . . P . P . . . . |
+|                         |
+| . . . . . . . . . R . . |
+|                         |
+| R . . . . . . . . . . . |
+|                         |
+| R . R . P . P . . R . . |
+|                         |
+| . . . . . . . . . . P . |
+|                         |
+| . R . . . R . . P . . R |
+|                         |
+| . P . P . . . . . R . . |
+|                         |
+| P . . . . . . P . . P . |
+|                         |
+| P . P . P . . P . R . . |
++-------------------------+",
+        rating: Expert,
+        clues: (33, 0),
+        attempts: 2,
     },
 ];
 
@@ -345,6 +574,20 @@ fn every_style_and_every_difficulty_is_pinned_at_least_once() {
     for difficulty in Difficulty::ALL {
         let asked_for = CASES.iter().any(|case| case.target == Some(difficulty));
         assert!(asked_for, "{difficulty}");
+    }
+    // Every size of the game. The boards of the chain have every style, and
+    // puzzles with and without a difficulty.
+    let rules = Rules { hands: Hands::Two };
+    for &size in supported_sizes(rules) {
+        let cases: Vec<&Case> = CASES.iter().filter(|case| case.size == size).collect();
+        assert!(!cases.is_empty(), "size {size}");
+        if !exact_sizes(rules).contains(&size) {
+            for style in Style::ALL {
+                assert!(cases.iter().any(|case| case.style == style), "{style}");
+            }
+            assert!(cases.iter().any(|case| case.target.is_none()), "{size}");
+            assert!(cases.iter().any(|case| case.target.is_some()), "{size}");
+        }
     }
     // A puzzle of any difficulty, and one that took several attempts.
     assert!(CASES.iter().any(|case| case.target.is_none()));
