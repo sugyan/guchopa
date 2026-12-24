@@ -211,7 +211,9 @@ scrolls to both at once, and so it does to make room for a hint, also where it a
 scrolling. To a cell that is reached with the arrow keys the browser scrolls, in the way the page asks
 for. For a host that wants the page to stay where it is when the board becomes solved, the property
 `completionBanner` takes away the scroll to the banner (`show`), or the banner as well (`none`);
-without the banner the room of the line stays, so the player does not get lower.
+without the banner the line keeps its room, so an entry that solves the board does not make the
+player lower. A hint that closes because it has solved the board still does, and so does a message
+of two lines that goes away with the last entry.
 
 ### Properties of `Player`
 

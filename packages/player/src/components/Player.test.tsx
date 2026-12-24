@@ -629,6 +629,54 @@ describe("the completion banner", () => {
     });
   });
 
+  it.each(endings)(
+    "lets the browser scroll to the cell of the last entry only where the page may move: $name",
+    async ({ value, scrolls: follows }) => {
+      const { user } = setup(easy4, value === undefined ? {} : { completionBanner: value });
+      await tabToBoard(user);
+      // Everything but the cell in row 4, column 2, which is then selected.
+      await solveByKeyboard(user, easy4, (row, col) => row === 3 && col === 1);
+      await user.keyboard("{ArrowRight}");
+      const last = cellAt(3, 1);
+      expect(last).toHaveFocus();
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+      /** How the cell got the focus the last time: with a scroll to it or without. */
+      const broughtIntoView = () => {
+        const [options] = focus.mock.calls[focus.mock.instances.lastIndexOf(last)] ?? [];
+        return options?.preventScroll !== true;
+      };
+
+      // A press of a button takes the focus from the board, and a key still fills the cell. In
+      // the middle of a game the page follows the focus to it for every value.
+      await user.click(button("Check"));
+      expect(button("Check")).toHaveFocus();
+      await user.keyboard("r");
+      expect(content(3, 1)).toContain("rock");
+      expect(screen.queryByText("Solved!")).toBeNull();
+      expect(last).toHaveFocus();
+      expect(broughtIntoView()).toBe(true);
+
+      // The entry that solves the board moves the page only where the banner does.
+      await user.click(button("Check"));
+      expect(button("Check")).toHaveFocus();
+      await user.keyboard("p");
+      expect(screen.getByRole("status")).toHaveTextContent("Puzzle solved.");
+      expect(last).toHaveFocus();
+      expect(broughtIntoView()).toBe(follows);
+    },
+  );
+
+  it("keeps its own button for a new puzzle where it is only not scrolled to", async () => {
+    const onNewPuzzle = vi.fn<() => void>();
+    const { user } = setup(easy4, { onNewPuzzle, completionBanner: "show" });
+    await user.click(cellAt(0, 0));
+    await solveByKeyboard(user, easy4);
+    const offers = screen.getAllByRole("button", { name: "New puzzle" });
+    expect(offers.map((offer) => offer.closest(".guchopa-banner") !== null)).toEqual([false, true]);
+    await user.click(offers[1] ?? document.body);
+    expect(onNewPuzzle).toHaveBeenCalledTimes(1);
+  });
+
   it("takes only its own button for a new puzzle along when it is left out", async () => {
     const onNewPuzzle = vi.fn<() => void>();
     const { user } = setup(easy4, { onNewPuzzle, completionBanner: "none" });

@@ -710,6 +710,7 @@ describe("a host", () => {
 
   it.each([
     { name: "left out", props: {}, banner: true },
+    { name: "show", props: { completionBanner: "show" }, banner: true },
     { name: "none", props: { completionBanner: "none" }, banner: false },
   ] as const)(
     "may fail to celebrate a solved board, which stays on the page: the banner $name",

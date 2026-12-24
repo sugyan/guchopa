@@ -726,7 +726,15 @@ function Game({
     const focused = cellOfElement(target);
     const selects = command.onBoard && state.selected === null && focused !== null;
     const next = selects ? run({ type: "select", cell: focused }, action) : run(action);
-    if (command.onBoard && next.selected !== null) board.current?.focusCell(next.selected);
+    if (command.onBoard && next.selected !== null) {
+      // The key may have come from a button, with the selected cell out of
+      // view, and the browser scrolls to a cell that gets the focus. Where the
+      // page is to stay where it is, the entry that solves the board does not
+      // move it either.
+      const solves = next.status === "solved" && !solved;
+      const preventScroll = solves && completionBanner !== "scroll";
+      board.current?.focusCell(next.selected, { preventScroll });
+    }
     // As with the buttons of the palette, a hand that cannot be entered is told why.
     if (toggles && sameBoard(next, state)) {
       const reason = entryRefusal(next, action.hand, noting);
