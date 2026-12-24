@@ -76,7 +76,8 @@ cargo run --release -p guchopa-analysis -- report --times --write docs/logic-sol
 [`docs/logic-solver-analysis.md`](../../docs/logic-solver-analysis.md) is that document: the record
 of the calibration, with the report on each game in the middle of its part. A test refuses it when
 its tables are those of another version of the generator or of another ladder. The samples behind
-the part on three hands are those that [the section on that game](#three-hands) names.
+the two parts are larger than the usual ones on the large boards: those that the next paragraphs
+name, and for three hands those of [the section on that game](#three-hands).
 
 **The pages for players** are held to the engine by the same tests:
 [How to play](../../docs/rules.md) and [The techniques](../../docs/techniques.md). Every board there
@@ -103,9 +104,19 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-The full report takes about ten minutes of processor time, which the threads share: on four cores
-that other work used as well, it was there after four to eight minutes. The times are taken on
-one thread and add two or three. The quick report takes one or two seconds.
+The full report takes about a quarter of an hour of processor time, which the threads share: on
+four cores that other work used as well, it was there after four minutes. The times are taken on one
+thread and add three. The quick report takes a few seconds.
+
+With the defaults the samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five
+points off. This is the report with samples in which it is good to a point or two, those of the
+record:
+
+```bash
+cargo run --release -p guchopa-analysis -- report --times \
+    --minimal 3000,1000 --attempts 5000,1000,3000 --puzzles 1000,300 --played 500,300 \
+    --timed 200,100
+```
 
 ### Three hands
 
