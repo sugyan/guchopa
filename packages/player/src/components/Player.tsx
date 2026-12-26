@@ -218,7 +218,7 @@ const STAGE_MARGIN = 8;
 const HINT_MIN_ROOM = 160;
 
 /** How much of a button is enough to press it where the window cuts off the rest, in CSS pixels. */
-const BUTTON_STRIP = 12;
+const BUTTON_STRIP = 4;
 
 function start({
   puzzle,

@@ -534,12 +534,12 @@ describe("the hint button", () => {
         }
         expect(page.end.style.marginBlockEnd).toBe("");
         // A window that gets lower takes it from the panel, down to the least of a hint, as long as
-        // that leaves 12 pixels of the buttons in the window. A lower one leaves the panel as it is.
+        // that leaves 4 pixels of the buttons in the window. A lower one leaves the panel as it is.
         for (const [height, left] of [
           [700, 700 - 8 - STAGE - PANEL],
-          [596, 160],
-          [595, 595 - 16 - PANEL],
-          [596, 160],
+          [588, 160],
+          [587, 587 - 16 - PANEL],
+          [588, 160],
         ] as const) {
           window.innerHeight = height;
           fireEvent(window, new Event("resize"));
@@ -575,7 +575,7 @@ describe("the hint button", () => {
       await user.click(button("Hint"));
       await panel();
       for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
-      expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 12);
+      expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 4);
       // The panel gives up what is out of the window twice, and not all that it could.
       expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe("214px");
     });
@@ -589,9 +589,9 @@ describe("the hint button", () => {
       Object.defineProperty(container, "offsetParent", { value: null });
       await user.click(button("Hint"));
       await panel();
-      window.innerHeight = 590;
+      window.innerHeight = 582;
       fireEvent(window, new Event("resize"));
-      const room = 590 - 16 - PANEL;
+      const room = 582 - 16 - PANEL;
       expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
       expect(page.scrolled()).toBe(STAGE + PANEL + room + 8 - 650);
     });
@@ -625,8 +625,8 @@ describe("the hint button", () => {
     it("asks for the least of a hint in the pixels of the layout as well", async () => {
       // The least of a hint ends 628 pixels down such a dialog, and its buttons begin 44 above that.
       for (const [scale, low] of [
-        [0.9, 537],
-        [1.1, 656],
+        [0.9, 530],
+        [1.1, 647],
       ] as const) {
         const { user, container, unmount } = setupSample(sampleSteps.whatIfTriple);
         const page = layOut(container, HEIGHTS, 160, { behind: 2000, hangs: true, scale });
