@@ -239,6 +239,25 @@ describe("the style sheet", () => {
     expect(sheet.styles.filter((entry) => entry.important > 0)).toEqual([]);
   });
 
+  it("draws no text of its own: a host could not say it in its words", () => {
+    const drawn = sheet.styles.flatMap((entry) =>
+      entry.declarations
+        .filter((declaration) => propertyOf(declaration) === "content")
+        .map((declaration) => JSON.stringify(declaration.value)),
+    );
+    const token = (type: string, value: string) => ({ type: "token", value: { type, value } });
+    // What `unmarkedTexts` takes for a text: the separator, which is one of the messages.
+    const separator = {
+      type: "function",
+      value: { name: "attr", arguments: [token("ident", "data-separator")] },
+    };
+    const allowed = [token("string", ""), token("ident", "none"), separator].map((value) =>
+      JSON.stringify({ name: "content", value: [value] }),
+    );
+    expect(drawn.filter((value) => !allowed.includes(value))).toEqual([]);
+    expect(drawn).toContain(allowed[2]);
+  });
+
   it("sets itself what the reset of a host may take from its dialogs and lists", () => {
     // A reset in an earlier layer has a say only where this sheet has none.
     const sets = (name: string, property: string) =>

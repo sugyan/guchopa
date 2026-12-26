@@ -11,6 +11,7 @@ import type { GameAction } from "../state/types.js";
 import { handSymbols } from "../symbols/hands.js";
 import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
+import { markedMessages, unmarkedTexts } from "../testing/marked.js";
 import { sampleSteps } from "../testing/steps.js";
 import { Player, type PlayerProps, type SolveResult } from "./Player.js";
 
@@ -503,24 +504,9 @@ describe("assist", () => {
 });
 
 describe("messages and symbols", () => {
-  /** The default texts, each between two marks that tell it from a text that is not a message. */
-  function marked<Texts>(texts: Texts): Texts {
-    const mark = (value: unknown): unknown => {
-      if (typeof value === "function") {
-        return (...parts: unknown[]) => mark((value as (...parts: unknown[]) => unknown)(...parts));
-      }
-      if (Array.isArray(value)) return value.map(mark);
-      if (typeof value === "object" && value !== null) {
-        return Object.fromEntries(Object.entries(value).map(([key, text]) => [key, mark(text)]));
-      }
-      return `⟦${String(value)}⟧`;
-    };
-    return mark(texts) as Texts;
-  }
-
   const [rock, paper, scissors] = handSymbols.hands;
   const other = {
-    messages: marked(defaultMessages),
+    messages: markedMessages(defaultMessages),
     symbols: {
       hands: [
         { ...rock, label: "ROCK" },
@@ -529,10 +515,6 @@ describe("messages and symbols", () => {
       ],
     },
   } satisfies Partial<PlayerProps>;
-
-  function unmarked(element: HTMLElement): string {
-    return element.textContent.replace(/⟦[^⟧]*⟧/g, "");
-  }
 
   function status(): HTMLElement {
     return screen.getByRole("status");
@@ -549,7 +531,7 @@ describe("messages and symbols", () => {
     rerender(player(other));
     expect(panel).toHaveAccessibleName("⟦Hint⟧");
     expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be ROCK.");
-    expect(unmarked(panel)).not.toMatch(/[a-z]/i);
+    expect(unmarkedTexts(panel)).toEqual([]);
     expect(news()).toEqual([]);
     await user.click(button("⟦Apply⟧"));
     expect(news().map((action) => action !== "asked" && action.type)).toEqual(["applyHint"]);
@@ -604,7 +586,7 @@ describe("messages and symbols", () => {
     const panel = await screen.findByRole("region", { name: "Hint" });
     rerender(player(other));
     expect(panel).toHaveAccessibleName("⟦Hint⟧");
-    expect(unmarked(panel)).not.toMatch(/[a-z]/i);
+    expect(unmarkedTexts(panel)).toEqual([]);
     await user.click(button("⟦Reveal the cell⟧"));
     expect(status()).toHaveTextContent("⟦Revealed: the cell in row 1, column 1 is ROCK.⟧");
     rerender(player());
