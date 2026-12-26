@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusInView, inReach, keepPlace, show, showWithRoom, viewOf } from "./view.js";
+import { focusInView, inReach, keepPlace, scaleOf, show, showWithRoom, viewOf } from "./view.js";
 
 /** Adds an element with a style to another one. */
 function box(parent: Element, style: string): HTMLElement {
@@ -215,14 +215,33 @@ describe("the reach of an element", () => {
   });
 });
 
+describe("the scale of an element", () => {
+  it("is what a pixel of the layout takes in the window", () => {
+    const element = box(body, "");
+    const scale = (drawn: number, laidOut: number) => {
+      vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 328, drawn));
+      Object.defineProperty(element, "offsetHeight", { configurable: true, value: laidOut });
+      return scaleOf(element);
+    };
+    expect(scale(450, 500)).toBe(0.9);
+    expect(scale(550, 500)).toBe(1.1);
+    // The layout tells whole pixels only.
+    expect(scale(500.5, 501)).toBe(1);
+    expect(scale(500.4, 500)).toBe(1);
+    // Nothing is laid out, or nothing is drawn.
+    expect(scale(500, 0)).toBe(1);
+    expect(scale(0, 500)).toBe(1);
+  });
+});
+
 describe("showing an element that the page may end too early for", () => {
   /**
    * A box around an element, laid out by hand: it shows 740 pixels of a
    * content that is so many pixels high, and higher by a share of the room
    * that is left under it. The element is in view once the box is scrolled
    * down by `goal`. With `fromEnd` the box counts from its end, with `along`
-   * it keeps what the room pushes down in its place, and with `whole` it goes
-   * back to a place in whole pixels only.
+   * it keeps what the room pushes down in its place, and with `stops` it goes
+   * back only to places that are so many pixels apart.
    */
   function content(
     high: number,
@@ -232,14 +251,14 @@ describe("showing an element that the page may end too early for", () => {
       least = 0,
       fromEnd = false,
       along = false,
-      whole = false,
+      stops = 0,
     }: {
       goal: number;
       share?: number;
       least?: number;
       fromEnd?: boolean;
       along?: boolean;
-      whole?: boolean;
+      stops?: number;
     },
   ) {
     const scroller = box(body, "");
@@ -260,18 +279,20 @@ describe("showing an element that the page may end too early for", () => {
       scrollTop: { get: top },
     });
     const scrollTo = vi.fn(({ top: place = 0 }: ScrollToOptions) => {
-      scrolled = whole ? Math.floor(place) : place;
+      scrolled = stops > 0 ? stops * Math.floor(place / stops) : place;
     });
     Object.assign(scroller, { scrollTo });
-    vi.spyOn(element, "scrollIntoView").mockImplementation(() => {
+    const showElement = () => {
       scrolled = goal - origin();
       top();
-    });
+    };
+    vi.spyOn(element, "scrollIntoView").mockImplementation(showElement);
     const rooms: number[] = [];
     return {
       element,
       scroller,
       scrollTo,
+      showElement,
       rooms,
       leave: (pixels: number) => {
         if (along) scrolled += pixels - room;
@@ -282,6 +303,26 @@ describe("showing an element that the page may end too early for", () => {
       /** How far down the content it is scrolled. */
       at: () => origin() + top(),
     };
+  }
+
+  type Content = ReturnType<typeof content>;
+
+  /** Puts a box into a window that scrolls as well. Both get longer by the room that this leaves. */
+  function inWindow(box: Content, page: Content) {
+    Object.defineProperty(document, "scrollingElement", {
+      configurable: true,
+      value: page.scroller,
+    });
+    const showInBoth = () => {
+      box.showElement();
+      page.showElement();
+    };
+    const scroll = vi.spyOn(box.element, "scrollIntoView").mockImplementation(showInBoth);
+    const leave = (room: number) => {
+      box.leave(room);
+      page.leave(room);
+    };
+    return { scroll, showInBoth, leave };
   }
 
   it("takes no room where the content is long enough without it", () => {
@@ -331,7 +372,7 @@ describe("showing an element that the page may end too early for", () => {
     const page = content(1000, { goal: 260.4 });
     showWithRoom(page.element, 200, page.leave);
     expect(page.rooms).toEqual([200, 0]);
-    const short = content(900, { goal: 300.4, whole: true });
+    const short = content(900, { goal: 300.4, stops: 1 });
     showWithRoom(short.element, 200, short.leave);
     expect(short.rooms).toEqual([200, 0, 141]);
     expect(short.at()).toBe(300);
@@ -344,6 +385,15 @@ describe("showing an element that the page may end too early for", () => {
     showWithRoom(page.element, 100, page.leave);
     expect(page.rooms.length).toBeGreaterThan(3);
     expect(page.rooms.at(-1)).toBe(0);
+  });
+
+  it("goes as near to a place that it gives up as it can without the room", () => {
+    // The browser follows what the room pushes down, also when that is taken away again.
+    const page = content(1200, { goal: 250, along: true, stops: 100 });
+    showWithRoom(page.element, 100, page.leave);
+    expect(page.rooms.length).toBeGreaterThan(3);
+    expect(page.rooms.at(-1)).toBe(0);
+    expect(page.at()).toBe(200);
   });
 
   it("stays where it is when the browser follows what the room pushes down", () => {
@@ -399,6 +449,29 @@ describe("showing an element that the page may end too early for", () => {
     for (const [options] of back.mock.calls) {
       expect(options).toEqual({ top: 12, behavior: "instant" });
     }
+  });
+
+  it("takes what the nearest box is short of where the window around it is short as well", () => {
+    const box = content(700, { goal: 100 });
+    const page = content(800, { goal: 260 });
+    const { leave } = inWindow(box, page);
+    showWithRoom(box.element, 240, leave);
+    // The window would take 200 pixels. It goes as far as it can with what the box takes.
+    expect(box.rooms).toEqual([240, 0, 140]);
+    expect(box.at()).toBe(100);
+    expect(page.at()).toBe(200);
+  });
+
+  it("goes back everywhere when the browser follows what the room pushes down", () => {
+    const box = content(1000, { goal: 60 });
+    const page = content(1000, { goal: 120, along: true });
+    const { scroll, showInBoth, leave } = inWindow(box, page);
+    // The element is in view after the first step already, so the second one does not scroll.
+    scroll.mockImplementation(() => undefined).mockImplementationOnce(showInBoth);
+    showWithRoom(box.element, 200, leave);
+    expect(box.at()).toBe(60);
+    expect(page.at()).toBe(120);
+    expect(box.rooms).toEqual([200, 0]);
   });
 
   it("asks what stands for the window where no box is scrolled, or else the window", () => {

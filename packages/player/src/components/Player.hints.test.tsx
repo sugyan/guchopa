@@ -311,8 +311,8 @@ describe("the hint button", () => {
      * `box` an element around the player that shows so many pixels of it,
      * beginning `from` pixels down the window. With `behind` the player stands
      * in the middle of a dialog with a fixed place, over a page of that
-     * height, or `hangs` from the top of the window there. Returns what the
-     * page does.
+     * height, or `hangs` from the top of the window there, where it is drawn
+     * at a `scale` from its upper edge. Returns what the page does.
      */
     function layOut(
       container: HTMLElement,
@@ -323,7 +323,14 @@ describe("the hint button", () => {
         from = 0,
         behind,
         hangs = false,
-      }: { box?: number | undefined; from?: number; behind?: number; hangs?: boolean } = {},
+        scale = 1,
+      }: {
+        box?: number | undefined;
+        from?: number;
+        behind?: number;
+        hangs?: boolean;
+        scale?: number;
+      } = {},
     ) {
       const scroller = box === undefined ? document.documentElement : container;
       const shown = box ?? WINDOW;
@@ -360,7 +367,7 @@ describe("the hint button", () => {
       };
       const stageTop = () => {
         if (behind === undefined) return from + STAGE - place();
-        return STAGE + (hangs ? 0 : (WINDOW - playerHeight()) / 2);
+        return scale * STAGE + (hangs ? 0 : (WINDOW - playerHeight()) / 2);
       };
 
       window.innerHeight = WINDOW;
@@ -381,17 +388,25 @@ describe("the hint button", () => {
         });
       });
       vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
-        () => new DOMRect(0, stageTop(), 328, PANEL + panelHeight()),
+        () => new DOMRect(0, stageTop(), scale * 328, scale * (PANEL + panelHeight())),
       );
+      Object.defineProperty(stage, "offsetHeight", {
+        get: () => Math.round(PANEL + panelHeight()),
+      });
+      // The panel ends with the stage. Its buttons are 44 pixels high, above its lower edge.
       vi.spyOn(hint, "getBoundingClientRect").mockImplementation(
-        () => new DOMRect(0, stageTop() + PANEL, 328, panelHeight()),
+        () => new DOMRect(0, stageTop() + scale * PANEL, scale * 328, scale * panelHeight()),
       );
-      if (box !== undefined) {
-        container.style.overflowY = "auto";
-        vi.spyOn(container, "getBoundingClientRect").mockReturnValue(
-          new DOMRect(0, from, 328, box),
-        );
-      }
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: Element,
+      ) {
+        if (this === container && box !== undefined) return new DOMRect(0, from, 328, box);
+        if (this.parentElement?.matches(".guchopa-hint-actions") !== true) return new DOMRect();
+        const lower =
+          hint.getBoundingClientRect().bottom - scale * pixels(hint.style.paddingBottom);
+        return new DOMRect(0, lower - scale * 44, scale * 60, scale * 44);
+      });
+      if (box !== undefined) container.style.overflowY = "auto";
       Object.defineProperties(scroller, {
         clientHeight: { configurable: true, get: () => shown },
         scrollHeight: { configurable: true, get: () => Math.max(shown, pageHeight()) },
@@ -536,10 +551,13 @@ describe("the hint button", () => {
           expect(page.stage.getBoundingClientRect().bottom).toBeLessThanOrEqual(WINDOW - 8);
         }
         expect(page.end.style.marginBlockEnd).toBe("");
-        // A window that gets lower takes it from the panel, down to the least of a hint.
+        // A window that gets lower takes it from the panel, down to the least of a hint, as long as
+        // that leaves 4 pixels of the buttons in the window. A lower one leaves the panel as it is.
         for (const [height, left] of [
           [700, 700 - 8 - STAGE - PANEL],
-          [600, 160],
+          [588, 160],
+          [587, 587 - 16 - PANEL],
+          [588, 160],
         ] as const) {
           window.innerHeight = height;
           fireEvent(window, new Event("resize"));
@@ -547,6 +565,127 @@ describe("the hint button", () => {
         }
       });
     }
+
+    it("takes no text from a hint in such a dialog where that would not bring its buttons into the window", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const page = layOut(container, HEIGHTS, 160, { behind: 2000, hangs: true });
+      container.style.position = "fixed";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      window.innerHeight = 560;
+      await user.click(button("Hint"));
+      await panel();
+      for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+      // The least of a hint would end at 628 pixels, with the buttons above it.
+      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(
+        `${560 - 16 - PANEL}px`,
+      );
+      expect(page.end.style.marginBlockEnd).toBe("");
+    });
+
+    it("lowers the panel until its buttons are in the window where the dialog comes down with it", async () => {
+      // The dialog stands in the middle of the window, with 232 pixels more above the board than
+      // under it, all of which are counted above it here.
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const heights = { ...HEIGHTS, Contradiction: 420 };
+      const page = layOut(container, heights, -100, { behind: 2000 });
+      container.style.position = "fixed";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      await user.click(button("Hint"));
+      await panel();
+      for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+      expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 12);
+      // The panel gives up what is out of the window twice, and not all that it could.
+      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe("214px");
+    });
+
+    // After one step 12 pixels of the buttons are in the window of the first dialog, where the panel
+    // stays, and 11 in that of the second, where it gets lower once more, although a finger would
+    // reach them: what a lower panel is kept for is not what it is lowered for.
+    for (const [rest, left] of [
+      [-28, 308],
+      [-32, 265],
+    ] as const) {
+      it(`gives up text there until 12 pixels of its buttons are in the window, with ${STAGE - rest} pixels more above the board`, async () => {
+        const { user, container } = setupSample(sampleSteps.whatIfTriple);
+        const heights = { ...HEIGHTS, Contradiction: 420 };
+        const page = layOut(container, heights, rest, { behind: 2000 });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+        expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 12);
+        expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${left}px`);
+      });
+    }
+
+    it("leaves a dialog that hides what is too much where it was when it takes no text", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      // The dialog is 650 pixels high and ends below a window that gets lower.
+      const page = layOut(container, { ...HEIGHTS, "What if?": 360 }, 8, { box: 650 });
+      container.style.position = "fixed";
+      container.style.overflowY = "hidden";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      await user.click(button("Hint"));
+      await panel();
+      window.innerHeight = 582;
+      fireEvent(window, new Event("resize"));
+      const room = 582 - 16 - PANEL;
+      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
+      expect(page.scrolled()).toBe(STAGE + PANEL + room + 8 - 650);
+    });
+
+    // A host can draw such a dialog smaller or larger than it is laid out. In the window the longest
+    // frame ends at 736 and at 735 pixels then, and the one between them would end at 911.
+    for (const [scale, longest, room] of [
+      [0.9, 350, WINDOW - 16 - PANEL],
+      [1.1, 360, Math.floor(WINDOW / 1.1) - 8 - STAGE - PANEL],
+      [1.1, 200, WINDOW - 16 - PANEL],
+    ] as const) {
+      it(`takes from the panel only what is out of the window in a dialog that is drawn at ${scale} of its size, for a text of ${longest} pixels`, async () => {
+        const { user, container } = setupSample(sampleSteps.whatIfTriple);
+        const heights = Object.fromEntries(
+          Object.entries(HEIGHTS).map(([title, height]) => [title, Math.min(height, longest)]),
+        );
+        const page = layOut(container, heights, 160, { behind: 2000, hangs: true, scale });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        for (let frame = 1; frame <= 6; frame += 1) {
+          if (frame > 1) await user.click(button("Next"));
+          else fireEvent(window, new Event("resize"));
+          expect(page.stage.getBoundingClientRect().bottom).toBeLessThanOrEqual(WINDOW);
+        }
+        expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
+      });
+    }
+
+    it("asks for the least of a hint in the pixels of the layout as well", async () => {
+      // The least of a hint ends 628 pixels down such a dialog, and its buttons begin 44 above that.
+      for (const [scale, low] of [
+        [0.9, 530],
+        [1.1, 647],
+      ] as const) {
+        const { user, container, unmount } = setupSample(sampleSteps.whatIfTriple);
+        const page = layOut(container, HEIGHTS, 160, { behind: 2000, hangs: true, scale });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        for (const [height, room] of [
+          [low, 160],
+          [low - 1, low - 1 - 16 - PANEL],
+        ] as const) {
+          window.innerHeight = height;
+          fireEvent(window, new Event("resize"));
+          expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
+        }
+        unmount();
+        restore();
+        vi.restoreAllMocks();
+      }
+    });
 
     it("scrolls a dialog that hides what is too much instead, which no hand can do", async () => {
       const { user, container } = setupSample(sampleSteps.whatIfTriple);
@@ -560,6 +699,24 @@ describe("the hint button", () => {
       expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(
         `${WINDOW - 16 - PANEL}px`,
       );
+    });
+
+    it("keeps the room that it leaves in such a dialog, and the board where that puts it", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const page = layOut(container, HEIGHTS, 100, { box: WINDOW });
+      container.style.position = "fixed";
+      container.style.overflowY = "hidden";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      await user.click(button("Hint"));
+      await panel();
+      const place = page.scrolled();
+      expect(place).toBe(STAGE + PANEL + 360 + 8 - WINDOW);
+      for (let frame = 1; frame <= 6; frame += 1) {
+        if (frame > 1) await user.click(button("Next"));
+        else fireEvent(window, new Event("resize"));
+        expect(page.end.style.marginBlockEnd).toBe("92px");
+        expect(page.scrolled()).toBe(place);
+      }
     });
 
     it("leaves the panel of such a dialog as it is where its buttons stay in the window", async () => {

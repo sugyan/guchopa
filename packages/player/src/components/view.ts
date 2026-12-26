@@ -62,6 +62,14 @@ function parentOf(element: Element): Element | null {
   return element.assignedSlot ?? element.parentElement ?? host;
 }
 
+/** Whether an element lies in another one on the page, or is that one. */
+export function liesIn(element: Element, other: Element): boolean {
+  for (let around: Element | null = element; around !== null; around = parentOf(around)) {
+    if (around === other) return true;
+  }
+  return false;
+}
+
 /** The boxes around an element whose overflow is their own, from the inside to the outside. */
 function boxesAround(element: Element): Element[] {
   const { documentElement: page, body } = document;
@@ -125,6 +133,19 @@ export function inReach(element: Element, height: number): boolean {
     if (overflowY === "hidden" && height > box.clientHeight) return false;
   }
   return true;
+}
+
+/**
+ * How many pixels of the window a pixel of the layout takes in an element. A
+ * host can draw the player larger or smaller than it is laid out, as with a
+ * scale in the `transform` of a dialog.
+ */
+export function scaleOf(element: HTMLElement): number {
+  const drawn = element.getBoundingClientRect().height;
+  const laidOut = element.offsetHeight;
+  // The layout tells whole pixels only, so less than one between the two is no scale.
+  if (drawn === 0 || laidOut === 0 || Math.abs(drawn - laidOut) < 1) return 1;
+  return drawn / laidOut;
 }
 
 /** Where a box, or the window, is scrolled to. */
