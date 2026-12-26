@@ -410,6 +410,8 @@ function Game({
   const viewHeight = useRef(NaN);
   /** Makes room for the open hint once more, when its words are others; `null` while none is open. */
   const makeRoomAnew = useRef<(() => void) | null>(null);
+  /** How high the open panel was before the words of the host changed. */
+  const panelHeight = useRef(0);
   useLayoutEffect(() => {
     const element = stage.current;
     const end = outcome.current;
@@ -528,8 +530,9 @@ function Game({
       const view = viewOf(element);
       const { top, bottom } = below.getBoundingClientRect();
       // Whoever has scrolled away from the hint, perhaps to where the host
-      // changes its words, stays there.
-      if (bottom <= view.top || top >= view.bottom) {
+      // changes its words, stays there. A panel above the view reaches into it
+      // now if it has grown, unless the browser has held the page in its place.
+      if (Math.min(bottom, top + panelHeight.current) <= view.top || top >= view.bottom) {
         measureAgain();
         return;
       }
@@ -558,9 +561,15 @@ function Game({
     if (before !== null && frames !== null && before !== frames) makeRoomAnew.current?.();
   }, [frames]);
 
+  // This comes after the effect above, which asks for the height from before.
+  const hintIndex = hint?.index;
+  useLayoutEffect(() => {
+    const open = stage.current?.querySelector(":scope > .guchopa-hint");
+    if (frames !== null) panelHeight.current = open?.getBoundingClientRect().height ?? 0;
+  }, [frames, hintIndex]);
+
   // The panel has scrolled itself into view. Where the board fits into the
   // view together with it, the page shows both.
-  const hintIndex = hint?.index;
   useEffect(() => {
     const element = stage.current;
     if (!hintOpen || element === null) return;

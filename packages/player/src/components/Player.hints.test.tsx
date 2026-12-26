@@ -705,6 +705,18 @@ describe("the hint button", () => {
         expect(room()).toBe(`${WINDOW - 16 - PANEL}px`);
       });
 
+      it("does so where the hint grows back into view", async () => {
+        const { user, page, tell } = open(1500);
+        await user.click(button("Hint"));
+        await panel();
+        // The panel ends 10 pixels above the window, and its frame gets 24 pixels longer.
+        const away = STAGE + PANEL + 176 + 10;
+        page.scrollTo(away);
+        tell(longer);
+        expect(page.stage.getBoundingClientRect().bottom).toBe(14);
+        expect(page.scrolled()).toBe(away);
+      });
+
       it("leaves a box that scrolls to such a reader, although the window has room for more", async () => {
         const { user, page, room, tell } = open(1500, { box: 440, from: 120 });
         await user.click(button("Hint"));
