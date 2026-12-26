@@ -251,9 +251,11 @@ it is taken back. A button that would do nothing, because no cell is selected or
 cell is given, is disabled. Its description tells assistive technology why, and pressing it writes
 the reason under the buttons.
 
-The keyboard works while the focus is inside the player, so several players can share a page. In a
-`<dialog>` of the host, the Escape key closes that dialog only when the player has nothing left that
-the key closes: no dialog of its own, no open hint and no selection. Code of the host that listens
+The keyboard works while the focus is inside the player, so several players can share a page. While
+the focus is there, the Escape key closes a `<dialog>` of the host only when the player has nothing
+left that the key closes: no dialog of its own, no open hint and no selection. A press on an empty
+place of the player, or on something of the host, takes the focus away, and the key is the host's
+again. Code of the host that listens
 for keys itself, as that of a dialog made of other elements does, hears every Escape. The player
 calls `preventDefault` on every Escape that it uses: one that closes the rules, the question before a
 reset or the question before leaving a game, one that closes a hint, and one that takes the selection
