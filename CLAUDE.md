@@ -715,9 +715,9 @@ An npm workspace with two packages; both have a README.
   stands between two whole sentences. `src/host-words.test.tsx` holds the player and the app to
   that. It puts marks around every text and every name of the host, brings the two into their
   states, and asks that no text on the page is without marks, that every name of a hand is one of
-  the `symbols`, and that a message is told nothing but texts of the host as they are, numbers and
-  the codes of its types. It sees only what it renders, so a component that gets a new state gets
-  it there as well: what is missing there the test notices by itself only for a member of
+  the `symbols`, and that a message is told nothing but texts between the marks of the host, numbers
+  and the codes of its types. It sees only what it renders, so a component that gets a new state
+  gets it there as well: what is missing there the test notices by itself only for a member of
   `Messages` that no state shows and for a code that no message is told. It leaves out most
   combinations of the properties, the components that a host renders on their own (`Board`,
   `HintPanel`, `HowToPlay`), and what the `symbols` draw. The package also defines the engine

@@ -2,14 +2,18 @@
  * Holds the player to the words of its host: with `messages` and `symbols` of
  * its own, nothing on the page is a word of the package. Every text of the
  * default messages gets marks here, by one function that knows none of them
- * by its name, and every component is brought into every state in which it
- * shows or says something. What has no mark then was written into a
- * component, or was put together there from several texts. The names of the
- * hands get marks of their own: a name without them, also one inside a text
- * of the host, was taken from the symbols of the package. What the messages
- * are told is looked at as well, because the page does not show who has put
- * a list or a sentence together: every string has to be a text of the host as
- * it is, digits, or one of the codes that the types of the messages have.
+ * by its name, and the player and the app are brought into the states in
+ * which they show or say something. The tests see what they render and no
+ * more: a notice that both games share is looked at in one of them, and the
+ * app is not looked at in every view around a puzzle. What has no mark then
+ * was written into a component, or was put together there from several
+ * texts. The names of the hands get marks of their own: a name without them,
+ * also one inside a text of the host, was taken from the symbols of the
+ * package. What the messages are told is looked at as well, because the page
+ * does not show who has put a list or a sentence together: every string has
+ * to be a text between the marks of the host, digits, or one of the codes
+ * that the types of the messages have. A text that a component has changed
+ * between its marks, such as a name put into capitals, is not noticed.
  *
  * A text that is new in `Messages` is marked without a change to this file,
  * but the last test asks for a state in which a component uses it, and for one
@@ -164,7 +168,7 @@ function fieldOf({ part }: Told): string {
   return part.split(".").findLast((key) => !/^\d+$/.test(key)) ?? "";
 }
 
-/** Whether a message may be told this string: a text of the host as it is, a seed or a code. */
+/** Whether a message may be told this string: a text between marks of the host, a seed, a code. */
 function mayBeTold(item: Told): boolean {
   const { text } = item;
   return isMarked(text) || /^\d+$/.test(text) || Object.hasOwn(CODES[fieldOf(item)] ?? {}, text);
