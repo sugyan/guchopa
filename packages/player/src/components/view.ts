@@ -51,6 +51,14 @@ function parentOf(element: Element): Element | null {
   return element.assignedSlot ?? element.parentElement ?? host;
 }
 
+/** Whether an element lies in another one on the page, or is that one. */
+export function liesIn(element: Element, other: Element): boolean {
+  for (let around: Element | null = element; around !== null; around = parentOf(around)) {
+    if (around === other) return true;
+  }
+  return false;
+}
+
 /** The boxes around an element whose overflow is their own, from the inside to the outside. */
 function boxesAround(element: Element): Element[] {
   const { documentElement: page, body } = document;

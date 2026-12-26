@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog.js";
 
 function setup(overrides: Partial<ConfirmDialogProps> = {}, strict = false) {
@@ -99,6 +99,92 @@ describe("ConfirmDialog", () => {
     elsewhere.remove();
     expect(dialog.open).toBe(true);
     expect(props.onCancel).not.toHaveBeenCalled();
+  });
+
+  describe("while nothing has the focus and the host has a modal dialog as well", () => {
+    /** The tests have no browser that tells which dialogs are modal. Here all that are open are. */
+    function knowModals() {
+      vi.spyOn(document, "querySelectorAll").mockImplementation((selector: string) =>
+        document.documentElement.querySelectorAll(selector.replace(":modal", "[open]")),
+      );
+    }
+
+    /** Opens a dialog of the host in an element of the page. */
+    function openIn(parent: Element): HTMLDialogElement {
+      const dialog = document.createElement("dialog");
+      parent.append(dialog);
+      dialog.showModal();
+      return dialog;
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      cleanup();
+      document.body.replaceChildren();
+    });
+
+    it("leaves the Escape key to a dialog that lies over it", () => {
+      knowModals();
+      const props = setup();
+      const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+      const over = openIn(document.body);
+      // The browser closes the dialog on top with a key that nobody has used.
+      expect(marks(document.body, "Escape")).toBe(false);
+      expect(dialog.open).toBe(true);
+      expect(props.onCancel).not.toHaveBeenCalled();
+      over.close();
+      expect(marks(document.body, "Escape")).toBe(true);
+      expect(dialog.open).toBe(false);
+      expect(props.onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancels on Escape in a dialog that holds it, also beyond a shadow root", () => {
+      knowModals();
+      for (const shadow of [false, true]) {
+        const around = openIn(document.body);
+        const host = document.createElement("div");
+        around.append(host);
+        const container = document.createElement("div");
+        (shadow ? host.attachShadow({ mode: "open" }) : host).append(container);
+        const onCancel = vi.fn<() => void>();
+        render(
+          <ConfirmDialog
+            title="Title"
+            message="Message"
+            confirmLabel="OK"
+            cancelLabel="Cancel"
+            onConfirm={vi.fn<() => void>()}
+            onCancel={onCancel}
+          />,
+          { container },
+        );
+        expect(marks(document.body, "Escape")).toBe(true);
+        expect(onCancel).toHaveBeenCalledTimes(1);
+        expect(around.open).toBe(true);
+        cleanup();
+        around.remove();
+      }
+    });
+
+    it("cancels on Escape with a dialog in it", () => {
+      knowModals();
+      const props = setup();
+      openIn(screen.getByRole("dialog"));
+      expect(marks(document.body, "Escape")).toBe(true);
+      expect(props.onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancels on Escape in a browser that does not know which dialogs are modal", () => {
+      const spy = vi.spyOn(document, "querySelectorAll").mockImplementation((selector: string) => {
+        if (selector.includes(":modal")) throw new SyntaxError("not a valid selector");
+        return document.documentElement.querySelectorAll(selector);
+      });
+      const props = setup();
+      openIn(document.body);
+      expect(marks(document.body, "Escape")).toBe(true);
+      expect(props.onCancel).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith("dialog:modal");
+    });
   });
 
   it("cancels on a click outside, but not on a click inside", () => {

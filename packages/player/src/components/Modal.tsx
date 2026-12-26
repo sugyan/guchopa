@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { classNames } from "./root.js";
+import { liesIn } from "./view.js";
 
 /** What the owner of a modal can ask of it. */
 export interface ModalHandle {
@@ -47,6 +48,21 @@ function closeOnEscape(
 }
 
 /**
+ * Whether another modal dialog lies over this one: one that neither holds it
+ * nor lies in it. The page does not tell which of the two was opened later,
+ * and need not: where it was this one, the browser closes it on Escape.
+ */
+function isCovered(dialog: HTMLDialogElement): boolean {
+  try {
+    const modals = dialog.ownerDocument.querySelectorAll("dialog:modal");
+    return [...modals].some((other) => !liesIn(dialog, other) && !liesIn(other, dialog));
+  } catch {
+    // Not every browser that has modal dialogs knows the selector.
+    return false;
+  }
+}
+
+/**
  * A modal dialog, built on the native `<dialog>`: the browser keeps the
  * focus inside and gives it back afterwards. The Escape key closes it.
  * Render it while the dialog is open and remove it in `onClose`.
@@ -82,10 +98,11 @@ export function Modal({
     if (element === null) return;
     element.showModal();
     initialFocus?.current?.focus();
-    // While nothing has the focus, a key belongs to the body, and the dialog still gets it.
+    // While nothing has the focus, a key belongs to the body, and the dialog still gets it, unless
+    // it is for a dialog of the host that has been opened over this one.
     const { body } = element.ownerDocument;
     const handleBodyKey = (event: KeyboardEvent) => {
-      if (event.target === body) closeOnEscape(element, event);
+      if (event.target === body && !isCovered(element)) closeOnEscape(element, event);
     };
     body.addEventListener("keydown", handleBodyKey);
     return () => {
