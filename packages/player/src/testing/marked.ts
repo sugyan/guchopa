@@ -100,22 +100,16 @@ function isFree(rest: string, joined: boolean): boolean {
   return rest === "" || (!joined && /^[\d\s]*$/.test(rest));
 }
 
-/**
- * Everything in an element, the element itself included, that a person sees or
- * hears and that does not stand between the marks of `markedMessages` and
- * `markedSymbols`: in the texts of the page, also those that are there for
- * assistive technology alone, and in the attributes that are read aloud or
- * drawn. Numbers and white space need no marks where they stand alone. A
- * text may go on in the elements inside of it, as one does whose number is an
- * element of its own.
- *
- * Render a component with the two marked sets, bring it into the state in
- * question, and an empty list says that a host can replace every word of it.
- * With `{ ...markedMessages(defaultMessages), ...own }` it is the other way
- * round: what stands between marks is what the set `own` leaves in English.
- */
-export function unmarkedTexts(container: Element): UnmarkedText[] {
-  const found: UnmarkedText[] = [];
+/** A text that a person sees or hears, with what of it stands outside of all marks. */
+interface ReadText extends UnmarkedText {
+  rest: string;
+  /** A mark that begins in it ends elsewhere, or the other way round. */
+  cutOff: boolean;
+}
+
+/** Every text in an element, the element itself included: of the page and of its attributes. */
+function textsIn(container: Element): ReadText[] {
+  const found: ReadText[] = [];
 
   const visit = (element: Element, above: string, before: number) => {
     if (SILENT.has(element.nodeName.toUpperCase())) return;
@@ -124,9 +118,7 @@ export function unmarkedTexts(container: Element): UnmarkedText[] {
       const text = element.getAttribute(name);
       if (text === null) continue;
       const { rest, open } = outside(text, 0);
-      if (open !== 0 || !isFree(rest, rest !== text)) {
-        found.push({ text, place: `${place} [${name}]` });
-      }
+      found.push({ text, place: `${place} [${name}]`, rest, cutOff: open !== 0 });
     }
 
     let open = before;
@@ -143,12 +135,45 @@ export function unmarkedTexts(container: Element): UnmarkedText[] {
         open = next.open;
       }
     }
-    // A mark that is not closed here has been cut off from its text.
-    if (open !== before || !isFree(rest, rest !== own)) {
-      found.push({ text: own, place });
-    }
+    found.push({ text: own, place, rest, cutOff: open !== before });
   };
 
   visit(container, "", 0);
   return found;
+}
+
+/**
+ * Everything in an element, the element itself included, that a person sees or
+ * hears and that does not stand between the marks of `markedMessages` and
+ * `markedSymbols`: in the texts of the page, also those that are there for
+ * assistive technology alone, and in the attributes that are read aloud or
+ * drawn. Numbers and white space need no marks where they stand alone. A
+ * text may go on in the elements inside of it, as one does whose number is an
+ * element of its own.
+ *
+ * Render a component with the two marked sets, bring it into the state in
+ * question, and an empty list says that a host can replace every word of it.
+ * With `{ ...markedMessages(defaultMessages), ...own }` it is the other way
+ * round: what stands between marks is what the set `own` leaves in English.
+ */
+export function unmarkedTexts(container: Element): UnmarkedText[] {
+  return textsIn(container)
+    .filter(({ text, rest, cutOff }) => cutOff || !isFree(rest, rest !== text))
+    .map(({ text, place }) => ({ text, place }));
+}
+
+/**
+ * Every text in an element that has the name of a hand of `symbols` outside of
+ * the marks of `markedSymbols`, in capitals or not. Such a text can stand
+ * between the marks of `markedMessages` as a whole: a message tells the name
+ * that it is given, and that can come from another set than the one of the host.
+ */
+export function unmarkedNames(container: Element, { hands }: SymbolSet): UnmarkedText[] {
+  const names = hands.map(({ label }) => label.toLowerCase());
+  return textsIn(container)
+    .filter(({ text }) => {
+      const rest = text.replaceAll(/⟪[^⟫]*⟫/g, "⟪⟫").toLowerCase();
+      return names.some((name) => rest.includes(name));
+    })
+    .map(({ text, place }) => ({ text, place }));
 }

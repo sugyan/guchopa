@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { defaultMessages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
-import { markedMessages, markedSymbols, unmarkedTexts } from "./marked.js";
+import { markedMessages, markedSymbols, unmarkedNames, unmarkedTexts } from "./marked.js";
 
 const { app, hints, undo } = markedMessages(defaultMessages);
 
@@ -39,13 +39,16 @@ describe("the marked messages", () => {
   });
 });
 
+/** Renders something and returns the element around it. */
+function outer(content: ReactNode): Element {
+  const { container } = render(<div className="outer">{content}</div>);
+  const element = container.firstElementChild;
+  if (element === null) throw new Error("nothing was rendered");
+  return element;
+}
+
 describe("the texts without marks", () => {
-  function found(content: ReactNode) {
-    const { container } = render(<div className="outer">{content}</div>);
-    const element = container.firstElementChild;
-    if (element === null) throw new Error("nothing was rendered");
-    return unmarkedTexts(element);
-  }
+  const found = (content: ReactNode) => unmarkedTexts(outer(content));
 
   it("are none where all that is said has its marks, nor for a number and white space", () => {
     const content = (
@@ -102,6 +105,37 @@ describe("the texts without marks", () => {
       { text: "why", place: "div.outer > span" },
       { text: "a hand", place: "div.outer > svg > title" },
       { text: "R", place: "div.outer > svg > text" },
+    ]);
+  });
+});
+
+describe("the names of hands without marks", () => {
+  const found = (content: ReactNode) => unmarkedNames(outer(content), handSymbols);
+
+  it("are none where every name is one of the marked symbols", () => {
+    const content = (
+      <>
+        <p title="⟦⟪rock⟫ or ⟪Paper⟫⟧">⟦Fill every cell with ⟪rock⟫, ⟪paper⟫ or ⟪scissors⟫.⟧</p>
+        <p>⟦Undo⟧ and a hand</p>
+      </>
+    );
+    expect(found(content)).toEqual([]);
+  });
+
+  it("are found with their place, also inside a marked text and in capitals", () => {
+    const content = (
+      <>
+        <p className="inner">⟦Rock, ⟪paper⟫ and ⟪scissors⟫⟧</p>
+        <button aria-label="⟦Note paper⟧">⟪paper⟫</button>
+        <p>
+          ⟦<b>SCISSORS</b>⟧
+        </p>
+      </>
+    );
+    expect(found(content)).toEqual([
+      { text: "⟦Rock, ⟪paper⟫ and ⟪scissors⟫⟧", place: "div.outer > p.inner" },
+      { text: "⟦Note paper⟧", place: "div.outer > button [aria-label]" },
+      { text: "SCISSORS", place: "div.outer > p > b" },
     ]);
   });
 });

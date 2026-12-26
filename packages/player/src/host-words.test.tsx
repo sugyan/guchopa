@@ -4,7 +4,9 @@
  * default messages gets marks here, by one function that knows none of them
  * by its name, and every component is brought into every state in which it
  * shows or says something. What has no mark then was written into a
- * component, or was put together there from several texts.
+ * component, or was put together there from several texts. The names of the
+ * hands get marks of their own: a name without them, also one inside a text
+ * of the host, was taken from the symbols of the package.
  *
  * A text that is new in `Messages` is marked without a change to this file,
  * but the last test asks for a state in which a component uses it.
@@ -31,7 +33,7 @@ import { handSymbols } from "./symbols/hands.js";
 import type { SymbolSet } from "./symbols/types.js";
 import { createFixtureEngine } from "./testing/fixture-engine.js";
 import { fixtures, type Fixture } from "./testing/fixtures.js";
-import { markedMessages, markedSymbols, unmarkedTexts } from "./testing/marked.js";
+import { markedMessages, markedSymbols, unmarkedNames, unmarkedTexts } from "./testing/marked.js";
 import { sampleSteps, samplePuzzle, type SampleStep } from "./testing/steps.js";
 import { threeHandSampleSteps } from "./testing/three-hand-samples.js";
 
@@ -83,6 +85,7 @@ function mount(component: (words: Words) => ReactElement) {
     view.rerender(component(marked));
     expect(document.body.innerHTML, `${state}: the page`).toMatch(/⟦/);
     expect(unmarkedTexts(document.body), state).toEqual([]);
+    expect(unmarkedNames(document.body, handSymbols), `${state}: names of hands`).toEqual([]);
     view.rerender(component({}));
     expect(document.body.innerHTML, `${state}: back in the default words`).toBe(before);
   };
