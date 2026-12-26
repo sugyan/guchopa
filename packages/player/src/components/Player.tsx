@@ -864,7 +864,7 @@ function Game({
                 }}
               >
                 <span className="guchopa-help-mark" aria-hidden="true">
-                  ?
+                  {messages.help.mark}
                 </span>
               </Button>
             )}
@@ -893,7 +893,12 @@ function Game({
         />
         <p id={helpId} className="guchopa-visually-hidden">
           {messages.keyboardHelp(hands)}
-          {threeHands && `${messages.sentenceGap}${messages.palette.keyboardHelp}`}
+          {threeHands && (
+            <>
+              {messages.sentenceGap}
+              {messages.palette.keyboardHelp}
+            </>
+          )}
         </p>
         {offersHint && (
           <HintPanel

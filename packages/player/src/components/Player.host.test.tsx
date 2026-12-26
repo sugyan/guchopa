@@ -4,7 +4,7 @@ import { Activity, StrictMode } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type { Engine, Hand, Hint } from "../engine/types.js";
-import { defaultMessages } from "../messages.js";
+import { defaultMessages, type Messages } from "../messages.js";
 import { handsOf, shownNotes } from "../state/notes.js";
 import { createGame, gameReducer } from "../state/reducer.js";
 import type { GameAction } from "../state/types.js";
@@ -585,6 +585,16 @@ describe("messages and symbols", () => {
     rerender(player(other));
     expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be ROCK.");
     expect(read()).toEqual([0, ""]);
+  });
+
+  it("may lack what stands between two sentences, and then nothing does", async () => {
+    // TypeScript asks for the member; a host in plain JavaScript can have a set without it.
+    const messages = { ...defaultMessages, sentenceGap: undefined } as unknown as Messages;
+    const { user } = setup(threeHands6, { messages, engine: createFixtureEngine() });
+    const joined = [/empty the cell\.Press N/, /move back\.N turns/, /yourself\.A step/];
+    await user.click(button("How to play"));
+    for (const text of joined) expect(document.body).toHaveTextContent(text);
+    expect(document.body).not.toHaveTextContent("undefined");
   });
 
   it("can change while a cell is offered that no step fills", async () => {
