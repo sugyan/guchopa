@@ -25,10 +25,13 @@ import type {
   GenerateRequest,
   Hand,
   Hint,
+  Reason,
+  Step,
   Style,
 } from "./engine/types.js";
 import { defaultMessages, type Messages } from "./messages.js";
 import type { EntryRefusal } from "./state/reducer.js";
+import { cellKey } from "./state/geometry.js";
 import { handSymbols } from "./symbols/hands.js";
 import type { SymbolSet } from "./symbols/types.js";
 import { createFixtureEngine } from "./testing/fixture-engine.js";
@@ -185,15 +188,38 @@ describe("the player says nothing but the words of its host", () => {
     look("the start");
   });
 
-  it.each(GAMES)("on a board with %s that is filled wrongly", (_, fixture) => {
+  /** Both games, with the rules marked while the board is filled and only by a check. */
+  const feedbacks = GAMES.flatMap(([name, fixture]) =>
+    (["live", "check"] as const).map((ruleFeedback) => ({ name, fixture, ruleFeedback })),
+  );
+
+  it.each(feedbacks)(
+    "on a board with $name that is filled wrongly, $ruleFeedback",
+    ({ fixture, ruleFeedback }) => {
+      const { look } = mountPlayer(fixture, { ruleFeedback });
+      look("nothing entered");
+      // The same hand in every cell breaks every rule sooner or later, and the signs with it.
+      for (const { row, col } of openCells(fixture)) {
+        select(row, col);
+        type("1");
+      }
+      look("every rule broken");
+      press("Check");
+      look("every rule broken, after a check");
+    },
+  );
+
+  it.each(GAMES)("with an entry to undo and to redo, with %s", (_, fixture) => {
     const { look } = mountPlayer(fixture);
-    look("nothing entered");
-    // The same hand in every cell breaks every rule sooner or later, and the signs with it.
-    for (const { row, col } of openCells(fixture)) {
-      select(row, col);
-      type("1");
-    }
-    look("every rule broken");
+    const [cell] = openCells(fixture);
+    if (cell === undefined) throw new Error("the board is full");
+    select(cell.row, cell.col);
+    type("1");
+    look("something to undo");
+    press("Undo");
+    look("something to redo");
+    press("Redo");
+    look("nothing to redo any more");
   });
 
   it("on a board that is wider than others", () => {
@@ -201,8 +227,8 @@ describe("the player says nothing but the words of its host", () => {
     look("10x10");
   });
 
-  it.each(GAMES)("after a check, with %s", (_, fixture) => {
-    const { look } = mountPlayer(fixture);
+  it.each(feedbacks)("after a check, with $name, $ruleFeedback", ({ fixture, ruleFeedback }) => {
+    const { look } = mountPlayer(fixture, { ruleFeedback });
     press("Check");
     look("no mistakes");
     for (const [index, { row, col, hand }] of openCells(fixture).slice(0, 2).entries()) {
@@ -404,14 +430,21 @@ describe("a hint says nothing but the words of its host", () => {
     ...threeHandSampleSteps,
   });
 
-  /** Opens the hint of a sample, goes through its frames and applies it. */
-  async function walkThrough(sample: SampleStep, step = sample.step) {
+  /** The board of a sample, with an engine that answers with a step of its own or with another one. */
+  async function openHint(sample: SampleStep, step = sample.step, props?: Partial<PlayerProps>) {
     const { look } = mountPlayer(
       { puzzle: samplePuzzle(sample), solution: sample.fixture.solution },
-      { engine: answering(() => ({ kind: "step", step })) },
+      { engine: answering(() => ({ kind: "step", step })), ...props },
     );
     press("Hint");
     await wait(0);
+    return { look, isOpen: document.querySelector(".guchopa-hint[data-open]") !== null };
+  }
+
+  /** Opens the hint of a sample, goes through its frames and applies it. */
+  async function walkThrough(sample: SampleStep, step?: Step, props?: Partial<PlayerProps>) {
+    const { look, isOpen } = await openHint(sample, step, props);
+    expect(isOpen).toBe(true);
     look("frame 1");
     for (let frame = 2; buttons("Next").length > 0; frame += 1) {
       press("Next");
@@ -423,6 +456,60 @@ describe("a hint says nothing but the words of its host", () => {
 
   it.each(samples)("in every frame of %s", async (_, sample) => {
     await walkThrough(sample);
+  });
+
+  it.each([
+    ["two hands", sampleSteps.whatIfTriple],
+    ["three hands", threeHandSampleSteps.threeLineFit],
+  ])("beside the board, with %s", async (_, sample) => {
+    await walkThrough(sample, sample.step, { hintPlacement: "beside" });
+    expect(document.querySelector(".guchopa-stage[data-hint=beside]")).not.toBeNull();
+  });
+
+  /** A what-if whose chain is the one deduction of a sample. Nothing else about it proves a thing. */
+  function insideWhatIf({ cells, step: { actions, reason } }: SampleStep): Step {
+    const filled = new Set(actions.map(({ cell }) => cellKey(cell)));
+    const cell = cells
+      .flatMap((hands, row) => hands.map((hand, col) => ({ hand, row, col })))
+      .find((open) => open.hand === null && !filled.has(cellKey(open)));
+    if (cell === undefined) throw new Error("the step fills the board");
+    const { row, col } = cell;
+    return {
+      technique: "what-if-short",
+      actions: [{ kind: "place", cell: { row, col }, hand: 0 }],
+      reason: {
+        kind: "what-if",
+        cell: { row, col },
+        assumed: 1,
+        chain: actions.map((action) => ({ round: 1, action, reason })),
+        contradiction: {
+          kind: "rule",
+          violation: { kind: "quota", line: { row }, hand: 1, count: cells.length },
+        },
+      },
+    };
+  }
+
+  // The chain of an engine has none of these, so no sample has one either, but the frames tell
+  // what they are given.
+  const unchained: Reason["kind"][] = ["group-count", "balanced-block", "line-enumeration"];
+
+  it.each(
+    Object.entries(sampleSteps).filter(([, { step }]) => unchained.includes(step.reason.kind)),
+  )("in the frame of %s inside a what-if", async (_, sample) => {
+    await walkThrough(sample, insideWhatIf(sample));
+  });
+
+  it.each([
+    ["two hands", sampleSteps.pair],
+    ["three hands", threeHandSampleSteps.threeLastHand],
+  ])("when it cannot be explained, with %s", async (_, sample) => {
+    // The reason of an engine that knows more than this player.
+    const reason = { kind: "unheard-of" } as unknown as Reason;
+    const { look, isOpen } = await openHint(sample, { ...sample.step, reason });
+    expect(isOpen).toBe(false);
+    expect(find(".guchopa-status").textContent).toBe(defaultMessages.hints.unsupported);
+    look("no hint");
   });
 
   it("in a frame that tells what an exclusion rules out on its way", async () => {
