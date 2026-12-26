@@ -211,6 +211,19 @@ const SEARCH_NOTICE_MS = 600;
 
 const tellSearching: Telling<string> = ({ hints }) => hints.searching;
 
+/**
+ * What was told at an earlier render, for as long as what is told now says the
+ * same. A host may write its messages or its symbols in place, anew at each of
+ * its renders; what goes by the object, as the panel and the board go by the
+ * frames of a hint, would take every one of them for a new hint.
+ */
+function useSame<Told>(told: Told): Told {
+  const [kept, setKept] = useState(told);
+  if (kept === told || sameValue(kept, told)) return kept;
+  setKept(told);
+  return told;
+}
+
 /** The room that stays free above the board and under an open hint, in CSS pixels. */
 const STAGE_MARGIN = 8;
 
@@ -803,9 +816,8 @@ function Game({
 
   const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
   const tellHint = hint?.tell;
-  const frames = useMemo(
-    () => tellHint?.(messages, symbols) ?? null,
-    [tellHint, messages, symbols],
+  const frames = useSame(
+    useMemo(() => tellHint?.(messages, symbols) ?? null, [tellHint, messages, symbols]),
   );
   const frame = frames?.[hint?.index ?? 0];
 

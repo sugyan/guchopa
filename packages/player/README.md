@@ -532,8 +532,10 @@ const symbols: SymbolSet = {
 
 `PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. A host may
 change them at any time: the game goes on, and an open hint stays at its frame and is told in the
-new words. The components do not mark their texts with a language, so the host sets the attribute
-`lang` on the page or on an element around them.
+new words. Both may also be written in place, as new objects at every render of the host: an open
+hint goes by what they say, and nothing happens to it while that stays the same. The components do
+not mark their texts with a language, so the host sets the attribute `lang` on the page or on an
+element around them.
 
 ### Theming
 

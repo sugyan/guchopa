@@ -555,6 +555,38 @@ describe("messages and symbols", () => {
     expect(news().map((action) => action !== "asked" && action.type)).toEqual(["applyHint"]);
   });
 
+  it("may be written anew at every render of the host, which leaves an open hint as it is", async () => {
+    const engine = createFixtureEngine({ steps: [sampleSteps.pair] });
+    const { user, player, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    const panel = await screen.findByRole("region", { name: "Hint" });
+    await user.click(button("Next"));
+    // What a reader has of an open hint: a place in its text, and the height that the panel keeps.
+    const text = panel.querySelector<HTMLElement>(".guchopa-hint-text");
+    if (text === null) throw new Error("the panel has no text");
+    const read = () => [text.scrollTop, panel.style.getPropertyValue("--guchopa-hint-kept")];
+    text.scrollTop = 46;
+    panel.style.setProperty("--guchopa-hint-kept", "384px");
+    const anew = () =>
+      ({
+        messages: { ...defaultMessages, hints: { ...defaultMessages.hints } },
+        symbols: { hands: [{ ...rock }, { ...paper }, { ...scissors }] },
+      }) satisfies Partial<PlayerProps>;
+    for (const props of [
+      anew(),
+      anew(),
+      { messages: anew().messages },
+      { symbols: anew().symbols },
+    ]) {
+      rerender(player(props));
+      expect(read()).toEqual([46, "384px"]);
+    }
+    // Other words make another text: it starts at its top, and the panel is measured anew.
+    rerender(player(other));
+    expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be ROCK.");
+    expect(read()).toEqual([0, ""]);
+  });
+
   it("can change while a cell is offered that no step fills", async () => {
     const engine = { hint: () => Promise.resolve<Hint>({ kind: "stuck" }) };
     const { user, player, rerender } = setup(easy6, { engine });
