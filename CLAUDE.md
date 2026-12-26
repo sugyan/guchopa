@@ -766,17 +766,20 @@ An npm workspace with two packages; both have a README.
   (`showWithRoom`) and never concluded from a length. A window that is too low for the board and a
   hint lets the panel grow, because the page scrolls to its buttons; only where a box would keep
   them out of reach (`inReach`) the panel stays low, and in a dialog that does not scroll it gives up
-  what would push them out of the window (`keepInWindow`). The banner, the line under the controls and
-  the room for a hint are scrolled to with `show`, which does not wait for a page that scrolls
-  smoothly; to a cell that is reached with the arrow keys the browser scrolls when it gets the focus
-  (`focusCell`), in the way the page asks for. All but the last is in `view.ts`. After the line
+  what would push them out of the window (`keepInWindow`), but only where that brings them into it.
+  A host can draw such a dialog at another scale than it is laid out, so what is compared there is
+  in the pixels of the layout (`scaleOf`). The banner, the line under the controls and the room for
+  a hint are scrolled to with `show`, which does not wait for a page that scrolls smoothly; to a
+  cell that is reached with the arrow keys the browser scrolls when it gets the focus (`focusCell`),
+  in the way the page asks for. All but the last is in `view.ts`. After the line
   under the controls the page goes back to the height of what has the focus with `showAtHeight`
   (`sideways.ts`), which leaves the frame of a wide board where a check has scrolled it. The browser
-  tests measure all of this but two things, which only the unit tests of the player look at:
-  `completionBanner`, and that an edit which changes the flags does not scroll the frame. The
-  browser tests put the page into several hosts (`HOSTS` in `e2e/layout.ts`) to measure how it
-  scrolls; a new way to measure needs a host whose page gets no longer, and one in which a box and
-  the window both scroll.
+  tests measure all of this but four things, which only the unit tests of the player look at:
+  `completionBanner`, that an edit which changes the flags does not scroll the frame, a dialog at
+  another scale, and one in which nothing brings the buttons of a hint into the window. The browser
+  tests put the page into several hosts (`HOSTS` in `e2e/layout.ts`) to measure how it scrolls; a
+  new way to measure needs a host whose page gets no longer, and one in which a box and the window
+  both scroll.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.
