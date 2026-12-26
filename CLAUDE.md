@@ -712,10 +712,17 @@ An npm workspace with two packages; both have a README.
   change them during a game, so a component keeps in its state how to tell something (`Telling`
   in `Player.tsx`) and never the text. No component writes a text of its own or joins two: a
   sentence with parts is one member of `Messages`, a function of the parts, and `sentenceGap`
-  stands between two whole sentences. `src/host-words.test.tsx` holds every text and every name on
-  the page to that, in every state of the player and of the app: a component that gets a new state
-  gets it there as well. The package also defines the engine contract: the JSON shapes and the
-  asynchronous `Engine` interface that a puzzle generator implements.
+  stands between two whole sentences. `src/host-words.test.tsx` holds the player and the app to
+  that. It puts marks around every text and every name of the host, brings the two into their
+  states, and asks that no text on the page is without marks, that every name of a hand is one of
+  the `symbols`, and that a message is told nothing but texts of the host as they are, numbers and
+  the codes of its types. It sees only what it renders, so a component that gets a new state gets
+  it there as well: what is missing there the test notices by itself only for a member of
+  `Messages` that no state shows and for a code that no message is told. It leaves out most
+  combinations of the properties, the components that a host renders on their own (`Board`,
+  `HintPanel`, `HowToPlay`), and what the `symbols` draw. The package also defines the engine
+  contract: the JSON shapes and the asynchronous `Engine` interface that a puzzle generator
+  implements.
 - `src/hint/` of the player turns a step of the engine into the frames that the hint panel walks
   through. `frames.ts` has `hintFrames` with the rules that hold for both games, `frame.ts` the
   shape of a frame, `chain.ts` what the board shows while the moves of a what-if are told, and
@@ -767,8 +774,9 @@ An npm workspace with two packages; both have a README.
   The hint panel never gets lower while a hint is open, so that its buttons stay where they are from
   frame to frame (`HintPanel.tsx`), and the page makes room for the longest frame when the hint
   opens, so that the board does not move up or down while the hint is read (`Player.tsx`). It does
-  so once more when the host tells an open hint in other words, and never while they stay the same.
-  A host can put the player into a box that scrolls by itself, so what is in view is asked of
+  so once more when the host tells an open hint in other words, but not for a reader who has scrolled
+  away from it, and never while they stay the same. A host can put the player into a box that
+  scrolls by itself, so what is in view, and whether the hint and the board are, is asked of
   `viewOf`, and of the window only where that box is too low for a hint. A page need not get longer
   by the room that the player leaves under its controls, so how much it lacks is tried out on the
   page (`showWithRoom`) and never concluded from a length. A window that is too low for the board and a

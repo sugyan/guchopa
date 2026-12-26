@@ -532,10 +532,11 @@ const symbols: SymbolSet = {
 
 `PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. A host may
 change them at any time: the game goes on, and an open hint stays at its frame and is told in the
-new words, for which the page makes room as it does when a hint opens. Both may also be written in
-place, as new objects at every render of the host: an open hint goes by what they say, and nothing
-happens to it while that stays the same. The components do not mark their texts with a language, so
-the host sets the attribute `lang` on the page or on an element around them.
+new words, for which the page makes room as it does when a hint opens. A reader who has scrolled
+away from the hint, on the page or in an element that scrolls by itself, stays there. Both may also
+be written in place, as new objects at every render of the host: an open hint goes by what they say,
+and nothing happens to it while that stays the same. The components do not mark their texts with a
+language, so the host sets the attribute `lang` on the page or on an element around them.
 
 Every text on the page comes from these two, also the names that only assistive technology reads. A
 number that stands alone is written with the digits 0 to 9: that of a cell along a marked line, the
@@ -773,8 +774,10 @@ a hand or a line, so that a text need not repeat it.
 - `parsePuzzle` and `parseSolution`, which read the text format of the project;
 - `markedMessages` and `markedSymbols`, which put marks around every text of a set of messages and
   around the names of the hands, and `unmarkedTexts`, which lists what an element shows or says
-  without them. The tests of the package hold the player and the app to an empty list in every state;
-  a host can use them for a set of its own, as [Languages](#languages) describes.
+  without them. The tests of the package bring the player and the app into their states and hold
+  them to an empty list there; they do not try every combination of the properties, nor `Board`,
+  `HintPanel` and `HowToPlay` on their own. A host can use the three for a set of its own, as
+  [Languages](#languages) describes.
 
 ## Development
 
