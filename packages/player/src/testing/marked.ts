@@ -47,15 +47,16 @@ export function markedSymbols({ hands: [rock, paper, scissors] }: SymbolSet): Sy
  * set, and not two of them side by side or one with something beside it.
  */
 export function isMarked(text: string): boolean {
-  const characters = [...text];
+  if (!OPENING.includes(text.charAt(0))) return false;
   let depth = 0;
-  for (const [at, character] of characters.entries()) {
+  let ended = false;
+  for (const character of text) {
+    if (ended) return false;
     if (OPENING.includes(character)) depth += 1;
     else if (CLOSING.includes(character)) depth -= 1;
-    // Such a text is not outside of its marks before it ends.
-    if (depth <= 0 && at < characters.length - 1) return false;
+    ended = depth === 0;
   }
-  return depth === 0 && CLOSING.includes(characters.at(-1) ?? " ");
+  return ended;
 }
 
 /** Something that a person sees or hears although no marked text says it. */
