@@ -575,10 +575,31 @@ describe("the hint button", () => {
       await user.click(button("Hint"));
       await panel();
       for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
-      expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 4);
+      expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 12);
       // The panel gives up what is out of the window twice, and not all that it could.
       expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe("214px");
     });
+
+    // After one step 12 pixels of the buttons are in the window of the first dialog, where the panel
+    // stays, and 11 in that of the second, where it gets lower once more, although a finger would
+    // reach them: what a lower panel is kept for is not what it is lowered for.
+    for (const [rest, left] of [
+      [-28, 308],
+      [-32, 265],
+    ] as const) {
+      it(`gives up text there until 12 pixels of its buttons are in the window, with ${STAGE - rest} pixels more above the board`, async () => {
+        const { user, container } = setupSample(sampleSteps.whatIfTriple);
+        const heights = { ...HEIGHTS, Contradiction: 420 };
+        const page = layOut(container, heights, rest, { behind: 2000 });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+        expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 12);
+        expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${left}px`);
+      });
+    }
 
     it("leaves a dialog that hides what is too much where it was when it takes no text", async () => {
       const { user, container } = setupSample(sampleSteps.whatIfTriple);

@@ -217,8 +217,17 @@ const STAGE_MARGIN = 8;
 /** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
 const HINT_MIN_ROOM = 160;
 
-/** How much of a button is enough to press it where the window cuts off the rest, in CSS pixels. */
-const BUTTON_STRIP = 4;
+/**
+ * How much of a button the panel of a hint gives way for where the window cuts
+ * off the rest, in CSS pixels.
+ */
+const BUTTON_STRIP = 12;
+
+/**
+ * How little of a button is still worth a lower panel, in CSS pixels: a finger
+ * reaches a strip of that height.
+ */
+const BUTTON_LEAST = 4;
 
 function start({
   puzzle,
@@ -481,8 +490,9 @@ function Game({
       if (!(out > edge)) return;
       // So far may the panel end below the window with a strip of its last button in there.
       const button = below.querySelector(".guchopa-hint-actions > :last-child") ?? below;
-      const rise = below.getBoundingClientRect().bottom - button.getBoundingClientRect().top;
-      const most = rise / scale - BUTTON_STRIP;
+      const rise =
+        (below.getBoundingClientRect().bottom - button.getBoundingClientRect().top) / scale;
+      const most = rise - BUTTON_STRIP;
       const before = element.style.getPropertyValue("--guchopa-hint-room");
       let room = longest - above;
       // A box in the middle of the window comes down by half of what the panel gives up, so once may
@@ -492,7 +502,9 @@ function Game({
         element.style.setProperty("--guchopa-hint-room", `${room}px`);
         out = outWith(above + room);
       } while (out > most && room > HINT_MIN_ROOM);
-      if (!(out > most)) return;
+      // The least of a hint may leave less of the button than that. What a finger still reaches is
+      // worth the text that the panel gave up for it.
+      if (!(out > rise - BUTTON_LEAST)) return;
       element.style.setProperty("--guchopa-hint-room", before);
       // A box that hides what is too much has gone back with the lower panel.
       show(element);
