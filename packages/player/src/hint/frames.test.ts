@@ -1277,6 +1277,30 @@ describe("names and limits", () => {
       ).toThrow("guchopa: hints do not cover the technique pair");
     });
   });
+
+  describe("a reason of a kind that this version does not know is rejected", () => {
+    const { pair, whatIfTriple } = sampleSteps;
+    // What an engine of a later version can send: a kind that has no text here.
+    const unheard = (fields: object) => ({ kind: "unheard-of", ...fields }) as unknown as Reason;
+
+    test.each([
+      { told: "with a line", reason: unheard({ line: { row: 2 }, hand: 0, cells: [] }) },
+      { told: "without one", reason: unheard({}) },
+    ])("$told", ({ reason }) => {
+      expect(() => framesOf(pair, { ...pair.step, reason })).toThrow(
+        "guchopa: hints do not cover the reason unheard-of",
+      );
+    });
+
+    test("inside a what-if", () => {
+      const step = structuredClone(whatIfTriple.step);
+      if (step.reason.kind !== "what-if") throw new Error("not a what-if");
+      defined(step.reason.chain[0]).reason = unheard({ line: { row: 2 }, hand: 0, cells: [] });
+      expect(() => framesOf(whatIfTriple, step)).toThrow(
+        "guchopa: hints do not cover the reason unheard-of",
+      );
+    });
+  });
 });
 
 describe("the steps that are explained in stages", () => {

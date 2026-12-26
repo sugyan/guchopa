@@ -70,17 +70,28 @@ import {
  */
 type SimpleReason = Exclude<Reason, { kind: "what-if" } | ThreeHandReason>;
 
-/** The reason as one of the two-hand game. */
+/**
+ * The reason as one of the two-hand game. A kind of the other game is refused,
+ * and so is one that this version does not know, which an engine of a later
+ * version can send: nothing below has a text for it.
+ */
 function covered(reason: Exclude<Reason, { kind: "what-if" }>): SimpleReason {
   switch (reason.kind) {
-    case "last-hand":
-    case "last-place":
-    case "line-count":
-    case "hand-fit":
-    case "line-fit":
-      return unsupported(`the reason ${reason.kind}`);
-    default:
+    case "pair":
+    case "sandwich":
+    case "sign":
+    case "quota-full":
+    case "equal-pair-capped":
+    case "equal-pair-quota":
+    case "cross-pair-count":
+    case "balanced-block":
+    case "last-one":
+    case "last-pair":
+    case "group-count":
+    case "line-enumeration":
       return reason;
+    default:
+      return unsupported(`the reason ${reason.kind}`);
   }
 }
 
