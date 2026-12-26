@@ -710,8 +710,12 @@ An npm workspace with two packages; both have a README.
   own (`explain.rs`), so a change to one side is a reason to look at the other. The texts are in
   English only: those of another language are the host's and have no place here. A host can
   change them during a game, so a component keeps in its state how to tell something (`Telling`
-  in `Player.tsx`) and never the text. The package also defines the engine contract: the JSON
-  shapes and the asynchronous `Engine` interface that a puzzle generator implements.
+  in `Player.tsx`) and never the text. No component writes a text of its own or joins two: a
+  sentence with parts is one member of `Messages`, a function of the parts, and `sentenceGap`
+  stands between two whole sentences. `src/host-words.test.tsx` holds every text and every name on
+  the page to that, in every state of the player and of the app: a component that gets a new state
+  gets it there as well. The package also defines the engine contract: the JSON shapes and the
+  asynchronous `Engine` interface that a puzzle generator implements.
 - `src/hint/` of the player turns a step of the engine into the frames that the hint panel walks
   through. `frames.ts` has `hintFrames` with the rules that hold for both games, `frame.ts` the
   shape of a frame, `chain.ts` what the board shows while the moves of a what-if are told, and
@@ -729,7 +733,8 @@ An npm workspace with two packages; both have a README.
   solution; a sample step for every kind of reason (`steps.ts`, `three-hand-samples.ts`), an
   engine that serves both without WebAssembly, `verifyStep` and `verifyImplication`, which check a
   hint as a certificate, `deductionsOf`, which splits a chain into the deductions that its length
-  counts, and `chainLength`. The two readers, `verify-step.ts` and `verify-three-hands.ts`, are the
+  counts, `chainLength`, and `unmarkedTexts`, which finds what a page says without the words of its
+  host (`marked.ts`). The two readers, `verify-step.ts` and `verify-three-hands.ts`, are the
   second opinion on a step: all they have in common with `src/hint/` are the helpers for the cells,
   the signs and the rules of a board (not `deductionsOf`), and it has to stay that way.
 - `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
@@ -761,11 +766,12 @@ An npm workspace with two packages; both have a README.
   them, but not on a solved board whose host asks for no scroll or no banner (`completionBanner`).
   The hint panel never gets lower while a hint is open, so that its buttons stay where they are from
   frame to frame (`HintPanel.tsx`), and the page makes room for the longest frame when the hint
-  opens, so that the board does not move up or down while the hint is read (`Player.tsx`). A host
-  can put the player into a box that scrolls by itself, so what is in view is asked of `viewOf`, and
-  of the window only where that box is too low for a hint. A page need not get longer by the room
-  that the player leaves under its controls, so how much it lacks is tried out on the page
-  (`showWithRoom`) and never concluded from a length. A window that is too low for the board and a
+  opens, so that the board does not move up or down while the hint is read (`Player.tsx`). It does
+  so once more when the host tells an open hint in other words, and never while they stay the same.
+  A host can put the player into a box that scrolls by itself, so what is in view is asked of
+  `viewOf`, and of the window only where that box is too low for a hint. A page need not get longer
+  by the room that the player leaves under its controls, so how much it lacks is tried out on the
+  page (`showWithRoom`) and never concluded from a length. A window that is too low for the board and a
   hint lets the panel grow, because the page scrolls to its buttons; only where a box would keep
   them out of reach (`inReach`) the panel stays low, and in a dialog that does not scroll it gives up
   what would push them out of the window (`keepInWindow`). The banner, the line under the controls and
@@ -774,11 +780,11 @@ An npm workspace with two packages; both have a README.
   (`focusCell`), in the way the page asks for. All but the last is in `view.ts`. After the line
   under the controls the page goes back to the height of what has the focus with `showAtHeight`
   (`sideways.ts`), which leaves the frame of a wide board where a check has scrolled it. The browser
-  tests measure all of this but two things, which only the unit tests of the player look at:
-  `completionBanner`, and that an edit which changes the flags does not scroll the frame. The
-  browser tests put the page into several hosts (`HOSTS` in `e2e/layout.ts`) to measure how it
-  scrolls; a new way to measure needs a host whose page gets no longer, and one in which a box and
-  the window both scroll.
+  tests measure all of this but three things, which only the unit tests of the player look at:
+  `completionBanner`, that an edit which changes the flags does not scroll the frame, and the room
+  for a hint whose words have changed. The browser tests put the page into several hosts (`HOSTS` in
+  `e2e/layout.ts`) to measure how it scrolls; a new way to measure needs a host whose page gets no
+  longer, and one in which a box and the window both scroll.
 - A change to the solver or to the generator also moves four kinds of data of these packages that
   are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
   from the engine anew; the comments there say how.
