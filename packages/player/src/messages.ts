@@ -684,6 +684,8 @@ export interface Messages {
   cellLabel(cell: CellDescription): string;
   /** How to play with the keyboard; `hands` are the names of the hands in play. */
   keyboardHelp(hands: readonly string[]): string;
+  /** Stands between two texts of whole sentences that follow each other in one paragraph. */
+  sentenceGap: string;
   /** The names of the difficulty tiers. */
   difficulty: Record<Difficulty, string>;
   /** The accessible name of the difficulty badge. */
@@ -1582,6 +1584,7 @@ export const defaultMessages: Messages = {
     const keys = hands.map((hand, index) => `${index + 1} for ${hand}`).join(", ");
     return `Use the arrow keys to move between cells. Press ${keys}, or 0 to empty the cell.`;
   },
+  sentenceGap: " ",
   difficulty: {
     easy: "Easy",
     medium: "Medium",

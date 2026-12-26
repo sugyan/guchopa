@@ -3,7 +3,7 @@ import type { Hand } from "../engine/types.js";
 import type { Messages } from "../messages.js";
 import { handAt } from "../state/geometry.js";
 import { maskOf, shownNote } from "../state/notes.js";
-import { entryRefusal } from "../state/reducer.js";
+import { entryRefusal, type EntryRefusal } from "../state/reducer.js";
 import { handsInPlay } from "../state/rules.js";
 import type { GameState } from "../state/types.js";
 import type { SymbolSet } from "../symbols/types.js";
@@ -21,8 +21,8 @@ export interface PaletteProps {
   /** A hand was pressed that `entryRefusal` has nothing against. */
   onHand: (hand: Hand) => void;
   onErase: () => void;
-  /** A button was pressed that does nothing at the moment; `reason` says why. */
-  onRefused: (reason: string) => void;
+  /** A button was pressed that does nothing at the moment: that of a hand, or for `null` to erase. */
+  onRefused: (reason: EntryRefusal, hand: Hand | null) => void;
   onNotingChange: (noting: boolean) => void;
   onAutoCandidatesChange: (on: boolean) => void;
 }
@@ -83,15 +83,14 @@ export function Palette({
   const access = (hand: Hand | null) => {
     const reason = entryRefusal(state, hand, noting);
     if (reason === null) return {};
-    const text = palette.refused({
-      reason,
-      hand: hand === null ? null : symbols.hands[hand].label,
-    });
     return {
       disabled: true,
-      description: text,
+      description: palette.refused({
+        reason,
+        hand: hand === null ? null : symbols.hands[hand].label,
+      }),
       onRefused: () => {
-        onRefused(text);
+        onRefused(reason, hand);
       },
     };
   };

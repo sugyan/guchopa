@@ -1294,7 +1294,7 @@ fn decay_time(points: &[(f64, f64)], low: f64, high: f64) -> Option<f64> {
             .iter()
             .map(|&(t, _)| (t - mean_t).powi(2))
             .sum::<f64>();
-    (slope < 0.0).then(|| -1.0 / slope)
+    (slope < 0.0).then_some(-1.0 / slope)
 }
 
 /// How many pairs of neighbouring cells hold the same hand, for a board

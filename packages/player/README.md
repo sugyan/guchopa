@@ -235,7 +235,7 @@ of two lines that goes away with the last entry.
 | `onAction`               | `(action) => void`                 | Optional. Called with every action of the game, so that a host can record it; see [Recording a game](#recording-a-game).                                                                                                                                                                                                                                                                    |
 | `onHintRequest`          | `() => void`                       | Optional. Called each time the person asks for a hint, before the engine answers and whether or not a hint comes of it.                                                                                                                                                                                                                                                                     |
 | `symbols`                | `SymbolSet`                        | Optional. How the hands are drawn and named: `handSymbols` (default) or `letterSymbols`, or a set of your own.                                                                                                                                                                                                                                                                              |
-| `messages`               | `Messages`                         | Optional. Every string of the user interface; `defaultMessages` is English.                                                                                                                                                                                                                                                                                                                 |
+| `messages`               | `Messages`                         | Optional. Every string of the user interface; `defaultMessages` is English. See [Languages](#languages).                                                                                                                                                                                                                                                                                    |
 | `ruleFeedback`           | `"live"` \| `"check"`              | Optional. `live` (default) marks rule violations while the board is filled; `check` marks them only around entries that a check has flagged.                                                                                                                                                                                                                                                |
 | `theme`                  | `"auto"` \| `"light"` \| `"dark"`  | Optional. `auto` (default) follows the colour scheme of the system.                                                                                                                                                                                                                                                                                                                         |
 | `className`              | `string`                           | Optional. An additional class for the outer element.                                                                                                                                                                                                                                                                                                                                        |
@@ -498,6 +498,43 @@ The host hears nothing from a player that is unmounted or hidden by an `<Activit
 a hint that the engine still works on. An error that `onAction`, `onHintRequest` or `onSolved`
 throws is reported like an uncaught one, and the game goes on.
 
+### Languages
+
+The package has its texts in English only. For another language a host passes its own `messages`,
+and `symbols` with the names of the hands, because the texts take those from the symbols:
+
+```tsx
+import { defaultMessages, handSymbols, Player } from "guchopa-player";
+import type { Messages, SymbolSet } from "guchopa-player";
+
+const messages: Messages = {
+  ...defaultMessages, // English wherever there is no translation
+  difficulty: {
+    easy: "Facile",
+    medium: "Moyen",
+    hard: "Difficile",
+    expert: "Expert",
+    master: "Maître",
+  },
+};
+
+const [rock, paper, scissors] = handSymbols.hands;
+const symbols: SymbolSet = {
+  hands: [
+    { ...rock, label: "pierre" },
+    { ...paper, label: "feuille" },
+    { ...scissors, label: "ciseaux" },
+  ],
+};
+
+<Player puzzle={puzzle} solution={solution} messages={messages} symbols={symbols} />;
+```
+
+`PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. A host may
+change them at any time: the game goes on, and an open hint stays at its frame and is told in the
+new words. The components do not mark their texts with a language, so the host sets the attribute
+`lang` on the page or on an element around them.
+
 ### Theming
 
 Every rule of the style sheet sits in the cascade layer `guchopa` and under the root class
@@ -634,7 +671,8 @@ Every string of the user interface is part of `Messages`: those of the hints und
 of the description of the game under `help`, those of the palette of the three-hand game under
 `palette`, and those of the form of `PuzzleApp` under `app`.
 The texts with variable parts are functions of structured parameters such as lines, cells and the
-names of hands, so a translation can reword them freely.
+names of hands, so a translation can reword them freely. Where two texts of whole sentences follow
+each other in a paragraph, `sentenceGap` stands between them.
 
 `hints.technique` holds the name and the description of every technique of both games. Most reasons
 of the two-hand game are told by one further member of `hints`. Three of them have more to say. `lastPair`,

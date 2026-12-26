@@ -707,9 +707,11 @@ An npm workspace with two packages; both have a README.
   note, the automatic candidates and the shown note apart, and why the page may leave out no more
   than it does. `src/messages.ts` holds every text of the user interface and of the hints,
   so that a host can replace them; the command-line tool tells the same hints in texts of its
-  own (`explain.rs`), so a change to one side is a reason to look at the other. The package
-  also defines the engine contract: the JSON shapes and the asynchronous `Engine` interface
-  that a puzzle generator implements.
+  own (`explain.rs`), so a change to one side is a reason to look at the other. The texts are in
+  English only: those of another language are the host's and have no place here. A host can
+  change them during a game, so a component keeps in its state how to tell something (`Telling`
+  in `Player.tsx`) and never the text. The package also defines the engine contract: the JSON
+  shapes and the asynchronous `Engine` interface that a puzzle generator implements.
 - `src/hint/` of the player turns a step of the engine into the frames that the hint panel walks
   through. `frames.ts` has `hintFrames` with the rules that hold for both games, `frame.ts` the
   shape of a frame, `chain.ts` what the board shows while the moves of a what-if are told, and

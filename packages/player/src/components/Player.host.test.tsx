@@ -4,9 +4,11 @@ import { Activity, StrictMode } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEngineError } from "../engine/errors.js";
 import type { Engine, Hand, Hint } from "../engine/types.js";
+import { defaultMessages } from "../messages.js";
 import { handsOf, shownNotes } from "../state/notes.js";
 import { createGame, gameReducer } from "../state/reducer.js";
 import type { GameAction } from "../state/types.js";
+import { handSymbols } from "../symbols/hands.js";
 import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
 import { sampleSteps } from "../testing/steps.js";
@@ -497,6 +499,117 @@ describe("assist", () => {
     await answer(step);
     expect(news()).toEqual([]);
     expect(hintIsOpen()).toBe(false);
+  });
+});
+
+describe("messages and symbols", () => {
+  /** The default texts, each between two marks that tell it from a text that is not a message. */
+  function marked<Texts>(texts: Texts): Texts {
+    const mark = (value: unknown): unknown => {
+      if (typeof value === "function") {
+        return (...parts: unknown[]) => mark((value as (...parts: unknown[]) => unknown)(...parts));
+      }
+      if (Array.isArray(value)) return value.map(mark);
+      if (typeof value === "object" && value !== null) {
+        return Object.fromEntries(Object.entries(value).map(([key, text]) => [key, mark(text)]));
+      }
+      return `⟦${String(value)}⟧`;
+    };
+    return mark(texts) as Texts;
+  }
+
+  const [rock, paper, scissors] = handSymbols.hands;
+  const other = {
+    messages: marked(defaultMessages),
+    symbols: {
+      hands: [
+        { ...rock, label: "ROCK" },
+        { ...paper, label: "PAPER" },
+        { ...scissors, label: "SCISSORS" },
+      ],
+    },
+  } satisfies Partial<PlayerProps>;
+
+  function unmarked(element: HTMLElement): string {
+    return element.textContent.replace(/⟦[^⟧]*⟧/g, "");
+  }
+
+  function status(): HTMLElement {
+    return screen.getByRole("status");
+  }
+
+  it("can change while a hint is open, which stays at its frame", async () => {
+    const engine = createFixtureEngine({ steps: [sampleSteps.pair] });
+    const { user, player, news, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    const panel = await screen.findByRole("region", { name: "Hint" });
+    await user.click(button("Next"));
+    expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be rock.");
+    news();
+    rerender(player(other));
+    expect(panel).toHaveAccessibleName("⟦Hint⟧");
+    expect(panel).toHaveTextContent("So the cells in columns 3 and 6 must be ROCK.");
+    expect(unmarked(panel)).not.toMatch(/[a-z]/i);
+    expect(news()).toEqual([]);
+    await user.click(button("⟦Apply⟧"));
+    expect(news().map((action) => action !== "asked" && action.type)).toEqual(["applyHint"]);
+  });
+
+  it("can change while a cell is offered that no step fills", async () => {
+    const engine = { hint: () => Promise.resolve<Hint>({ kind: "stuck" }) };
+    const { user, player, rerender } = setup(easy6, { engine });
+    await user.click(button("Hint"));
+    const panel = await screen.findByRole("region", { name: "Hint" });
+    rerender(player(other));
+    expect(panel).toHaveAccessibleName("⟦Hint⟧");
+    expect(unmarked(panel)).not.toMatch(/[a-z]/i);
+    await user.click(button("⟦Reveal the cell⟧"));
+    expect(status()).toHaveTextContent("⟦Revealed: the cell in row 1, column 1 is ROCK.⟧");
+    rerender(player());
+    expect(status()).toHaveTextContent("Revealed: the cell in row 1, column 1 is rock.");
+  });
+
+  it("can change what the player has just said", async () => {
+    const { user, player, rerender } = setup(threeSignsHard6);
+    const said: string[] = [];
+    const both = () => {
+      for (const props of [{}, other]) {
+        rerender(player(props));
+        said.push(status().textContent);
+      }
+      rerender(player());
+    };
+    await user.click(button("Rock"));
+    both();
+    await user.click(toggle("Notes"));
+    await user.keyboard("n");
+    both();
+    await user.click(button("Check"));
+    both();
+    expect(said).toEqual([
+      "Select a cell first.",
+      "⟦Select a cell first.⟧",
+      "Notes are off: a hand fills the cell.",
+      "⟦Notes are off: a hand fills the cell.⟧",
+      "No mistakes so far.",
+      "⟦No mistakes so far.⟧",
+    ]);
+  });
+
+  it("can change while the player looks for a hint", async () => {
+    vi.useFakeTimers();
+    const { engine, answer } = waiting();
+    const { player, rerender } = setup(easy6, { engine });
+    fireEvent.click(button("Hint"));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(status()).toHaveTextContent("Looking for a hint…");
+    rerender(player(other));
+    expect(status()).toHaveTextContent("⟦Looking for a hint…⟧");
+    await answer(step);
+    expect(status()).toBeEmptyDOMElement();
+    expect(screen.getByRole("region", { name: "⟦Hint⟧" })).toBeInTheDocument();
   });
 });
 
