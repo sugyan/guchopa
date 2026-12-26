@@ -6,10 +6,14 @@
  * shows or says something. What has no mark then was written into a
  * component, or was put together there from several texts. The names of the
  * hands get marks of their own: a name without them, also one inside a text
- * of the host, was taken from the symbols of the package.
+ * of the host, was taken from the symbols of the package. What the messages
+ * are told is looked at as well, because the page does not show who has put
+ * a list or a sentence together: every string has to be a text of the host as
+ * it is, digits, or one of the codes that the types of the messages have.
  *
  * A text that is new in `Messages` is marked without a change to this file,
- * but the last test asks for a state in which a component uses it.
+ * but the last test asks for a state in which a component uses it, and for one
+ * in which a message is told a code that is new in the types.
  */
 import { act, fireEvent, render } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -29,21 +33,57 @@ import type {
   Step,
   Style,
 } from "./engine/types.js";
-import { defaultMessages, type Messages } from "./messages.js";
-import type { EntryRefusal } from "./state/reducer.js";
+import {
+  defaultMessages,
+  type HintBar,
+  type HintExclusion,
+  type HintFlaw,
+  type HintLink,
+  type HintSign,
+  type Messages,
+  type SignRelation,
+  type ThreeHandHintMessages,
+} from "./messages.js";
 import { cellKey } from "./state/geometry.js";
+import type { EntryRefusal } from "./state/reducer.js";
 import { handSymbols } from "./symbols/hands.js";
 import type { SymbolSet } from "./symbols/types.js";
 import { createFixtureEngine } from "./testing/fixture-engine.js";
 import { fixtures, type Fixture } from "./testing/fixtures.js";
-import { markedMessages, markedSymbols, unmarkedNames, unmarkedTexts } from "./testing/marked.js";
+import {
+  isMarked,
+  markedMessages,
+  markedSymbols,
+  unmarkedNames,
+  unmarkedTexts,
+} from "./testing/marked.js";
 import { sampleSteps, samplePuzzle, type SampleStep } from "./testing/steps.js";
 import { threeHandSampleSteps } from "./testing/three-hand-samples.js";
 
 /** The members of the messages that a component has read so far, such as `hints.technique.pair.name`. */
 const read = new Set<string>();
 
-/** The same texts; it writes down which of them are read. */
+/** A string that a member of the messages was told. */
+interface Told {
+  member: string;
+  /** Where it stands in what the member was called with: `0.out.1`. */
+  part: string;
+  text: string;
+}
+
+/** What the messages have been told since the test last looked. */
+let told: Told[] = [];
+
+/** Finds the strings in what a member is told, also in the objects and the lists in it. */
+function toldIn(member: string, value: unknown, part = ""): Told[] {
+  if (typeof value === "string") return [{ member, part, text: value }];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]: [string, unknown]) =>
+    toldIn(member, inner, part === "" ? key : `${part}.${key}`),
+  );
+}
+
+/** The same texts; it writes down which of them are read, and what they are told. */
 function watched<Texts extends object>(texts: Texts, path = ""): Texts {
   return new Proxy(texts, {
     get(target, key) {
@@ -51,10 +91,87 @@ function watched<Texts extends object>(texts: Texts, path = ""): Texts {
       const name = `${path}${String(key)}`;
       if (typeof value === "object" && value !== null) return watched(value, `${name}.`);
       read.add(name);
-      return value;
+      if (typeof value !== "function") return value;
+      const tell = value as (...parts: unknown[]) => unknown;
+      return (...parts: unknown[]) => {
+        told.push(...toldIn(name, parts));
+        return tell(...parts);
+      };
     },
   });
 }
+
+/** The sides on which a cell has a neighbour. */
+const SIDES = { left: true, right: true, above: true, below: true } satisfies Record<
+  SignRelation["neighbour"],
+  true
+>;
+
+/**
+ * The codes that a message can be told, by the name of the field that holds
+ * them: a message has words of its own for each. The types of the messages
+ * say which there are. Most of these offer no values, so the codes are written
+ * down here, and the compiler asks for every one.
+ */
+const CODES: Record<string, Record<string, unknown>> = {
+  /** What stops a hand, what a tried filling breaks, and what a frame is about. */
+  kind: {
+    noted: true,
+    quota: true,
+    triple: true,
+    differ: true,
+    "pair-quota": true,
+    "pair-capped": true,
+    sign: true,
+    cell: true,
+    place: true,
+    both: true,
+  } satisfies Record<(HintBar | HintFlaw | HintExclusion["about"])["kind"], true>,
+  /** How a cell relates to its neighbour in the label of a cell and in a hint. */
+  relation: {
+    same: true,
+    differ: true,
+    wins: true,
+    loses: true,
+    beats: true,
+  } satisfies Record<(SignRelation | HintLink)["relation"], true>,
+  /** The same sides: the neighbour in the label of a cell, and the one in a hint. */
+  neighbour: SIDES,
+  side: SIDES,
+  /** The signs of the two-hand game that a hint names, two of `Sign` in the engine contract. */
+  sign: { same: true, differ: true } satisfies Record<HintSign["sign"], true>,
+  /** What has become of a way to fill a group. */
+  status: { possible: true, out: true, refuted: true } satisfies Record<
+    Parameters<ThreeHandHintMessages["way"]>[0]["status"],
+    true
+  >,
+  /** Why a hand cannot be entered: `EntryRefusal` of the state of the game. */
+  reason: {
+    solved: true,
+    "nothing-selected": true,
+    given: true,
+    filled: true,
+    "nothing-to-erase": true,
+    "ruled-out": true,
+    "last-candidate": true,
+  } satisfies Record<EntryRefusal, true>,
+  /** The styles of the engine contract, which the messages have names for. */
+  style: defaultMessages.app.styleName,
+};
+
+/** The name of the field that holds a string. The items of a list belong to the field of the list. */
+function fieldOf({ part }: Told): string {
+  return part.split(".").findLast((key) => !/^\d+$/.test(key)) ?? "";
+}
+
+/** Whether a message may be told this string: a text of the host as it is, a seed or a code. */
+function mayBeTold(item: Told): boolean {
+  const { text } = item;
+  return isMarked(text) || /^\d+$/.test(text) || Object.hasOwn(CODES[fieldOf(item)] ?? {}, text);
+}
+
+/** What the messages have been told so far, each string after the name of its field: `side left`. */
+const everTold = new Set<string>();
 
 /** The names of all members, as `watched` writes them down. */
 function membersOf(texts: object, path = ""): string[] {
@@ -85,10 +202,16 @@ function mount(component: (words: Words) => ReactElement) {
   const look = (state: string) => {
     const before = document.body.innerHTML;
     expect(before, `${state}: the default words`).not.toMatch(/[⟦⟧⟪⟫]/);
+    told = [];
     view.rerender(component(marked));
     expect(document.body.innerHTML, `${state}: the page`).toMatch(/⟦/);
     expect(unmarkedTexts(document.body), state).toEqual([]);
     expect(unmarkedNames(document.body, handSymbols), `${state}: names of hands`).toEqual([]);
+    expect(
+      told.filter((item) => !mayBeTold(item)),
+      `${state}: told to a message`,
+    ).toEqual([]);
+    for (const item of told) everTold.add(`${fieldOf(item)} ${item.text}`);
     view.rerender(component({}));
     expect(document.body.innerHTML, `${state}: back in the default words`).toBe(before);
   };
@@ -750,12 +873,16 @@ describe("the app says nothing but the words of its host", () => {
 });
 
 describe("the messages", () => {
-  it("have no text that these tests have not brought to the page", ({ task, skip }) => {
+  it("have no text and are told no code that these tests have left out", ({ task, skip }) => {
     const others = task.file.tasks.flatMap(testsIn).filter((test) => test !== task);
     skip(
       others.some(({ result }) => result?.state !== "pass"),
       "not every other test of this file has passed",
     );
     expect(membersOf(defaultMessages).filter((name) => !read.has(name))).toEqual([]);
+    const codes = Object.entries(CODES).flatMap(([field, all]) =>
+      Object.keys(all).map((code) => `${field} ${code}`),
+    );
+    expect(codes.filter((code) => !everTold.has(code))).toEqual([]);
   });
 });

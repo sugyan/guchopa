@@ -42,6 +42,22 @@ export function markedSymbols({ hands: [rock, paper, scissors] }: SymbolSet): Sy
   };
 }
 
+/**
+ * Whether a text stands between two marks as a whole: one text of a marked
+ * set, and not two of them side by side or one with something beside it.
+ */
+export function isMarked(text: string): boolean {
+  const characters = [...text];
+  let depth = 0;
+  for (const [at, character] of characters.entries()) {
+    if (OPENING.includes(character)) depth += 1;
+    else if (CLOSING.includes(character)) depth -= 1;
+    // Such a text is not outside of its marks before it ends.
+    if (depth <= 0 && at < characters.length - 1) return false;
+  }
+  return depth === 0 && CLOSING.includes(characters.at(-1) ?? " ");
+}
+
 /** Something that a person sees or hears although no marked text says it. */
 export interface UnmarkedText {
   /** The whole text that it is a part of. */

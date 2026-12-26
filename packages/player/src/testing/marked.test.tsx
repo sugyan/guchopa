@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { defaultMessages } from "../messages.js";
 import { handSymbols } from "../symbols/hands.js";
-import { markedMessages, markedSymbols, unmarkedNames, unmarkedTexts } from "./marked.js";
+import { isMarked, markedMessages, markedSymbols, unmarkedNames, unmarkedTexts } from "./marked.js";
 
 const { app, hints, undo } = markedMessages(defaultMessages);
 
@@ -36,6 +36,27 @@ describe("the marked messages", () => {
     expect(hands.map(({ render: draw }) => draw)).toEqual(
       handSymbols.hands.map(({ render: draw }) => draw),
     );
+  });
+});
+
+describe("a text that is marked as a whole", () => {
+  it.each(["⟦Undo⟧", "⟪rock⟫", "⟦⟪rock⟫ or ⟪paper⟫⟧", "⟦Undo ↶⟧", "⟦⟧"])("is %s", (text) => {
+    expect(isMarked(text)).toBe(true);
+  });
+
+  it.each([
+    "",
+    " ",
+    "rock",
+    "⟪rock⟫ and ⟪paper⟫",
+    "⟪rock⟫⟪paper⟫",
+    "⟪rock⟫,",
+    "a ⟪rock⟫",
+    "⟦Undo",
+    "Undo⟧",
+    "⟧Undo⟦",
+  ])("is not “%s”", (text) => {
+    expect(isMarked(text)).toBe(false);
   });
 });
 
