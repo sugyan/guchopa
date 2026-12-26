@@ -523,6 +523,11 @@ export interface HandWin {
 export interface HelpMessages {
   /** The title of the dialog and the name of the button that opens it. */
   title: string;
+  /**
+   * What the button of the player that opens the dialog shows: one character
+   * in a ring. Assistive technology reads `title` in its place.
+   */
+  mark: string;
   /** The button that closes the dialog. */
   close: string;
   /** What the player has to do. */
@@ -670,6 +675,14 @@ export interface AppMessages {
     style: Style;
     difficulty: string | null;
   }): string[];
+  /**
+   * The last item of that line: the seed, with what says that it is one. The
+   * digits can be selected as a whole wherever they stand in the text, as long
+   * as they are there as they were given.
+   */
+  summarySeed(seed: string): string;
+  /** Stands between two items of that line, unless the line breaks there. */
+  summarySeparator: string;
 }
 
 /**
@@ -1416,6 +1429,7 @@ const HAND_KEYS = ["R", "P", "S"] as const;
 
 const help: HelpMessages = {
   title: "How to play",
+  mark: "?",
   close: "Got it",
   goal: (hands) =>
     `Fill every cell with ${alternatives(hands)}. Every puzzle has exactly one solution, ` +
@@ -1531,6 +1545,8 @@ const app: AppMessages = {
   failed: "The puzzle could not be generated. Try again.",
   summaryLabel: "This puzzle",
   summary: settingNames,
+  summarySeed: (seed) => `Seed ${seed}`,
+  summarySeparator: "·",
 };
 
 const palette: PaletteMessages = {

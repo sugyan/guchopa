@@ -561,6 +561,11 @@ describe("the form and the notices of the app", () => {
     ]);
   });
 
+  it("tells the seed after the settings, in the words of its label", () => {
+    expect(app.summarySeed("7")).toBe(`${app.seed} 7`);
+    expect(app.summarySeparator).toBe("·");
+  });
+
   it("names the puzzle on show", () => {
     const settings = { size: 6, style: "mixed", difficulty: "Hard", seed: "7" } as const;
     expect(app.shownLabel({ hands: 2, ...settings })).toBe(

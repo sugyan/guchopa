@@ -159,6 +159,19 @@ function failureText({ code, request, fixedSeed }: Failure, messages: Messages):
   }
 }
 
+/** The text about the seed of a puzzle, with the seed in it as an element that is selected as a whole. */
+function SeedText({ text, seed }: { text: string; seed: string }) {
+  const at = text.indexOf(seed);
+  if (at === -1) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="guchopa-app-seed">{seed}</span>
+      {text.slice(at + seed.length)}
+    </>
+  );
+}
+
 /**
  * A whole puzzle app around an engine: a form that asks for a puzzle, the
  * player for the puzzle that the engine generates, and under it the settings
@@ -431,10 +444,12 @@ export function PuzzleApp({
                 request.difficulty === undefined ? null : messages.difficulty[request.difficulty],
             })
             .map((item, index) => (
-              <li key={index}>{item}</li>
+              <li key={index} data-separator={index > 0 ? app.summarySeparator : undefined}>
+                {item}
+              </li>
             ))}
-          <li>
-            {app.seed} <span className="guchopa-app-seed">{result.seed}</span>
+          <li data-separator={app.summarySeparator}>
+            <SeedText text={app.summarySeed(result.seed)} seed={result.seed} />
           </li>
         </ul>
       </Fragment>
