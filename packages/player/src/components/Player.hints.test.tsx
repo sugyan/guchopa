@@ -307,10 +307,12 @@ describe("the hint button", () => {
     /**
      * A page laid out by hand: the panel is as high as the frame on show asks
      * for, at least as high as it is told to be and at most as high as it has
-     * room, and `rest` pixels follow the stage. The window scrolls, or with `box` an element around the
-     * player that shows so many pixels of it. With `behind` the player stands in the middle of a
-     * dialog with a fixed place, over a page of that height, or `hangs` from the top of the window
-     * there. Returns what the page does.
+     * room, and `rest` pixels follow the stage. The window scrolls, or with
+     * `box` an element around the player that shows so many pixels of it,
+     * beginning `from` pixels down the window. With `behind` the player stands
+     * in the middle of a dialog with a fixed place, over a page of that
+     * height, or `hangs` from the top of the window there. Returns what the
+     * page does.
      */
     function layOut(
       container: HTMLElement,
@@ -318,9 +320,10 @@ describe("the hint button", () => {
       rest: number,
       {
         box,
+        from = 0,
         behind,
         hangs = false,
-      }: { box?: number | undefined; behind?: number; hangs?: boolean } = {},
+      }: { box?: number | undefined; from?: number; behind?: number; hangs?: boolean } = {},
     ) {
       const scroller = box === undefined ? document.documentElement : container;
       const shown = box ?? WINDOW;
@@ -356,7 +359,7 @@ describe("the hint button", () => {
         return scrolled;
       };
       const stageTop = () => {
-        if (behind === undefined) return STAGE - place();
+        if (behind === undefined) return from + STAGE - place();
         return STAGE + (hangs ? 0 : (WINDOW - playerHeight()) / 2);
       };
 
@@ -383,7 +386,12 @@ describe("the hint button", () => {
       vi.spyOn(hint, "getBoundingClientRect").mockImplementation(
         () => new DOMRect(0, stageTop() + PANEL, 328, panelHeight()),
       );
-      if (box !== undefined) container.style.overflowY = "auto";
+      if (box !== undefined) {
+        container.style.overflowY = "auto";
+        vi.spyOn(container, "getBoundingClientRect").mockReturnValue(
+          new DOMRect(0, from, 328, box),
+        );
+      }
       Object.defineProperties(scroller, {
         clientHeight: { configurable: true, get: () => shown },
         scrollHeight: { configurable: true, get: () => Math.max(shown, pageHeight()) },
@@ -407,8 +415,13 @@ describe("the hint button", () => {
         // The style sheet gives the stage a margin and the panel none.
         const own = shownPart === stage ? 8 : 0;
         const margin = pixels(shownPart.style.scrollMarginBlockEnd) || own;
-        const { bottom } = shownPart.getBoundingClientRect();
-        scrollTo(place() + Math.max(0, bottom + margin - shown));
+        const area = shownPart.getBoundingClientRect();
+        const [above, under] = [from - area.top + own, area.bottom + margin - from - shown];
+        // What fits into the view comes to the edge that it is beyond. What is higher than the view
+        // comes to its other edge, unless it is beyond both.
+        const fits = area.height + own + margin <= shown;
+        if (above > 0 && under <= 0) scrollTo(place() - (fits ? above : -under));
+        if (above <= 0 && under > 0) scrollTo(place() + (fits ? under : -above));
       });
       return { scrolled: place, scrollTo, stage, end };
     }
@@ -599,7 +612,10 @@ describe("the hint button", () => {
       };
 
       /** Opens the hint in the default words. `tell` renders the player again in others. */
-      function open(rest: number, layout: { behind?: number; hangs?: boolean } = {}) {
+      function open(
+        rest: number,
+        layout: { box?: number; from?: number; behind?: number; hangs?: boolean } = {},
+      ) {
         const sample = sampleSteps.whatIfTriple;
         const posed = { ...sample.fixture, puzzle: samplePuzzle(sample) };
         const engine = createFixtureEngine({ steps: [sample] });
@@ -687,6 +703,37 @@ describe("the hint button", () => {
         tell(defaultMessages);
         expect(page.scrolled()).toBe(900);
         expect(room()).toBe(`${WINDOW - 16 - PANEL}px`);
+      });
+
+      it("leaves a box that scrolls to such a reader, although the window has room for more", async () => {
+        const { user, page, room, tell } = open(1500, { box: 440, from: 120 });
+        await user.click(button("Hint"));
+        await panel();
+        // The panel lies in the window, but below the edge of the box.
+        page.scrollTo(0);
+        expect(120 + STAGE + PANEL).toBeLessThan(WINDOW);
+        page.stage.style.setProperty("--guchopa-hint-room", "123px");
+        tell(longer);
+        expect(page.scrolled()).toBe(0);
+        expect(room()).toBe(`${WINDOW - 16 - PANEL}px`);
+        // Or above its other edge.
+        page.scrollTo(900);
+        tell(defaultMessages);
+        expect(page.scrolled()).toBe(900);
+      });
+
+      it("does not take a board for whole whose upper edge such a box has scrolled out of view", async () => {
+        const { user, page, tell } = open(1500, { box: 600, from: 120 });
+        await user.click(button("Hint"));
+        await panel();
+        // The stage begins in the window, 40 pixels above the box, which has room for all of it.
+        page.scrollTo(STAGE + 40);
+        const { top, height } = page.stage.getBoundingClientRect();
+        expect(top).toBe(80);
+        expect(height).toBeLessThan(600);
+        tell(longer);
+        // The panel has room for its longest frame here, and the board has not come back.
+        expect(page.scrolled()).toBe(STAGE + 40);
       });
     });
 

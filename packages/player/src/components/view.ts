@@ -25,7 +25,15 @@ export interface View {
   height: number;
   /** That height without what the host says is covered. */
   free: number;
+  /**
+   * Where in the window that begins and ends, whatever of it is covered. What
+   * scrolls there is seen between the two and nowhere else.
+   */
+  top: number;
+  bottom: number;
 }
+
+type Edges = Pick<View, "top" | "bottom">;
 
 /** A `scroll-padding` in pixels. It can be a share of what scrolls, or `auto`. */
 function pixels(padding: string, shown: number): number {
@@ -34,14 +42,17 @@ function pixels(padding: string, shown: number): number {
   return padding.endsWith("%") ? (shown * value) / 100 : value;
 }
 
-/** The view of what shows so many pixels of its content, with the `scroll-padding` of an element. */
-function viewIn(shown: number, styled: Element): View {
+/**
+ * The view of what shows so many pixels of its content from `top` to `bottom`
+ * in the window, with the `scroll-padding` of an element.
+ */
+function viewIn(shown: number, styled: Element, { top, bottom }: Edges): View {
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(styled);
   const covered = pixels(scrollPaddingTop, shown) + pixels(scrollPaddingBottom, shown);
   const height = Math.min(shown, window.innerHeight);
   // Half of the view and more is no bar, but where the page wants to have what it jumps to.
   const free = covered < height / 2 ? height - covered : height;
-  return { height, free };
+  return { height, free, top: Math.max(0, top), bottom: Math.min(bottom, window.innerHeight) };
 }
 
 /** What an element lies in on the page. In a shadow tree that can be an element outside of it. */
@@ -89,11 +100,12 @@ function isFixed(box: Element): boolean {
  */
 export function viewOf(element: Element): View {
   for (const box of boxesAround(element)) {
-    if (scrolls(box)) return viewIn(box.clientHeight, box);
+    if (scrolls(box)) return viewIn(box.clientHeight, box, box.getBoundingClientRect());
     if (isFixed(box)) break;
   }
   // The window has the `scroll-padding` of the root element, also where the body stands for the page.
-  return viewIn(window.innerHeight, document.documentElement);
+  const { innerHeight } = window;
+  return viewIn(innerHeight, document.documentElement, { top: 0, bottom: innerHeight });
 }
 
 /**

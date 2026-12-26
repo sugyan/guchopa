@@ -524,15 +524,17 @@ function Game({
     };
     window.addEventListener("resize", measureAgain);
     makeRoomAnew.current = () => {
+      // What the reader has scrolled to is what is in view in the box that scrolls, if there is one.
+      const view = viewOf(element);
       const { top, bottom } = below.getBoundingClientRect();
       // Whoever has scrolled away from the hint, perhaps to where the host
       // changes its words, stays there.
-      if (bottom <= 0 || top >= window.innerHeight) {
+      if (bottom <= view.top || top >= view.bottom) {
         measureAgain();
         return;
       }
       // A reader who has scrolled the board out of view does not get it back.
-      const whole = element.getBoundingClientRect().top >= 0;
+      const whole = element.getBoundingClientRect().top >= view.top;
       makeRoom(whole ? element : below);
       show(below);
       if (whole && element.getBoundingClientRect().height <= viewHeight.current) show(element);
