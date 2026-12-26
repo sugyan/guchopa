@@ -653,6 +653,35 @@ describe("a hint says nothing but the words of its host", () => {
     await walkThrough(sample, { ...sample.step, reason: { ...reason, excluded } });
   });
 
+  it("in the frame of a line whose empty cells all take the hand", async () => {
+    // Every line of the samples has a cell that cannot.
+    const { row, col, hand, fixture } = lastCell(threeHands6);
+    const { givens } = fixture.puzzle;
+    const cells = (givens[row] ?? []).flatMap((given, at) =>
+      given === hand ? [{ row, col: at }] : [],
+    );
+    const step: Step = {
+      technique: "last-place",
+      actions: [{ kind: "place", cell: { row, col }, hand }],
+      reason: { kind: "last-place", line: { row }, hand, cells, blocked: [] },
+    };
+    await walkThrough({ name: "one cell left", fixture, cells: givens, step });
+  });
+
+  it("where a what-if with three hands breaks a sign that is none for a win", async () => {
+    // That of the samples does. Nothing else of the step belongs to the other sign.
+    const sample = threeHandSampleSteps.threeWhatIfSign;
+    const { reason } = sample.step;
+    if (reason.kind !== "what-if") throw new Error(`the sample has a ${reason.kind}`);
+    const { right } = sample.fixture.puzzle.signs;
+    const [edge] = right.flatMap((signs, row) =>
+      signs.flatMap((sign, col) => (sign === "same" ? [{ row, col, dir: "right" as const }] : [])),
+    );
+    if (edge === undefined) throw new Error("the puzzle has no = sign in a row");
+    const contradiction = { kind: "rule", violation: { kind: "sign", edge } } as const;
+    await walkThrough(sample, { ...sample.step, reason: { ...reason, contradiction } });
+  });
+
   it("while the engine works on it, and when it finds none", async () => {
     let answer: (hint: Hint) => void = () => undefined;
     const engine = answering(
