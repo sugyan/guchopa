@@ -543,6 +543,24 @@ describe("the hint button", () => {
       );
     });
 
+    it("keeps the room that it leaves in such a dialog, and the board where that puts it", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const page = layOut(container, HEIGHTS, 100, { box: WINDOW });
+      container.style.position = "fixed";
+      container.style.overflowY = "hidden";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      await user.click(button("Hint"));
+      await panel();
+      const place = page.scrolled();
+      expect(place).toBe(STAGE + PANEL + 360 + 8 - WINDOW);
+      for (let frame = 1; frame <= 6; frame += 1) {
+        if (frame > 1) await user.click(button("Next"));
+        else fireEvent(window, new Event("resize"));
+        expect(page.end.style.marginBlockEnd).toBe("92px");
+        expect(page.scrolled()).toBe(place);
+      }
+    });
+
     it("leaves the panel of such a dialog as it is where its buttons stay in the window", async () => {
       // A dialog in the middle of the window goes up by half of what the panel grows. In one that
       // hangs from its top, the longest frame puts the edge of the panel out, and no more than that.
