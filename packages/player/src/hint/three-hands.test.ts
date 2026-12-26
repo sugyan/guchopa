@@ -112,9 +112,10 @@ function listening(): { messages: Messages; told: HintExclusion[] } {
       told.push(parts);
       return `#${told.length} ${plain.excluded(parts)}`;
     },
-    excludedLead: (parts: HintExclusion) => {
+    excludedAlong: (parts: HintExclusion) => {
       told.push(parts);
-      return `#${told.length} ${plain.excludedLead(parts)}`;
+      const [lead, ...others] = plain.excludedAlong(parts);
+      return [`#${told.length} ${String(lead)}`, ...others];
     },
   };
   return { messages: { ...defaultMessages, hints: { ...hints, threeHands } }, told };

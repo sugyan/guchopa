@@ -532,10 +532,40 @@ const symbols: SymbolSet = {
 
 `PuzzleApp` and the [building blocks](#building-blocks) with a text take the same two. A host may
 change them at any time: the game goes on, and an open hint stays at its frame and is told in the
-new words. Both may also be written in place, as new objects at every render of the host: an open
-hint goes by what they say, and nothing happens to it while that stays the same. The components do
-not mark their texts with a language, so the host sets the attribute `lang` on the page or on an
-element around them.
+new words, for which the page makes room as it does when a hint opens. A reader who has scrolled
+away from the hint, on the page or in an element that scrolls by itself, stays there. Both may also
+be written in place, as new objects at every render of the host: an open hint goes by what they say,
+and nothing happens to it while that stays the same. The components do not mark their texts with a
+language, so the host sets the attribute `lang` on the page or on an element around them.
+
+Every text on the page comes from these two, also the names that only assistive technology reads. A
+number that stands alone is written with the digits 0 to 9: that of a cell along a marked line, the
+count of a hand in a list of ways and those of the rules. The keys go by the letter that is typed
+and are the same in every language; the texts that describe them are a part of the messages.
+
+`Messages` is complete, and TypeScript names what a full set of a host lacks after an update of the
+package. A set from before these members existed has to add them:
+
+| Member                           | What it is                                                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sentenceGap`                    | What stands between two texts of whole sentences in one paragraph: a space, or an empty text in a language without spaces, such as Japanese.                                         |
+| `help.mark`                      | The sign on the button that opens the rules, `?`.                                                                                                                                    |
+| `app.summarySeed`                | The seed with its word, in the line under the player of `PuzzleApp`: a function of the digits, which a person can select as a whole where the text has them.                         |
+| `app.summarySeparator`           | What stands between two items of that line, `·`.                                                                                                                                     |
+| `hints.threeHands.excludedAlong` | Why a hand is out in a cell, where the reason follows two or more signs: a function that returns paragraphs and lists. It replaces `excludedLead`, `excludedLink` and `excludedEnd`. |
+
+To see what a translation still leaves in English, let it build on marked texts for a moment:
+
+```tsx
+import { markedMessages, markedSymbols, unmarkedTexts } from "guchopa-player/testing";
+
+const english = markedMessages(defaultMessages); // "⟦Undo⟧" where the default says "Undo"
+```
+
+With `english` in the place of `defaultMessages` in the set above, every text that shows between the
+marks is one that the set lacks. `unmarkedTexts` looks from the other side: it lists what an element
+of the page shows or says without a mark, each with its place. For a player with `english` itself
+and `markedSymbols(handSymbols)` the list is empty.
 
 ### Theming
 
@@ -691,9 +721,10 @@ the other one.
 `hints.threeHands` holds what only the hints of the three-hand game say. The reason why a hand is out
 in a cell is one text, `excluded`, which is given a `HintExclusion`: the cells and the hand, a
 `HintLink` for every sign that is followed and the `HintBar` that stops the hand at the end. Where
-two and more signs are followed, the frame lists the links one by one, with `excludedLead` before
-and `excludedEnd` after them. `about` says what the frame is talking about, a cell, a hand or a
-line, so that a text need not repeat it.
+two and more signs are followed, `excludedAlong` is given the same and returns what the frame shows
+from the top to the bottom, a text for a paragraph and a list of texts for a list, so a translation
+can put the links where its language has them. `about` says what the frame is talking about, a cell,
+a hand or a line, so that a text need not repeat it.
 
 `guchopa-player/testing` has support for tests and demos:
 
@@ -740,7 +771,13 @@ line, so that a text need not repeat it.
 - `deductionsOf`, which splits the chain of a what-if into its deductions, with the type
   `Deduction`, and `chainLength`, the length of a what-if as the solver counts it: its deductions,
   and one more for a contradiction that has to be worked out;
-- `parsePuzzle` and `parseSolution`, which read the text format of the project.
+- `parsePuzzle` and `parseSolution`, which read the text format of the project;
+- `markedMessages` and `markedSymbols`, which put marks around every text of a set of messages and
+  around the names of the hands, and `unmarkedTexts`, which lists what an element shows or says
+  without them. The tests of the package bring the player and the app into their states and hold
+  them to an empty list there; they do not try every combination of the properties, nor `Board`,
+  `HintPanel` and `HowToPlay` on their own. A host can use the three for a set of its own, as
+  [Languages](#languages) describes.
 
 ## Development
 

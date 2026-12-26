@@ -324,7 +324,7 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
     }
   }
 
-  /** The text of an exclusion: one sentence or two, or for a longer way its links as a list. */
+  /** The text of an exclusion: one sentence or two, or for a longer way what goes into a list as well. */
   function toldAs(
     { item, links, bar }: Certificate,
     about: HintExclusion["about"],
@@ -338,11 +338,9 @@ function frameBuilders({ puzzle, cells: boardCells, symbols, messages }: HintCon
       bar,
     };
     if (links.length < 2) return [text(threeHands.excluded(parts))];
-    return [
-      text(threeHands.excludedLead(parts)),
-      { kind: "list", items: links.map((link) => threeHands.excludedLink(link)) },
-      text(threeHands.excludedEnd(bar)),
-    ];
+    return threeHands
+      .excludedAlong(parts)
+      .map((item) => (typeof item === "string" ? text(item) : { kind: "list", items: [...item] }));
   }
 
   /** Whether an exclusion looks at the cell alone and through no sign. */

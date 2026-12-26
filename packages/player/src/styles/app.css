@@ -52,8 +52,9 @@
     list-style: none;
   }
 
+  /* What stands between two items is a text of the host, which comes with the second one. */
   .guchopa-player .guchopa-app-summary li + li::before {
-    content: "·";
+    content: attr(data-separator);
     margin-inline-end: 0.5rem;
   }
 
@@ -72,7 +73,7 @@
     }
 
     .guchopa-player .guchopa-app-summary li:last-child::before {
-      content: "·";
+      content: attr(data-separator);
     }
   }
 

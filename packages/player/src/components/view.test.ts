@@ -9,12 +9,18 @@ function box(parent: Element, style: string): HTMLElement {
   return element;
 }
 
-/** Nothing is laid out here: how much an element shows of how much content is given by hand. */
-function measures(element: Element, clientHeight: number, scrollHeight: number) {
+/**
+ * Nothing is laid out here: how much an element shows of how much content, and
+ * where in the window it begins, is given by hand.
+ */
+function measures(element: Element, clientHeight: number, scrollHeight: number, top = 0) {
   Object.defineProperties(element, {
     clientHeight: { configurable: true, value: clientHeight },
     scrollHeight: { configurable: true, value: scrollHeight },
   });
+  vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, top, 328, clientHeight),
+  );
 }
 
 const { documentElement: page, body } = document;
@@ -38,8 +44,8 @@ function placedIn(element: Element, parent: Element | null) {
 }
 
 describe("the view of an element", () => {
-  /** The view of something that shows so many pixels, all of them free. */
-  const whole = (height: number) => ({ height, free: height });
+  /** The view of something that shows so many pixels from the top of the window on, all of them free. */
+  const whole = (height: number) => ({ height, free: height, top: 0, bottom: height });
 
   it("is the window where nothing around it scrolls", () => {
     window.innerHeight = 740;
@@ -69,6 +75,20 @@ describe("the view of an element", () => {
     const outer = box(body, "overflow-y: auto");
     measures(outer, 1000, 1200);
     expect(viewOf(box(outer, ""))).toEqual(whole(740));
+  });
+
+  it("begins and ends where the box does, but not outside of the window", () => {
+    window.innerHeight = 740;
+    const outer = box(body, "overflow-y: auto");
+    const inner = box(outer, "");
+    for (const [begins, top, bottom] of [
+      [120, 120, 620],
+      [-60, 0, 440],
+      [400, 400, 740],
+    ] as const) {
+      measures(outer, 500, 1200, begins);
+      expect(viewOf(inner)).toEqual({ height: 500, free: 500, top, bottom });
+    }
   });
 
   it("is that of a box beyond the shadow tree in which the element stands", () => {
@@ -138,13 +158,13 @@ describe("the view of an element", () => {
         : original(element),
     );
     measures(outer, 600, 1200);
-    expect(viewOf(box(outer, ""))).toEqual({ height: 600, free: 600 - 56 - 60 });
+    expect(viewOf(box(outer, ""))).toEqual({ ...whole(600), free: 600 - 56 - 60 });
   });
 
   it("does not take half of the view for a bar", () => {
     window.innerHeight = 740;
     page.style.setProperty("scroll-padding-top", "40%");
-    expect(viewOf(box(body, ""))).toEqual({ height: 740, free: 444 });
+    expect(viewOf(box(body, ""))).toEqual({ ...whole(740), free: 444 });
     page.style.setProperty("scroll-padding-top", "50%");
     expect(viewOf(box(body, ""))).toEqual(whole(740));
   });

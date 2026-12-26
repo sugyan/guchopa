@@ -547,6 +547,30 @@ describe("generating", () => {
     ).toEqual(["6 × 6", "Mixed", "Easy", "Seed 123456789"]);
   });
 
+  it("puts the seed where the text of the host has it, to be selected as a whole", async () => {
+    const seedIn = async (summarySeed: (seed: string) => string) => {
+      const messages = {
+        ...defaultMessages,
+        app: { ...defaultMessages.app, summarySeed, summarySeparator: "/" },
+      };
+      const initialRequest: GenerateRequest = { rules: { hands: 2 }, size: 6, seed: "12" };
+      const { unmount } = setup({ initialRequest, messages });
+      await screen.findByRole("grid");
+      const items = screen.getByRole("list", { name: "This puzzle" }).querySelectorAll("li");
+      const between = Array.from(items, (item) => item.getAttribute("data-separator"));
+      expect(between).toEqual([null, "/", "/", "/"]);
+      const last = items[items.length - 1];
+      const seen = [last?.textContent, last?.querySelector(".guchopa-app-seed")?.textContent];
+      unmount();
+      return seen;
+    };
+    expect(await seedIn((seed) => `Seed ${seed}`)).toEqual(["Seed 12", "12"]);
+    expect(await seedIn((seed) => `seed:${seed}`)).toEqual(["seed:12", "12"]);
+    expect(await seedIn((seed) => `${seed}, the seed`)).toEqual(["12, the seed", "12"]);
+    // A text that has the seed in another form is shown as it is.
+    expect(await seedIn(() => "one and two")).toEqual(["one and two", undefined]);
+  });
+
   it("names the three-hand game under the player and to assistive technology", async () => {
     const { container, user } = setup({ engine: engineWith({}, "7") });
     await form();

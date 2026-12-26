@@ -161,10 +161,13 @@ export interface ThreeHandHintMessages {
 
   /** Why one hand is out in one cell, in one text; for no link or one. */
   excluded(parts: HintExclusion): string;
-  /** The same for two and more links: what is tried. The links follow as a list, and then the end. */
-  excludedLead(parts: HintExclusion): string;
-  excludedLink(link: HintLink): string;
-  excludedEnd(bar: HintBar): string;
+  /**
+   * The same for two and more links, which are easier to follow one below the
+   * other: what the frame shows, from the top to the bottom. A text is a
+   * paragraph, and a list of texts has an item for each. All of them together
+   * can be one sentence, in the order that its language asks for.
+   */
+  excludedAlong(parts: HintExclusion): readonly (string | readonly string[])[];
   /** Follows an exclusion that rules out further hands of the line on its way. */
   excludedToo(parts: { line: Line; items: readonly { cell: Cell; hand: string }[] }): string;
 
@@ -523,6 +526,11 @@ export interface HandWin {
 export interface HelpMessages {
   /** The title of the dialog and the name of the button that opens it. */
   title: string;
+  /**
+   * What the button of the player that opens the dialog shows: one character
+   * in a ring. Assistive technology reads `title` in its place.
+   */
+  mark: string;
   /** The button that closes the dialog. */
   close: string;
   /** What the player has to do. */
@@ -670,6 +678,14 @@ export interface AppMessages {
     style: Style;
     difficulty: string | null;
   }): string[];
+  /**
+   * The last item of that line: the seed, with what says that it is one. The
+   * digits can be selected as a whole wherever they stand in the text, as long
+   * as they are there as they were given.
+   */
+  summarySeed(seed: string): string;
+  /** Stands between two items of that line, unless the line breaks there. */
+  summarySeparator: string;
 }
 
 /**
@@ -855,6 +871,18 @@ function across({ side, relation, hand }: HintLink): string {
   }
 }
 
+/** The same as a clause in a list of them, which names the cell by its row and column. */
+function followed({ cell, relation, before, hand }: HintLink): string {
+  switch (relation) {
+    case "same":
+      return `${place(cell)} would be ${hand} as well (=\u00a0sign),`;
+    case "beats":
+      return `${place(cell)} would be ${hand}, to beat ${before},`;
+    case "loses":
+      return `${place(cell)} would be ${hand}, to lose to ${before},`;
+  }
+}
+
 /**
  * Why a cell cannot hold a hand, as a clause that begins in lower case. The
  * cell is the one that the sentence is about, or, `along` the signs, the one
@@ -963,22 +991,15 @@ const threeHands: ThreeHandHintMessages = {
       `${barred(bar, false, about.kind !== "both")}.`
     );
   },
-  excludedLead: (parts) => {
+  excludedAlong: (parts) => {
     const supposition =
       parts.about.kind === "both" ? "Suppose it were" : `Suppose it were ${parts.hand} there`;
-    return `${ruledOutTitle(parts)}. ${supposition}, and follow the signs:`;
+    return [
+      `${ruledOutTitle(parts)}. ${supposition}, and follow the signs:`,
+      parts.links.map(followed),
+      `but ${barred(parts.bar, true)}.`,
+    ];
   },
-  excludedLink: ({ cell, relation, before, hand }) => {
-    switch (relation) {
-      case "same":
-        return `${place(cell)} would be ${hand} as well (=\u00a0sign),`;
-      case "beats":
-        return `${place(cell)} would be ${hand}, to beat ${before},`;
-      case "loses":
-        return `${place(cell)} would be ${hand}, to lose to ${before},`;
-    }
-  },
-  excludedEnd: (bar) => `but ${barred(bar, true)}.`,
   excludedToo: ({ line, items }) => {
     const parts = items.map(({ cell, hand }) => `${hand} for ${cellsIn(line, [cell])}`);
     return `That also rules out ${listedApart(parts)}.`;
@@ -1416,6 +1437,7 @@ const HAND_KEYS = ["R", "P", "S"] as const;
 
 const help: HelpMessages = {
   title: "How to play",
+  mark: "?",
   close: "Got it",
   goal: (hands) =>
     `Fill every cell with ${alternatives(hands)}. Every puzzle has exactly one solution, ` +
@@ -1531,6 +1553,8 @@ const app: AppMessages = {
   failed: "The puzzle could not be generated. Try again.",
   summaryLabel: "This puzzle",
   summary: settingNames,
+  summarySeed: (seed) => `Seed ${seed}`,
+  summarySeparator: "·",
 };
 
 const palette: PaletteMessages = {
