@@ -679,16 +679,33 @@ describe("hint texts of the three-hand game", () => {
         "(=\u00a0sign). But row 2, column 4 would be rock as well (=\u00a0sign), and with the cell in column 5 of row 2 " +
         "that would be three in a row.",
     );
-    expect(threeHands.excludedLink({ ...links[0], relation: "same" })).toBe(
-      "row 2, column 3 would be scissors as well (=\u00a0sign),",
-    );
-    const bar = { kind: "noted", hand: "rock" } as const;
-    expect(threeHands.excludedLead({ ...near, bar })).toBe(
+  });
+
+  it("follows several signs in a list between two paragraphs", () => {
+    const along = {
+      ...near,
+      links: [
+        { cell: at(1, 2), side: "below", relation: "loses", before: "rock", hand: "scissors" },
+        { cell: at(1, 3), side: "right", relation: "same", before: "scissors", hand: "scissors" },
+        { cell: at(2, 3), side: "below", relation: "beats", before: "scissors", hand: "rock" },
+      ],
+      bar: { kind: "noted", hand: "rock" },
+    } as const;
+    const way = [
+      "row 2, column 3 would be scissors, to lose to rock,",
+      "row 2, column 4 would be scissors as well (=\u00a0sign),",
+      "row 3, column 4 would be rock, to beat scissors,",
+    ];
+    expect(threeHands.excludedAlong(along)).toEqual([
       "Not in column 3. Suppose it were rock there, and follow the signs:",
-    );
-    expect(threeHands.excludedLead({ ...near, about: { kind: "both", line: row }, bar })).toBe(
+      way,
+      "but rock has been struck out there before.",
+    ]);
+    expect(threeHands.excludedAlong({ ...along, about: { kind: "both", line: row } })).toEqual([
       "The cell in column 3 cannot be rock. Suppose it were, and follow the signs:",
-    );
+      way,
+      "but rock has been struck out there before.",
+    ]);
   });
 
   it("says what a way brings, too much or too little", () => {

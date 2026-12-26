@@ -691,9 +691,10 @@ the other one.
 `hints.threeHands` holds what only the hints of the three-hand game say. The reason why a hand is out
 in a cell is one text, `excluded`, which is given a `HintExclusion`: the cells and the hand, a
 `HintLink` for every sign that is followed and the `HintBar` that stops the hand at the end. Where
-two and more signs are followed, the frame lists the links one by one, with `excludedLead` before
-and `excludedEnd` after them. `about` says what the frame is talking about, a cell, a hand or a
-line, so that a text need not repeat it.
+two and more signs are followed, `excludedAlong` is given the same and returns what the frame shows
+from the top to the bottom, a text for a paragraph and a list of texts for a list, so a translation
+can put the links where its language has them. `about` says what the frame is talking about, a cell,
+a hand or a line, so that a text need not repeat it.
 
 `guchopa-player/testing` has support for tests and demos:
 
