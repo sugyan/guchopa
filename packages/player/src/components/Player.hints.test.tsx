@@ -771,7 +771,13 @@ describe("the hint button", () => {
       /** Opens the hint in the default words. `tell` renders the player again in others. */
       function open(
         rest: number,
-        layout: { box?: number; from?: number; behind?: number; hangs?: boolean } = {},
+        layout: {
+          box?: number;
+          from?: number;
+          behind?: number;
+          hangs?: boolean;
+          scale?: number;
+        } = {},
       ) {
         const sample = sampleSteps.whatIfTriple;
         const posed = { ...sample.fixture, puzzle: samplePuzzle(sample) };
@@ -828,6 +834,25 @@ describe("the hint button", () => {
         tell(longer);
         expect(room()).toBe(`${WINDOW - 8 - STAGE - PANEL}px`);
       });
+
+      // A host can draw such a dialog smaller or larger than it is laid out. The longest frame of
+      // the first words ends in the window at 0.9 and 28 pixels below it at 1.1; that of the longer
+      // words ends below it at both, by 5 and by 155 pixels of the layout.
+      for (const [scale, first, then] of [
+        [0.9, WINDOW - 16 - PANEL, 346],
+        [1.1, 196, 196],
+      ] as const) {
+        it(`keeps them in such a dialog that is drawn at a scale of ${scale}`, async () => {
+          const { user, container, room, tell } = open(160, { behind: 2000, hangs: true, scale });
+          container.style.position = "fixed";
+          Object.defineProperty(container, "offsetParent", { value: null });
+          await user.click(button("Hint"));
+          await panel();
+          expect(room()).toBe(`${first}px`);
+          tell(longer);
+          expect(room()).toBe(`${then}px`);
+        });
+      }
 
       it("measures and moves nothing while they say the same", async () => {
         const { user, page, tell } = open(1500);
