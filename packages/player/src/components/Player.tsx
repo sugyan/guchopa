@@ -376,6 +376,11 @@ function Game({
     selected.current = state.selected;
   });
   const hintOpen = hint !== null;
+  const tellHint = hint?.tell;
+  /** The open hint in the words of the host: the same list for as long as it says the same. */
+  const frames = useSame(
+    useMemo(() => tellHint?.(messages, symbols) ?? null, [tellHint, messages, symbols]),
+  );
   useEffect(() => {
     if (hintOpen) {
       // The hint takes the focus when the player has it or nothing else does.
@@ -403,6 +408,8 @@ function Game({
   // An open hint may be as high as the view leaves beside what lies above it,
   // so that the board it talks about stays in view with it.
   const viewHeight = useRef(NaN);
+  /** Makes room for the open hint once more, when its words are others; `null` while none is open. */
+  const makeRoomAnew = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const element = stage.current;
     const end = outcome.current;
@@ -482,28 +489,32 @@ function Game({
       const room = Math.floor(longest - placeInStage() - over - STAGE_MARGIN);
       element.style.setProperty("--guchopa-hint-room", `${Math.max(room, HINT_MIN_ROOM)}px`);
     };
-    // A host can have a transition on every property, even with `!important`.
-    // What is set here would then not be there yet when it is looked at, and
-    // the panel would get lower for a moment, in which the page falls back.
-    const parts = [element, below, end];
-    for (const { style } of parts) {
-      style.setProperty("transition-property", "opacity, transform", "important");
-    }
-    // The panel grows with the longer frames of the hint. The page goes to
-    // where the longest one is in view now, so that the board does not move
-    // while the hint is read. Where the page ends too early for that before
-    // the panel has grown, it gets what it lacks under the controls.
-    const reached = measureLong();
-    const growth = reached - element.getBoundingClientRect().height;
-    if (growth > 0) {
-      element.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
-      showWithRoom(element, growth, leave);
-      element.style.removeProperty("scroll-margin-block-end");
-    }
-    keepInWindow(reached);
-    // The browser has laid out all of this by now, so nothing is left that a
-    // transition could start with.
-    for (const { style } of parts) style.removeProperty("transition-property");
+    /** Makes room for the longest frame, and shows a part of the stage together with it. */
+    const makeRoom = (shown: HTMLElement) => {
+      // A host can have a transition on every property, even with `!important`.
+      // What is set here would then not be there yet when it is looked at, and
+      // the panel would get lower for a moment, in which the page falls back.
+      const parts = [element, below, end];
+      for (const { style } of parts) {
+        style.setProperty("transition-property", "opacity, transform", "important");
+      }
+      // The panel grows with the longer frames of the hint. The page goes to
+      // where the longest one is in view now, so that the board does not move
+      // while the hint is read. Where the page ends too early for that before
+      // the panel has grown, it gets what it lacks under the controls.
+      const reached = measureLong();
+      const growth = reached - element.getBoundingClientRect().height;
+      if (growth > 0) {
+        shown.style.setProperty("scroll-margin-block-end", `${growth + STAGE_MARGIN}px`);
+        showWithRoom(shown, growth, leave);
+        shown.style.removeProperty("scroll-margin-block-end");
+      }
+      keepInWindow(reached);
+      // The browser has laid out all of this by now, so nothing is left that a
+      // transition could start with.
+      for (const { style } of parts) style.removeProperty("transition-property");
+    };
+    makeRoom(element);
     // The page is where the reader has scrolled it by now. A list that starts at its end moves
     // when it gets longer, and does not come back when that is taken away again.
     const measureAgain = () => {
@@ -512,13 +523,38 @@ function Game({
       });
     };
     window.addEventListener("resize", measureAgain);
+    makeRoomAnew.current = () => {
+      const { top, bottom } = below.getBoundingClientRect();
+      // Whoever has scrolled away from the hint, perhaps to where the host
+      // changes its words, stays there.
+      if (bottom <= 0 || top >= window.innerHeight) {
+        measureAgain();
+        return;
+      }
+      // A reader who has scrolled the board out of view does not get it back.
+      const whole = element.getBoundingClientRect().top >= 0;
+      makeRoom(whole ? element : below);
+      show(below);
+      if (whole && element.getBoundingClientRect().height <= viewHeight.current) show(element);
+    };
     return () => {
+      makeRoomAnew.current = null;
       window.removeEventListener("resize", measureAgain);
       element.style.removeProperty("--guchopa-hint-view");
       element.style.removeProperty("--guchopa-hint-room");
       end.style.removeProperty("margin-block-end");
     };
   }, [hintOpen]);
+
+  // A host that changes its words tells an open hint anew, and in another
+  // language it can be longer. The panel has measured its frames once more by
+  // now. As long as the words say the same, nothing is measured or moved here.
+  const roomIsFor = useRef(frames);
+  useLayoutEffect(() => {
+    const before = roomIsFor.current;
+    roomIsFor.current = frames;
+    if (before !== null && frames !== null && before !== frames) makeRoomAnew.current?.();
+  }, [frames]);
 
   // The panel has scrolled itself into view. Where the board fits into the
   // view together with it, the page shows both.
@@ -815,10 +851,6 @@ function Game({
   };
 
   const hands = handsInPlay(state.puzzle.rules).map((hand) => symbols.hands[hand].label);
-  const tellHint = hint?.tell;
-  const frames = useSame(
-    useMemo(() => tellHint?.(messages, symbols) ?? null, [tellHint, messages, symbols]),
-  );
   const frame = frames?.[hint?.index ?? 0];
 
   return (

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deductionsOf } from "../engine/deductions.js";
 import { createEngineError } from "../engine/errors.js";
 import type { Board, Engine, Hint, Puzzle, Step } from "../engine/types.js";
-import { defaultMessages } from "../messages.js";
+import { defaultMessages, type Messages } from "../messages.js";
 import { createGame, gameReducer } from "../state/reducer.js";
 import { createFixtureEngine } from "../testing/fixture-engine.js";
 import { fixtures, type Fixture } from "../testing/fixtures.js";
@@ -380,6 +380,9 @@ describe("the hint button", () => {
       vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
         () => new DOMRect(0, stageTop(), 328, PANEL + panelHeight()),
       );
+      vi.spyOn(hint, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, stageTop() + PANEL, 328, panelHeight()),
+      );
       if (box !== undefined) container.style.overflowY = "auto";
       Object.defineProperties(scroller, {
         clientHeight: { configurable: true, get: () => shown },
@@ -399,9 +402,12 @@ describe("the hint button", () => {
       };
       vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
         // Nothing scrolls what has a fixed place.
-        if (this !== stage || behind !== undefined) return;
-        const margin = pixels(stage.style.scrollMarginBlockEnd) || 8;
-        const { bottom } = stage.getBoundingClientRect();
+        const shownPart = [stage, hint].find((part) => part === this);
+        if (shownPart === undefined || behind !== undefined) return;
+        // The style sheet gives the stage a margin and the panel none.
+        const own = shownPart === stage ? 8 : 0;
+        const margin = pixels(shownPart.style.scrollMarginBlockEnd) || own;
+        const { bottom } = shownPart.getBoundingClientRect();
         scrollTo(place() + Math.max(0, bottom + margin - shown));
       });
       return { scrolled: place, scrollTo, stage, end };
@@ -568,6 +574,120 @@ describe("the hint button", () => {
         restore();
         vi.restoreAllMocks();
       }
+    });
+
+    describe("when the host changes its words", () => {
+      const { hints } = defaultMessages;
+      /** The words of a host whose language takes more room for the same hint. */
+      const longer: Messages = {
+        ...defaultMessages,
+        hints: {
+          ...hints,
+          technique: {
+            ...hints.technique,
+            "what-if-short": { name: "What if? At length", description: "" },
+          },
+          contradictionTitle: "Contradiction, at length",
+        },
+      };
+      const heights = {
+        ...HEIGHTS,
+        "Then… (1 of 2)": 210,
+        Contradiction: 230,
+        "What if? At length": 200,
+        "Contradiction, at length": 360,
+      };
+
+      /** Opens the hint in the default words. `tell` renders the player again in others. */
+      function open(rest: number, layout: { behind?: number; hangs?: boolean } = {}) {
+        const sample = sampleSteps.whatIfTriple;
+        const posed = { ...sample.fixture, puzzle: samplePuzzle(sample) };
+        const engine = createFixtureEngine({ steps: [sample] });
+        const { user, container, rerender } = setup(posed, { engine });
+        const page = layOut(container, heights, rest, layout);
+        const next = () => user.click(within(container).getByRole("button", { name: "Next" }));
+        const room = () => page.stage.style.getPropertyValue("--guchopa-hint-room");
+        const tell = (messages: Messages) => {
+          const { puzzle, solution } = posed;
+          rerender(<Player {...{ puzzle, solution, engine, messages }} />);
+        };
+        return { user, container, page, next, room, tell };
+      }
+
+      /** Where the page has to be for a frame of such a height to be in view. */
+      const placeFor = (height: number) => STAGE + PANEL + height + 8 - WINDOW;
+
+      for (const frame of [1, 6]) {
+        it(`makes room once more for its longest frame, at frame ${frame}`, async () => {
+          const { user, page, next, tell } = open(220);
+          await user.click(button("Hint"));
+          await panel();
+          expect(page.scrolled()).toBe(Math.max(0, placeFor(230)));
+          for (let read = 1; read < frame; read += 1) await next();
+          tell(longer);
+          // As if the hint had been opened in these words: the board stays while they are read.
+          expect(page.scrolled()).toBe(placeFor(360));
+          for (let read = frame; read < 6; read += 1) {
+            await next();
+            expect(page.scrolled()).toBe(placeFor(360));
+          }
+          await user.click(button("Back"));
+          await user.click(button("Back"));
+          expect(page.scrolled()).toBe(placeFor(360));
+          await user.click(button("Close"));
+          expect(page.end.style.marginBlockEnd).toBe("");
+          expect(page.stage.getAttribute("style") ?? "").toBe("");
+        });
+      }
+
+      it("keeps the buttons of the longer hint in a dialog that does not scroll", async () => {
+        const { user, container, page, room, tell } = open(160, {
+          behind: 2000,
+          hangs: true,
+        });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        expect(page.stage.getBoundingClientRect().bottom).toBeLessThanOrEqual(WINDOW);
+        // The longest frame of the first words ends in the window: the panel has all of its room.
+        expect(room()).toBe(`${WINDOW - 16 - PANEL}px`);
+        tell(longer);
+        expect(room()).toBe(`${WINDOW - 8 - STAGE - PANEL}px`);
+      });
+
+      it("measures and moves nothing while they say the same", async () => {
+        const { user, page, tell } = open(1500);
+        await user.click(button("Hint"));
+        await panel();
+        page.scrollTo(500);
+        page.stage.style.setProperty("--guchopa-hint-room", "123px");
+        const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+        scroll.mockClear();
+        const before = page.stage.getAttribute("style");
+        tell({ ...defaultMessages, hints: { ...hints, technique: { ...hints.technique } } });
+        tell({ ...defaultMessages, newPuzzle: "Another one" });
+        expect(page.stage.getAttribute("style")).toBe(before);
+        expect(page.end.style.marginBlockEnd).toBe("");
+        expect(page.scrolled()).toBe(500);
+        expect(scroll).not.toHaveBeenCalled();
+      });
+
+      it("leaves the page to a reader who has scrolled away from the hint or from the board", async () => {
+        const { user, page, room, tell } = open(1500);
+        await user.click(button("Hint"));
+        await panel();
+        // The panel is in view and the board is not.
+        page.scrollTo(400);
+        tell(longer);
+        expect(page.scrolled()).toBe(400);
+        // Nothing of the stage is in view. The panel still learns what room it has.
+        page.scrollTo(900);
+        page.stage.style.setProperty("--guchopa-hint-room", "123px");
+        tell(defaultMessages);
+        expect(page.scrolled()).toBe(900);
+        expect(room()).toBe(`${WINDOW - 16 - PANEL}px`);
+      });
     });
 
     it("stays where it is for a hint that fits, whole", async () => {
