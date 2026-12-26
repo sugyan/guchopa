@@ -243,15 +243,17 @@ describe("showing an element that the page may end too early for", () => {
       scrolled = stops > 0 ? stops * Math.floor(place / stops) : place;
     });
     Object.assign(scroller, { scrollTo });
-    vi.spyOn(element, "scrollIntoView").mockImplementation(() => {
+    const showElement = () => {
       scrolled = goal - origin();
       top();
-    });
+    };
+    vi.spyOn(element, "scrollIntoView").mockImplementation(showElement);
     const rooms: number[] = [];
     return {
       element,
       scroller,
       scrollTo,
+      showElement,
       rooms,
       leave: (pixels: number) => {
         if (along) scrolled += pixels - room;
@@ -272,16 +274,16 @@ describe("showing an element that the page may end too early for", () => {
       configurable: true,
       value: page.scroller,
     });
-    const showInBox = vi.mocked(box.element.scrollIntoView).getMockImplementation();
-    const scroll = vi.spyOn(box.element, "scrollIntoView").mockImplementation(() => {
-      showInBox?.call(box.element);
-      page.element.scrollIntoView();
-    });
+    const showInBoth = () => {
+      box.showElement();
+      page.showElement();
+    };
+    const scroll = vi.spyOn(box.element, "scrollIntoView").mockImplementation(showInBoth);
     const leave = (room: number) => {
       box.leave(room);
       page.leave(room);
     };
-    return { scroll, leave };
+    return { scroll, showInBoth, leave };
   }
 
   it("takes no room where the content is long enough without it", () => {
@@ -424,9 +426,8 @@ describe("showing an element that the page may end too early for", () => {
   it("goes back everywhere when the browser follows what the room pushes down", () => {
     const box = content(1000, { goal: 60 });
     const page = content(1000, { goal: 120, along: true });
-    const { scroll, leave } = inWindow(box, page);
+    const { scroll, showInBoth, leave } = inWindow(box, page);
     // The element is in view after the first step already, so the second one does not scroll.
-    const showInBoth = scroll.getMockImplementation() ?? (() => undefined);
     scroll.mockImplementation(() => undefined).mockImplementationOnce(showInBoth);
     showWithRoom(box.element, 200, leave);
     expect(box.at()).toBe(60);
