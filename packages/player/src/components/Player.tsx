@@ -53,7 +53,16 @@ import { keyCommand } from "./keyboard.js";
 import { Palette } from "./Palette.js";
 import { classNames, Root, type Theme } from "./root.js";
 import { showAtHeight } from "./sideways.js";
-import { focusInView, inReach, keepPlace, show, showWithRoom, viewOf, type View } from "./view.js";
+import {
+  focusInView,
+  inReach,
+  keepPlace,
+  scaleOf,
+  show,
+  showWithRoom,
+  viewOf,
+  type View,
+} from "./view.js";
 
 /**
  * When the board shows rule violations: `live` marks them while the player
@@ -441,19 +450,22 @@ function Game({
      * such as a dialog that hangs from the top. Where the longest frame, which
      * reaches so far down the stage, would push the buttons out of the window
      * there, the panel gets lower, but not lower than the least of a hint.
+     * All of this is measured in the pixels of the layout.
      */
     const keepInWindow = (reached: number) => {
       // Where room was left, the player itself has scrolled the box.
       if (inReach(below, 0) || end.style.marginBlockEnd !== "") return;
       // So it does where a box hides what is too much: only what is out after that is out of reach.
       show(element);
-      const { height } = element.getBoundingClientRect();
+      const scale = scaleOf(element);
+      const height = element.getBoundingClientRect().height / scale;
       const longest = Math.max(height, reached);
       // Room under the controls moves the box as the panel does: one in the middle of the window
       // goes up by half of it.
       leave(longest - height);
-      const over = element.getBoundingClientRect().top + longest - window.innerHeight;
+      const { top } = element.getBoundingClientRect();
       leave(0);
+      const over = longest - (window.innerHeight - top) / scale;
       // The edge of the panel under the buttons may be out: the text keeps its room for that.
       const edge = Number.parseFloat(getComputedStyle(below).paddingBottom) || 0;
       if (!(over > edge)) return;

@@ -115,6 +115,19 @@ export function inReach(element: Element, height: number): boolean {
   return true;
 }
 
+/**
+ * How many pixels of the window a pixel of the layout takes in an element. A
+ * host can draw the player larger or smaller than it is laid out, as with a
+ * scale in the `transform` of a dialog.
+ */
+export function scaleOf(element: HTMLElement): number {
+  const drawn = element.getBoundingClientRect().height;
+  const laidOut = element.offsetHeight;
+  // The layout tells whole pixels only, so less than one between the two is no scale.
+  if (drawn === 0 || laidOut === 0 || Math.abs(drawn - laidOut) < 1) return 1;
+  return drawn / laidOut;
+}
+
 /** Where a box, or the window, is scrolled to. */
 interface Place {
   /** How much content is missing under what is in view there; below zero, how much is left. */

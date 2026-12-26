@@ -310,7 +310,7 @@ describe("the hint button", () => {
      * room, and `rest` pixels follow the stage. The window scrolls, or with `box` an element around the
      * player that shows so many pixels of it. With `behind` the player stands in the middle of a
      * dialog with a fixed place, over a page of that height, or `hangs` from the top of the window
-     * there. Returns what the page does.
+     * there, where it is drawn at a `scale` from its upper edge. Returns what the page does.
      */
     function layOut(
       container: HTMLElement,
@@ -320,7 +320,8 @@ describe("the hint button", () => {
         box,
         behind,
         hangs = false,
-      }: { box?: number | undefined; behind?: number; hangs?: boolean } = {},
+        scale = 1,
+      }: { box?: number | undefined; behind?: number; hangs?: boolean; scale?: number } = {},
     ) {
       const scroller = box === undefined ? document.documentElement : container;
       const shown = box ?? WINDOW;
@@ -357,7 +358,7 @@ describe("the hint button", () => {
       };
       const stageTop = () => {
         if (behind === undefined) return STAGE - place();
-        return STAGE + (hangs ? 0 : (WINDOW - playerHeight()) / 2);
+        return scale * STAGE + (hangs ? 0 : (WINDOW - playerHeight()) / 2);
       };
 
       window.innerHeight = WINDOW;
@@ -378,8 +379,11 @@ describe("the hint button", () => {
         });
       });
       vi.spyOn(stage, "getBoundingClientRect").mockImplementation(
-        () => new DOMRect(0, stageTop(), 328, PANEL + panelHeight()),
+        () => new DOMRect(0, stageTop(), scale * 328, scale * (PANEL + panelHeight())),
       );
+      Object.defineProperty(stage, "offsetHeight", {
+        get: () => Math.round(PANEL + panelHeight()),
+      });
       if (box !== undefined) container.style.overflowY = "auto";
       Object.defineProperties(scroller, {
         clientHeight: { configurable: true, get: () => shown },
@@ -526,6 +530,32 @@ describe("the hint button", () => {
           fireEvent(window, new Event("resize"));
           expect(room()).toBe(`${left}px`);
         }
+      });
+    }
+
+    // A host can draw such a dialog smaller or larger than it is laid out. In the window the longest
+    // frame ends at 736 and at 735 pixels then, and the one between them would end at 911.
+    for (const [scale, longest, room] of [
+      [0.9, 350, WINDOW - 16 - PANEL],
+      [1.1, 360, Math.floor(WINDOW / 1.1) - 8 - STAGE - PANEL],
+      [1.1, 200, WINDOW - 16 - PANEL],
+    ] as const) {
+      it(`takes from the panel only what is out of the window in a dialog that is drawn at ${scale} of its size, for a text of ${longest} pixels`, async () => {
+        const { user, container } = setupSample(sampleSteps.whatIfTriple);
+        const heights = Object.fromEntries(
+          Object.entries(HEIGHTS).map(([title, height]) => [title, Math.min(height, longest)]),
+        );
+        const page = layOut(container, heights, 160, { behind: 2000, hangs: true, scale });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        for (let frame = 1; frame <= 6; frame += 1) {
+          if (frame > 1) await user.click(button("Next"));
+          else fireEvent(window, new Event("resize"));
+          expect(page.stage.getBoundingClientRect().bottom).toBeLessThanOrEqual(WINDOW);
+        }
+        expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
       });
     }
 

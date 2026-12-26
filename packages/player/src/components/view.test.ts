@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusInView, inReach, keepPlace, show, showWithRoom, viewOf } from "./view.js";
+import { focusInView, inReach, keepPlace, scaleOf, show, showWithRoom, viewOf } from "./view.js";
 
 /** Adds an element with a style to another one. */
 function box(parent: Element, style: string): HTMLElement {
@@ -192,6 +192,25 @@ describe("the reach of an element", () => {
     around.style.overflowY = "hidden";
     expect(inReach(element, 500)).toBe(true);
     expect(inReach(element, 501)).toBe(false);
+  });
+});
+
+describe("the scale of an element", () => {
+  it("is what a pixel of the layout takes in the window", () => {
+    const element = box(body, "");
+    const scale = (drawn: number, laidOut: number) => {
+      vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 328, drawn));
+      Object.defineProperty(element, "offsetHeight", { configurable: true, value: laidOut });
+      return scaleOf(element);
+    };
+    expect(scale(450, 500)).toBe(0.9);
+    expect(scale(550, 500)).toBe(1.1);
+    // The layout tells whole pixels only.
+    expect(scale(500.5, 501)).toBe(1);
+    expect(scale(500.4, 500)).toBe(1);
+    // Nothing is laid out, or nothing is drawn.
+    expect(scale(500, 0)).toBe(1);
+    expect(scale(0, 500)).toBe(1);
   });
 });
 
