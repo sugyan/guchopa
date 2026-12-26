@@ -436,11 +436,13 @@ place that does not scroll, the player can only keep the panel low: where a long
 buttons of the hint out of the window, the text scrolls inside the panel instead, which never gets
 lower than a few lines of text. That also holds for a dialog that is drawn larger or smaller by a
 scale in its `transform`. The panel gives way only where that brings the buttons into the window, or
-enough of them to press one. Where even a few lines of text would leave them below the window, no
-finger reaches them, and the panel keeps the height that the window leaves under the board. This
-happens in a low window, sooner in a dialog that hangs from its top or begins far down in it than in
-one that stands in the middle. A window that is too low for the board and a few lines of text holds
-the panel to these lines in such a dialog, and in an element that cuts off what is too much.
+enough of them to press one; in a dialog that hides what is too much, which the player scrolls
+itself, it also gives way so that the board moves less while the hint is read. Where even a few
+lines of text would leave the buttons below the window, no finger reaches them, and the panel keeps
+the height that the window leaves under the board. This happens in a low window, sooner in a dialog
+that hangs from its top or begins far down in it than in one that stands in the middle. A window
+that is too low for the board and a few lines of text holds the panel to these lines in such a
+dialog, and in an element that cuts off what is too much.
 
 A column with `position: sticky` around the player has to fit into the window together with a hint, or
 to scroll by itself (`overflow-y: auto` with a `max-height`). A column that is higher goes along with
