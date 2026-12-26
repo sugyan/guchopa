@@ -217,6 +217,9 @@ const STAGE_MARGIN = 8;
 /** The least height that an open hint is held to, in CSS pixels: a few lines above the buttons. */
 const HINT_MIN_ROOM = 160;
 
+/** How much of a button is enough to press it where the window cuts off the rest, in CSS pixels. */
+const BUTTON_STRIP = 12;
+
 function start({
   puzzle,
   solution,
@@ -450,7 +453,9 @@ function Game({
      * such as a dialog that hangs from the top. Where the longest frame, which
      * reaches so far down the stage, would push the buttons out of the window
      * there, the panel gets lower, but not lower than the least of a hint.
-     * All of this is measured in the pixels of the layout.
+     * Where even that leaves the buttons out, the panel stays as it was: the
+     * reader would lose a part of the text and gain nothing. All of this is
+     * measured in the pixels of the layout.
      */
     const keepInWindow = (reached: number) => {
       // Where room was left, the player itself has scrolled the box.
@@ -458,19 +463,39 @@ function Game({
       // So it does where a box hides what is too much: only what is out after that is out of reach.
       show(element);
       const scale = scaleOf(element);
-      const height = element.getBoundingClientRect().height / scale;
-      const longest = Math.max(height, reached);
-      // Room under the controls moves the box as the panel does: one in the middle of the window
-      // goes up by half of it.
-      leave(longest - height);
-      const { top } = element.getBoundingClientRect();
-      leave(0);
-      const over = longest - (window.innerHeight - top) / scale;
+      const above = placeInStage();
+      const heightNow = () => element.getBoundingClientRect().height / scale;
+      /** How far down the stage would end below the window if it were so high. */
+      const outWith = (height: number): number => {
+        // Room under the controls moves the box as the panel does: one in the middle of the window
+        // goes up by half of it.
+        leave(height - heightNow());
+        const { top } = element.getBoundingClientRect();
+        leave(0);
+        return height - (window.innerHeight - top) / scale;
+      };
+      const longest = Math.max(heightNow(), reached);
+      let out = outWith(longest);
       // The edge of the panel under the buttons may be out: the text keeps its room for that.
       const edge = Number.parseFloat(getComputedStyle(below).paddingBottom) || 0;
-      if (!(over > edge)) return;
-      const room = Math.floor(longest - placeInStage() - over - STAGE_MARGIN);
-      element.style.setProperty("--guchopa-hint-room", `${Math.max(room, HINT_MIN_ROOM)}px`);
+      if (!(out > edge)) return;
+      // So far may the panel end below the window with a strip of its last button in there.
+      const button = below.querySelector(".guchopa-hint-actions > :last-child") ?? below;
+      const rise = below.getBoundingClientRect().bottom - button.getBoundingClientRect().top;
+      const most = rise / scale - BUTTON_STRIP;
+      const before = element.style.getPropertyValue("--guchopa-hint-room");
+      let room = longest - above;
+      // A box in the middle of the window comes down by half of what the panel gives up, so once may
+      // not be enough.
+      do {
+        room = Math.max(Math.floor(room - out - STAGE_MARGIN), HINT_MIN_ROOM);
+        element.style.setProperty("--guchopa-hint-room", `${room}px`);
+        out = outWith(above + room);
+      } while (out > most && room > HINT_MIN_ROOM);
+      if (!(out > most)) return;
+      element.style.setProperty("--guchopa-hint-room", before);
+      // A box that hides what is too much has gone back with the lower panel.
+      show(element);
     };
     // A host can have a transition on every property, even with `!important`.
     // What is set here would then not be there yet when it is looked at, and

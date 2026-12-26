@@ -384,6 +384,18 @@ describe("the hint button", () => {
       Object.defineProperty(stage, "offsetHeight", {
         get: () => Math.round(PANEL + panelHeight()),
       });
+      // The panel ends with the stage. Its buttons are 44 pixels high, above its lower edge.
+      vi.spyOn(hint, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, stageTop() + scale * PANEL, scale * 328, scale * panelHeight()),
+      );
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: Element,
+      ) {
+        if (this.parentElement?.matches(".guchopa-hint-actions") !== true) return new DOMRect();
+        const lower =
+          hint.getBoundingClientRect().bottom - scale * pixels(hint.style.paddingBottom);
+        return new DOMRect(0, lower - scale * 44, scale * 60, scale * 44);
+      });
       if (box !== undefined) container.style.overflowY = "auto";
       Object.defineProperties(scroller, {
         clientHeight: { configurable: true, get: () => shown },
@@ -521,10 +533,13 @@ describe("the hint button", () => {
           expect(page.stage.getBoundingClientRect().bottom).toBeLessThanOrEqual(WINDOW - 8);
         }
         expect(page.end.style.marginBlockEnd).toBe("");
-        // A window that gets lower takes it from the panel, down to the least of a hint.
+        // A window that gets lower takes it from the panel, down to the least of a hint, as long as
+        // that leaves 12 pixels of the buttons in the window. A lower one leaves the panel as it is.
         for (const [height, left] of [
           [700, 700 - 8 - STAGE - PANEL],
-          [600, 160],
+          [596, 160],
+          [595, 595 - 16 - PANEL],
+          [596, 160],
         ] as const) {
           window.innerHeight = height;
           fireEvent(window, new Event("resize"));
@@ -532,6 +547,54 @@ describe("the hint button", () => {
         }
       });
     }
+
+    it("takes no text from a hint in such a dialog where that would not bring its buttons into the window", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const page = layOut(container, HEIGHTS, 160, { behind: 2000, hangs: true });
+      container.style.position = "fixed";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      window.innerHeight = 560;
+      await user.click(button("Hint"));
+      await panel();
+      for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+      // The least of a hint would end at 628 pixels, with the buttons above it.
+      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(
+        `${560 - 16 - PANEL}px`,
+      );
+      expect(page.end.style.marginBlockEnd).toBe("");
+    });
+
+    it("lowers the panel until its buttons are in the window where the dialog comes down with it", async () => {
+      // The dialog stands in the middle of the window, with 232 pixels more above the board than
+      // under it, all of which are counted above it here.
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      const heights = { ...HEIGHTS, Contradiction: 420 };
+      const page = layOut(container, heights, -100, { behind: 2000 });
+      container.style.position = "fixed";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      await user.click(button("Hint"));
+      await panel();
+      for (let frame = 2; frame <= 5; frame += 1) await user.click(button("Next"));
+      expect(button("Close").getBoundingClientRect().top).toBeLessThanOrEqual(WINDOW - 12);
+      // The panel gives up what is out of the window twice, and not all that it could.
+      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe("214px");
+    });
+
+    it("leaves a dialog that hides what is too much where it was when it takes no text", async () => {
+      const { user, container } = setupSample(sampleSteps.whatIfTriple);
+      // The dialog is 650 pixels high and ends below a window that gets lower.
+      const page = layOut(container, { ...HEIGHTS, "What if?": 360 }, 8, { box: 650 });
+      container.style.position = "fixed";
+      container.style.overflowY = "hidden";
+      Object.defineProperty(container, "offsetParent", { value: null });
+      await user.click(button("Hint"));
+      await panel();
+      window.innerHeight = 590;
+      fireEvent(window, new Event("resize"));
+      const room = 590 - 16 - PANEL;
+      expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
+      expect(page.scrolled()).toBe(STAGE + PANEL + room + 8 - 650);
+    });
 
     // A host can draw such a dialog smaller or larger than it is laid out. In the window the longest
     // frame ends at 736 and at 735 pixels then, and the one between them would end at 911.
@@ -558,6 +621,32 @@ describe("the hint button", () => {
         expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
       });
     }
+
+    it("asks for the least of a hint in the pixels of the layout as well", async () => {
+      // The least of a hint ends 628 pixels down such a dialog, and its buttons begin 44 above that.
+      for (const [scale, low] of [
+        [0.9, 537],
+        [1.1, 656],
+      ] as const) {
+        const { user, container, unmount } = setupSample(sampleSteps.whatIfTriple);
+        const page = layOut(container, HEIGHTS, 160, { behind: 2000, hangs: true, scale });
+        container.style.position = "fixed";
+        Object.defineProperty(container, "offsetParent", { value: null });
+        await user.click(button("Hint"));
+        await panel();
+        for (const [height, room] of [
+          [low, 160],
+          [low - 1, low - 1 - 16 - PANEL],
+        ] as const) {
+          window.innerHeight = height;
+          fireEvent(window, new Event("resize"));
+          expect(page.stage.style.getPropertyValue("--guchopa-hint-room")).toBe(`${room}px`);
+        }
+        unmount();
+        restore();
+        vi.restoreAllMocks();
+      }
+    });
 
     it("scrolls a dialog that hides what is too much instead, which no hand can do", async () => {
       const { user, container } = setupSample(sampleSteps.whatIfTriple);
