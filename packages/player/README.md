@@ -251,17 +251,18 @@ it is taken back. A button that would do nothing, because no cell is selected or
 cell is given, is disabled. Its description tells assistive technology why, and pressing it writes
 the reason under the buttons.
 
-The keyboard works while the focus is inside the player, so several players can share a page. In a
-`<dialog>` of the host, the Escape key closes the dialog only when no hint is open and nothing is
-selected. Code of the host that listens for keys itself, as that of a dialog made of other elements
-does, hears every Escape. The player calls `preventDefault` on an Escape that closes its hint or
-takes its selection away. A listener of the host sees that mark when it runs after the player: a
-handler that React calls for an element around the player (`onKeyDown`), or a listener on the
-document or on the window while the event bubbles. A listener of the capture phase, and one that
-`addEventListener` puts on an element inside the root of React, hear the key before the player
-does. An Escape that closes a dialog of the player itself (the rules, or a question before a reset
-or before leaving a game) is left to the browser and is not prevented, so a host that closes on
-Escape also looks whether the key comes from a `<dialog>` inside the player.
+The keyboard works while the focus is inside the player, so several players can share a page. While
+the focus is there, the Escape key closes a `<dialog>` of the host only when the player has nothing
+left that the key closes: no dialog of its own, no open hint and no selection. A press on an empty
+place of the player, or on something of the host, takes the focus away, and the key is the host's
+again. Code of the host that listens
+for keys itself, as that of a dialog made of other elements does, hears every Escape. The player
+calls `preventDefault` on every Escape that it uses: one that closes the rules, the question before a
+reset or the question before leaving a game, one that closes a hint, and one that takes the selection
+away. A listener of the host sees that mark when it runs after the player: a handler that React calls
+for an element around the player (`onKeyDown`), or a listener on the document or on the window while
+the event bubbles. A listener of the capture phase, and one that `addEventListener` puts on an element
+inside the root of React, hear the key before the player does.
 
 | Key                                 | Action                                                                                                            |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -417,12 +418,7 @@ open shadow root. In an element that is too low for the board and a few lines of
 be as high as the window would leave it, up to the height of the element, which then scrolls to a
 longer frame. In an element that starts at its end, such as the messages of a chat in a
 `flex-direction: column-reverse`, the board stays where it is only in a browser that anchors what is
-in view while the content grows, and not when the window changes its size while a hint is open.
-
-One case is known in which the board still moves once while a long hint is read: a box at or around
-the player that hides what sticks out of it (`overflow: hidden`, or `overflow-x: hidden` on the
-page) and has a few pixels of its own to scroll, on a phone, where the page ends soon under the
-player.
+in view while the content grows.
 
 A bar of the host that lies over the page, such as a header with `position: sticky`, would cover a
 part of the board or of the panel. Give the element that scrolls (for the window that is `html`) the
@@ -433,15 +429,15 @@ plain percentage. An expression that keeps a percentage, such as `calc(2% + 45px
 no bar.
 
 A dialog that stands in the middle of the window gets higher with the panel, and the board moves up
-by half of that, whatever the player does. Let such a dialog scroll by itself (`overflow-y: auto` with
-a `max-height`, which a `<dialog>` that is opened with `showModal()` has from the browser), so that
-no part of the player is out of reach in a low window. In a dialog that does not scroll, or in an
-element that cuts off what is too much, a window that is too low for the board and a few lines of text
-holds the panel to these few lines, so that its buttons can be reached. That is all the player can
-do there. A dialog that does not scroll and does not stand in the middle of the window, such as one
-that hangs from the top, can lose the buttons of a long hint under the edge of the window, also in a
-window of an ordinary height, and a finger then has no way to close the hint: such a dialog has to
-scroll by itself.
+by half of that, whatever the player does. Let a dialog around the player scroll by itself
+(`overflow-y: auto` with a `max-height`, which a `<dialog>` that is opened with `showModal()` has from
+the browser), so that no part of the player is out of reach in a low window. In a dialog with a fixed
+place that does not scroll, the player can only keep the panel low: where a long text would push the
+buttons of the hint out of the window, the text scrolls inside the panel instead, which never gets
+lower than a few lines of text. A window that is too low even for these few lines under the board can
+keep the buttons from a finger there, sooner in a dialog that hangs from the top of the window than in
+one that stands in the middle. In an element that cuts off what is too much, such a window holds the
+panel to these few lines as well.
 
 A column with `position: sticky` around the player has to fit into the window together with a hint, or
 to scroll by itself (`overflow-y: auto` with a `max-height`). A column that is higher goes along with

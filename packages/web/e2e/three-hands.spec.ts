@@ -33,6 +33,7 @@ import {
 import { askForHint, followHints, hintPanel, kindsOf, stepThrough, type Press } from "./hints.js";
 import {
   atRest,
+  changeHeight,
   excess,
   expectOneRow,
   expectRow,
@@ -891,6 +892,8 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
     ["on a page that no hand can scroll", HOSTS.still, 0, 100],
     ["on a page without a doctype", HOSTS.alone, 0, 100, false],
     ["on such a page with an overflow of its own", HOSTS.sideways, 0, 100, false],
+    ["in a section that hides a decoration at its lower edge", HOSTS.section, 0, 100],
+    ["on a page that hides what sticks out at its sides", HOSTS.decorated, 0, 100],
   ] as const) {
     test.describe(host, () => {
       test.use({ viewport: { width: 390, height: 844 } });
@@ -916,8 +919,20 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
         expect(Math.max(...seen.map(({ panel }) => panel))).toBeGreaterThan(
           (opened?.panel ?? NaN) + 100,
         );
-        // Room under the controls is there only as far as the page lacks it for that.
-        expect(await spareRoom(page)).toBeLessThan(limit);
+        // Room under the controls is there only as far as the page lacks it for that, and it stays
+        // while the bar of the browser comes and goes.
+        const room = await spareRoom(page);
+        expect(room).toBeLessThan(limit);
+        await changeHeight(page, 788);
+        await changeHeight(page, 844);
+        expect(await spareRoom(page)).toBe(room);
+        // The host finds nothing of it on the player once the hint is closed.
+        await tap(hintPanel(page).getByRole("button", { name: "Close" }));
+        await expect(hintPanel(page)).toBeHidden();
+        expect(await spareRoom(page)).toBe(0);
+        for (const part of ["stage", "hint", "outcome"]) {
+          await expect(page.locator(`.guchopa-${part}`)).toHaveAttribute("style", "");
+        }
         expect(await page.evaluate(() => document.compatMode)).toBe(
           doctype ? "CSS1Compat" : "BackCompat",
         );
@@ -954,6 +969,51 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
           expect(buttons.bottom).toBeLessThanOrEqual(740);
         }
       }
+    });
+  });
+
+  test.describe("in a list that starts at its end", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("leaves the board where it is when the bar of the browser has come and gone", async ({
+      page,
+    }) => {
+      await inHost(page, HOSTS.reversed);
+      await games["three hands"](page);
+      const next = hintPanel(page).getByRole("button", { name: "Next" });
+      const { panel: opened } = await placesOf(page);
+      // The list counts from another place once the panel has grown.
+      while ((await placesOf(page)).panel < opened + 50) await next.tap();
+      const before = await placesOf(page);
+      expect(before.board.top).toBeGreaterThanOrEqual(0);
+      expect(before.buttons.bottom).toBeLessThanOrEqual(844);
+      // The end of the list, from which it counts, goes up with the edge of the window.
+      await changeHeight(page, 788);
+      const lower = await placesOf(page);
+      expect(lower.board.top).toBeCloseTo(before.board.top - 56, 0);
+      expect(lower.buttons.bottom).toBeLessThanOrEqual(788);
+      await changeHeight(page, 844);
+      expectSamePlaces(await placesOf(page), before);
+    });
+  });
+
+  test.describe("at the end of a page in a low window", () => {
+    test.use({ viewport: { width: 360, height: 470 } });
+
+    test("leaves the board where it is when the window has been higher for a while", async ({
+      page,
+    }) => {
+      await inHost(page, HOSTS.below, 5000);
+      await games["three hands"](page);
+      const before = await placesOf(page);
+      expect(before.board.top).toBeGreaterThanOrEqual(0);
+      expect(before.buttons.bottom).toBeLessThanOrEqual(470);
+      // The page cannot be scrolled as far then, also with a panel that has room for all of its text.
+      // The browser remembers how far it was, unless a script scrolls it.
+      await changeHeight(page, 844);
+      expect((await placesOf(page)).board.top).toBeGreaterThan(before.board.top + 50);
+      await changeHeight(page, 470);
+      expectSamePlaces(await placesOf(page), before);
     });
   });
 
@@ -1019,6 +1079,36 @@ test.describe("the panel of a long hint", { tag: LAYOUT }, () => {
       await askForHint(page, tap);
     });
   });
+
+  for (const height of [664, 844]) {
+    test.describe(`in a dialog that hangs from the top of a window of 390 by ${height}`, () => {
+      test.use({ viewport: { width: 390, height } });
+
+      test("keeps the board and its buttons in the window with every text", async ({ page }) => {
+        await inHost(page, HOSTS.hanging, 600);
+        await games["three hands"](page);
+        const seen: Places[] = [];
+        await stepThrough(
+          page,
+          async () => {
+            seen.push(await placesOf(page));
+          },
+          tap,
+        );
+        const [opened] = seen;
+        for (const now of seen) {
+          expect(now.board).toEqual(opened?.board);
+          expect(now.board.top).toBeGreaterThanOrEqual(0);
+          expect(now.buttons.bottom).toBeLessThanOrEqual(height);
+        }
+        // Nothing scrolls there, so a longer text does so in the panel.
+        expect(Math.max(...seen.map(({ hidden }) => hidden))).toBeGreaterThan(100);
+        expect(await spareRoom(page)).toBe(0);
+        await tap(hintPanel(page).getByRole("button", { name: "Close" }));
+        await expect(hintPanel(page)).toBeHidden();
+      });
+    });
+  }
 
   test.describe("beside a longer column in a window that is too low for the board and a hint", () => {
     test.use({ viewport: { width: 844, height: 390 } });

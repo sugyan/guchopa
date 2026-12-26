@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -43,11 +43,62 @@ describe("ConfirmDialog", () => {
     expect(props.onConfirm).not.toHaveBeenCalled();
   });
 
-  it("cancels when the browser closes it, as the Escape key does", () => {
+  it("cancels when the browser closes it", () => {
     const props = setup();
     screen.getByRole<HTMLDialogElement>("dialog").close();
     expect(props.onCancel).toHaveBeenCalledTimes(1);
     expect(props.onConfirm).not.toHaveBeenCalled();
+  });
+
+  /** Sends a key to an element. Returns whether it was marked as used. */
+  function marks(target: Element, key: string): boolean {
+    return !fireEvent.keyDown(target, { key });
+  }
+
+  it("cancels once on Escape and marks the key as used", () => {
+    // Without a focus the browser sends the key to the body.
+    for (const [strict, find] of [
+      [false, () => screen.getByRole("button", { name: "Reset" })],
+      [false, () => screen.getByRole("dialog")],
+      [false, () => document.body],
+      [true, () => screen.getByRole("dialog")],
+      [true, () => document.body],
+    ] as const) {
+      const props = setup({}, strict);
+      const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+      const target = find();
+      expect(marks(target, "Escape")).toBe(true);
+      expect(dialog.open).toBe(false);
+      expect(props.onCancel).toHaveBeenCalledTimes(1);
+      // A browser that closes the dialog in spite of the mark finds nothing left to do, and the
+      // next key is not for a dialog that has closed.
+      dialog.close();
+      expect(marks(target, "Escape")).toBe(false);
+      expect(props.onCancel).toHaveBeenCalledTimes(1);
+      expect(props.onConfirm).not.toHaveBeenCalled();
+      cleanup();
+      expect(marks(document.body, "Escape")).toBe(false);
+    }
+  });
+
+  it("leaves every other key alone, and an Escape that something else has used", () => {
+    const props = setup();
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+    for (const key of ["Enter", "Tab", "a"]) expect(marks(dialog, key)).toBe(false);
+    const use = (event: Event) => {
+      event.preventDefault();
+    };
+    document.addEventListener("keydown", use, { capture: true });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    document.removeEventListener("keydown", use, { capture: true });
+    // Nor is it for this dialog when an element beside it has the focus, as a dialog over it.
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    expect(marks(elsewhere, "Escape")).toBe(false);
+    elsewhere.remove();
+    expect(dialog.open).toBe(true);
+    expect(props.onCancel).not.toHaveBeenCalled();
   });
 
   it("cancels on a click outside, but not on a click inside", () => {

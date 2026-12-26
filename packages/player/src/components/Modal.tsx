@@ -33,8 +33,22 @@ export interface ModalProps {
 }
 
 /**
+ * Closes a dialog on Escape. The browser would do that as well, but it does
+ * not mark the key as used, and code of the host that closes something of its
+ * own on Escape could not tell that this one was for the dialog.
+ */
+function closeOnEscape(
+  dialog: HTMLDialogElement,
+  event: Pick<KeyboardEvent, "key" | "defaultPrevented" | "preventDefault">,
+) {
+  if (event.key !== "Escape" || event.defaultPrevented || !dialog.open) return;
+  event.preventDefault();
+  dialog.close();
+}
+
+/**
  * A modal dialog, built on the native `<dialog>`: the browser keeps the
- * focus inside, closes it on Escape and gives the focus back afterwards.
+ * focus inside and gives it back afterwards. The Escape key closes it.
  * Render it while the dialog is open and remove it in `onClose`.
  */
 export function Modal({
@@ -68,7 +82,14 @@ export function Modal({
     if (element === null) return;
     element.showModal();
     initialFocus?.current?.focus();
+    // While nothing has the focus, a key belongs to the body, and the dialog still gets it.
+    const { body } = element.ownerDocument;
+    const handleBodyKey = (event: KeyboardEvent) => {
+      if (event.target === body) closeOnEscape(element, event);
+    };
+    body.addEventListener("keydown", handleBodyKey);
     return () => {
+      body.removeEventListener("keydown", handleBodyKey);
       if (!element.open) return;
       closedByCleanup.current = true;
       element.close();
@@ -106,6 +127,9 @@ export function Modal({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       onClose={handleClose}
+      onKeyDown={(event) => {
+        closeOnEscape(event.currentTarget, event);
+      }}
       onPointerDown={handlePointerDown}
       onClick={handleClick}
     >
