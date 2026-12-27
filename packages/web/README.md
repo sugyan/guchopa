@@ -30,17 +30,19 @@ wasm-pack build crates/guchopa-wasm --target web --release
 cd packages/web
 npm ci
 npm run dev            # start the development server
-npm test               # ask the player to tell the hints of the engine
+npm test               # hold the player to the contract file of the engine
 npm run build          # check the types and build the page
 npm run preview        # serve that build
 npm run lint           # ESLint
 npm run format:check   # Prettier
 ```
 
-The tests in `tests/` hold the installed player to the engine: it has to tell every step of the
-[contract file](../../crates/guchopa-wasm/README.md#the-contract-file) and to have a text for every
-technique, difficulty and style. When they fail after a change to the engine, the player has to learn
-the change first; [CLAUDE.md](../../CLAUDE.md) has the way from there to the page.
+`npm test` holds the installed player to the engine, in two parts. First the compiler holds every call
+of the [contract file](../../crates/guchopa-wasm/README.md#the-contract-file) to the types of the
+player (`tests/contract/`). Then the player has to tell every hint of that file and to have a text
+for every technique, difficulty and style (`tests/player.test.mjs`). When one of them fails after a
+change to the engine, the player has to learn the change first; [CLAUDE.md](../../CLAUDE.md) has the
+way from there to the page.
 
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then
 stands still until the puzzle is there. That takes less than a tenth of a second for most requests,

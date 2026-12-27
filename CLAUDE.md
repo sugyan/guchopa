@@ -776,7 +776,7 @@ WebAssembly module has to be built before `npm ci`:
 npm ci
 npm run lint
 npm run format:check
-npm test        # the player with the hints of the engine
+npm test        # the player with the contract file of the engine
 npm run build   # the types, then the page
 ```
 

@@ -1,6 +1,6 @@
 # Checks the WebAssembly module and the demo page. The module is built first and
 # has to give the answers of the contract file; then come the lint, the
-# formatting, the player, which has to understand the hints of the engine, the
+# formatting, the player, which has to understand the calls of that file, the
 # types and the production build of the page, which needs the module.
 #
 # The workflow runs for changes to the Rust crates as well, because the module
@@ -77,9 +77,9 @@ jobs:
         working-directory: packages/web
         run: npm run lint && npm run format:check
 
-      # The player comes from another repository: it has to understand every
-      # hint of the contract file.
-      - name: Test the player with the hints of the engine
+      # The player comes from another repository: its types have to fit every
+      # call of the contract file, and it has to tell every hint of it.
+      - name: Test the player with the contract file of the engine
         working-directory: packages/web
         run: npm test
 

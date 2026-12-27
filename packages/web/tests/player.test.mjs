@@ -1,7 +1,8 @@
 // The installed player against the engine of this repository. The engine sends a
 // hint as data and the player has the words for it, but the player comes from
 // another repository. Here it tells every step of the contract file, and it has
-// to have a text for every name that the engine sends.
+// to have a text for every name that the engine sends. That the calls of the file
+// fit the types of the player is what contract/check.mjs looks at.
 //
 // The module is built first, and `npm ci` installs it with the player:
 //
@@ -15,10 +16,7 @@ import { describe, it } from "node:test";
 import { info, initSync } from "guchopa-wasm";
 import { defaultMessages, handSymbols, hintFrames } from "puzzle-players/guchopa";
 
-const TEACH_THE_PLAYER =
-  "The player has to learn this first, in web/players/guchopa of the repository sugyan/rizume. " +
-  "Then put the tag of a build that knows it into packages/web/package.json, as the version of " +
-  "puzzle-players, and bring the lock file up to date with npm install.";
+import { TEACH_THE_PLAYER } from "./teach-the-player.mjs";
 
 const crate = new URL("../../../crates/guchopa-wasm/", import.meta.url);
 const read = (path) => readFileSync(new URL(path, crate));

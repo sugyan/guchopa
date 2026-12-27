@@ -157,8 +157,8 @@ jobs:
         run: npm ci
 
       # The player comes from another repository, and a page whose player does not
-      # understand the hints of the engine is not published.
-      - name: Test the player with the hints of the engine
+      # understand the answers of the engine is not published.
+      - name: Test the player with the contract file of the engine
         working-directory: packages/web
         run: npm test
 
