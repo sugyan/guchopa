@@ -39,7 +39,8 @@ npm run format:check   # Prettier
 
 The tests in `tests/` hold the installed player to the engine: it has to tell every step of the
 [contract file](../../crates/guchopa-wasm/README.md#the-contract-file) and to have a text for every
-technique, difficulty and style.
+technique, difficulty and style. When they fail after a change to the engine, the player has to learn
+the change first; [CLAUDE.md](../../CLAUDE.md) has the way from there to the page.
 
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then
 stands still until the puzzle is there. That takes less than a tenth of a second for most requests,
