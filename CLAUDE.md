@@ -713,26 +713,39 @@ of reason needs its texts there before the page can show it. After a change to a
 technique, to the order of a list or to `GENERATOR_VERSION`:
 
 1. Write the contract file anew, build the module and run `npm test` in `packages/web`. The tests of
-   the module compare it with the new file and pass by themselves; `tests/player.test.mjs` is the
-   only test here that holds the player to the change. The installed player has to tell every step
-   of the file, the steps have to cover both ladders, and every technique, difficulty and style of
-   `info` needs its text. The test reads what the player says and not what it marks on the board, so
-   a field that only the marks come from can change without a failure.
+   the module compare it with the new file and pass by themselves; the two checks of `npm test` are
+   the only ones here that hold the player to the change.
 2. Bring the change to the player. The repository sugyan/rizume pins this one by a commit in its
    `Cargo.toml`, which can be one of a branch, and when that pin moves, its own tests play a puzzle
    of every combination that `info` offers to the end by hints.
 3. When the player there has learned the change, move `puzzle-players` in `packages/web/package.json`
    to the tag of a build that has it, and the lock file with it (`npm install`).
 
-Until the third step `npm test` fails for a change that the player cannot tell. The workflows `web`
-and `deploy-web` run it, so the page is not published with such a change.
+From the first step to the third `npm test` fails for every shape and every name that the installed
+player does not know. The workflows `web` and `deploy-web` run it, so the page is not published with
+such a change. Its checks are:
+
+- `tests/contract/check.mjs`: the compiler holds the shape of every call of the contract file to the
+  types that the player exports. The script writes each call into `generated.ts` as a literal that has
+  to satisfy the type of its call in `types.ts`; a new function of the module gets its line there. A
+  field that is missing, misspelt or unknown to the player, a name that the player does not have, such
+  as a technique, a kind of reason or an error code, and a value of another type are errors at any
+  depth. An optional field can be left out, and the parameters of a call that ends in
+  `invalid-request` can be anything.
+- `tests/player.test.mjs`: the installed player tells every hint step of the file without throwing and
+  without a missing text, and its last frame shows the actions of the step. The steps cover both
+  ladders, and every technique, difficulty and style of `info` has its text.
+
+Neither of them holds what a field means or the order of a list: with a column in the place of a row
+the shapes fit, and the player says something wrong without a gap. For that the repository of the
+player has its own tests, against the commit that it pins.
 
 The TypeScript types of the engine contract are the player's (`web/players/guchopa/engine/types.ts`
-there), and the declarations of the module have `any` for every value, so the type check of the page
-notices no such change. Here the shapes are written down in the READMEs of `guchopa-core`,
-`guchopa-solver` and `guchopa-wasm`. The fields of every kind of reason and the order of their lists
-stand in the doc comments of `crates/guchopa-solver/src/logic/step.rs`, and the contract file has an
-example of every kind.
+there). The declarations of the module have `any` for every value, so the type check of the page in
+`npm run build` notices no change to them. Here the shapes are written down in the READMEs of
+`guchopa-core`, `guchopa-solver` and `guchopa-wasm`. The fields of every kind of reason and the order
+of their lists stand in the doc comments of `crates/guchopa-solver/src/logic/step.rs`, and the
+contract file has an example of every kind.
 
 The player used to be in this repository. The branch `player-dist` and the tags that start with
 `player-dist-` hold its builds from that time. They stay, because the lock files of other projects
