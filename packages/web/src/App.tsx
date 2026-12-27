@@ -1,14 +1,8 @@
 import init, { generate, hint, info } from "guchopa-wasm";
-import {
-  parseSeed,
-  PuzzleApp,
-  wasmEngine,
-  type Difficulty,
-  type GenerateRequest,
-  type Style,
-} from "puzzle-players/guchopa";
+import { PuzzleApp, wasmEngine, type GenerateRequest } from "puzzle-players/guchopa";
 import "puzzle-players/guchopa/styles.css";
 import "./app.css";
+import { parseRequest } from "./url.ts";
 
 /**
  * Waits until the page has drawn what it shows by now. The engine runs on the
@@ -43,26 +37,6 @@ const engine = wasmEngine(async () => {
   return { generate, hint, info };
 });
 
-/**
- * The puzzle that the address asks for, if any. It can be one that the engine
- * does not offer: the player then takes the nearest one that it does.
- */
-function requestFromUrl(): GenerateRequest | null {
-  const query = new URLSearchParams(window.location.search);
-  const size = Number(query.get("size"));
-  const seed = parseSeed(query.get("seed") ?? "");
-  if (!Number.isInteger(size) || size < 1 || seed === null) return null;
-  const difficulty = query.get("difficulty") as Difficulty | null;
-  const style = query.get("style") as Style | null;
-  return {
-    rules: { hands: query.get("hands") === "3" ? 3 : 2 },
-    size,
-    seed,
-    ...(difficulty !== null && { difficulty }),
-    ...(style !== null && { style }),
-  };
-}
-
 /** Makes the address that of the puzzle on the page, or of the form. */
 function putInUrl(request: GenerateRequest | null) {
   const url = new URL(window.location.href);
@@ -78,7 +52,7 @@ function putInUrl(request: GenerateRequest | null) {
   window.history.replaceState(null, "", url);
 }
 
-const initialRequest = requestFromUrl();
+const initialRequest = parseRequest(window.location.search);
 
 /**
  * The player of guchopa with the engine of this repository. The address holds

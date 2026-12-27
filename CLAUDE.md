@@ -696,7 +696,8 @@ record anew, and the text around them has to be read again.
 
 A page to play the puzzles in the browser. Keep it simple: `src/App.tsx` hands the WebAssembly module
 to a ready-made player and keeps in the address what the puzzle was asked for with, so that a link
-goes on leading to its puzzle, and `src/app.css` gives the board its room.
+goes on leading to its puzzle, `src/url.ts` reads such an address, strictly, and `src/app.css` gives
+the board its room.
 
 The player is not in this repository. It comes from
 [sugyan/rizume](https://github.com/sugyan/rizume/tree/main/web/players), which puts a build of it
