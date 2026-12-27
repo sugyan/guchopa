@@ -4,12 +4,11 @@
 //! `tests/fixtures/contract.json` is an object with an entry per call: its
 //! name, and under it the method, the parameters and either the `result` or
 //! the `error`. The test below makes every call natively and compares the
-//! answers with the file. The file is made for the web side as well, which
-//! can check it against its types and replay it on the WebAssembly module:
-//! the module has to give the same results, and errors with the same
-//! codes. The message of an error is in the file too, but the message of a
-//! request that could not be read comes from the data format and may differ
-//! on the other side.
+//! answers with the file. The tests in `tests/node` replay it on the built
+//! WebAssembly module, which has to give the same results, and errors with
+//! the same codes. The message of an error is in the file too, but the
+//! message of a request that could not be read comes from the data format
+//! and may differ on the other side.
 //!
 //! After a change that is meant to move an answer, write the file anew:
 //!

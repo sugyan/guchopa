@@ -203,7 +203,7 @@ struct HintArgs {
 enum HintFormat {
     /// The hint in words
     Text,
-    /// The hint as JSON, as the web player reads it
+    /// The hint as JSON, as a web page reads it
     Json,
 }
 

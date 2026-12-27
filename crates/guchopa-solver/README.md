@@ -639,7 +639,7 @@ cargo run --release -p guchopa-solver --example step_lines -- --hints puzzles.tx
 ### JSON
 
 With the feature `serde`, the steps and the hints implement `Serialize` and `Deserialize` in
-the shapes of the engine contract that the web player reads. The parts that come from
+the shapes of the engine contract, which a web page reads. The parts that come from
 `guchopa-core`, which are cells, lines, edges, hands, signs and violations, have the shapes of
 that crate.
 

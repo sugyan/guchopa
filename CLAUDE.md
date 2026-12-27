@@ -5,8 +5,8 @@ Guidance for coding agents and contributors working in this repository.
 ## Project overview
 
 guchopa is a logic puzzle played with janken (rock-paper-scissors) hands. The repository holds the
-puzzle engine in Rust and a web player in TypeScript, which runs the engine through
-WebAssembly.
+puzzle engine in Rust and a demo page, which runs the engine through WebAssembly in a player that is
+developed elsewhere.
 
 Goals:
 
@@ -14,7 +14,7 @@ Goals:
 - guarantee a unique solution with an exact solver;
 - rate the difficulty with a logic solver that only uses techniques a human can follow, and
   derive hints for the current board from the same solver;
-- ship reusable web components for playing the puzzles.
+- let anybody try the puzzles on a demo page.
 
 Two games share the engine:
 
@@ -24,9 +24,9 @@ Two games share the engine:
   makes puzzles of 4x4 to 12x12 cells in up to five difficulties.
 - **Three hands** (rock, paper, scissors): n is a multiple of three, every row and column holds n/3
   of each hand, ties are allowed, and the signs are `=` for a tie and `>` / `<` for "this side wins".
-  Every layer from the core to the web app serves this game too; the generator makes puzzles of 6x6
-  and 9x9 cells up to the difficulty expert. A cell without a hand can have a note of the hands that it
-  can still take, and a step of the solver can rule a hand out instead of filling a cell.
+  Every layer from the core to the demo page serves this game too; the generator makes puzzles of
+  6x6 and 9x9 cells up to the difficulty expert. A cell without a hand can have a note of the hands
+  that it can still take, and a step of the solver can rule a hand out instead of filling a cell.
 
 A component that does not implement a part of a game must reject it with an explicit error and never
 answer wrongly, as `generate` does with the three-hand boards of 12x12.
@@ -37,10 +37,9 @@ answer wrongly, as `generate` does with the three-hand boards of 12x12.
 
 ```
 guchopa/
-├── .github/workflows/      rust, web (checks), player-dist, deploy-web (publish the player, the app)
+├── .github/workflows/      rust, web (checks), deploy-web (publishes the demo page)
 ├── Cargo.toml              Cargo workspace: shared package fields, lints, release profile
 ├── rust-toolchain.toml     stable Rust, rustfmt, clippy, wasm32-unknown-unknown
-├── package.json            npm workspace: scripts and shared development tools
 ├── crates/
 │   ├── guchopa-core/       hands, rules, geometry, signs, puzzles, rule checking, text format
 │   ├── guchopa-solver/     line tables, exact solver, logic solver, hints
@@ -50,11 +49,9 @@ guchopa/
 │   └── guchopa-analysis/   the program that measures the difficulty tiers, for development only
 ├── docs/                   for players: the rules, the techniques; for contributors: the calibration
 ├── packages/
-│   ├── player/             guchopa-player: React player components and the engine contract
-│   └── web/                guchopa-web: web app around the player
+│   └── web/                guchopa-web: the demo page
 └── scripts/
-    ├── build-player-dist.sh  assembles the built player as the branch player-dist holds it
-    └── check-hygiene.sh      checks the files and the history before publishing
+    └── check-hygiene.sh    checks the files and the history before publishing
 ```
 
 ### Dependency direction
@@ -179,15 +176,15 @@ caller comes in as a callback, so the crate needs no random number generator.
   it (`is_followed`, answered by the `IN_CHAIN` of either game), `Action`, `Step` and `Reason`
   with its parts (`Blocked`, `CappedPair`, `Witness`, `Implication`, `Contradiction`, and for
   three hands `Excluded`, `Exclusion`, `Unit`, `UnitState` and `UnitStatus`). The types follow the
-  engine contract of the player field by field, in both games. A new technique is declared where
-  both ladders keep ascending. The tiers, the default limits of `LogicConfig` and the reach that a
-  technique of the medium tier looks at are constants at the top of this file and nowhere else.
+  engine contract field by field, in both games. A new technique is declared where both ladders keep
+  ascending. The tiers, the default limits of `LogicConfig` and the reach that a technique of the
+  medium tier looks at are constants at the top of this file and nowhere else.
 - `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
   empty.
 - `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of
   `Difficulty`, `Technique`, `Action`, `Step`, `Reason` and its parts, and `Hint`, as the engine
-  contract of the player has them and as the README of the crate lists them. A tier and a
-  technique are their names; the kind of a reason is the name of its technique, except that both
+  contract has them and as the README of the crate lists them. A tier and a technique are their
+  names; the kind of a reason is the name of its technique, except that both
   what-if techniques have the kind `what-if` and the `linked-` and `chained-` forms of
   `last-hand` and `last-place` the kind of the plain form. Each type with named fields has a
   private copy of its declaration, its shape, from which the code that writes and reads the type
@@ -470,10 +467,10 @@ never add `rand` or `getrandom` to it.
 
 ### WebAssembly module (`guchopa-wasm`)
 
-The engine for the web player: a `cdylib` that `npm run build:wasm` (wasm-pack, `--target web
---release`, output in `packages/web/src/engine/pkg`) turns into a module with the exports
-`generate`, `hint`, `info` and `solve`. The values are those of the engine contract of the
-player. The contract has no `solve`, and the web app never calls it: it is for another host, whose
+The engine for web pages: a `cdylib` that wasm-pack (`--target web --release`, output in
+`crates/guchopa-wasm/pkg`) turns into a module with the exports `generate`, `hint`, `info` and
+`solve`. These functions and the JSON shapes of their values are the *engine contract*, on which
+pages outside of this repository rely. The demo page never calls `solve`: it is for a page whose
 puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-sys`,
 `serde-wasm-bindgen` and `console_error_panic_hook` for the target `wasm32` only.
 
@@ -498,12 +495,9 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   that gains an object gains a line there. It writes the request out with `JSON.stringify` once, so
   that an exception from a getter or a proxy comes back as a value: one that passes through the
   module leaves its stack where it was. Every export sets the panic hook first; a function marked `start`
-  would be a fifth export. Keep the file this thin: its tests are on the web side
-  (`packages/web/contract/requests.test.ts`), so after a change build the module with
-  `npm run build:wasm` and run `npm run check`, which also replays `contract.json` on it.
+  would be a fifth export. Keep the file this thin: only the tests of the built module see it.
 - `tests/contract.rs` and `tests/fixtures/contract.json`: named calls with their answers,
-  which the test compares with the file. The file is meant for the web side as well, which
-  replays it on the built module (`packages/web/contract/`). For each game the calls cover every
+  which the test compares with the file. For each game the calls cover every
   kind of hint, a step of every technique and kind of reason, a move of every technique that a
   chain follows, the solution of a puzzle of every size, and every error code that a caller can
   provoke; a second test holds the file to that. The calls of the three-hand game are in
@@ -512,11 +506,17 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   pass a step over.
   `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the file anew
   after a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
+- `tests/node/`: the tests of the built module, which need Node.js and no package.
+  `contract.test.mjs` replays `contract.json` on it, so the puzzle of a seed is the same natively and
+  in a browser. `requests.test.mjs` has the requests that only JavaScript can make, on which `check`
+  in `bindings.rs` is judged.
 
-After a change to this crate, build it for its target as well, which the tests do not do:
+After a change to this crate or to a JSON shape, build the module and run its tests, which
+`cargo test` does not do:
 
 ```bash
-cargo build -p guchopa-wasm --target wasm32-unknown-unknown
+wasm-pack build crates/guchopa-wasm --target web --release
+node --test "crates/guchopa-wasm/tests/node/*.test.mjs"
 ```
 
 ### Command-line tool (`guchopa-cli`)
@@ -661,8 +661,8 @@ from the report, and a new claim needs one of the two.
   both. The part on three hands also shows a step that fills no cell, which is what the notes are for.
 - `techniques.md` is read next to a board. It explains the fourteen techniques of the two-hand game
   and then the twelve of the three-hand game, each in the order of its ladder, under the names that
-  the hints of the player show. The headings of the sections name the game and the tier. Below every
-  board of an example stand the first step or steps that the solver takes there, and below every
+  the hints on the demo page show. The headings of the sections name the game and the tier. Below
+  every board of an example stand the first step or steps that the solver takes there, and below every
   what-if its chain. The part on three hands starts with the reasons why a cell cannot hold a hand,
   on one board with a line for each. A board is as small as it can be, and the step to show is the
   first one there. A sentence about a cell names the cell and not its line, because the line can well
@@ -688,138 +688,28 @@ in which cell, and a wrong percentage is often in there as well. The smaller cou
 measured are looked up in their cells, each with its sentence, so such a sentence needs an entry in
 the test. It looks up in the same tables what the READMEs of the generator and of the solver take
 from them, and follows every relative link of the documents and the READMEs. What the prose says
-about a board is not read by any test. A test of the player holds the names of the techniques of
-both games to its messages. So a change that raises `GENERATOR_VERSION` also makes the tables of the
+about a board is not read by any test, and no test here holds the names of the techniques to those
+that the player shows. So a change that raises `GENERATOR_VERSION` also makes the tables of the
 record anew, and the text around them has to be read again.
 
-### Web packages (`packages/`)
+### Demo page (`packages/web`)
 
-An npm workspace with two packages; both have a README.
+A page to play the puzzles in the browser. Keep it simple: `src/App.tsx` hands the WebAssembly module
+to a ready-made player and keeps in the address what the puzzle was asked for with, so that a link
+goes on leading to its puzzle, and `src/app.css` gives the board its room.
 
-- `packages/player` (`guchopa-player`): the React components for playing a puzzle and the game
-  state as a pure reducer. `Player` combines the board, the controls, the hint panel and the
-  dialog that describes the rules (`HowToPlay`), with three hands also the palette that fills the
-  selected cell and writes its note; `PuzzleApp` puts the form that asks an engine
-  for a new puzzle around it. `Player` sends every action of a game through its function `send`,
-  which also tells the host (`onAction`), because a host replays the game from what it was told;
-  nothing else calls `dispatch`. What an empty cell shows of the hands that it can still take has one
-  answer, `shownNote` (`src/state/notes.ts`); the comment at the top of that file tells the stored
-  note, the automatic candidates and the shown note apart, and why the page may leave out no more
-  than it does. `src/messages.ts` holds every text of the user interface and of the hints,
-  so that a host can replace them; the command-line tool tells the same hints in texts of its
-  own (`explain.rs`), so a change to one side is a reason to look at the other. The texts are in
-  English only: those of another language are the host's and have no place here. A host can
-  change them during a game, so a component keeps in its state how to tell something (`Telling`
-  in `Player.tsx`) and never the text. No component writes a text of its own or joins two: a
-  sentence with parts is one member of `Messages`, a function of the parts, and `sentenceGap`
-  stands between two whole sentences. `src/host-words.test.tsx` holds the player and the app to
-  that. It puts marks around every text and every name of the host, brings the two into their
-  states, and asks that no text on the page is without marks, that every name of a hand is one of
-  the `symbols`, and that a message is told nothing but texts between the marks of the host, numbers
-  and the codes of its types. It sees only what it renders, so a component that gets a new state
-  gets it there as well: what is missing there the test notices by itself only for a member of
-  `Messages` that no state shows and for a code that no message is told. It leaves out most
-  combinations of the properties, the components that a host renders on their own (`Board`,
-  `HintPanel`, `HowToPlay`), and what the `symbols` draw. The package also defines the engine
-  contract: the JSON shapes and the asynchronous `Engine` interface that a puzzle generator
-  implements.
-- `src/hint/` of the player turns a step of the engine into the frames that the hint panel walks
-  through. `frames.ts` has `hintFrames` with the rules that hold for both games, `frame.ts` the
-  shape of a frame, `chain.ts` what the board shows while the moves of a what-if are told, and
-  `two-hands.ts` and `three-hands.ts` tell the reasons of their game. Every hint starts with a
-  nudge. With two hands an explanation follows, in several frames for a `last-pair` and a
-  `group-count`, and a what-if has one frame per deduction. With three hands nearly every argument
-  has stages: a frame holds at most one exclusion that looks through a sign, so a deduction of a
-  what-if can have several frames, which share its number. What a frame says has to be true of the
-  board that it is shown with, and it marks what it speaks of. The hands that it speaks of are
-  drawn in their cells and crossed out where they are out, so a hint can be read without notes. For
-  the three-hand game `src/testing/claims.ts` holds the sentences to the board, in the words of the
-  default messages: a new or changed sentence about the board belongs in there as well.
-- `guchopa-player/testing` has fixture puzzles with the
-  rating of the engine, those of the three-hand game with every step from the givens to the
-  solution; a sample step for every kind of reason (`steps.ts`, `three-hand-samples.ts`), an
-  engine that serves both without WebAssembly, `verifyStep` and `verifyImplication`, which check a
-  hint as a certificate, `deductionsOf`, which splits a chain into the deductions that its length
-  counts, `chainLength`, and `unmarkedTexts`, which finds what a page says without the words of its
-  host (`marked.ts`). The two readers, `verify-step.ts` and `verify-three-hands.ts`, are the
-  second opinion on a step: all they have in common with `src/hint/` are the helpers for the cells,
-  the signs and the rules of a board (not `deductionsOf`), and it has to stay that way.
-- `packages/web` (`guchopa-web`, private): the web app, which shows one puzzle at a time in the
-  player and runs the WebAssembly engine in a Web Worker (`src/engine/`). A call that the
-  module refuses throws a plain object `{ code, message }`. Anything else that it throws, such
-  as the trap of a panic, is fatal for that instance of the module: the worker does not call
-  it again and marks its answer as `fatal`, and the page stops the worker and starts a new one
-  with the next call. `contract/` replays the contract file on the built module and checks the
-  hints of the engine against the player; `scripts/require-wasm.js` stops a script when the
-  module is missing or stale. Its browser tests are in `e2e/`. The page is drawn in the font of
-  the system, so the layout may not depend on the width of a word: the tests that measure it
-  carry the tag `@layout` and run twice, the second time in a font with wide letters
-  (`e2e/wide-font.conf`), and a new test that measures a box takes the tag as well.
-- The form is built from `info` alone, so a size, a style or a difficulty that the engine lists is
-  on the page without a change to the page; only the least width of a larger board has to be written
-  down (`--app-board-least`, below). An address (`hands=3`), the title of the page and the line
-  under the player name the game only when it is the one with three hands.
-- The board is as large as the window allows (`--guchopa-board-max` in `packages/web/src/app.css`),
-  and with three hands it leaves room for the palette under it: in a window of 360 by 740 pixels
-  everything from the board to the controls has to be in view, and a cell of a 9x9 board has to be
-  at least 32 pixels wide, one of a 6x6 board 44. A cell of the two-hand game is never narrower than
-  32 pixels: `--app-board-least` in the same file is the width that a board of 10x10 or 12x12 needs
-  for that. The frame of the board (`guchopa-board-frame`) takes the margins of the page where the
-  board needs them, and a board that is wider still scrolls sideways in it, never the page. `Board`
-  then scrolls its frame to the columns that a highlight marks (`sideways.ts`), so that a hint does
-  not speak of cells that are out of sight, and to the entries that a check flags, but not when an
-  edit changes them. What the player has to say, and the banner of a solved board, appear under the
-  controls (`guchopa-outcome` in `Player.tsx`); a window can end above them, so the page scrolls to
-  them, but not on a solved board whose host asks for no scroll or no banner (`completionBanner`).
-  The hint panel never gets lower while a hint is open, so that its buttons stay where they are from
-  frame to frame (`HintPanel.tsx`), and the page makes room for the longest frame when the hint
-  opens, so that the board does not move up or down while the hint is read (`Player.tsx`). It does
-  so once more when the host tells an open hint in other words, but not for a reader who has scrolled
-  away from it, and never while they stay the same. A host can put the player into a box that
-  scrolls by itself, so what is in view, and whether the hint and the board are, is asked of
-  `viewOf`, and of the window only where that box is too low for a hint. A page need not get longer
-  by the room that the player leaves under its controls, so how much it lacks is tried out on the
-  page (`showWithRoom`) and never concluded from a length. A window that is too low for the board and a
-  hint lets the panel grow, because the page scrolls to its buttons; only where a box would keep
-  them out of reach (`inReach`) the panel stays low, and in a dialog that does not scroll it gives up
-  what would push them out of the window (`keepInWindow`), but only where that brings them into it.
-  A host can draw such a dialog at another scale than it is laid out, so what is compared there is
-  in the pixels of the layout (`scaleOf`). The banner, the line under the controls and the room for
-  a hint are scrolled to with `show`, which does not wait for a page that scrolls smoothly; to a
-  cell that is reached with the arrow keys the browser scrolls when it gets the focus (`focusCell`),
-  in the way the page asks for. All but the last is in `view.ts`. After the line
-  under the controls the page goes back to the height of what has the focus with `showAtHeight`
-  (`sideways.ts`), which leaves the frame of a wide board where a check has scrolled it. The browser
-  tests measure all of this but five things, which only the unit tests of the player look at:
-  `completionBanner`, that an edit which changes the flags does not scroll the frame, the room for a
-  hint whose words have changed, a dialog at another scale, and one in which nothing brings the
-  buttons of a hint into the window. The browser tests put the page into several hosts (`HOSTS` in
-  `e2e/layout.ts`) to measure how it scrolls; a new way to measure needs a host whose page gets no
-  longer, and one in which a box and the window both scroll.
-- A change to the solver or to the generator also moves four kinds of data of these packages that
-  are no part of the contract file. The tests in `contract/` and `e2e/` fail until they are taken
-  from the engine anew; the comments there say how.
-  - The two sample steps of the two-hand game that are answers of the engine
-    (`packages/player/src/testing/steps.ts`).
-  - The ratings of the fixtures of both games (`fixtures.ts` and `three-hands.ts` there). A line of
-    the capability table that is new for three hands also needs a fixture in the second file.
-  - The steps of the three-hand fixtures and the samples of that game (`three-hand-steps.ts` and
-    `three-hand-samples.ts` there), which are the hints of the engine to the letter.
-  - The seeds that the browser tests know (`FOUND` in `packages/web/e2e/contract.ts`), which are tied
-    to `GENERATOR_VERSION`.
+The player is not in this repository. It comes from
+[sugyan/rizume](https://github.com/sugyan/rizume/tree/main/web/players), which puts a build of it
+under a Git tag for every change. `package.json` installs one of these, `puzzle-players`, straight
+from GitHub. A change to how a puzzle looks or plays belongs there. Nothing else here depends on it,
+and the crates know nothing about it.
 
-`scripts/build-player-dist.sh` builds the player and assembles the package that the workflow
-`player-dist` publishes on the branch of that name, from which other projects install it. The
-workflow `deploy-web` builds the module and the app from `main`, checks them and publishes the app
-on GitHub Pages; where the repository has no site that is built by a workflow, or where `main`
-has gone on since the commit of the run, it ends with a notice and is no failure.
+The player has the texts of the hints, and the engine sends data only: a new technique or a new kind
+of reason needs its texts there before the page can show it.
 
-The engine contract describes puzzles and their parts in the JSON shapes of `guchopa-core`
-(feature `serde`), and hints in those of `guchopa-solver`, so a change to one side has to be
-made on the other as well. `crates/guchopa-wasm/tests/fixtures/contract.json` holds calls of the
-engine with their answers for both sides. After a change to a JSON shape, a technique or the
-order of a list, write the fixture anew, run `npm run build:wasm` and then `npm run check`, which
-fails until both sides agree.
+The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module and
+publishes the page on GitHub Pages; where the repository has no site that is built by a workflow, or
+where `main` has gone on since the commit of the run, it ends with a notice and is no failure.
 
 ## Development
 
@@ -843,18 +733,15 @@ cargo check -p <crate> --features serde
 
 The `serde` feature of a crate enables the `serde` feature of every guchopa crate it depends on.
 
-After a change to the npm workspace, run these from the root of the repository (`npm install`
-comes first in a fresh clone):
+After a change to the demo page, run these in `packages/web`. The WebAssembly module has to be built
+before `npm ci`:
 
 ```bash
-npm run build:wasm   # the engine as a WebAssembly module, needed by everything below
-npm run check        # lint, formatting, types and unit tests of every package
-npm run build        # the player library, then the web app
-npm run e2e          # browser tests of the web app, against the production build
+npm ci
+npm run lint
+npm run format:check
+npm run build   # the types, then the page
 ```
-
-`npm run check:player` and the build of the player need no WebAssembly module. `npm run e2e`
-serves two builds on the ports 4173 and 4174; set `E2E_PORT` when they are taken.
 
 Run `scripts/check-hygiene.sh` before publishing commits.
 
@@ -892,9 +779,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
   made with `Draw::below` and `Draw::shuffle` of the generator crate and with nothing else.
 - Tests are deterministic and live in inline `#[cfg(test)]` modules or in `tests/` directories.
 - Code, comments, documentation and commit messages are written in English.
-- Always spell the project name `guchopa`, `guchopa-` or `Guchopa` (CSS classes start with
-  `guchopa-`, CSS custom properties with `--guchopa-`), so that it stays easy to search for and
-  to replace.
+- Always spell the project name `guchopa`, `guchopa-` or `Guchopa`, so that it stays easy to search
+  for and to replace.
 - Documentation describes the project only, never the machine or the tools a change was made
   with.
 

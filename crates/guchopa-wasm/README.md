@@ -1,14 +1,15 @@
 # guchopa-wasm
 
 The guchopa puzzle engine as a WebAssembly module: the generator, the hints of the logic solver
-and the exact solver behind four functions that take and return plain JavaScript values. The web
-app calls the first three of them, all but `solve`, from a Web Worker.
+and the exact solver behind four functions that take and return plain JavaScript values. The demo
+page in [`packages/web`](../../packages/web) calls the first three of them, all but `solve`.
 
 ```bash
 wasm-pack build crates/guchopa-wasm --target web --release
 ```
 
-builds the module together with the JavaScript that loads it and with TypeScript declarations.
+builds the module in `crates/guchopa-wasm/pkg`, together with the JavaScript that loads it and with
+TypeScript declarations.
 The module needs no source of entropy and no clock: a seed gives the same puzzle in a browser as
 natively.
 
@@ -25,8 +26,8 @@ All of them serve both games, the one with two hands and the one with three. `hi
 take puzzles of every size that a game has, whatever `generate` offers: with two hands also
 those of 14x14 and 16x16, and with three also those of 12x12.
 
-The values are those of the engine contract, which the player package `guchopa-player` defines
-as TypeScript types. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
+These functions and the values that they take and return are the *engine contract*: what a page that
+plays the puzzles relies on. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
 hints and steps those of `guchopa-solver`; both crates list them in their README.
 
 ### `generate`
@@ -176,10 +177,9 @@ that `solution` has in the answer of `generate`:
 [[1, 1, 0, 0], [0, 0, 1, 1], [0, 1, 1, 0], [1, 0, 0, 1]]
 ```
 
-The player component needs the solution next to the puzzle. This function is for a host that has
-only the puzzle, for example because its server does not send the solution. The player never
-calls it, so it is no part of the engine contract. The answer comes from the exact solver, so a
-puzzle that the techniques do not solve has one too.
+`generate` gives the solution next to the puzzle. This function is for a page that has only the
+puzzle, for example because its server does not send the solution. The answer comes from the exact
+solver, so a puzzle that the techniques do not solve has one too.
 
 ## Errors
 
@@ -221,7 +221,8 @@ that kind comes out as it is, and after some thousand of them the instance is of
 
 Every failure that a function knows of is thrown as the object above. If a call ever throws
 anything else, such as a `RuntimeError` of WebAssembly, the instance of the module is broken
-and must not be called again: load a new one, which in a browser means a new worker.
+and must not be called again: load a new one, which in a browser means a new worker, or the page
+anew.
 
 ## Time
 
@@ -318,13 +319,25 @@ solve, and an error of every code that a caller can provoke. For the three-hand 
 every reason why a cell cannot hold a hand, every way in which a what-if ends, steps that fill
 cells, rule hands out and do both, boards whose notes a hint cites, and one with a step that the
 notes show already. The names of the calls of that game have `three-hands` in them.
-`tests/contract.rs` makes the calls natively and compares the answers with the file. The file is
-made for both sides of the boundary: a test of the web packages can check it against the types
-of the contract and replay it on the built module, which has to give the same results and errors
-with the same codes.
+`tests/contract.rs` makes the calls natively and compares the answers with the file.
 
 After a change that is meant to move an answer, write the file anew and review the difference:
 
 ```bash
 GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract
 ```
+
+## The tests of the built module
+
+The tests in `tests/node` run in Node.js, 22 or later, without any package. They need the module as
+`wasm-pack` builds it:
+
+```bash
+wasm-pack build crates/guchopa-wasm --target web --release
+node --test "crates/guchopa-wasm/tests/node/*.test.mjs"
+```
+
+`contract.test.mjs` replays the contract file on the module, which has to give the same results, and
+errors with the same codes. `requests.test.mjs` has the requests that only JavaScript can make, such
+as a list or a `Map` in the place of an object and a getter that throws: each has to come back as an
+error with a code, and the module has to go on after thousands of them.

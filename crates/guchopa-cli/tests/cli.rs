@@ -1036,7 +1036,7 @@ So in row 4, columns 3 and 6 are paper.
 }
 
 #[test]
-fn hint_prints_json_in_the_shape_that_the_player_reads() {
+fn hint_prints_json_in_the_shape_that_a_page_reads() {
     let hint = output(&["hint", "--format", "json"], SEED_1);
     assert!(hint.ends_with("}\n") && hint.lines().count() == 1, "{hint}");
     let hint: Value = serde_json::from_str(&hint).expect("the output is JSON");
