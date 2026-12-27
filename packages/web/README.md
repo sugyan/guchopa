@@ -30,11 +30,16 @@ wasm-pack build crates/guchopa-wasm --target web --release
 cd packages/web
 npm ci
 npm run dev            # start the development server
+npm test               # ask the player to tell the hints of the engine
 npm run build          # check the types and build the page
 npm run preview        # serve that build
 npm run lint           # ESLint
 npm run format:check   # Prettier
 ```
+
+The tests in `tests/` hold the installed player to the engine: it has to tell every step of the
+[contract file](../../crates/guchopa-wasm/README.md#the-contract-file) and to have a text for every
+technique, difficulty and style.
 
 The page stands still while the engine makes a puzzle. That takes less than a tenth of a second for
 most puzzles, and up to 0.7 seconds on a desktop machine for some of the largest and hardest. A phone
