@@ -10,8 +10,36 @@ import {
 import "puzzle-players/guchopa/styles.css";
 import "./app.css";
 
+/**
+ * Waits until the page has drawn what it shows by now. The engine runs on the
+ * thread of the page, which draws nothing while it works. Without this wait the
+ * form would say that it makes a puzzle only when the puzzle is there, and a hint
+ * would come before the tap that asked for it is over: the browser then puts
+ * the ring of the keyboard focus around the button of the hint.
+ *
+ * A page in the background gets no frame to wait for, and a link that is
+ * opened there has to lead to its puzzle all the same.
+ */
+function pageDrawn(): Promise<void> {
+  return new Promise((resolve) => {
+    // The browser draws after the callbacks of the frame and before the next task.
+    const inNextTask = () => {
+      setTimeout(resolve);
+    };
+    if (document.hidden) inNextTask();
+    else requestAnimationFrame(inNextTask);
+  });
+}
+
 const engine = wasmEngine(async () => {
-  await init();
+  try {
+    await init();
+  } catch (error) {
+    // The player says that the engine could not be started, but not why.
+    console.error(`guchopa: the engine could not be started: ${String(error)}`);
+    throw error;
+  }
+  await pageDrawn();
   return { generate, hint, info };
 });
 
