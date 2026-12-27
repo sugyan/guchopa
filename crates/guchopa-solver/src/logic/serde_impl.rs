@@ -1,6 +1,6 @@
 //! `Serialize` and `Deserialize` for the steps and the hints.
 //!
-//! These are the JSON shapes of the engine contract, which the player
+//! These are the JSON shapes of the engine contract, which a web page
 //! reads. A value with several kinds is a map with the field `kind`, which
 //! names the kind in kebab case, next to the fields of that kind. The parts
 //! that come from `guchopa-core` (cells, lines, edges, hands, signs and

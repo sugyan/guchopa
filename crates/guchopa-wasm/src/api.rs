@@ -1,4 +1,4 @@
-//! The engine as the web player calls it: the requests and the answers in
+//! The engine as a web page calls it: the requests and the answers in
 //! the JSON shapes of the engine contract, and the functions between them.
 //!
 //! Nothing here knows WebAssembly. A call has two layers:

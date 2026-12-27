@@ -1,8 +1,8 @@
 # guchopa-wasm
 
 The guchopa puzzle engine as a WebAssembly module: the generator, the hints of the logic solver
-and the exact solver behind four functions that take and return plain JavaScript values. The web
-app calls the first three of them, all but `solve`, from a Web Worker.
+and the exact solver behind four functions that take and return plain JavaScript values. The demo
+page in [`packages/web`](../../packages/web) calls the first three of them, all but `solve`.
 
 ```bash
 wasm-pack build crates/guchopa-wasm --target web --release
@@ -26,8 +26,8 @@ All of them serve both games, the one with two hands and the one with three. `hi
 take puzzles of every size that a game has, whatever `generate` offers: with two hands also
 those of 14x14 and 16x16, and with three also those of 12x12.
 
-The values are those of the engine contract, which the player package `guchopa-player` defines
-as TypeScript types. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
+These functions and the values that they take and return are the *engine contract*: what a page that
+plays the puzzles relies on. Puzzles, boards and their parts have the JSON shapes of `guchopa-core`,
 hints and steps those of `guchopa-solver`; both crates list them in their README.
 
 ### `generate`
@@ -177,10 +177,9 @@ that `solution` has in the answer of `generate`:
 [[1, 1, 0, 0], [0, 0, 1, 1], [0, 1, 1, 0], [1, 0, 0, 1]]
 ```
 
-The player component needs the solution next to the puzzle. This function is for a host that has
-only the puzzle, for example because its server does not send the solution. The player never
-calls it, so it is no part of the engine contract. The answer comes from the exact solver, so a
-puzzle that the techniques do not solve has one too.
+`generate` gives the solution next to the puzzle. This function is for a page that has only the
+puzzle, for example because its server does not send the solution. The answer comes from the exact
+solver, so a puzzle that the techniques do not solve has one too.
 
 ## Errors
 
@@ -222,7 +221,8 @@ that kind comes out as it is, and after some thousand of them the instance is of
 
 Every failure that a function knows of is thrown as the object above. If a call ever throws
 anything else, such as a `RuntimeError` of WebAssembly, the instance of the module is broken
-and must not be called again: load a new one, which in a browser means a new worker.
+and must not be called again: load a new one, which in a browser means a new worker, or the page
+anew.
 
 ## Time
 

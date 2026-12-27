@@ -165,9 +165,8 @@ pub fn hint(request: JsValue) -> Result<JsValue, JsValue> {
     )
 }
 
-/// `solve(request: { puzzle: Puzzle }): Hand[][]`: finds the solution of a
-/// puzzle. The engine contract has the types of the values and no such
-/// function, because the player gets the solution with its puzzle.
+/// `solve(request: { puzzle: Puzzle }): Hand[][]` of the engine contract:
+/// finds the solution of a puzzle that comes without it.
 #[wasm_bindgen]
 pub fn solve(request: JsValue) -> Result<JsValue, JsValue> {
     report_panics();

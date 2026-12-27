@@ -1,8 +1,8 @@
 //! The JSON shapes, one document per kind.
 //!
 //! Most documents are steps that the solver takes on a board that the test
-//! draws, so they pin what a player is really sent. Each was checked by
-//! hand against its board and against the engine contract of the player.
+//! draws, so they pin what a page is really sent. Each was checked by hand
+//! against its board and against the engine contract.
 
 use std::fmt::Debug;
 

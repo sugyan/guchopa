@@ -489,8 +489,8 @@ All of them are answers, and the command succeeds. It fails for a puzzle without
 solution, for a board that does not belong to the puzzle, which is one of another size or one that
 does not hold every given hand, and for notes that do not fit the board.
 
-With `--format json`, the output is one line with the hint in the shape that the web player
-reads, as `guchopa-solver` describes it. Rows and columns are counted from 0 there:
+With `--format json`, the output is one line with the hint in the shape that a web page reads, as
+`guchopa-solver` describes it. Rows and columns are counted from 0 there:
 
 ```text
 $ guchopa hint --format json puzzle.txt
