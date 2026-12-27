@@ -38,6 +38,13 @@ const hints = Object.entries(JSON.parse(read("tests/fixtures/contract.json"))).f
   ([, { method, result }]) => method === "hint" && result?.kind === "step",
 );
 
+/** Every text and number in what a frame says, and what is missing there as `undefined`. */
+const valuesIn = (said) =>
+  typeof said === "object" && said !== null ? Object.values(said).flatMap(valuesIn) : [said];
+
+/** Whether a value is what a field that is missing or has another name leaves. */
+const isGap = (value) => value === "" || /undefined|NaN/.test(String(value));
+
 describe("the player tells every step of the contract file", () => {
   for (const [name, { params, result }] of hints) {
     const { puzzle, board } = params;
@@ -63,12 +70,14 @@ describe("the player tells every step of the contract file", () => {
       // The first frame says where to look, and what follows explains the step.
       assert.ok(frames.length >= 2, failure(`it makes ${frames.length} frames of it`));
       for (const { title, pieces } of frames) {
-        assert.ok(title, failure("a frame has no title"));
         assert.ok(pieces.length > 0, failure(`the frame "${title}" is empty`));
-        // What a field that is missing or has another name leaves in a sentence.
-        const gap = /[^"]*\b(undefined|NaN)\b[^"]*/.exec(JSON.stringify([title, pieces]));
-        assert.equal(gap, null, failure(`it says "${gap?.[0]}"`));
+        for (const value of valuesIn([title, pieces])) {
+          assert.ok(!isGap(value), failure(`the frame "${title}" says "${value}"`));
+        }
       }
+      // The last frame offers the step, so its board shows what the step does.
+      const shown = frames.at(-1).highlight.ghosts;
+      assert.deepEqual(shown, step.actions, failure("its last frame does not show the actions"));
     });
   }
 
