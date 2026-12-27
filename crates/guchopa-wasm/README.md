@@ -8,7 +8,8 @@ app calls the first three of them, all but `solve`, from a Web Worker.
 wasm-pack build crates/guchopa-wasm --target web --release
 ```
 
-builds the module together with the JavaScript that loads it and with TypeScript declarations.
+builds the module in `crates/guchopa-wasm/pkg`, together with the JavaScript that loads it and with
+TypeScript declarations.
 The module needs no source of entropy and no clock: a seed gives the same puzzle in a browser as
 natively.
 
@@ -318,13 +319,25 @@ solve, and an error of every code that a caller can provoke. For the three-hand 
 every reason why a cell cannot hold a hand, every way in which a what-if ends, steps that fill
 cells, rule hands out and do both, boards whose notes a hint cites, and one with a step that the
 notes show already. The names of the calls of that game have `three-hands` in them.
-`tests/contract.rs` makes the calls natively and compares the answers with the file. The file is
-made for both sides of the boundary: a test of the web packages can check it against the types
-of the contract and replay it on the built module, which has to give the same results and errors
-with the same codes.
+`tests/contract.rs` makes the calls natively and compares the answers with the file.
 
 After a change that is meant to move an answer, write the file anew and review the difference:
 
 ```bash
 GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract
 ```
+
+## The tests of the built module
+
+The tests in `tests/node` run in Node.js, 22 or later, without any package. They need the module as
+`wasm-pack` builds it:
+
+```bash
+wasm-pack build crates/guchopa-wasm --target web --release
+node --test "crates/guchopa-wasm/tests/node/*.test.mjs"
+```
+
+`contract.test.mjs` replays the contract file on the module, which has to give the same results, and
+errors with the same codes. `requests.test.mjs` has the requests that only JavaScript can make, such
+as a list or a `Map` in the place of an object and a getter that throws: each has to come back as an
+error with a code, and the module has to go on after thousands of them.
