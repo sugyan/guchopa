@@ -2,24 +2,13 @@
 target/
 **/*.rs.bk
 
-# wasm-pack output: `npm run build:wasm` writes packages/web/src/engine/pkg
+# wasm-pack output: crates/guchopa-wasm/pkg
 pkg/
-
-# The contract file of the engine as a TypeScript module, written by the
-# type check of packages/web
-packages/web/contract/generated/
 
 # Node
 node_modules/
 dist/
-# The build of the web app for a sub-path, made by its browser tests
-dist-subpath/
-*.tsbuildinfo
 npm-debug.log*
-
-# Playwright
-test-results/
-playwright-report/
 
 # Editors and operating systems
 .idea/

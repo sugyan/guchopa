@@ -2,40 +2,38 @@
   "name": "guchopa-web",
   "version": "0.1.0",
   "private": true,
-  "description": "The guchopa web app.",
+  "description": "The demo page of guchopa.",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
-    "require:wasm": "node scripts/require-wasm.js",
-    "generate:contract": "node scripts/generate-contract.js",
-    "predev": "npm run --silent require:wasm",
     "dev": "vite",
-    "prebuild": "npm run --silent require:wasm",
-    "build": "tsc -p tsconfig.dist.json && vite build",
+    "build": "tsc && vite build",
     "preview": "vite preview",
-    "pretypecheck": "npm run --silent require:wasm && npm run --silent generate:contract",
-    "typecheck": "tsc -b",
-    "pretest": "npm run --silent require:wasm",
-    "test": "vitest run",
-    "pree2e": "npm run --silent require:wasm",
-    "e2e": "playwright test"
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
-    "guchopa-player": "*",
+    "guchopa-wasm": "file:../../crates/guchopa-wasm/pkg",
+    "puzzle-players": "github:sugyan/rizume#players-2f1c6916",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
-    "@testing-library/dom": "10.4.2",
-    "@testing-library/jest-dom": "8.0.0",
-    "@testing-library/react": "16.3.3",
-    "@testing-library/user-event": "14.6.14",
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "happy-dom": "21.0.4",
-    "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2"
   }
 }

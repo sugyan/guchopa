@@ -2,8 +2,8 @@
 
 guchopa is a logic puzzle played with janken (rock-paper-scissors) hands, together with the
 software around it: a seeded puzzle generator, an exact solver that proves that a puzzle has a
-single solution, a logic solver that rates the difficulty and explains the next step, and a web
-player that runs all of it in the browser through WebAssembly.
+single solution, a logic solver that rates the difficulty and explains the next step, and a demo
+page that runs all of it in the browser through WebAssembly.
 
 There are two games. The one with two hands, rock and paper, has puzzles of 4x4, 6x6, 8x8, 10x10 and
 12x12 cells in up to five difficulties. The [one with three hands](#the-three-hand-game) has scissors
@@ -17,20 +17,21 @@ as well, and puzzles of 6x6 and 9x9 cells in up to four. Both have hints that ex
 
 ## Playing
 
-The web app runs in the browser alone; there is no server behind it. To play on your own machine
+The demo page runs in the browser alone; there is no server behind it. To play on your own machine
 you need [Rust](https://rustup.rs), [wasm-pack](https://github.com/rustwasm/wasm-pack) 0.14.0 and
 Node.js 22.13 or later:
 
 ```bash
-npm install
-npm run build:wasm   # the engine, as a WebAssembly module
-npm run dev          # serves the app and prints its address
+wasm-pack build crates/guchopa-wasm --target web --release   # the engine, as a WebAssembly module
+cd packages/web
+npm ci
+npm run dev   # serves the page and prints its address
 ```
 
 The [command-line tool](#command-line) makes the same puzzles as text, to print or to solve on
 paper.
 
-The workflow `deploy-web` publishes the app on GitHub Pages with every push to `main`, as soon as
+The workflow `deploy-web` publishes the page on GitHub Pages with every push to `main`, as soon as
 the repository has a site for it. To turn that on in a fork, enable its workflows under Actions and
 choose the source "GitHub Actions" under Settings, Pages; until then the workflow ends with a
 notice and publishes nothing.
@@ -97,9 +98,9 @@ The first steps: the paper in the fourth row wins against the cell on its right,
 rock. The rock in the fifth row wins against its neighbour as well, which makes that one scissors. The
 `=` in the third column copies the scissors of the last row to the cell above.
 
-The harder puzzles ask for a list of the hands that a cell can still take, so the player has notes for
-this game, and on request it shows such a list in every empty cell. The form of the web app has a
-choice of the game, and the command-line tool makes these puzzles with `generate --hands 3`.
+The harder puzzles ask for a list of the hands that a cell can still take, so the demo page has notes
+for this game, and on request it shows such a list in every empty cell. Its form has a choice of the
+game, and the command-line tool makes these puzzles with `generate --hands 3`.
 
 ## Repository layout
 
@@ -108,13 +109,11 @@ choice of the game, and the command-line tool makes these puzzles with `generate
 | [`crates/guchopa-core`](crates/guchopa-core) | Hands, rules, board geometry, signs, puzzles and solutions, rule checking and the text format. |
 | [`crates/guchopa-solver`](crates/guchopa-solver) | Tables of all valid rows and columns, the exact solver for uniqueness checks, and the logic solver that rates the difficulty with techniques a person can follow and gives hints. |
 | [`crates/guchopa-generator`](crates/guchopa-generator) | Seeded puzzle generator: a random solved board, from which clues are removed for as long as the solution stays the only one and the puzzle stays within the chosen difficulty; a puzzle that is asked for as easy or medium also keeps the clues that give a player more than one place to look. It makes puzzles of the sizes 4x4 to 12x12 with two hands and of 6x6 and 9x9 with three. The solved boards up to 9x9 are exactly uniformly distributed; those of 10x10 and 12x12 are random but not proven to be. It also draws solved boards of 14x14 and 16x16 with two hands and of 12x12 with three, of which it makes no puzzles. |
-| [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint`, `info` and `solve`, and a file of calls with their answers, made for the tests on both sides of the boundary. |
+| [`crates/guchopa-wasm`](crates/guchopa-wasm) | The engine as a WebAssembly module with the functions `generate`, `hint`, `info` and `solve`, and a file of calls with their answers, to which the tests hold both the native engine and the built module. |
 | [`crates/guchopa-cli`](crates/guchopa-cli) | The command-line tool `guchopa`, which generates, solves and rates puzzles and gives hints. |
 | [`crates/guchopa-analysis`](crates/guchopa-analysis) | A program for the development of the engine that measures the difficulty tiers: how often each is reached, what the techniques do, and what a puzzle of it is like. It writes the tables of [`docs/logic-solver-analysis.md`](docs/logic-solver-analysis.md), and its tests hold the documents to the engine. |
 | [`docs`](docs) | The documents for players and contributors that are listed above. |
-| [`packages/player`](packages/player) | Reusable React components for playing a puzzle, and the interface between the player and a puzzle engine. |
-| [`packages/web`](packages/web) | Web app around the player. It runs the engine as a WebAssembly module in a Web Worker, and starts a new worker when the module threw anything but a refusal of the engine, such as the trap of a panic; its tests replay the contract file of the engine on the built module and play whole games with the player as judge. |
-| [`scripts/build-player-dist.sh`](scripts/build-player-dist.sh) | Builds the player and assembles the package that the branch `player-dist` holds, from which other projects install it. |
+| [`packages/web`](packages/web) | The demo page: the engine as a WebAssembly module in a ready-made player. |
 | [`scripts/check-hygiene.sh`](scripts/check-hygiene.sh) | Checks the files and the history for content that must not be published. |
 
 The crates depend on each other in one direction only: core, then solver, then generator, then
@@ -153,29 +152,22 @@ scripts/check-hygiene.sh
 ```
 
 The WebAssembly module is built with [wasm-pack](https://github.com/rustwasm/wasm-pack) 0.14.0
-for the target `wasm32-unknown-unknown`: `npm run build:wasm` writes it to
-`packages/web/src/engine/pkg`. Run it once after `npm install` and again after every change to
-the crates; the scripts of the web app stop with one line when the module is missing or older
-than the Rust sources.
-
-The web packages form an npm workspace and need Node.js 22.13 or later:
+for the target `wasm32-unknown-unknown`, and its tests and the demo page need Node.js 22.13 or
+later. Build the module before `npm ci` and again after every change to the crates:
 
 ```bash
-npm install
-npm run build:wasm   # the engine as a WebAssembly module, needed by everything below
-npm run check        # lint, formatting, types and unit tests of every package
-npm run build        # the player library, then the web app
-npm run e2e          # browser tests of the web app, against the production build
-npm run dev          # development server of the web app
+wasm-pack build crates/guchopa-wasm --target web --release
+node --test "crates/guchopa-wasm/tests/node/*.test.mjs"
+
+cd packages/web
+npm ci
+npm run lint
+npm run format:check
+npm run build   # the types, then the page in packages/web/dist
 ```
 
 The workflows `rust` and `web` in `.github/workflows/` run these checks for every push to `main`
-and every pull request. `player-dist` and `deploy-web` publish what `main` has: the built player
-and the app.
-
-Other projects install the built player from the branch `player-dist`; see
-[Installing](packages/player/README.md#installing) in the README of the player.
-`scripts/build-player-dist.sh` assembles the same package locally.
+and every pull request. `deploy-web` publishes the page of `main`.
 
 ## About the rules
 

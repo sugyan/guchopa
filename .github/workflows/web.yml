@@ -1,11 +1,10 @@
-# Checks the npm workspace on the real engine: the WebAssembly module is built
-# first, because the types, the tests and the bundle of the web app all need
-# it; then come the lint, the formatting, the types and the unit tests of both
-# packages, the production build, and the browser tests against that build.
+# Checks the WebAssembly module and the demo page. The module is built first and
+# has to give the answers of the contract file; then come the lint, the
+# formatting, the types and the production build of the page, which needs the
+# module.
 #
-# The workflow runs for changes to the Rust crates as well: the module is
-# compiled from them, and the tests replay the contract file of the engine on
-# it.
+# The workflow runs for changes to the Rust crates as well, because the module
+# is compiled from them.
 name: web
 
 on:
@@ -59,31 +58,25 @@ jobs:
         with:
           # The range of `engines.node` in package.json, which the action
           # reads from the file; the runner takes its newest Node inside it.
-          node-version-file: package.json
+          node-version-file: packages/web/package.json
           cache: npm
-
-      - name: Install
-        run: npm ci
+          cache-dependency-path: packages/web/package-lock.json
 
       - name: Build the WebAssembly module
-        run: npm run build:wasm
+        run: wasm-pack build crates/guchopa-wasm --target web --release
 
-      - name: Lint, check the formatting and the types, run the unit tests
-        run: npm run check
+      - name: Test the WebAssembly module
+        run: node --test "crates/guchopa-wasm/tests/node/*.test.mjs"
 
-      - name: Build the player and the app
+      # The page depends on the package that was just built.
+      - name: Install
+        working-directory: packages/web
+        run: npm ci
+
+      - name: Lint and check the formatting
+        working-directory: packages/web
+        run: npm run lint && npm run format:check
+
+      - name: Check the types and build the page
+        working-directory: packages/web
         run: npm run build
-
-      # The browser of the version of Playwright that the lock file names,
-      # with the system packages it needs.
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      # The tests of the layout run a second time in this font, whose letters
-      # are wide. Without it they would repeat the first run and say so only
-      # by a skipped test.
-      - name: Install the font of the layout tests
-        run: sudo apt-get update && sudo apt-get install --yes fonts-dejavu-core
-
-      - name: Run the browser tests
-        run: npm run e2e
