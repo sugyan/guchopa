@@ -39,9 +39,9 @@ npm run format:check   # Prettier
 
 `npm test` holds the installed player to the engine, in two parts. First the compiler holds every call
 of the [contract file](../../crates/guchopa-wasm/README.md#the-contract-file) to the types of the
-player (`tests/contract/`). Then the player has to tell every hint of that file and to have a text
-for every technique, difficulty and style (`tests/player.test.mjs`). When one of them fails after a
-change to the engine, the player has to learn the change first; [CLAUDE.md](../../CLAUDE.md) has the
+player (`tests/contract/`). Then the player has to tell every hint step of that file and to have a
+text for every technique, difficulty and style (`tests/player.test.mjs`). When one of them fails after
+a change to the engine, the player has to learn the change first; [CLAUDE.md](../../CLAUDE.md) has the
 way from there to the page.
 
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then

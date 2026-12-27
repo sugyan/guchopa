@@ -78,7 +78,7 @@ jobs:
         run: npm run lint && npm run format:check
 
       # The player comes from another repository: its types have to fit every
-      # call of the contract file, and it has to tell every hint of it.
+      # call of the contract file, and it has to tell every hint step of it.
       - name: Test the player with the contract file of the engine
         working-directory: packages/web
         run: npm test
