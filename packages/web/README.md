@@ -47,3 +47,5 @@ way from there to the page.
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then
 stands still until the puzzle is there. That takes less than a tenth of a second for most requests,
 and about a second on a desktop machine for some of the largest and hardest. A phone needs longer.
+"Cancel", which the page shows while a puzzle is made, has no effect, because the engine holds the
+thread of the page.
