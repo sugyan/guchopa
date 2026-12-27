@@ -7,7 +7,7 @@ The generator and the solver are the WebAssembly of
 [`guchopa-wasm`](../../crates/guchopa-wasm/README.md). The board and everything around it come from
 [`puzzle-players`](https://github.com/sugyan/rizume/tree/main/web/players), which `package.json`
 installs from a Git tag of that repository. The page itself is `src/App.tsx`, which puts the two
-together, and `src/app.css`, which gives the board its room.
+together, `src/url.ts`, which reads the address, and `src/app.css`, which gives the board its room.
 
 The address holds what the puzzle was asked for with, so a link leads to the same puzzle:
 
@@ -17,7 +17,8 @@ The address holds what the puzzle was asked for with, so a link leads to the sam
 ```
 
 `size` and `seed` are required. Without `difficulty` the puzzle has whatever difficulty comes up,
-without `style` its clues are mixed, and without `hands` it is one with two hands.
+without `style` its clues are mixed, and without `hands` it is one with two hands. An address with a
+parameter that is repeated or has a value that cannot be right leads to the form for a new puzzle.
 
 ## Development
 
@@ -29,12 +30,22 @@ wasm-pack build crates/guchopa-wasm --target web --release
 cd packages/web
 npm ci
 npm run dev            # start the development server
+npm test               # hold the player to the contract file of the engine
 npm run build          # check the types and build the page
 npm run preview        # serve that build
 npm run lint           # ESLint
 npm run format:check   # Prettier
 ```
 
-The page stands still while the engine makes a puzzle. That takes less than a tenth of a second for
-most puzzles, and up to 0.7 seconds on a desktop machine for some of the largest and hardest. A phone
-needs longer.
+`npm test` holds the installed player to the engine, in two parts. First the compiler holds every call
+of the [contract file](../../crates/guchopa-wasm/README.md#the-contract-file) to the types of the
+player (`tests/contract/`). Then the player has to tell every hint step of that file and to have a
+text for every technique, difficulty and style (`tests/player.test.mjs`). When one of them fails after
+a change to the engine, the player has to learn the change first; [CLAUDE.md](../../CLAUDE.md) has the
+way from there to the page.
+
+The engine runs on the thread of the page. The page says that it is generating a puzzle and then
+stands still until the puzzle is there. That takes less than a tenth of a second for most requests,
+and about a second on a desktop machine for some of the largest and hardest. A phone needs longer.
+"Cancel", which the page shows while a puzzle is made, has no effect, because the engine holds the
+thread of the page.

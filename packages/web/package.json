@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "node tests/contract/check.mjs && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
     "guchopa-wasm": "file:../../crates/guchopa-wasm/pkg",

@@ -519,6 +519,9 @@ wasm-pack build crates/guchopa-wasm --target web --release
 node --test "crates/guchopa-wasm/tests/node/*.test.mjs"
 ```
 
+These tests say nothing about the player of the demo page, which reads the same shapes. The section
+on the demo page below says what a change to them asks for there.
+
 ### Command-line tool (`guchopa-cli`)
 
 The binary `guchopa`, built on `clap`; its README describes the commands. `generate` prints the
@@ -696,7 +699,8 @@ record anew, and the text around them has to be read again.
 
 A page to play the puzzles in the browser. Keep it simple: `src/App.tsx` hands the WebAssembly module
 to a ready-made player and keeps in the address what the puzzle was asked for with, so that a link
-goes on leading to its puzzle, and `src/app.css` gives the board its room.
+goes on leading to its puzzle, `src/url.ts` reads such an address, strictly, and `src/app.css` gives
+the board its room.
 
 The player is not in this repository. It comes from
 [sugyan/rizume](https://github.com/sugyan/rizume/tree/main/web/players), which puts a build of it
@@ -705,11 +709,56 @@ from GitHub. A change to how a puzzle looks or plays belongs there. Nothing else
 and the crates know nothing about it.
 
 The player has the texts of the hints, and the engine sends data only: a new technique or a new kind
-of reason needs its texts there before the page can show it.
+of reason needs its texts there before the page can show it. After a change to a JSON shape, to a
+technique, to the order of a list or to `GENERATOR_VERSION`:
+
+1. Write the contract file anew, build the module and run `npm test` in `packages/web`. The tests of
+   the module compare it with the new file and pass by themselves; the two checks of `npm test` are
+   the only ones here that hold the player to the change.
+2. Bring the change to the player. The repository sugyan/rizume pins this one by a commit in its
+   `Cargo.toml`, which can be one of a branch, and when that pin moves, its own tests play a puzzle
+   of every combination that `info` offers to the end by hints.
+3. When the player there has learned the change, move `puzzle-players` in `packages/web/package.json`
+   to the tag of a build that has it, and the lock file with it (`npm install`).
+
+From the first step to the third `npm test` fails for every shape and every name that the installed
+player does not know. The workflows `web` and `deploy-web` run it, so the page is not published with
+such a change. Its checks are:
+
+- `tests/contract/check.mjs`: the compiler holds the shape of every call of the contract file to the
+  types that the player exports. The script writes each call into `generated.ts` as a literal that has
+  to satisfy the type of its call in `types.ts`; a new function of the module gets its line there. A
+  field that is missing, misspelt or unknown to the player, a name that the player does not have, such
+  as a technique, a kind of reason or an error code, and a value of another type are errors at any
+  depth. An optional field can be left out, and the parameters of a call that ends in
+  `invalid-request` can be anything.
+- `tests/player.test.mjs`: the installed player tells every hint step of the file without throwing and
+  without a missing text, and its last frame shows the actions of the step. The steps cover both
+  ladders, and every technique, difficulty and style of `info` has its text.
+
+Neither of them holds what a field means or the order of a list: with a column in the place of a row
+the shapes fit, and the player says something wrong without a gap. For that the repository of the
+player has its own tests, against the commit that it pins.
+
+The TypeScript types of the engine contract are the player's (`web/players/guchopa/engine/types.ts`
+there). The declarations of the module have `any` for every value, so the type check of the page in
+`npm run build` notices no change to them. Here the shapes are written down in the READMEs of
+`guchopa-core`, `guchopa-solver` and `guchopa-wasm`. The fields of every kind of reason and the order
+of their lists stand in the doc comments of `crates/guchopa-solver/src/logic/step.rs`, and the
+contract file has an example of every kind.
+
+The player used to be in this repository. The branch `player-dist` and the tags that start with
+`player-dist-` hold its builds from that time. They stay, because the lock files of other projects
+name these builds, and they get no new ones.
+
+A board that is larger than those of today needs its own least width in `packages/web/src/app.css`,
+so that its cells stay at least 32 pixels wide: `--app-board-least` in the two-hand game, and with
+three hands the least value in `--guchopa-board-max`.
 
 The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module and
-publishes the page on GitHub Pages; where the repository has no site that is built by a workflow, or
-where `main` has gone on since the commit of the run, it ends with a notice and is no failure.
+of the player and publishes the page on GitHub Pages; where the repository has no site that is built
+by a workflow, or where `main` has gone on since the commit of the run, it ends with a notice and is no
+failure.
 
 ## Development
 
@@ -733,13 +782,14 @@ cargo check -p <crate> --features serde
 
 The `serde` feature of a crate enables the `serde` feature of every guchopa crate it depends on.
 
-After a change to the demo page, run these in `packages/web`. The WebAssembly module has to be built
-before `npm ci`:
+After a change to the demo page or to what the module answers, run these in `packages/web`. The
+WebAssembly module has to be built before `npm ci`:
 
 ```bash
 npm ci
 npm run lint
 npm run format:check
+npm test        # the player with the contract file of the engine
 npm run build   # the types, then the page
 ```
 

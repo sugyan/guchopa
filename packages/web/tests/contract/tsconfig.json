@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    // A declaration that is missing in the build of the player is an error here.
+    // Skipped, it would make its types `any`, which every call satisfies.
+    "skipLibCheck": false
+  },
+  "include": ["."]
+}

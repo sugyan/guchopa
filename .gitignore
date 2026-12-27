@@ -10,6 +10,9 @@ node_modules/
 dist/
 npm-debug.log*
 
+# The calls of the contract file as TypeScript, written by the tests of packages/web
+packages/web/tests/contract/generated.ts
+
 # Editors and operating systems
 .idea/
 .vscode/
