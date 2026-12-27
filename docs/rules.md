@@ -484,7 +484,7 @@ Every puzzle is made from a number, its seed. It can be any whole number from 0 
 The same seed with the same game, the same size, the same kind of clues and the same choice of
 difficulty always gives the same puzzle, on every device. The first puzzle on this page, for
 example, is the easy 4x4 puzzle with two hands, mixed clues and the seed 13. The one with three
-hands is the easy 6x6 puzzle with mixed clues and the seed 28. In the web app, the address of a
+hands is the easy 6x6 puzzle with mixed clues and the seed 28. On the demo page, the address of a
 puzzle holds everything that was asked for, so you can send somebody the address and both of you
 play the same puzzle.
 

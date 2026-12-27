@@ -41,6 +41,6 @@ The tests in `tests/` hold the installed player to the engine: it has to tell ev
 [contract file](../../crates/guchopa-wasm/README.md#the-contract-file) and to have a text for every
 technique, difficulty and style.
 
-The page stands still while the engine makes a puzzle. That takes less than a tenth of a second for
-most puzzles, and up to 0.7 seconds on a desktop machine for some of the largest and hardest. A phone
-needs longer.
+The engine runs on the thread of the page. The page says that it is generating a puzzle and then
+stands still until the puzzle is there. That takes less than a tenth of a second for most requests,
+and about a second on a desktop machine for some of the largest and hardest. A phone needs longer.
