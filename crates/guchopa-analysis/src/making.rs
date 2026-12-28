@@ -2,7 +2,9 @@
 //! puzzles of its removal with another limit, without the comfort condition
 //! or with that condition where the generator does not ask for it.
 
-use guchopa_core::{Cell, Edge, Hands, Puzzle, Rules, Solution};
+#[cfg(test)]
+use guchopa_core::Hands;
+use guchopa_core::{Cell, Edge, Puzzle, Rules, Solution};
 use guchopa_generator::{
     Draw, GameRng, GeneratorParams, MAX_ATTEMPTS, MAX_WHAT_IF_STEPS, Style, generate_seeded,
     reduce, reduce_within, sample_solution,
@@ -100,12 +102,16 @@ pub struct Demands {
 }
 
 impl Demands {
-    /// What `reduce_within` asks for in a game under the cap `cap`.
-    pub fn of_the_generator(rules: Rules, cap: Difficulty) -> Demands {
-        let few_what_ifs = rules.hands == Hands::Three && cap == Difficulty::Expert;
+    /// What `reduce_within` asks for under the cap `cap`, in either game.
+    pub fn of_the_generator(cap: Difficulty) -> Demands {
+        let limits = LogicConfig::default();
         Demands {
-            config: capped(cap).config(),
-            what_ifs: few_what_ifs.then_some(MAX_WHAT_IF_STEPS),
+            config: LogicConfig {
+                max_tier: cap,
+                long_chain: limits.short_chain,
+                ..limits
+            },
+            what_ifs: (cap == Difficulty::Master).then_some(MAX_WHAT_IF_STEPS),
             comfort: cap <= Difficulty::Medium,
         }
     }
@@ -242,6 +248,8 @@ fn reduce_while(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::limits::Limit;
+    use crate::profile::chain_lengths;
 
     /// The rating by the solver with its default limits.
     fn rated(puzzle: &Puzzle) -> Option<Difficulty> {
@@ -262,7 +270,7 @@ mod tests {
         for (rules, size, seeds) in SEEDS {
             for style in Style::ALL {
                 for cap in Difficulty::ALL {
-                    let demands = Demands::of_the_generator(rules, cap);
+                    let demands = Demands::of_the_generator(cap);
                     for seed in 0..seeds {
                         let mut rng = GameRng::new(seed);
                         let solution = full_board(&mut rng, rules, size);
@@ -291,7 +299,7 @@ mod tests {
                     let logic = capped(cap);
                     let [without, with] = [false, true].map(|comfort| Demands {
                         comfort,
-                        ..Demands::of_the_generator(rules, cap)
+                        ..Demands::of_the_generator(cap)
                     });
                     for seed in 0..seeds {
                         let context = format!("size {size}, {style}, {cap}, seed {seed}");
@@ -319,30 +327,48 @@ mod tests {
     fn the_limits_of_a_removal_are_kept_to() {
         // The puzzles of a removal that allows any number of what-ifs need
         // more of them now and then, and those of one that allows a single
-        // one never do.
-        let mut most = 0;
-        for seed in 0..8 {
-            let mut demands = Demands::of_the_generator(THREE, Difficulty::Expert);
-            assert_eq!(demands.what_ifs, Some(MAX_WHAT_IF_STEPS));
-            let puzzle = attempt_with(seed, THREE, 6, Style::Mixed, &demands);
-            let same = attempt(seed, THREE, 6, Style::Mixed, Difficulty::Expert);
-            assert_eq!(puzzle, same, "seed {seed}");
-            for (allowed, bound) in [(Some(1), 1), (None, u32::MAX)] {
-                demands.what_ifs = allowed;
-                let puzzle = attempt_with(seed, THREE, 6, Style::Mixed, &demands);
-                assert_eq!(ExactSolver::new().count(&puzzle, 2), 1);
-                let counts = LogicSolver::default().count_steps(&puzzle).unwrap();
-                assert!(counts.solved && counts.of(Technique::WhatIfLong) == 0);
-                let what_ifs = counts.of(Technique::WhatIfShort);
-                assert!(what_ifs <= bound, "seed {seed}: {what_ifs}");
-                most = most.max(what_ifs);
+        // one never do. In the same way a limit on their length is kept to,
+        // and without one some are longer.
+        let short = LogicConfig::default().short_chain;
+        for rules in [TWO, THREE] {
+            let (mut most, mut longest) = (0, 0);
+            for seed in 0..12 {
+                let of_the_generator = Demands::of_the_generator(Difficulty::Master);
+                assert_eq!(of_the_generator.what_ifs, Some(MAX_WHAT_IF_STEPS));
+                let puzzle = attempt_with(seed, rules, 6, Style::SignHeavy, &of_the_generator);
+                let same = attempt(seed, rules, 6, Style::SignHeavy, Difficulty::Master);
+                assert_eq!(puzzle, same, "seed {seed}");
+                for (limit, number, length) in [
+                    (Limit::WhatIfs(Some(1)), 1, short),
+                    (Limit::WhatIfs(None), u32::MAX, short),
+                    (Limit::WhatIfsUpTo(3), MAX_WHAT_IF_STEPS, 3),
+                    (Limit::WhatIfsUpTo(6), MAX_WHAT_IF_STEPS, 6),
+                    (Limit::AnyWhatIfs, u32::MAX, 12),
+                ] {
+                    let mut demands = of_the_generator;
+                    limit.set(&mut demands);
+                    let puzzle = attempt_with(seed, rules, 6, Style::SignHeavy, &demands);
+                    assert_eq!(ExactSolver::new().count(&puzzle, 2), 1);
+                    let result = LogicSolver::default().solve_with_difficulty(&puzzle);
+                    let result = result.unwrap();
+                    assert!(result.solution.is_some());
+                    let lengths = chain_lengths(&result.steps);
+                    let what_ifs = lengths.len() as u32;
+                    let longest_one = lengths.into_iter().max().unwrap_or(0);
+                    let context = format!("seed {seed}, {limit:?}: {what_ifs}, {longest_one}");
+                    assert!(what_ifs <= number, "{context}");
+                    assert!(longest_one <= usize::from(length), "{context}");
+                    most = most.max(what_ifs);
+                    longest = longest.max(longest_one);
+                }
             }
+            assert!(most > MAX_WHAT_IF_STEPS, "{most}");
+            assert!(longest > 6, "{longest}");
         }
-        assert!(most > MAX_WHAT_IF_STEPS, "{most}");
 
         // A solver that lists no way to put a hand into a line has no
         // `hand-fit`.
-        let mut demands = Demands::of_the_generator(THREE, Difficulty::Hard);
+        let mut demands = Demands::of_the_generator(Difficulty::Hard);
         demands.config.max_fits = 0;
         for seed in 0..3 {
             let puzzle = attempt_with(seed, THREE, 9, Style::Classic, &demands);
@@ -386,7 +412,7 @@ mod tests {
         for seed in 0..12 {
             let without = Demands {
                 comfort: false,
-                ..Demands::of_the_generator(TWO, Difficulty::Medium)
+                ..Demands::of_the_generator(Difficulty::Medium)
             };
             let made = generated_with(seed, TWO, 6, Style::Classic, &without)
                 .expect("medium is within reach");
@@ -403,7 +429,7 @@ mod tests {
                     difficulty: Some(cap),
                     ..GeneratorParams::new(TWO, 6)
                 };
-                let demands = Demands::of_the_generator(TWO, cap);
+                let demands = Demands::of_the_generator(cap);
                 let made = generated_with(seed, TWO, 6, style, &demands);
                 assert_eq!(made, generated(seed, &request), "{style}, seed {seed}");
             }

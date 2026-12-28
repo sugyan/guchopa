@@ -60,13 +60,12 @@ const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> C
 /// contradicts the table is a reason to look at both, and not by itself a
 /// reason to change the table.
 ///
-/// The three-hand game holds back the difficulty master, whatever its share
-/// is, and the boards of 12x12, which come from a chain that is not proven to
-/// reach every board. Without a sign no puzzle of that game is medium,
-/// because every technique of that tier looks through one. The last
-/// difficulty of a line of that game is also the cap of a request without a
-/// difficulty: with another one, the seeds of these requests give other
-/// puzzles, which is a new
+/// The three-hand game holds back the boards of 12x12, which come from a
+/// chain that is not proven to reach every board. Without a sign no puzzle of
+/// that game is medium, because every technique of that tier looks through
+/// one. The last difficulty of a line of that game is also the cap of a
+/// request without a difficulty: with another one, the seeds of these requests
+/// give other puzzles, which is a new
 /// [`GENERATOR_VERSION`](crate::GENERATOR_VERSION).
 ///
 /// The boards of the two-hand game from 10x10 on come from a chain as well,
@@ -75,26 +74,26 @@ const fn three(size: u8, style: Style, difficulties: &'static [Difficulty]) -> C
 /// uniform, and holds 14x14 and 16x16 back.
 const TABLE: [Capability; 21] = [
     two(4, Style::Mixed, &[Easy, Medium, Expert]),
-    two(4, Style::SignHeavy, &[Easy, Medium, Expert]),
+    two(4, Style::SignHeavy, &[Easy, Medium, Expert, Master]),
     two(4, Style::Classic, &[Easy]),
     two(6, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(6, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
     two(6, Style::Classic, &[Easy, Medium]),
     two(8, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(8, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
-    two(8, Style::Classic, &[Easy, Medium, Expert]),
+    two(8, Style::Classic, &[Easy, Medium, Master]),
     two(10, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(10, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
-    two(10, Style::Classic, &[Easy, Medium, Hard, Expert, Master]),
+    two(10, Style::Classic, &[Easy, Medium, Hard, Master]),
     two(12, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
     two(12, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
-    two(12, Style::Classic, &[Easy, Medium, Hard, Expert, Master]),
-    three(6, Style::Mixed, &[Easy, Medium, Hard, Expert]),
-    three(6, Style::SignHeavy, &[Easy, Medium, Hard, Expert]),
+    two(12, Style::Classic, &[Easy, Medium, Hard, Master]),
+    three(6, Style::Mixed, &[Easy, Medium, Hard, Master]),
+    three(6, Style::SignHeavy, &[Easy, Medium, Hard, Master]),
     three(6, Style::Classic, &[Easy]),
-    three(9, Style::Mixed, &[Easy, Medium, Hard, Expert]),
-    three(9, Style::SignHeavy, &[Easy, Medium, Hard, Expert]),
-    three(9, Style::Classic, &[Easy, Hard, Expert]),
+    three(9, Style::Mixed, &[Easy, Medium, Hard, Expert, Master]),
+    three(9, Style::SignHeavy, &[Easy, Medium, Hard, Expert, Master]),
+    three(9, Style::Classic, &[Easy, Hard, Master]),
 ];
 
 /// Everything that [`generate`](crate::generate) offers: one entry for
@@ -108,8 +107,8 @@ const TABLE: [Capability; 21] = [
 /// 12x12 and those of the three-hand game above 9x9 have none, although
 /// [`sample_solution`](crate::sample_solution) draws them.
 ///
-/// The three-hand game never lists [`Difficulty::Master`]: its master puzzles
-/// are rated and explained, but not made.
+/// A list can have a gap: a difficulty that few attempts reach is left out,
+/// also between two others that are offered.
 ///
 /// ```
 /// use guchopa_generator::{Style, capabilities};
@@ -194,14 +193,11 @@ mod tests {
     }
 
     #[test]
-    fn the_three_hand_game_lists_no_master_puzzle_and_no_medium_one_without_signs() {
-        for entry in TABLE
+    fn the_three_hand_game_lists_no_medium_puzzle_without_signs() {
+        let mut lines = TABLE
             .iter()
-            .filter(|entry| entry.rules.hands == Hands::Three)
-        {
-            assert!(!entry.difficulties.contains(&Master), "{entry:?}");
-            let medium = entry.difficulties.contains(&Medium);
-            assert!(!(medium && entry.style == Style::Classic), "{entry:?}");
-        }
+            .filter(|entry| entry.rules.hands == Hands::Three && entry.style == Style::Classic);
+        assert!(lines.clone().count() > 0);
+        assert!(lines.all(|entry| !entry.difficulties.contains(&Medium)));
     }
 }

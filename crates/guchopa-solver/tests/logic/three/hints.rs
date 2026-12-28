@@ -375,14 +375,11 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
 /// every style and every difficulty that it offers, and for a request without
 /// a difficulty, those of the first `seeds` seeds. All of them are rated, so
 /// every hint is a step of the rating, and the last one solves the puzzle. A
-/// third of the games are played with automatic candidates. An expert puzzle
-/// of 6x6 is so rare that the generator can give up on it, so none is asked
-/// for.
+/// third of the games are played with automatic candidates.
 fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
     let mut seen = Seen::default();
     for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
         let targets = entry.difficulties.iter().copied();
-        let targets = targets.filter(|&target| (entry.size, target) != (6, Difficulty::Expert));
         for difficulty in targets.map(Some).chain([None]) {
             let params = GeneratorParams {
                 rules: THREE,
@@ -408,19 +405,17 @@ fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
 #[test]
 fn a_game_with_hints_alone_on_a_generated_puzzle_takes_the_steps_of_the_rating() {
     let seen = games_on_generated_puzzles(|_| 1);
-    // The generator makes no master puzzles of this game.
-    let [rated @ .., master] = seen.rated;
-    assert!(rated.iter().all(|&count| count > 0), "{seen:?}");
-    assert_eq!(master, 0, "{seen:?}");
+    assert!(seen.rated.iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.automatic > 0 && seen.automatic < seen.games);
 }
 
 #[test]
 #[ignore = "slow without optimization: more than a thousand games"]
 fn many_games_with_hints_alone_on_generated_puzzles_take_the_steps_of_the_rating() {
-    let seen = games_on_generated_puzzles(|size| if size == 6 { 100 } else { 30 });
+    // Expert puzzles are asked for at 9x9 alone.
+    let seen = games_on_generated_puzzles(|size| if size == 6 { 100 } else { 60 });
     println!("{seen:?}");
-    assert!(seen.rated[..4].iter().all(|&count| count > 100), "{seen:?}");
+    assert!(seen.rated.iter().all(|&count| count > 100), "{seen:?}");
 }
 
 /// Notes of a player for some of the cells: any set of hands, whether or not

@@ -107,7 +107,7 @@ pub fn part(samples: &Samples<'_>) -> String {
             black_box(rating(&LogicSolver::default(), &puzzle));
         });
         let per_puzzle = per_puzzle(times.mean(), attempts);
-        let held_back = is_held_back(rules, attempts.cap);
+        let held_back = is_held_back(rules, request.size);
         let rule = is_to_be_listed(attempts.reached(), attempts.all(), per_puzzle);
         let mut row = request_cells(&request);
         row.extend([printed(times.mean()), printed(millis(times.longest))]);
@@ -180,12 +180,9 @@ pub fn part(samples: &Samples<'_>) -> String {
 
 /// The rule of the capability table and the columns of its table.
 fn rule_in_words(hands: Hands) -> String {
-    let without = match hands {
-        Hands::Two => "a call without a difficulty is one attempt under the cap master.",
-        Hands::Three => {
-            "a call without a difficulty is one attempt under the last difficulty of its line. \
-             The game holds its master puzzles back, whatever the rule would say about them."
-        }
+    let (without, held_back) = match hands {
+        Hands::Two => ("the cap master", "14x14 and 16x16"),
+        Hands::Three => ("the last difficulty of its line", "12x12"),
     };
     format!(
         "The rule of the capability table: a difficulty is listed when at least {SHARE} % of the \
@@ -194,7 +191,9 @@ fn rule_in_words(hands: Hands) -> String {
          limit has a margin: between {} and {} ms a share of at least {SHARE_WITHIN} % is needed, \
          and only above that is a difficulty left out for its time. The share is that of the \
          section on the yield. The last two columns are the mean and the longest time of a whole \
-         call of `generate` for what the table lists; {without}",
+         call of `generate` for what the table lists; a call without a difficulty is one attempt \
+         under {without}. The game holds its boards of {held_back} back, whatever the rule would \
+         say about them.",
         MARGIN.0, MARGIN.1
     )
 }
@@ -292,7 +291,6 @@ mod tests {
             request: GeneratorParams::new(TWO, 6),
             cap: Difficulty::Hard,
             rated: [10 - reached, 0, reached, 0, 0],
-            longest: vec![10],
         };
         assert_eq!(per_puzzle(3.0, &attempts(2)), 15.0);
         assert_eq!(per_puzzle(3.0, &attempts(10)), 3.0);

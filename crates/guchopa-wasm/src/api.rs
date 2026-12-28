@@ -295,7 +295,7 @@ pub struct GameInfo {
     /// The ladder of the game, the cheapest technique first. The three-hand
     /// game has it here. It is left out for the two-hand game, whose ladder
     /// is [`EngineInfo::techniques`]. The ladder is that of the ratings and
-    /// of the hints, so its last tier can be one that no style offers.
+    /// of the hints, so it can have a tier that the list of a style lacks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub techniques: Option<Vec<TechniqueInfo>>,
 }
@@ -1164,7 +1164,7 @@ mod tests {
             solution,
             difficulty,
             ..
-        } = three_hand_example(Difficulty::Expert);
+        } = three_hand_example(Difficulty::Master);
         let rating = LogicSolver::default().solve_with_difficulty(&puzzle);
         let rating = rating.unwrap();
         assert_eq!(rating.difficulty, Some(difficulty));
@@ -1365,18 +1365,15 @@ mod tests {
         assert_eq!(two.rules, TWO);
         assert_eq!(sizes(two), [4, 6, 8, 10, 12]);
         assert_eq!(two.techniques, None);
-        // The three-hand game brings its own, up to a tier that it does not
-        // make puzzles of.
+        // The three-hand game brings its own.
         assert_eq!(three.rules, THREE);
         assert_eq!(sizes(three), [6, 9]);
         let rungs = three.techniques.as_ref().expect("the ladder of the game");
         let names: Vec<Technique> = rungs.iter().map(|rung| rung.technique).collect();
         assert_eq!(names, Technique::THREE_HAND_LADDER);
         assert!(rungs.is_sorted_by_key(|rung| rung.difficulty));
-        assert_eq!(rungs[11].difficulty, Difficulty::Master);
-        assert!(entries.iter().all(|&(rules, _, _, difficulties)| {
-            rules == TWO || !difficulties.contains(&Difficulty::Master)
-        }));
+        assert_eq!(rungs[10].difficulty, Difficulty::Expert);
+        assert_eq!(rungs[12].difficulty, Difficulty::Master);
     }
 
     #[test]
@@ -1398,7 +1395,7 @@ mod tests {
         let mut games = serde_json::to_value(games(&table)).unwrap();
         // The ladder comes with the game, whatever the table lists for it.
         let ladder = games[1].as_object_mut().unwrap().remove("techniques");
-        assert_eq!(ladder.unwrap().as_array().map(Vec::len), Some(12));
+        assert_eq!(ladder.unwrap().as_array().map(Vec::len), Some(13));
         assert_eq!(
             games,
             json!([
@@ -1455,10 +1452,14 @@ mod tests {
             json!({ "technique": "group-count", "difficulty": "hard" })
         );
         assert_eq!(
-            info["techniques"][13],
+            info["techniques"][12],
+            json!({ "technique": "rectangle", "difficulty": "expert" })
+        );
+        assert_eq!(
+            info["techniques"][14],
             json!({ "technique": "what-if-long", "difficulty": "master" })
         );
-        assert_eq!(info["techniques"].as_array().map(Vec::len), Some(14));
+        assert_eq!(info["techniques"].as_array().map(Vec::len), Some(15));
         assert_eq!(info["games"][0]["rules"], json!({ "hands": 2 }));
         assert_eq!(
             info["games"][0]["sizes"][0]["styles"][2],
@@ -1470,14 +1471,18 @@ mod tests {
         assert_eq!(three["rules"], json!({ "hands": 3 }));
         assert_eq!(
             three["sizes"][1]["styles"][2],
-            json!({ "style": "classic", "difficulties": ["easy", "hard", "expert"] })
+            json!({ "style": "classic", "difficulties": ["easy", "hard", "master"] })
         );
         assert_eq!(
             three["techniques"][3],
             json!({ "technique": "linked-last-hand", "difficulty": "medium" })
         );
         assert_eq!(
-            three["techniques"][11],
+            three["techniques"][10],
+            json!({ "technique": "long-line-fit", "difficulty": "expert" })
+        );
+        assert_eq!(
+            three["techniques"][12],
             json!({ "technique": "what-if-long", "difficulty": "master" })
         );
     }

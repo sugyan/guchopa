@@ -579,10 +579,11 @@ fn a_three_hand_puzzle_can_be_piped_into_the_other_commands() {
     // The puzzle names its game in its first line, and the other commands
     // read it from there.
     let cases = [
-        ("6", "mixed", Some("expert")),
+        ("6", "mixed", Some("master")),
         ("6", "classic", Some("easy")),
         ("6", "sign-heavy", None),
         ("9", "mixed", Some("medium")),
+        ("9", "mixed", Some("expert")),
         ("9", "sign-heavy", Some("hard")),
         ("9", "classic", None),
     ];
@@ -618,24 +619,24 @@ fn a_three_hand_puzzle_can_be_piped_into_the_other_commands() {
 /// that it does not serve lists it.
 const OFFERED: &str = "\
 offered:
-  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, master)
   size 10: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, master)
   size 12: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, master)
 ";
 
 /// What it offers with three hands.
 const OFFERED_WITH_THREE_HANDS: &str = "\
 offered:
-  size 6: mixed (easy, medium, hard, expert); \
-sign-heavy (easy, medium, hard, expert); classic (easy)
-  size 9: mixed (easy, medium, hard, expert); \
-sign-heavy (easy, medium, hard, expert); classic (easy, hard, expert)
+  size 6: mixed (easy, medium, hard, master); \
+sign-heavy (easy, medium, hard, master); classic (easy)
+  size 9: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, hard, master)
 ";
 
 #[test]
@@ -648,8 +649,8 @@ fn generate_refuses_what_the_three_hand_game_does_not_offer() {
         (&["--size", "0"], "puzzles of size 0 with 3 hands"),
         (&["--size", "12"], "puzzles of size 12 with 3 hands"),
         (
-            &["--size", "6", "--difficulty", "master"],
-            "puzzles of size 6 with 3 hands in the style mixed and of the difficulty master",
+            &["--size", "6", "--difficulty", "expert"],
+            "puzzles of size 6 with 3 hands in the style mixed and of the difficulty expert",
         ),
         (
             &[

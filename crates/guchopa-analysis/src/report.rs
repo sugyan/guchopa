@@ -28,8 +28,8 @@ pub enum Part {
     Ladder,
     /// The ratings of puzzles that are minimal for the uniqueness alone.
     Minimal,
-    /// The same ratings under other limits of the solver, and with three
-    /// hands what the generator would make with other limits.
+    /// The same ratings under other limits of the solver, and what the
+    /// generator would make with other limits.
     Limits,
     /// How often an attempt reaches each difficulty, and the capability
     /// table.

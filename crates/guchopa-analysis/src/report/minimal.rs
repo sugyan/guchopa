@@ -66,34 +66,35 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
     let styles = scope.styles.iter().map(Style::to_string);
     let (lists, more_than_all) = match scope.rules.hands {
         Hands::Two => (
-            "a line with more completions than `max_completions` is left to a what-if",
+            "`max_completions` ends the lists of a `line-enumeration` and of a `rectangle`, \
+             beyond which a board is left to the what-if",
             "",
         ),
         Hands::Three => (
-            "`max_completions` and `max_fits` end the lists of a `line-fit` and of a `hand-fit`, \
-             beyond which a line is left to the what-if",
+            "`max_fits` ends the list of a `hand-fit` and `max_completions` that of a `line-fit`, \
+             which is hard; a line with more completions than that is one for the \
+             `long-line-fit`, which is expert, up to `max_long_completions`, and beyond that it \
+             is left to the what-if",
             ", although a line of nine cells can have more completions than that",
         ),
     };
     let text = wrapped(&format!(
         "The same minimal puzzles, those of the styles {} together ({} in every style, from the \
          seed {} on), rated with the limits of the solver as they are and with one of them \
-         changed at a time. The limit `short_chain` separates expert from master and \
-         `long_chain` master from unrated, and {lists}. The largest value that a limit can have, \
-         {}, stands for no limit{more_than_all}.",
+         changed at a time. The limit `long_chain` separates master from unrated: with the value \
+         {}, which is that of `short_chain`, only the short what-ifs are left. And {lists}. The \
+         largest value that a limit can have, {}, stands for no limit{more_than_all}.",
         enumerated(&styles.collect::<Vec<String>>()),
         scope.amounts.minimal.describe(&scope.sizes, "puzzles"),
         scope.first_seed,
+        LogicConfig::default().short_chain,
         u8::MAX,
     ));
-    let mut part = format!(
-        "### Ratings under other limits\n\n{text}\n{table}\n{}",
-        chains(samples.minimal(), scope.rules.hands)
-    );
-    if scope.rules.hands == Hands::Three {
-        part += &format!("\n{}", changed::part(samples));
-    }
-    part
+    format!(
+        "### Ratings under other limits\n\n{text}\n{table}\n{}\n{}",
+        chains(samples.minimal(), scope.rules.hands),
+        changed::part(samples)
+    )
 }
 
 /// The lengths of the chains in the minimal puzzles when no limit ends
@@ -148,7 +149,8 @@ fn chains(all: &[Minimal], hands: Hands) -> String {
     let text = wrapped(&format!(
         "The what-if steps of the same puzzles by {by}, for a solver that follows {chain}. No \
          limit has shaped these lengths, neither one of the removal nor one of the solver. \
-         *Above {short}* is the share of the steps {longer}."
+         *Above {short}* is the share of the steps {longer}, which no puzzle of the generator \
+         needs."
     ));
     format!("{text}\n{table}")
 }
@@ -156,11 +158,13 @@ fn chains(all: &[Minimal], hands: Hands) -> String {
 /// How a limit is named in a table.
 pub fn name_of(limit: Limit) -> String {
     match limit {
-        Limit::ShortChain(value) => format!("`short_chain` {value}"),
         Limit::LongChain(value) => format!("`long_chain` {value}"),
         Limit::MaxCompletions(value) => format!("`max_completions` {value}"),
+        Limit::MaxLongCompletions(value) => format!("`max_long_completions` {value}"),
         Limit::MaxFits(value) => format!("`max_fits` {value}"),
-        Limit::WhatIfs(None) => String::from("any number of what-ifs"),
-        Limit::WhatIfs(Some(value)) => format!("at most {value} what-ifs"),
+        Limit::WhatIfs(None) => String::from("any number"),
+        Limit::WhatIfs(Some(value)) => format!("at most {value}"),
+        Limit::WhatIfsUpTo(value) => format!("up to the length {value}"),
+        Limit::AnyWhatIfs => String::from("any number of any length"),
     }
 }

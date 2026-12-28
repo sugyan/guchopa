@@ -36,6 +36,9 @@ struct Seen {
     beyond: usize,
     /// The games with such a step.
     extended: usize,
+    /// The hints that ask for more than the rating of the puzzle, which only
+    /// an entry of the player can bring up.
+    above: usize,
     /// The hints that found no step, after each of which the player looked
     /// one cell up in the solution.
     stuck: usize,
@@ -306,59 +309,44 @@ fn hints_lead_to_the_solution_of_a_large_sample() {
     assert!(seen.beyond > 0, "{seen:?}");
 }
 
+/// The requests of the two-hand game at a size whose puzzles
+/// [`games_after_entries`] plays: for each style one without a difficulty,
+/// one with the hardest that the generator offers there, and one for an
+/// expert puzzle where it offers these as well.
+fn hard_requests(size: u8) -> Vec<GeneratorParams> {
+    let offered = capabilities()
+        .iter()
+        .filter(|entry| (entry.rules, entry.size) == (TWO, size));
+    let requests = offered.flat_map(|entry| {
+        let hardest = entry.difficulties.last().copied();
+        let expert = Some(Difficulty::Expert)
+            .filter(|expert| hardest != Some(*expert) && entry.difficulties.contains(expert));
+        let asked = [None, hardest].into_iter().chain(expert.map(Some));
+        asked.map(|difficulty| GeneratorParams {
+            rules: TWO,
+            size,
+            style: entry.style,
+            difficulty,
+        })
+    });
+    requests.collect()
+}
+
 /// Plays puzzles that `generate` makes, which all have a rating, from
-/// boards on which the player has already filled one to three cells with
-/// the hands of the solution: for every size of `sizes`, that many
-/// puzzles of each style, without a difficulty and with the hardest that
-/// the generator offers there, and each of them from `boards` boards.
-///
-/// Such entries are what the solver does not do in its own order, and a
-/// what-if can get longer when more cells are known. So the hints of
-/// these games are not the steps of the rating, and some go beyond the
-/// limit of the solver; but none of them may leave the player alone.
+/// boards on which the player has already filled some cells: for every size
+/// of `sizes`, that many puzzles of each of the [`hard_requests`], and each
+/// of them from `boards` boards.
 fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
-    let solver = LogicSolver::default();
     let mut rng = Lcg::new(11);
     let mut seen = Seen::default();
     for &(size, puzzles) in sizes {
-        let offered = capabilities()
-            .iter()
-            .filter(|entry| (entry.rules, entry.size) == (TWO, size));
-        for entry in offered {
-            let hardest = entry.difficulties.last().copied();
-            for difficulty in [None, hardest] {
-                for seed in 0..puzzles {
-                    let params = GeneratorParams {
-                        rules: TWO,
-                        size,
-                        style: entry.style,
-                        difficulty,
-                    };
-                    let made = generate_seeded(seed, &params).expect("an offered request");
-                    let open: Vec<Cell> = Cell::all(size)
-                        .filter(|&cell| made.puzzle.givens().get(cell).is_none())
-                        .collect();
-                    for _ in 0..boards {
-                        let mut board = Board::new(made.puzzle.givens().clone());
-                        for _ in 0..1 + rng.below(3) {
-                            let cell = open[rng.below(open.len())];
-                            board.set(cell, Some(made.solution.get(cell)));
-                        }
-                        let steps = play(
-                            &solver,
-                            &made.puzzle,
-                            &made.solution,
-                            board,
-                            &mut rng,
-                            &mut seen,
-                        );
-                        // No step asks for more than the rating says,
-                        // also where its chain is beyond the limit.
-                        for (_, step) in &steps {
-                            let tier = step.technique.difficulty();
-                            assert!(tier <= made.difficulty, "{step:?}\n{}", made.puzzle);
-                        }
-                    }
+        for params in hard_requests(size) {
+            for seed in 0..puzzles {
+                let made = generate_seeded(seed, &params).expect("an offered request");
+                let (puzzle, solution) = (&made.puzzle, &made.solution);
+                for _ in 0..boards {
+                    let rating = made.difficulty;
+                    play_after_entries(puzzle, solution, rating, &mut rng, &mut seen);
                 }
             }
         }
@@ -366,36 +354,153 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
     seen
 }
 
+/// Plays `puzzle`, which has the rating `rating`, from a board on which the
+/// player has already filled one to three cells with the hands of the
+/// solution.
+///
+/// Such entries are what the solver does not do in its own order, and a
+/// what-if can get longer when more cells are known. So the hints of
+/// these games are not the steps of the rating, and some go beyond the
+/// limit of the solver; but none of them may leave the player alone.
+fn play_after_entries(
+    puzzle: &Puzzle,
+    solution: &Solution,
+    rating: Difficulty,
+    rng: &mut Lcg,
+    seen: &mut Seen,
+) {
+    let open: Vec<Cell> = Cell::all(puzzle.size())
+        .filter(|&cell| puzzle.givens().get(cell).is_none())
+        .collect();
+    let mut board = Board::new(puzzle.givens().clone());
+    for _ in 0..1 + rng.below(3) {
+        let cell = open[rng.below(open.len())];
+        board.set(cell, Some(solution.get(cell)));
+    }
+    let solver = LogicSolver::default();
+    let steps = play(&solver, puzzle, solution, board.clone(), rng, seen);
+    for (_, step) in &steps {
+        if step.technique.difficulty() > rating {
+            check_above(puzzle, board.cells(), rating, step);
+            seen.above += 1;
+        }
+        for action in &step.actions {
+            board.set(action.cell(), Some(action.hand()));
+        }
+    }
+}
+
+/// Checks a step of a hint that asks for more than the rating of the puzzle.
+///
+/// The one way to such a hint is an entry in a line with many ways. A
+/// rectangle settles a cell of its line that the ways of the line leave open,
+/// and once an entry makes all of these ways agree on the cell, there is
+/// nothing left to settle. The cell is then one for a `line-enumeration`, but
+/// not where the ways are too many to list. So the puzzle is an expert one,
+/// the hint is a what-if, and a solver of the tier expert that lists any
+/// number of ways has a step on this board.
+fn check_above(puzzle: &Puzzle, placed: &Grid, rating: Difficulty, step: &Step) {
+    let context = || format!("{step:#?}\non {placed:?}\nof\n{puzzle}");
+    assert_eq!(rating, Difficulty::Expert, "{}", context());
+    assert!(
+        matches!(step.reason, Reason::WhatIf { .. }),
+        "{}",
+        context()
+    );
+    let patient = LogicSolver::new(LogicConfig {
+        max_tier: Difficulty::Expert,
+        max_completions: u8::MAX,
+        ..LogicConfig::default()
+    });
+    let listed = patient.next_step(puzzle, placed).expect("two hands");
+    let technique = listed.map(|step| step.technique);
+    assert_eq!(technique, Some(Technique::LineEnumeration), "{}", context());
+}
+
+/// The number of the games of [`games_after_entries`].
+fn games_of(sizes: &[(u8, u64)], boards: usize) -> usize {
+    let puzzles = |&(size, puzzles): &(u8, u64)| hard_requests(size).len() * puzzles as usize;
+    boards * sizes.iter().map(puzzles).sum::<usize>()
+}
+
 #[test]
 fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
-    let seen = games_after_entries(&[(4, 3), (6, 6), (8, 1)], 3);
-    assert_eq!(seen.games, 3 * 2 * 3 * (3 + 6 + 1));
+    let sizes = [(4, 3), (6, 6), (8, 1)];
+    let seen = games_after_entries(&sizes, 3);
+    assert_eq!(seen.games, games_of(&sizes, 3));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
-    assert!(seen.steps[12..].iter().all(|&count| count > 0), "{seen:?}");
+    // No puzzle of the generator needs a long what-if. Only the entries of the
+    // player can bring one up, and the large sample has some.
+    let [.., rectangle, short, _] = seen.steps;
+    assert!(rectangle > 0 && short > 0, "{seen:?}");
+    // No step asks for more than the rating says.
+    assert_eq!(seen.above, 0, "{seen:?}");
 }
 
 /// The same on the boards of the chain, the largest that the generator
 /// offers.
 #[test]
-#[ignore = "plays 360 puzzles of 10x10 and 12x12 from 1,800 boards; run it in release mode"]
+#[ignore = "plays 480 puzzles of 10x10 and 12x12 from 2,400 boards; run it in release mode"]
 fn hints_never_leave_a_player_of_a_large_board_alone() {
-    let seen = games_after_entries(&[(10, 40), (12, 20)], 5);
+    let sizes = [(10, 40), (12, 20)];
+    let seen = games_after_entries(&sizes, 5);
     println!("{seen:#?}");
-    assert_eq!(seen.games, 3 * 2 * 5 * (40 + 20));
+    assert_eq!(seen.games, games_of(&sizes, 5));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
+    // The lines are long enough here for a hint that asks for more than the
+    // rating says, but such hints are rare.
+    let hints: usize = seen.steps.iter().sum();
+    assert!(10_000 * seen.above < hints, "{seen:?}");
 }
 
 #[test]
-#[ignore = "plays 2,310 puzzles from 23,100 boards; run it in release mode"]
+#[ignore = "plays 2,980 puzzles from 29,800 boards; run it in release mode"]
 fn hints_never_leave_a_player_alone_on_a_large_sample() {
-    let seen = games_after_entries(&[(4, 100), (6, 250), (8, 35)], 10);
+    let sizes = [(4, 100), (6, 250), (8, 35)];
+    let seen = games_after_entries(&sizes, 10);
     println!("{seen:#?}");
-    assert_eq!(seen.games, 3 * 2 * 10 * (100 + 250 + 35));
+    assert_eq!(seen.games, games_of(&sizes, 10));
+    assert_eq!(seen.stuck, 0, "{seen:?}");
+    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
+    assert!(seen.steps[14] > 0, "{seen:?}");
+    assert_eq!(seen.above, 0, "{seen:?}");
+}
+
+/// The same with puzzles that the generator does not make: the techniques
+/// solve them, and they need a what-if with a chain that is nearly as long as
+/// the solver follows, or just as long.
+#[test]
+#[ignore = "plays the hardest of 6,000 puzzles from 30 boards each; run it in release mode"]
+fn hints_never_leave_a_player_of_a_harder_puzzle_alone() {
+    let solver = LogicSolver::default();
+    let long = usize::from(solver.config().long_chain) - 1;
+    let is_long = |step: &Step| match &step.reason {
+        Reason::WhatIf { chain, .. } => deductions(chain).count() >= long,
+        _ => false,
+    };
+    let mut rng = Lcg::new(13);
+    let mut seen = Seen::default();
+    for (number, style) in (0..).zip(Style::ALL) {
+        for seed in 0..2_000 {
+            let (puzzle, solution) = &styled_puzzle(4_000_000 * number + seed, 6, style);
+            let rated = solver.solve_with_difficulty(puzzle).expect("two hands");
+            let Some(rating) = rated.difficulty else {
+                continue;
+            };
+            if rated.steps.iter().any(is_long) {
+                for _ in 0..30 {
+                    play_after_entries(puzzle, solution, rating, &mut rng, &mut seen);
+                }
+            }
+        }
+    }
+    println!("{seen:#?}");
     assert_eq!(seen.stuck, 0, "{seen:?}");
     // Some of the boards are beyond the limit of the solver.
     assert!(seen.beyond > 0, "{seen:?}");
+    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
 }
 
 /// The puzzle with the cells of `givens` and the signs of `puzzle`.

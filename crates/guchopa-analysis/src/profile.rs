@@ -472,7 +472,7 @@ mod tests {
     fn a_step_of_three_hands_fills_cells_or_rules_hands_out() {
         let mut only_out = 0;
         for seed in 0..8 {
-            let puzzle = attempt(seed, THREE, 6, Style::SignHeavy, Difficulty::Expert);
+            let puzzle = attempt(seed, THREE, 6, Style::SignHeavy, Difficulty::Master);
             for step in &Profile::of(&puzzle).steps {
                 let Taken {
                     technique,
@@ -483,7 +483,10 @@ mod tests {
                 let context = format!("seed {seed}: {step:?}");
                 match technique {
                     Technique::WhatIfShort => assert_eq!((fills, rules_out), (0, 1), "{context}"),
-                    Technique::LineCount | Technique::HandFit | Technique::LineFit => {
+                    Technique::LineCount
+                    | Technique::HandFit
+                    | Technique::LineFit
+                    | Technique::LongLineFit => {
                         assert!(fills + rules_out > 0, "{context}");
                         only_out += u32::from(fills == 0);
                     }
@@ -503,17 +506,22 @@ mod tests {
 
     #[test]
     fn a_what_if_of_three_hands_is_one_longer_where_nothing_is_left() {
-        // A puzzle whose longest chain has four deductions and is a long one
-        // all the same.
-        let puzzle = attempt(4, THREE, 6, Style::SignHeavy, Difficulty::Master);
+        // A puzzle whose longest chain has three deductions and the length
+        // four.
+        let puzzle = attempt(9, THREE, 6, Style::SignHeavy, Difficulty::Master);
         let profile = Profile::of(&puzzle);
         assert_eq!(profile.rating, Some(Difficulty::Master));
         let longest = profile.chains.iter().max_by_key(|chain| chain.length);
         let longest = longest.expect("a master puzzle has a what-if");
-        let short = usize::from(LogicConfig::default().short_chain);
-        assert_eq!(longest.deductions.len(), short);
-        assert_eq!(longest.length, short as u64 + 1);
+        assert_eq!(longest.deductions.len(), 3);
+        assert_eq!(longest.length, 4);
         assert!(matches!(longest.end, End::NoHand | End::NoPlace));
+        // The other one ends on the board and is as long as it has
+        // deductions.
+        assert_eq!(profile.chains.len(), 2);
+        assert_eq!(profile.chains[0].end, End::Rule);
+        assert_eq!(profile.chains[0].deductions.len(), 2);
+        assert_eq!(profile.chains[0].length, 2);
 
         // The lengths alone are the same ones.
         let result = LogicSolver::default().solve_with_difficulty(&puzzle);
@@ -524,11 +532,11 @@ mod tests {
 
     #[test]
     fn a_line_with_many_completions_is_left_to_a_what_if() {
-        // An expert puzzle of 8x8 whose only what-if stands on a board
+        // A master puzzle of 8x8 whose only what-if stands on a board
         // where a row forces a cell in each of its more than three
         // completions.
         let params = GeneratorParams {
-            difficulty: Some(Difficulty::Expert),
+            difficulty: Some(Difficulty::Master),
             ..GeneratorParams::new(TWO, 8)
         };
         let made = generated(9, &params).expect("the request is offered");

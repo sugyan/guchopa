@@ -163,18 +163,22 @@ line. It takes puzzles of both games. The puzzle has to have exactly one solutio
 `r3c5=P` is a paper in the third row and the fifth column, and `r3c5!=P` says that there is none.
 
 This puzzle comes from
-`guchopa generate --size 4 --seed 3 --difficulty expert`:
+`guchopa generate --size 6 --seed 3 --difficulty master`:
 
 ```text
-+---------+
-| . . . R |
-|         |
-| R . . . |
-|   =     |
-| . . .x. |
-|         |
-| .=. . . |
-+---------+
++-------------+
+| . . . . . . |
+|   =       x |
+| . .x. . . . |
+|           x |
+| . . P . R . |
+|   =   x     |
+| . . . . . . |
+|             |
+| . .=. . R . |
+|             |
+| . . . .=. . |
++-------------+
 ```
 
 and `guchopa-analysis puzzle` says about it:
@@ -182,22 +186,25 @@ and `guchopa-analysis puzzle` says about it:
 ```text
 | Size | Rating | Givens | Signs | Steps | Of the tier | Width: givens | All boards | Smallest | Single places |
 | ---- | ------ | -----: | ----: | ----: | ----------: | ------------: | ---------: | -------: | ------------: |
-| 4x4  | expert |      2 |     3 |    13 |           1 |             0 |       2.67 |        0 |             0 |
+| 6x6  | master |      3 |     8 |    28 |           1 |             2 |       3.19 |        0 |             4 |
 
 | Technique           | Tier   | Steps |
 | ------------------- | ------ | ----: |
-| `pair`              | easy   |     4 |
-| `sign`              | easy   |     2 |
-| `quota-full`        | easy   |     5 |
-| `equal-pair-capped` | medium |     1 |
-| `what-if-short`     | expert |     1 |
+| `pair`              | easy   |     7 |
+| `sandwich`          | easy   |     3 |
+| `sign`              | easy   |     6 |
+| `quota-full`        | easy   |     7 |
+| `equal-pair-capped` | medium |     2 |
+| `balanced-block`    | hard   |     1 |
+| `rectangle`         | expert |     1 |
+| `what-if-short`     | master |     1 |
 
-Step 1 is a `what-if-short`: r1c2=R fails after 3 deductions in 2 rounds, so r1c2=P.
+Step 4 is a `what-if-short`: r3c6=R fails after 3 deductions in 2 rounds, so r3c6=P.
 
-- round 1, `last-one`: r3c2=P r4c2=R
-- round 2, `sign`: r4c1=R
-- round 2, `cross-pair-count`: r3c1=R
-- contradiction: rock three times in a row in column 1, from row 2 to row 4
+- round 1, `last-one`: r3c2=R r3c4=P
+- round 2, `sign`: r4c2=R
+- round 2, `sign`: r4c4=R
+- contradiction: rock three times in a row in row 4, from column 2 to column 4
 ```
 
 With three hands a what-if rules the assumed hand out. One that ends in a cell without a hand, or in

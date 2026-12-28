@@ -2,8 +2,8 @@
 //! the deductions of a chain are.
 
 use guchopa_core::Hands;
-use guchopa_generator::MAX_WHAT_IF_STEPS;
-use guchopa_solver::logic::{Difficulty, LogicConfig};
+use guchopa_generator::{GeneratorParams, MAX_WHAT_IF_STEPS};
+use guchopa_solver::logic::{Difficulty, LogicConfig, Technique};
 
 use super::{first_seed, request_cells, shown};
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
@@ -11,39 +11,25 @@ use crate::profile::{Chain, End, ladder};
 use crate::samples::{Generated, Samples};
 use crate::scope::Scope;
 
-/// What the what-ifs in the puzzles of the generator can be like in a game,
-/// which decides the columns of the tables.
-struct Bounds {
-    /// The largest length of a chain.
-    longest: u64,
-    /// Whether some of them are longer than a short chain.
-    have_long: bool,
-    /// The numbers of what-if steps in a puzzle that have a column of their
-    /// own.
-    counted: usize,
-    /// Whether a puzzle can have more, which the last column counts.
-    have_more: bool,
+/// The largest length of a what-if in a puzzle of the generator, whose removal
+/// follows short ones alone.
+fn longest() -> u64 {
+    u64::from(LogicConfig::default().short_chain)
 }
 
-impl Bounds {
-    fn of(hands: Hands) -> Bounds {
-        let limits = LogicConfig::default();
-        match hands {
-            Hands::Two => Bounds {
-                longest: u64::from(limits.long_chain),
-                have_long: true,
-                counted: 5,
-                have_more: true,
-            },
-            // The game makes no master puzzles, and no request has a cap
-            // above expert.
-            Hands::Three => Bounds {
-                longest: u64::from(limits.short_chain),
-                have_long: false,
-                counted: MAX_WHAT_IF_STEPS as usize,
-                have_more: false,
-            },
-        }
+/// Whether a puzzle of the request can need a what-if, which is a question of
+/// the cap under which it is made: only a master puzzle needs one. The cap of
+/// a request without a difficulty is master with two hands. With three it is
+/// the last difficulty that is offered, and so master where that is.
+fn may_need_one(made: &Generated) -> bool {
+    let request = &made.request;
+    let master = GeneratorParams {
+        difficulty: Some(Difficulty::Master),
+        ..*request
+    };
+    match request.difficulty {
+        Some(difficulty) => difficulty == Difficulty::Master,
+        None => request.rules.hands == Hands::Two || master.is_offered(),
     }
 }
 
@@ -51,93 +37,68 @@ impl Bounds {
 pub fn part(samples: &Samples<'_>) -> String {
     let scope = samples.scope;
     let hands = scope.rules.hands;
-    let limits = LogicConfig::default();
-    let bounds = Bounds::of(hands);
-    // The requests whose puzzles can need a what-if.
     let requests: Vec<&Generated> = samples
         .generated()
         .iter()
-        .filter(|made| {
-            let difficulty = made.request.difficulty;
-            difficulty.is_none_or(|difficulty| difficulty >= Difficulty::Expert)
-        })
+        .filter(|made| may_need_one(made))
         .collect();
 
     let mut part = format!(
         "### What-ifs\n\n{}\n{}\n{}\n{}",
-        wrapped(&match hands {
-            Hands::Two => about_lengths(scope),
-            Hands::Three => about_lengths_of_three_hands(scope),
-        }),
-        shown(&lengths(&requests, &bounds)),
-        wrapped(&about_numbers(&bounds)),
-        shown(&numbers(&requests, &bounds))
+        wrapped(&about_lengths(scope)),
+        shown(&lengths(&requests)),
+        wrapped(&about_numbers(hands)),
+        shown(&numbers(&requests))
     );
     if !requests.is_empty() {
-        part += &format!("\n{}", beside_a_line(&requests, hands, &limits));
-        part += &format!("\n{}", inside(&requests, scope, bounds.longest));
+        part += &format!("\n{}", beside_a_line(&requests, hands));
+        part += &format!("\n{}", inside(&requests, scope));
         if hands == Hands::Three {
-            part += &format!("\n{}", ends(&requests, bounds.longest));
+            part += &format!("\n{}", ends(&requests));
         }
     }
     part
 }
 
-/// What the first table shows for the two-hand game.
+/// What the first table shows.
 fn about_lengths(scope: &Scope) -> String {
-    let limits = LogicConfig::default();
+    let (by, longest_one, cap) = match scope.rules.hands {
+        Hands::Two => (
+            "the number of deductions in their chains",
+            format!("no chain here has more than {} deductions", longest()),
+            "the cap master",
+        ),
+        Hands::Three => (
+            "their length",
+            format!("no what-if here is longer than {}", longest()),
+            "the last difficulty of its line in the capability table as the cap, and is shown \
+             where that is master",
+        ),
+    };
     format!(
-        "The what-if steps of the solver on the puzzles of `generate`, by the number of \
-         deductions in their chains, and the share of the steps with a chain of more than {} \
-         deductions. The lines for *any* difficulty are about puzzles that were made without \
-         one: nobody asked for a rating, but the removal still allows every chain of up to {} \
-         deductions and none beyond. The other lines are shaped by the ratings as well: no chain \
-         of an expert puzzle has more than {} deductions, and a master puzzle has at least one \
-         longer chain. The sample has {} for every line. {}",
-        limits.short_chain,
-        limits.long_chain,
-        limits.short_chain,
-        scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
-        first_seed(scope),
-    )
-}
-
-/// The same for the three-hand game.
-fn about_lengths_of_three_hands(scope: &Scope) -> String {
-    let limits = LogicConfig::default();
-    format!(
-        "The what-if steps of the solver on the puzzles of `generate`, by their length. The \
-         lines for *any* difficulty are about puzzles that were made without one, with the last \
-         difficulty of their line in the capability table as the cap. The game makes no master \
-         puzzles, so no what-if here is longer than {}, and no puzzle needs more than \
-         {MAX_WHAT_IF_STEPS}. The lengths that no limit has shaped are those of the minimal \
-         puzzles. The sample has {} for every line. {}",
-        limits.short_chain,
+        "The what-if steps of the solver on the puzzles of `generate`, by {by}. Only a puzzle that \
+         is made under the cap master can need one. The removal allows it at most \
+         {MAX_WHAT_IF_STEPS} of them and none that is a `{}`, so {longest_one}. The lengths that \
+         no limit has shaped are those of the minimal puzzles. The lines for *any* difficulty are \
+         about puzzles that were made without one: such a puzzle is made under {cap}. The sample \
+         has {} for every line. {}",
+        Technique::WhatIfLong,
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
     )
 }
 
 /// The what-if steps of every request by the lengths of their chains.
-fn lengths(requests: &[&Generated], bounds: &Bounds) -> Table {
-    let short = LogicConfig::default().short_chain;
+fn lengths(requests: &[&Generated]) -> Table {
     let mut columns = vec![(String::from("Steps"), Align::Right)];
-    if bounds.have_long {
-        columns.push((format!("Above {short}"), Align::Right));
-    }
-    columns.extend((1..=bounds.longest).map(|length| (length.to_string(), Align::Right)));
+    columns.extend((1..=longest()).map(|length| (length.to_string(), Align::Right)));
     let mut table = Table::new(names().into_iter().chain(columns));
     for &made in requests {
-        let all = || chains_of(made);
         let mut row = request_cells(&made.request);
-        row.push(all().count().to_string());
-        if bounds.have_long {
-            let long = all().filter(|chain| chain.length > u64::from(short));
-            row.push(percent(long.count() as u64, all().count() as u64));
-        }
-        row.extend((1..=bounds.longest).map(|length| {
-            let count = all().filter(|chain| chain.length == length).count();
-            count.to_string()
+        row.push(chains_of(made).count().to_string());
+        row.extend((1..=longest()).map(|length| {
+            let count = chains_of(made).filter(|chain| chain.length == length);
+            count.count().to_string()
         }));
         table.row(row);
     }
@@ -145,29 +106,24 @@ fn lengths(requests: &[&Generated], bounds: &Bounds) -> Table {
 }
 
 /// What the second table shows.
-fn about_numbers(bounds: &Bounds) -> String {
-    let counted = bounds.counted;
-    let (longest, more) = if bounds.have_long {
-        ("the longest chain in deductions", " and with more")
-    } else {
-        ("the length of the longest one", "")
+fn about_numbers(hands: Hands) -> String {
+    let longest = match hands {
+        Hands::Two => "the longest chain in deductions",
+        Hands::Three => "the length of the longest one",
     };
     format!(
         "The same puzzles by the number of their what-if steps: the average and the largest \
-         number in a puzzle, {longest}, and the shares of the puzzles without such a step, with \
-         one to {counted}{more}."
+         number in a puzzle, {longest}, and the shares of the puzzles without such a step and \
+         with one to {MAX_WHAT_IF_STEPS}."
     )
 }
 
 /// The puzzles of every request by the number of their what-if steps.
-fn numbers(requests: &[&Generated], bounds: &Bounds) -> Table {
+fn numbers(requests: &[&Generated]) -> Table {
     let mut columns = ["Mean", "Most", "Longest", "None"]
         .map(String::from)
         .to_vec();
-    columns.extend((1..=bounds.counted).map(|number| number.to_string()));
-    if bounds.have_more {
-        columns.push(String::from("More"));
-    }
+    columns.extend((1..=MAX_WHAT_IF_STEPS).map(|number| number.to_string()));
     let columns = columns.into_iter().map(|name| (name, Align::Right));
     let mut table = Table::new(names().into_iter().chain(columns));
     for &made in requests {
@@ -179,13 +135,9 @@ fn numbers(requests: &[&Generated], bounds: &Bounds) -> Table {
         let most = made.profiles().map(|profile| profile.chains.len() as u64);
         row.push(or_nothing(most.max()));
         row.push(or_nothing(chains_of(made).map(|chain| chain.length).max()));
-        for number in 0..=bounds.counted {
+        for number in 0..=MAX_WHAT_IF_STEPS as usize {
             let having = made.having(|profile| profile.chains.len() == number);
             row.push(percent(having, made.count()));
-        }
-        if bounds.have_more {
-            let more = made.having(|profile| profile.chains.len() > bounds.counted);
-            row.push(percent(more, made.count()));
         }
         table.row(row);
     }
@@ -199,12 +151,13 @@ fn names() -> [(String, Align); 3] {
 
 /// The what-if steps on boards where a single line has something to say, but
 /// in more ways than a step lists.
-fn beside_a_line(requests: &[&Generated], hands: Hands, limits: &LogicConfig) -> String {
+fn beside_a_line(requests: &[&Generated], hands: Hands) -> String {
+    let limits = LogicConfig::default();
     let (says, text) = match hands {
         Hands::Two => (
             "A line decides",
             format!(
-                "A line with more than {} completions is left to the what-if, also where all of \
+                "A line with more than {} completions has no step of its own, also where all of \
                  them agree on a cell. This table counts the what-if steps on such boards: a \
                  single line decides a cell there, but its completions are too many to list.",
                 limits.max_completions
@@ -214,11 +167,11 @@ fn beside_a_line(requests: &[&Generated], hands: Hands, limits: &LogicConfig) ->
             "A line tells more",
             format!(
                 "A line with more than {} completions and more than {} ways to put a hand into it \
-                 is left to the what-if, also where all of them agree that a cell does not hold a \
+                 has no step of its own, also where all of them agree that a cell does not hold a \
                  hand. This table counts the what-if steps on such boards: a single line tells \
                  more there, but in too many ways to list. Of a line with more than {} completions \
                  only the ways to put a hand into it are looked at.",
-                limits.max_completions,
+                limits.max_long_completions,
                 limits.max_fits,
                 u8::MAX
             ),
@@ -278,7 +231,7 @@ fn by_size<'a>(requests: &[&'a Generated]) -> Vec<(u8, Vec<&'a Chain>)> {
 
 /// Two tables on the deductions of the chains, with a column for every
 /// board size: how many cells they fill, and which techniques they are.
-fn inside(requests: &[&Generated], scope: &Scope, longest: u64) -> String {
+fn inside(requests: &[&Generated], scope: &Scope) -> String {
     let sizes = by_size(requests);
     let table = |name: &str| {
         let boards = sizes.iter().map(|(size, _)| (board(*size), Align::Right));
@@ -298,7 +251,7 @@ fn inside(requests: &[&Generated], scope: &Scope, longest: u64) -> String {
     };
 
     let mut cells = table(by_length);
-    for length in 1..=longest {
+    for length in 1..=longest() {
         let mut row = vec![length.to_string()];
         row.extend(sizes.iter().map(|(_, chains)| {
             let filled = chains.iter().filter(|chain| chain.length == length);
@@ -339,14 +292,14 @@ fn inside(requests: &[&Generated], scope: &Scope, longest: u64) -> String {
 }
 
 /// What the what-ifs of the three-hand game end in, by their lengths.
-fn ends(requests: &[&Generated], longest: u64) -> String {
+fn ends(requests: &[&Generated]) -> String {
     let mut columns = vec![
         (String::from("Size"), Align::Left),
         (String::from("End"), Align::Left),
         (String::from("Steps"), Align::Right),
         (String::from("Share"), Align::Right),
     ];
-    columns.extend((1..=longest).map(|length| (length.to_string(), Align::Right)));
+    columns.extend((1..=longest()).map(|length| (length.to_string(), Align::Right)));
     let mut table = Table::new(columns);
     for (size, chains) in by_size(requests) {
         for end in End::ALL {
@@ -364,7 +317,7 @@ fn ends(requests: &[&Generated], longest: u64) -> String {
                 steps.to_string(),
                 percent(steps, chains.len() as u64),
             ];
-            row.extend((1..=longest).map(|length| {
+            row.extend((1..=longest()).map(|length| {
                 let count = of_it().filter(|chain| chain.length == length).count();
                 count.to_string()
             }));

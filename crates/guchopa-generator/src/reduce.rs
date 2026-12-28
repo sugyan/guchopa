@@ -1,6 +1,6 @@
 //! From a full board to a puzzle: giving every clue and taking clues away.
 
-use guchopa_core::{Cell, Edge, Hands, Puzzle, Solution};
+use guchopa_core::{Cell, Edge, Puzzle, Solution};
 use guchopa_solver::ExactSolver;
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Technique, Unsupported};
 use rand_core::Rng;
@@ -162,13 +162,15 @@ pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -
 ///    at a time, which is no pleasure to play. A comfortable puzzle with
 ///    one solution is solved by the solver, so under these two caps the
 ///    third test answers the second one as well;
-/// 4. under the cap [`Difficulty::Expert`] of the three-hand game only: the
-///    solver takes at most [`MAX_WHAT_IF_STEPS`] steps of the technique
-///    [`Technique::WhatIfShort`] on its way.
+/// 4. under the cap [`Difficulty::Master`] only: the solver takes at most
+///    [`MAX_WHAT_IF_STEPS`] steps of the technique
+///    [`Technique::WhatIfShort`] on its way and none of the technique
+///    [`Technique::WhatIfLong`], although both are of that tier.
 ///
-/// No other cap has a condition of its own. This includes
-/// [`Difficulty::Master`] with three hands, a difficulty that
-/// [`generate`](crate::generate) does not offer in that game.
+/// The caps [`Difficulty::Hard`] and [`Difficulty::Expert`] have no
+/// condition of their own. The techniques up to these tiers all conclude from
+/// the board as it is, so a puzzle that is made under one of these caps needs
+/// no what-if at all.
 ///
 /// After the first pass over all clues, the clues that are left are tried
 /// again in the same order, pass after pass, until a pass takes none. The
@@ -177,14 +179,16 @@ pub fn reduce<R: Rng + ?Sized>(rng: &mut R, solution: &Solution, style: Style) -
 /// can be lower.
 ///
 /// The tests after the first are why one pass is not always enough. A clue
-/// more makes a puzzle easier nearly always, but not always: a what-if
+/// more makes a puzzle easier nearly always, but not always. A what-if
 /// counts the deductions up to the first contradiction, and one more sign
 /// can bring an earlier contradiction that rests on more deductions than
-/// the solver follows. And a clue more can take a place to look away, by
-/// giving a cell that was one. So a clue that could not go at first can
-/// sometimes go once others are gone. Under the caps above the tier
-/// medium this is rare, and a later pass usually only confirms the result
-/// of the first.
+/// the solver follows. With one more clue the solver can also take another
+/// way, on which it needs a what-if more. One more sign can change the pairs
+/// that a rectangle counts with, and so take away what one of its sides rests
+/// on. And a clue more can take a place to look away, by giving a cell that
+/// was one. So a clue that could not go at first can sometimes go once
+/// others are gone. Under the caps above the tier medium this is rare, and a
+/// later pass usually only confirms the result of the first.
 ///
 /// The function works for both games and every board size.
 ///
@@ -214,27 +218,37 @@ pub fn reduce_within<R: Rng + ?Sized>(
     max_tier: Difficulty,
 ) -> Result<Puzzle, Unsupported> {
     let exact = ExactSolver::new();
-    let logic = LogicSolver::new(LogicConfig {
-        max_tier,
-        ..LogicConfig::default()
-    });
+    let logic = solver_of(max_tier);
     let mut removal = Removal::start(rng, solution, style);
     while removal.pass(|puzzle| acceptable(&exact, &logic, puzzle)) {}
     Ok(removal.puzzle)
 }
 
+/// The solver that a removal under the cap `cap` asks: it has the techniques
+/// up to that tier and the default limits, except that it follows no chain
+/// beyond a short one. Only the tier master has what-ifs, so this says
+/// nothing about the other caps.
+fn solver_of(cap: Difficulty) -> LogicSolver {
+    let limits = LogicConfig::default();
+    LogicSolver::new(LogicConfig {
+        max_tier: cap,
+        long_chain: limits.short_chain,
+        ..limits
+    })
+}
+
 /// Whether a puzzle that lost a clue passes the tests of [`reduce_within`]
-/// under the cap of `logic`, which is the highest tier of its techniques.
+/// under the cap of `logic`, which is the solver of that cap ([`solver_of`]).
 ///
 /// The test of one solution is the cheapest and comes first. One more test
 /// is enough: each of the others is only passed by a puzzle that `logic`
 /// solves, so none has to ask for that on its own.
 fn acceptable(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> bool {
     has_one_solution(exact, puzzle)
-        && match (logic.config().max_tier, puzzle.rules().hands) {
-            (Difficulty::Easy | Difficulty::Medium, _) => is_comfortable(logic, puzzle),
-            (Difficulty::Expert, Hands::Three) => is_solved_with_few_what_ifs(logic, puzzle),
-            _ => is_solved_by(logic, puzzle),
+        && match logic.config().max_tier {
+            Difficulty::Easy | Difficulty::Medium => is_comfortable(logic, puzzle),
+            Difficulty::Hard | Difficulty::Expert => is_solved_by(logic, puzzle),
+            Difficulty::Master => is_solved_with_few_what_ifs(logic, puzzle),
         }
 }
 
@@ -279,7 +293,7 @@ fn is_comfortable(logic: &LogicSolver, puzzle: &Puzzle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use guchopa_core::{Rules, Sign};
+    use guchopa_core::{Hands, Rules, Sign};
     use guchopa_solver::Uniqueness;
 
     use super::*;
@@ -290,10 +304,6 @@ mod tests {
     const THREE: Rules = Rules {
         hands: Hands::Three,
     };
-
-    /// A seed whose board of size 6 shows that one pass under a cap can
-    /// leave a clue that a later pass takes.
-    const ONE_PASS_SEED: u64 = 10;
 
     /// Whether `puzzle` has one solution and loses it with any of its
     /// clues.
@@ -341,38 +351,33 @@ mod tests {
         }
     }
 
-    /// The solver that stops after the techniques of `max_tier`.
-    fn capped(max_tier: Difficulty) -> LogicSolver {
-        LogicSolver::new(LogicConfig {
-            max_tier,
+    /// The tests of the removal under the cap `cap`, each of them asked for
+    /// and none of them left out because another one answers it: one
+    /// solution, which the techniques up to the cap find, under the caps easy
+    /// and medium a comfortable puzzle, and at most three what-ifs, none of
+    /// them a long one. The solver here follows a chain of any length that it
+    /// has a name for, so its steps tell what the puzzle needs.
+    fn passes(exact: &ExactSolver, cap: Difficulty, puzzle: &Puzzle) -> bool {
+        let logic = LogicSolver::new(LogicConfig {
+            max_tier: cap,
             ..LogicConfig::default()
-        })
-    }
-
-    /// The tests of the removal under the cap of `logic`, each of them asked
-    /// for and none of them left out because another one answers it: one
-    /// solution, which `logic` finds, under the caps easy and medium a
-    /// comfortable puzzle, and under the cap expert of the three-hand game
-    /// at most three steps of what-if-short.
-    fn passes(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> bool {
-        let max_tier = logic.config().max_tier;
+        });
         let result = logic.solve_with_difficulty(puzzle).unwrap();
-        let assumed = result
-            .steps
-            .iter()
-            .filter(|step| step.technique == Technique::WhatIfShort)
-            .count();
-        let comfort = matches!(max_tier, Difficulty::Easy | Difficulty::Medium);
-        let few_what_ifs = max_tier == Difficulty::Expert && puzzle.rules() == THREE;
+        let steps = |technique| {
+            let steps = result.steps.iter();
+            steps.filter(|step| step.technique == technique).count()
+        };
+        let comfort = matches!(cap, Difficulty::Easy | Difficulty::Medium);
         exact.count(puzzle, 2) == 1
             && result.solution.is_some()
             && (!comfort || logic.comfortable(puzzle) == Ok(true))
-            && (!few_what_ifs || assumed <= 3)
+            && steps(Technique::WhatIfShort) <= 3
+            && steps(Technique::WhatIfLong) == 0
     }
 
     /// The first clue of `puzzle` without which it still passes the tests
-    /// of the removal under the cap of `logic`, if there is one.
-    fn spare_clue(exact: &ExactSolver, logic: &LogicSolver, puzzle: &Puzzle) -> Option<Clue> {
+    /// of the removal under the cap `cap`, if there is one.
+    fn spare_clue(exact: &ExactSolver, cap: Difficulty, puzzle: &Puzzle) -> Option<Clue> {
         let givens = puzzle.givens().filled().map(|(cell, _)| Clue::Given(cell));
         let signs = puzzle.signs().placed().map(|(edge, _)| Clue::Sign(edge));
         givens.chain(signs).find(|&clue| {
@@ -381,7 +386,7 @@ mod tests {
                 Clue::Given(cell) => drop(fewer.remove_given(cell)),
                 Clue::Sign(edge) => drop(fewer.remove_sign(edge)),
             }
-            passes(exact, logic, &fewer)
+            passes(exact, cap, &fewer)
         })
     }
 
@@ -394,7 +399,6 @@ mod tests {
         for &(size, puzzles) in sizes {
             for style in Style::ALL {
                 for max_tier in Difficulty::ALL {
-                    let logic = capped(max_tier);
                     let mut rng = GameRng::new(u64::from(size) + style as u64);
                     for _ in 0..puzzles {
                         let solution = sample_solution(&mut rng, rules, size).unwrap();
@@ -406,7 +410,7 @@ mod tests {
                             Uniqueness::Unique(solution.clone()),
                             "{context}"
                         );
-                        assert!(passes(&exact, &logic, &puzzle), "{context}");
+                        assert!(passes(&exact, max_tier, &puzzle), "{context}");
                         let rated = rater.solve_with_difficulty(&puzzle).unwrap();
                         assert_eq!(rated.solution, Some(solution), "{context}");
                         let rating = rated.difficulty.expect("a solved puzzle is rated");
@@ -416,8 +420,8 @@ mod tests {
                         // No clue can go: without it the puzzle has more
                         // solutions, is beyond the tier, is no longer
                         // comfortable where that is asked, or asks for too
-                        // many what-ifs where these are counted.
-                        assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{context}");
+                        // many or too long what-ifs.
+                        assert_eq!(spare_clue(&exact, max_tier, &puzzle), None, "{context}");
                         assert!(puzzle.givens().count() >= 1, "{context}");
                         if style == Style::Classic {
                             assert_eq!(puzzle.signs().count(), 0, "{context}");
@@ -442,14 +446,15 @@ mod tests {
 
     #[test]
     fn a_puzzle_of_three_hands_reduced_within_a_tier_is_minimal_under_it() {
-        let ratings = check_reduced(THREE, &[(6, 3)]);
+        // An expert puzzle is rare at 6x6.
+        let ratings = check_reduced(THREE, &[(6, 3), (9, 1)]);
         assert!(ratings.iter().all(|&count| count > 0), "{ratings:?}");
     }
 
     #[test]
-    #[ignore = "asks about every clue of 450 puzzles; run it in release mode"]
+    #[ignore = "asks about every clue of 630 puzzles; run it in release mode"]
     fn many_puzzles_of_three_hands_reduced_within_a_tier_are_minimal_under_it() {
-        let ratings = check_reduced(THREE, &[(6, 26), (9, 4)]);
+        let ratings = check_reduced(THREE, &[(6, 26), (9, 16)]);
         println!("{ratings:?}");
         assert!(ratings.iter().all(|&count| count > 10), "{ratings:?}");
     }
@@ -469,9 +474,8 @@ mod tests {
         let mut seen = [[0; 2]; 5];
         let mut compare = |puzzle: &Puzzle| {
             for (max_tier, seen) in Difficulty::ALL.into_iter().zip(&mut seen) {
-                let logic = capped(max_tier);
-                let accepted = acceptable(&exact, &logic, puzzle);
-                let expected = passes(&exact, &logic, puzzle);
+                let accepted = acceptable(&exact, &solver_of(max_tier), puzzle);
+                let expected = passes(&exact, max_tier, puzzle);
                 assert_eq!(accepted, expected, "{max_tier}:\n{puzzle}");
                 seen[usize::from(!accepted)] += 1;
             }
@@ -524,9 +528,24 @@ mod tests {
         }
     }
 
-    /// A puzzle of the three-hand game that the solver solves with exactly
-    /// three what-ifs, none of them long.
-    const THREE_WHAT_IFS: &str = "hands=3
+    /// Puzzles that the solver solves with exactly three what-ifs, none of
+    /// them long, one of each game.
+    const THREE_WHAT_IFS: [&str; 2] = [
+        "
+        +-------------+
+        | . . . . . . |
+        |   x x   =   |
+        | P . . . . . |
+        | =           |
+        | . . . . . . |
+        |             |
+        | . . .x. . . |
+        |             |
+        | . .x. . R . |
+        |             |
+        | . P P . R . |
+        +-------------+",
+        "hands=3
         +-------------+
         | . . . .<. . |
         |             |
@@ -539,10 +558,26 @@ mod tests {
         | . . .=. . . |
         |             |
         | . .>. . . . |
-        +-------------+";
+        +-------------+",
+    ];
 
-    /// One that takes four of them.
-    const FOUR_WHAT_IFS: &str = "hands=3
+    /// Puzzles that take four of them.
+    const FOUR_WHAT_IFS: [&str; 2] = [
+        "
+        +-------------+
+        | . . . P . . |
+        |         =   |
+        | . R . . . . |
+        | =           |
+        | . . . P . . |
+        |             |
+        | . . . . . R |
+        |             |
+        | P . . .=. . |
+        |     x       |
+        | . . . . . P |
+        +-------------+",
+        "hands=3
         +-------------+
         | R . P . . . |
         |         v   |
@@ -555,39 +590,104 @@ mod tests {
         | . . . . P . |
         |   = = ^     |
         | S . . . . . |
-        +-------------+";
+        +-------------+",
+    ];
+
+    /// Puzzles that take a single one, which is long.
+    const ONE_LONG_WHAT_IF: [&str; 2] = [
+        "
+        +-------------+
+        | . . . . . . |
+        |       =   x |
+        | . . . . . . |
+        |           x |
+        | . .=. . . . |
+        |   =         |
+        | P . . . . . |
+        |           x |
+        | . . . .x. . |
+        |   = x       |
+        | .x. . .x. . |
+        +-------------+",
+        "hands=3
+        +-------------+
+        | .<. . . .<. |
+        |             |
+        | . . R .>. . |
+        |         =   |
+        | .>. .=.>. . |
+        | v         ^ |
+        | . . . . P . |
+        |             |
+        | . .>. . . . |
+        | v       v   |
+        | . . . . . . |
+        +-------------+",
+    ];
 
     #[test]
-    fn three_what_ifs_are_as_many_as_an_expert_puzzle_of_three_hands_may_need() {
+    fn a_master_puzzle_of_either_game_may_need_three_short_what_ifs_and_no_long_one() {
         assert_eq!(MAX_WHAT_IF_STEPS, 3);
         let exact = ExactSolver::new();
-        for (text, what_ifs) in [(THREE_WHAT_IFS, 3), (FOUR_WHAT_IFS, 4)] {
-            let puzzle: Puzzle = text.parse().unwrap();
-            assert_eq!(exact.count(&puzzle, 2), 1);
-            // Both are expert puzzles, and the number of what-ifs is all
-            // that keeps the second one from being made as one.
-            let expert = capped(Difficulty::Expert);
-            let result = LogicSolver::default().solve_with_difficulty(&puzzle);
-            assert_eq!(result.unwrap().difficulty, Some(Difficulty::Expert));
-            let counts = expert.count_steps(&puzzle).unwrap();
-            assert!(counts.solved);
-            assert_eq!(counts.of(Technique::WhatIfShort), what_ifs);
-            assert_eq!(acceptable(&exact, &expert, &puzzle), what_ifs == 3);
-            // The other caps do not count them.
-            assert!(!acceptable(&exact, &capped(Difficulty::Hard), &puzzle));
-            assert!(acceptable(&exact, &capped(Difficulty::Master), &puzzle));
+        for (texts, short, long) in [
+            (THREE_WHAT_IFS, 3, 0),
+            (FOUR_WHAT_IFS, 4, 0),
+            (ONE_LONG_WHAT_IF, 0, 1),
+        ] {
+            for (text, rules) in texts.into_iter().zip([TWO, THREE]) {
+                let puzzle: Puzzle = text.parse().unwrap();
+                assert_eq!(puzzle.rules(), rules);
+                assert_eq!(exact.count(&puzzle, 2), 1);
+                // All of them are master puzzles, and the number and the
+                // length of the what-ifs are all that keeps some of them
+                // from being made as one.
+                let rater = LogicSolver::default();
+                let rated = rater.solve_with_difficulty(&puzzle).unwrap();
+                assert_eq!(rated.difficulty, Some(Difficulty::Master));
+                let counts = rater.count_steps(&puzzle).unwrap();
+                assert_eq!(counts.of(Technique::WhatIfShort), short);
+                assert_eq!(counts.of(Technique::WhatIfLong), long);
+                for cap in Difficulty::ALL {
+                    let expected = cap == Difficulty::Master && (short, long) == (3, 0);
+                    let accepted = acceptable(&exact, &solver_of(cap), &puzzle);
+                    assert_eq!(accepted, expected, "{cap}:\n{puzzle}");
+                }
+            }
         }
     }
 
     #[test]
-    fn a_two_hand_puzzle_may_need_any_number_of_what_ifs() {
-        // The limit on them is one of the other game. This is one of the
-        // few seeds of size 6 that lead to more.
-        let mut rng = GameRng::new(77);
-        let solution = sample_solution(&mut rng, TWO, 6).unwrap();
-        let puzzle = reduce_within(&mut rng, &solution, Style::SignHeavy, Difficulty::Expert);
-        let counts = capped(Difficulty::Expert).count_steps(&puzzle.unwrap());
-        assert_eq!(counts.unwrap().of(Technique::WhatIfShort), 6);
+    fn the_puzzles_of_the_cap_master_keep_the_clues_that_the_limits_take() {
+        // From the same boards and in the same order of the clues, a removal
+        // that lets the solver follow every chain that it has a name for, as
+        // often as it likes, leaves puzzles with more what-ifs and with
+        // longer ones.
+        let exact = ExactSolver::new();
+        let rater = LogicSolver::default();
+        for rules in [TWO, THREE] {
+            let (mut many, mut long) = (0, 0);
+            for seed in 70..82 {
+                let mut rng = GameRng::new(seed);
+                let solution = sample_solution(&mut rng, rules, 6).unwrap();
+                let mut same = rng.clone();
+                let mut removal = Removal::start(&mut rng, &solution, Style::SignHeavy);
+                while removal
+                    .pass(|puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&rater, puzzle))
+                {
+                }
+                let counts = rater.count_steps(&removal.puzzle).unwrap();
+                many += u32::from(counts.of(Technique::WhatIfShort) > MAX_WHAT_IF_STEPS);
+                long += u32::from(counts.of(Technique::WhatIfLong) > 0);
+
+                let puzzle =
+                    reduce_within(&mut same, &solution, Style::SignHeavy, Difficulty::Master);
+                let counts = rater.count_steps(&puzzle.unwrap()).unwrap();
+                assert!(counts.solved);
+                assert!(counts.of(Technique::WhatIfShort) <= MAX_WHAT_IF_STEPS);
+                assert_eq!(counts.of(Technique::WhatIfLong), 0);
+            }
+            assert!(many > 0 && long > 0, "{rules:?}: {many}, {long}");
+        }
     }
 
     #[test]
@@ -618,36 +718,35 @@ mod tests {
 
     #[test]
     fn one_pass_under_a_cap_is_not_always_enough() {
-        // On this board the first pass keeps a sign that can go once
-        // another sign is gone. With that other sign, a cheaper technique
-        // gives two cells that the chain of the first what-if needs, and
-        // it rests on one cell more than the technique that gives them
-        // without it: the chain has thirteen deductions, one more than
-        // the solver follows.
+        // On each of these boards the first pass keeps a clue that can go
+        // once others are gone. On the first one, a sign stays because the
+        // chain of a what-if has five deductions without it, one more than
+        // the solver follows; once some other signs are gone it has four. On
+        // the second one, the solver takes four what-ifs without a sign, and
+        // only three of them once others are gone.
         let exact = ExactSolver::new();
-        let logic = capped(Difficulty::Master);
-        let acceptable =
-            |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
-        let board = |rng: &mut GameRng| sample_solution(rng, TWO, 6).unwrap();
+        let cap = Difficulty::Master;
+        let logic = solver_of(cap);
+        for (rules, seed) in [(TWO, 109), (THREE, 105)] {
+            let board = |rng: &mut GameRng| sample_solution(rng, rules, 6).unwrap();
+            let mut rng = GameRng::new(seed);
+            let solution = board(&mut rng);
+            let mut removal = Removal::start(&mut rng, &solution, Style::SignHeavy);
+            assert!(removal.pass(|puzzle| acceptable(&exact, &logic, puzzle)));
+            let spare = spare_clue(&exact, cap, &removal.puzzle);
+            assert!(matches!(spare, Some(Clue::Sign(_))), "{spare:?}");
 
-        let mut rng = GameRng::new(ONE_PASS_SEED);
-        let solution = board(&mut rng);
-        let mut removal = Removal::start(&mut rng, &solution, Style::SignHeavy);
-        assert!(removal.pass(acceptable));
-        let spare = spare_clue(&exact, &logic, &removal.puzzle);
-        assert!(matches!(spare, Some(Clue::Sign(_))), "{spare:?}");
-
-        // The passes after the first take it, and the last one takes
-        // nothing.
-        let mut rng = GameRng::new(ONE_PASS_SEED);
-        let solution = board(&mut rng);
-        let puzzle =
-            reduce_within(&mut rng, &solution, Style::SignHeavy, Difficulty::Master).unwrap();
-        assert_eq!(spare_clue(&exact, &logic, &puzzle), None);
-        let clues = |puzzle: &Puzzle| puzzle.givens().count() + puzzle.signs().count();
-        assert!(clues(&puzzle) < clues(&removal.puzzle));
-        while removal.pass(acceptable) {}
-        assert_eq!(removal.puzzle, puzzle);
+            // The passes after the first take it, and the last one takes
+            // nothing.
+            let mut rng = GameRng::new(seed);
+            let solution = board(&mut rng);
+            let puzzle = reduce_within(&mut rng, &solution, Style::SignHeavy, cap).unwrap();
+            assert_eq!(spare_clue(&exact, cap, &puzzle), None);
+            let clues = |puzzle: &Puzzle| puzzle.givens().count() + puzzle.signs().count();
+            assert!(clues(&puzzle) < clues(&removal.puzzle));
+            while removal.pass(|puzzle| acceptable(&exact, &logic, puzzle)) {}
+            assert_eq!(removal.puzzle, puzzle);
+        }
     }
 
     #[test]
@@ -660,7 +759,7 @@ mod tests {
         let exact = ExactSolver::new();
         let clues = |puzzle: &Puzzle| puzzle.givens().count() + puzzle.signs().count();
         for max_tier in [Difficulty::Easy, Difficulty::Medium] {
-            let logic = capped(max_tier);
+            let logic = solver_of(max_tier);
             let plain =
                 |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
             let mut uncomfortable = 0;
@@ -693,13 +792,15 @@ mod tests {
     #[test]
     fn the_caps_above_medium_do_not_ask_for_comfort() {
         // Under these caps a clue goes whenever the puzzle keeps its one
-        // solution within the tier, and a good part of the puzzles is not
-        // comfortable for the techniques of a line up to the cap.
+        // solution within the tier, with few what-ifs where the tier has
+        // them, and a good part of the puzzles is not comfortable for the
+        // techniques of a line up to the cap.
         let exact = ExactSolver::new();
         for max_tier in [Difficulty::Hard, Difficulty::Expert, Difficulty::Master] {
-            let logic = capped(max_tier);
-            let plain =
-                |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_solved_by(&logic, puzzle);
+            let logic = solver_of(max_tier);
+            let plain = |puzzle: &Puzzle| {
+                has_one_solution(&exact, puzzle) && is_solved_with_few_what_ifs(&logic, puzzle)
+            };
             let mut uncomfortable = 0;
             for style in Style::ALL {
                 for seed in 0..6 {
@@ -727,7 +828,7 @@ mod tests {
         // to stay in the first pass can go once others are gone. Under
         // the cap easy this happens on a good part of the boards.
         let exact = ExactSolver::new();
-        let logic = capped(Difficulty::Easy);
+        let logic = solver_of(Difficulty::Easy);
         let acceptable =
             |puzzle: &Puzzle| has_one_solution(&exact, puzzle) && is_comfortable(&logic, puzzle);
         let boards = 40;
@@ -876,8 +977,7 @@ mod tests {
                 exact.uniqueness(&puzzle),
                 Uniqueness::Unique(solution.clone())
             );
-            let logic = capped(max_tier);
-            assert_eq!(spare_clue(&exact, &logic, &puzzle), None, "{puzzle}");
+            assert_eq!(spare_clue(&exact, max_tier, &puzzle), None, "{puzzle}");
             let rated = rater.solve_with_difficulty(&puzzle).unwrap();
             assert_eq!(rated.solution.as_ref(), Some(&solution));
             assert!(rated.difficulty <= Some(max_tier), "{puzzle}");

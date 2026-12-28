@@ -93,7 +93,7 @@ mod tests {
         let (mut with, mut without) = (0, 0);
         let demands = Demands {
             comfort: false,
-            ..Demands::of_the_generator(TWO, Difficulty::Easy)
+            ..Demands::of_the_generator(Difficulty::Easy)
         };
         for seed in 0..10 {
             let puzzle = attempt(seed, TWO, 6, Style::SignHeavy, Difficulty::Easy);
