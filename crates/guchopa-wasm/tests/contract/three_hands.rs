@@ -42,7 +42,7 @@ hands=3
 /// puzzles of the first seeds; each is one with a short answer on the smallest
 /// board that has it. What makes three in a row does not show on a board of
 /// size 6, whose lines are full of a hand with two of it.
-const STEPS: [StepCase; 28] = [
+const STEPS: [StepCase; 31] = [
     StepCase::new(
         "sign",
         (6, Style::Mixed, Some(Difficulty::Easy), 161),
@@ -59,28 +59,28 @@ const STEPS: [StepCase; 28] = [
     // One of the two hands is out because the note of the cell shows it.
     StepCase::new(
         "last-hand-with-a-note",
-        (6, Style::Mixed, Some(Difficulty::Expert), 169),
+        (6, Style::Mixed, Some(Difficulty::Master), 169),
         18,
         Technique::LastHand,
     ),
     // One of the two hands would be the third in a row.
     StepCase::new(
         "last-hand-with-three-in-a-row",
-        (9, Style::Classic, Some(Difficulty::Expert), 26),
+        (9, Style::Classic, Some(Difficulty::Master), 26),
         20,
         Technique::LastHand,
     ),
     StepCase::new(
         "last-place",
-        (6, Style::Mixed, Some(Difficulty::Expert), 149),
+        (6, Style::Mixed, Some(Difficulty::Master), 149),
         7,
         Technique::LastPlace,
     ),
     // A win sign leads to a neighbour that cannot hold the hand it asks for.
     StepCase::new(
         "linked-last-hand",
-        (6, Style::Mixed, Some(Difficulty::Expert), 163),
-        4,
+        (6, Style::Mixed, Some(Difficulty::Master), 113),
+        8,
         Technique::LinkedLastHand,
     ),
     // An `=` pair needs a hand twice where its line has room for one.
@@ -113,7 +113,7 @@ const STEPS: [StepCase; 28] = [
     // Here it has two.
     StepCase::new(
         "chained-last-place",
-        (6, Style::Mixed, Some(Difficulty::Expert), 90),
+        (6, Style::Mixed, Some(Difficulty::Master), 90),
         15,
         Technique::ChainedLastPlace,
     ),
@@ -132,7 +132,7 @@ const STEPS: [StepCase; 28] = [
     ),
     StepCase::new(
         "line-count-that-does-both",
-        (6, Style::Mixed, Some(Difficulty::Expert), 3),
+        (6, Style::Mixed, Some(Difficulty::Master), 3),
         6,
         Technique::LineCount,
     ),
@@ -146,19 +146,19 @@ const STEPS: [StepCase; 28] = [
     // One way is left, which fills its cells.
     StepCase::new(
         "hand-fit-with-one-way",
-        (9, Style::Classic, Some(Difficulty::Expert), 81),
-        14,
+        (9, Style::SignHeavy, Some(Difficulty::Expert), 16),
+        69,
         Technique::HandFit,
     ),
     StepCase::new(
         "hand-fit-with-three-ways",
-        (9, Style::Mixed, None, 41),
-        29,
+        (9, Style::Mixed, Some(Difficulty::Hard), 41),
+        24,
         Technique::HandFit,
     ),
     StepCase::new(
         "line-fit",
-        (6, Style::Mixed, Some(Difficulty::Expert), 117),
+        (6, Style::Mixed, Some(Difficulty::Master), 117),
         6,
         Technique::LineFit,
     ),
@@ -167,6 +167,27 @@ const STEPS: [StepCase; 28] = [
         (6, Style::SignHeavy, None, 5),
         6,
         Technique::LineFit,
+    ),
+    // A longer list of ways is another technique with the same kind of
+    // reason: here with four ways, with five and with six. The first list
+    // rules hands out, the second fills a cell, and the third does both.
+    StepCase::new(
+        "long-line-fit",
+        (6, Style::Mixed, None, 144),
+        7,
+        Technique::LongLineFit,
+    ),
+    StepCase::new(
+        "long-line-fit-with-five-ways",
+        (9, Style::Mixed, None, 6),
+        20,
+        Technique::LongLineFit,
+    ),
+    StepCase::new(
+        "long-line-fit-with-six-ways",
+        (9, Style::Mixed, Some(Difficulty::Expert), 18),
+        16,
+        Technique::LongLineFit,
     ),
     // The assumed hand alone leaves a cell without a hand, or a line without
     // a place for one: the chain is empty.
@@ -191,21 +212,21 @@ const STEPS: [StepCase; 28] = [
     ),
     StepCase::new(
         "what-if-without-a-place",
-        (6, Style::Mixed, Some(Difficulty::Expert), 62),
+        (6, Style::Mixed, Some(Difficulty::Master), 62),
         3,
         Technique::WhatIfShort,
     ),
     // The chain ends with two hands for one cell.
     StepCase::new(
         "what-if-with-a-conflict",
-        (6, Style::Mixed, Some(Difficulty::Expert), 35),
+        (6, Style::Mixed, Some(Difficulty::Master), 35),
         14,
         Technique::WhatIfShort,
     ),
     // The chains of the next three end with a broken rule of each kind.
     StepCase::new(
         "what-if-with-three-in-a-row",
-        (6, Style::Mixed, Some(Difficulty::Expert), 95),
+        (6, Style::Mixed, Some(Difficulty::Master), 95),
         12,
         Technique::WhatIfShort,
     ),
@@ -266,7 +287,7 @@ pub(crate) fn generate_calls() -> Vec<Call> {
     let requests = [
         (6, Style::Mixed, Difficulty::Medium, "0"),
         // The first attempt gives a puzzle of another tier.
-        (6, Style::SignHeavy, Difficulty::Hard, "3"),
+        (6, Style::SignHeavy, Difficulty::Master, "0"),
         (6, Style::Classic, Difficulty::Easy, "2"),
         (9, Style::Mixed, Difficulty::Easy, "1"),
         (9, Style::SignHeavy, Difficulty::Expert, "4"),
@@ -331,17 +352,17 @@ pub(crate) fn hint_calls() -> Vec<Call> {
 
     // Someone who fills a cell leaves the way of the rating. The solver then
     // finds a step that is none of the rating and that only rules a hand out.
-    let puzzle = generated(6, Style::Mixed, Some(Difficulty::Expert), 51).puzzle;
+    let puzzle = generated(6, Style::Mixed, Some(Difficulty::Master), 109).puzzle;
     let solver = LogicSolver::default();
     let rating = solver
         .solve_with_difficulty(&puzzle)
         .expect("a game that is served");
     let mut board = Board::new(puzzle.givens().clone());
-    let entry = Cell::new(5, 0);
+    let entry = Cell::new(3, 1);
     assert_eq!(board.get(entry), None);
     let solution = rating.solution.as_ref().expect("the puzzle is rated");
     board.set(entry, Some(solution.get(entry)));
-    for _ in 0..7 {
+    for _ in 0..6 {
         let next = step(&puzzle, &board);
         accept(&mut board, &next);
     }
@@ -365,8 +386,8 @@ pub(crate) fn hint_calls() -> Vec<Call> {
     let (board, _) = follow(&puzzle, followed);
     add("last-hand-with-a-differ", &puzzle, &board);
 
-    // The other calls of this game get no puzzle of the highest tier from the
-    // generator, so this one is made without its cap on the difficulty.
+    // The generator makes no puzzle that needs a long chain, so this one comes
+    // from its parts.
     let puzzle = minimal(THREE, 6, Style::Mixed, 591);
     let (board, _) = follow(&puzzle, 4);
     assert_eq!(step(&puzzle, &board).technique, Technique::WhatIfLong);
@@ -453,11 +474,12 @@ pub(crate) fn error_calls() -> Vec<Call> {
             "error-invalid-request-three-hands-size",
             json!({ "rules": THREE, "size": 8, "seed": "1" }),
         ),
-        // Difficulties that the game has and that are not offered: the
-        // highest one anywhere, and a medium one without signs.
+        // Difficulties that the game has and that are not offered: an expert
+        // one on a small board, between two that are, and a medium one
+        // without signs.
         (
-            "error-unsupported-three-hands-master",
-            json!({ "rules": THREE, "size": 6, "seed": "1", "difficulty": "master", "style": "sign-heavy" }),
+            "error-unsupported-three-hands-expert",
+            json!({ "rules": THREE, "size": 6, "seed": "1", "difficulty": "expert", "style": "mixed" }),
         ),
         (
             "error-unsupported-three-hands-medium-without-signs",
@@ -592,6 +614,7 @@ pub(crate) fn show_every_shape(entries: &[&Value]) {
     let all = BTreeSet::from([vec![eliminate], vec![eliminate, place], vec![place]]);
     assert_eq!(does(&ladder), all);
     assert_eq!(does(&[Technique::LineCount]), all);
+    assert_eq!(does(&[Technique::LongLineFit]), all);
 
     // Outside of the what-ifs, every reason why a cell cannot hold a hand,
     // and a way of one, of two and of three or more signs to it.
@@ -636,6 +659,12 @@ pub(crate) fn show_every_shape(entries: &[&Value]) {
         .filter_map(|(_, hint)| hint["step"]["reason"]["fits"].as_array().map(Vec::len))
         .collect();
     assert_eq!(fits, BTreeSet::from([1, 2, 3]));
+    // Every number of ways that is too many for a line-fit.
+    let ways: BTreeSet<u64> = hints()
+        .filter(|(_, hint)| hint["step"]["technique"] == Technique::LongLineFit.name())
+        .filter_map(|(_, hint)| hint["step"]["reason"]["total"].as_u64())
+        .collect();
+    assert_eq!(ways, BTreeSet::from([4, 5, 6]));
 
     // Every end of a what-if, also right after the assumption, and a move of
     // every technique that a what-if follows: with and without a look through
