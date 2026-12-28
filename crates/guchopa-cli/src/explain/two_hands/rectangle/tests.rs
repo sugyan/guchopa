@@ -1,9 +1,12 @@
 //! The words for every kind of side of a `rectangle` and for what follows.
 
-use guchopa_core::Hands;
+use guchopa_core::{Board, Hand, Hands, Line, Puzzle, Rules};
+use guchopa_generator::{GameRng, Style, reduce, sample_solution};
+use guchopa_solver::logic::{Difficulty, Hint, Link, LogicConfig, LogicSolver, Reason, Technique};
 
-use crate::explain::step_line;
 use crate::explain::testing::{first_step, told};
+use crate::explain::words::noun;
+use crate::explain::{hint_text, step_line};
 
 #[test]
 fn a_count_with_a_pair_an_equal_pair_and_a_sign_are_told() {
@@ -299,5 +302,89 @@ fn a_rectangle_fits_on_one_line_of_a_list() {
     assert_eq!(
         step_line(Hands::Two, 9, &step),
         "  9  rectangle         r1c1=R r3c1=P r4c1=P"
+    );
+}
+
+/// What the text has to say of the hands that `line` still needs on `board`:
+/// a part of a sentence.
+fn needed(puzzle: &Puzzle, board: &Board, line: Line) -> String {
+    let needed = |hand: Hand| {
+        let cells = line.cells(puzzle.size());
+        let held = cells.filter(|&cell| board.get(cell) == Some(hand)).count();
+        match usize::from(puzzle.rules().quota(puzzle.size())) - held {
+            0 => format!("no more {hand}"),
+            count => format!("{count} more {hand}"),
+        }
+    };
+    format!(
+        "the {} needs {} and {}",
+        noun(line),
+        needed(Hand::Rock),
+        needed(Hand::Paper)
+    )
+}
+
+/// Checks the numbers in the words for the rectangle of `reason` on `board`,
+/// which are `text`. Returns the number of lists that its sides show.
+fn check_counts(puzzle: &Puzzle, board: &Board, reason: &Reason, text: &str) -> usize {
+    let Reason::Rectangle { line, sides, .. } = reason else {
+        panic!("the step is a rectangle: {reason:?}");
+    };
+    let told: Vec<&str> = text.lines().collect();
+    // The heading, the claim, the three sides, what follows from them, the ways
+    // that are left and what is filled.
+    assert_eq!(told.len(), 8, "{text}");
+    let check = |line: Line, told: &str| {
+        let line = needed(puzzle, board, line);
+        assert!(told.contains(&line), "{line}\n{text}\n{puzzle}");
+    };
+    check(*line, told[6]);
+    let mut lists = 0;
+    for (side, told) in sides.iter().zip(&told[2..5]) {
+        if let Link::List { line, .. } = side.why {
+            check(line, told);
+            lists += 1;
+        }
+    }
+    lists
+}
+
+#[test]
+fn a_text_counts_what_its_lines_need() {
+    // The words take the empty cells of a line from the lists of the step. On
+    // the way through puzzles, up to the first what-if, the numbers are those
+    // of the board.
+    let solver = LogicSolver::new(LogicConfig {
+        max_tier: Difficulty::Expert,
+        ..LogicConfig::default()
+    });
+    let (mut steps, mut lists) = (0, 0);
+    for size in [4, 6] {
+        for number in 0..100 {
+            let (style, seed) = match number % 2 {
+                0 => (Style::Mixed, number / 2),
+                _ => (Style::SignHeavy, number / 2),
+            };
+            let mut rng = GameRng::new(seed);
+            let rules = Rules { hands: Hands::Two };
+            let solution = sample_solution(&mut rng, rules, size).expect("a size of the game");
+            let puzzle = reduce(&mut rng, &solution, style);
+            let mut board = Board::new(puzzle.givens().clone());
+            let result = solver.solve_with_difficulty(&puzzle);
+            for step in result.expect("the solver knows the game").steps {
+                if step.technique == Technique::Rectangle {
+                    let text = hint_text(&puzzle, &board, &Hint::Step(step.clone()));
+                    lists += check_counts(&puzzle, &board, &step.reason, &text);
+                    steps += 1;
+                }
+                for action in &step.actions {
+                    board.set(action.cell(), Some(action.hand()));
+                }
+            }
+        }
+    }
+    assert!(
+        steps > 40 && lists > 20,
+        "{steps} rectangles, {lists} lists"
     );
 }

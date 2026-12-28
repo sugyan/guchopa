@@ -69,6 +69,24 @@ const IMPOSSIBLE: &str = "\
 +---------+
 ";
 
+/// A puzzle with one solution, rated expert: what three lines say of two cells
+/// of a fourth one is needed once.
+const EXPERT: &str = "\
++-------------+
+| P .=. . . . |
+|             |
+| . . . . . . |
+|         =   |
+| . . .x. .x. |
+|             |
+| .=. . . . . |
+|             |
+| . . . .=. . |
+|             |
+| P . . . . . |
++-------------+
+";
+
 /// A puzzle of the three-hand game with one solution.
 const THREE_HANDS: &str = "\
 hands=3
@@ -1011,6 +1029,30 @@ steps: 29
     let solved = enter(THREE_HANDS, entries);
     let plain = |text: &str| text.replace(['=', '>', 'v', '^'], " ");
     assert_eq!(plain(&solved), plain(THREE_HANDS_SOLUTION));
+}
+
+#[test]
+fn rate_calls_a_puzzle_that_needs_a_rectangle_expert() {
+    let report = output(&["rate", "--steps"], EXPERT);
+    let (rating, steps) = report.split_once("\n\n").expect("an empty line");
+    assert_eq!(
+        rating,
+        "\
+difficulty: expert
+steps: 26
+  pair               11
+  sign                4
+  quota-full          4
+  equal-pair-capped   1
+  last-one            4
+  balanced-block      1
+  rectangle           1"
+    );
+    let steps: Vec<&str> = steps.lines().collect();
+    assert_eq!(
+        steps[4],
+        "  5  rectangle         r2c2=P r3c2=R r4c2=R r6c2=P"
+    );
 }
 
 #[test]
