@@ -13,13 +13,14 @@
 //! the shortest chain of any length. The tests hold such a step to the
 //! definition of the solver without the limit on the chain.
 
-use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Puzzle, Sign, Solution};
+use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution};
 use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
 use guchopa_solver::logic::verify::{first_step, verify_reason, verify_step};
 use guchopa_solver::logic::{
     Action, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Reason, Step, Technique,
     deductions,
 };
+use guchopa_solver::{ExactSolver, Uniqueness};
 
 use crate::common::{Lcg, TWO, styled_puzzle};
 
@@ -392,13 +393,14 @@ fn play_after_entries(
 
 /// Checks a step of a hint that asks for more than the rating of the puzzle.
 ///
-/// The one way to such a hint is an entry in a line with many ways. A
-/// rectangle settles a cell of its line that the ways of the line leave open,
-/// and once an entry makes all of these ways agree on the cell, there is
-/// nothing left to settle. The cell is then one for a `line-enumeration`, but
-/// not where the ways are too many to list. So the puzzle is an expert one,
-/// the hint is a what-if, and a solver of the tier expert that lists any
-/// number of ways has a step on this board.
+/// The way to such a hint is an entry that breaks up a group of a
+/// `group-count`, as
+/// [`an_entry_between_two_empty_cells_can_leave_only_a_what_if`] shows. All
+/// ways of the line still agree on the cell that the count would fill, but no
+/// technique counts them and they are too many to list, also with what a
+/// rectangle says about two of the cells. So the puzzle is an expert one, the
+/// hint is a what-if, and a solver of the tier expert that lists any number of
+/// ways has a `line-enumeration` on this board.
 fn check_above(puzzle: &Puzzle, placed: &Grid, rating: Difficulty, step: &Step) {
     let context = || format!("{step:#?}\non {placed:?}\nof\n{puzzle}");
     assert_eq!(rating, Difficulty::Expert, "{}", context());
@@ -415,6 +417,131 @@ fn check_above(puzzle: &Puzzle, placed: &Grid, rating: Difficulty, step: &Step) 
     let listed = patient.next_step(puzzle, placed).expect("two hands");
     let technique = listed.map(|step| step.technique);
     assert_eq!(technique, Some(Technique::LineEnumeration), "{}", context());
+}
+
+/// The steps of the hints for a player of the puzzle that `text` draws who has
+/// filled `entry` with the hand of the solution, up to the first one above
+/// `most` or to the end, and the board after them. A step above `most` is the
+/// last one and is not taken.
+fn steps_after(text: &str, entry: Cell, most: Difficulty) -> (Puzzle, Board, Vec<Step>) {
+    let puzzle: Puzzle = text.parse().expect("the text draws a puzzle");
+    let Uniqueness::Unique(solution) = ExactSolver::new().uniqueness(&puzzle) else {
+        panic!("the puzzle has one solution\n{puzzle}");
+    };
+    let solver = LogicSolver::default();
+    let rated = solver.solve_with_difficulty(&puzzle).expect("two hands");
+    assert_eq!(rated.difficulty, Some(Difficulty::Expert), "{puzzle}");
+    let mut board = Board::new(puzzle.givens().clone());
+    board.set(entry, Some(solution.get(entry)));
+    let mut steps = Vec::new();
+    loop {
+        match solver.hint(&puzzle, &board).expect("one solution") {
+            Hint::Step(step) => {
+                let above = step.technique.difficulty() > most;
+                steps.push(step.clone());
+                if above {
+                    return (puzzle, board, steps);
+                }
+                for action in &step.actions {
+                    board.set(action.cell(), Some(action.hand()));
+                }
+            }
+            Hint::Solved => return (puzzle, board, steps),
+            hint => panic!("no step: {hint:?}\n{puzzle}"),
+        }
+    }
+}
+
+#[test]
+fn an_entry_can_leave_a_rectangle_in_a_line_that_agrees_already() {
+    // With a paper in the third cell of the first row the third column comes to
+    // four ways that all have a rock in the fourth row. They are too many to
+    // list, and the two of a rectangle are not.
+    let text = "
+        +-----------------+
+        | . . . . . . . . |
+        |       x         |
+        | .x. . . . . . . |
+        | =   x           |
+        | . .=. . . . . . |
+        |           x     |
+        | . . . . .x. . . |
+        |                 |
+        | . . .=. . . . . |
+        |         = =     |
+        | . . . . . . .=. |
+        |               = |
+        | .=. . . . . . . |
+        |             =   |
+        | R . .=. . . . . |
+        +-----------------+";
+    let (_, _, steps) = steps_after(text, Cell::new(0, 2), Difficulty::Expert);
+    let filled = Action::Place {
+        cell: Cell::new(3, 2),
+        hand: Hand::Rock,
+    };
+    let step = steps.iter().find(|step| step.actions.contains(&filled));
+    let step = step.expect("the hints fill the board");
+    let Reason::Rectangle { line, total, .. } = step.reason else {
+        panic!("another step: {step:#?}");
+    };
+    assert_eq!((line, total), (Line::Col(2), 2));
+    assert_eq!(step.actions, [filled]);
+    // No step is a what-if, so the hints bring the player to the end.
+    let above = |step: &Step| step.technique.difficulty() > Difficulty::Expert;
+    assert!(!steps.iter().any(above), "{steps:#?}");
+}
+
+/// The one kind of entry that is known to bring up a hint above the rating of
+/// a puzzle. A line of six cells always has a cheaper step, so the board has
+/// lines of eight.
+#[test]
+fn an_entry_between_two_empty_cells_can_leave_only_a_what_if() {
+    let text = "
+        +-----------------+
+        | . . R . . . . . |
+        |         x       |
+        | . .x. . . .x. . |
+        |                 |
+        | .x. . . . . . R |
+        |       =         |
+        | . . P . . . . . |
+        |                 |
+        | . . . . R R . . |
+        |           x     |
+        | . . P R . . .=. |
+        |           x     |
+        | .x. . . . . . . |
+        | x               |
+        | . .=. . P . . P |
+        +-----------------+";
+    let entry = Cell::new(2, 5);
+    let (puzzle, mut board, steps) = steps_after(text, entry, Difficulty::Expert);
+    let settled = [Action::Place {
+        cell: Cell::new(2, 2),
+        hand: Hand::Paper,
+    }];
+    let last = steps.last().expect("a hint");
+    assert_eq!(last.technique, Technique::WhatIfShort);
+    assert_eq!(last.actions, settled);
+    // The third row is `.x. . R . P . R`. It needs two more rocks. The first
+    // two cells take one of them, and the two empty cells around the paper take
+    // the other, or three papers would stand in a row there. But a
+    // `group-count` knows no group of this kind, so no technique of one line
+    // has a step.
+    let solver = LogicSolver::default();
+    let in_line = solver.instances(&puzzle, board.cells());
+    assert_eq!(in_line, Ok(Vec::new()), "{:?}", board.cells());
+    // Without the entry the three cells are a group that takes a rock.
+    board.set(entry, None);
+    let in_line = solver.instances(&puzzle, board.cells()).unwrap();
+    let step = in_line.iter().find(|step| step.actions == settled);
+    let step = step.unwrap_or_else(|| panic!("{in_line:#?}"));
+    let Reason::GroupCount { line, triples, .. } = &step.reason else {
+        panic!("another step: {step:#?}");
+    };
+    assert_eq!(*line, Line::Row(2));
+    assert_eq!(triples.concat(), [4, 5, 6].map(|col| Cell::new(2, col)));
 }
 
 /// The number of the games of [`games_after_entries`].
@@ -449,8 +576,8 @@ fn hints_never_leave_a_player_of_a_large_board_alone() {
     assert_eq!(seen.games, games_of(&sizes, 5));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
-    // The lines are long enough here for a hint that asks for more than the
-    // rating says, but such hints are rare.
+    // Some entry breaks up a group of a line and brings up a hint that asks for
+    // more than the rating says, but such hints are rare.
     let hints: usize = seen.steps.iter().sum();
     assert!(10_000 * seen.above < hints, "{seen:?}");
 }
