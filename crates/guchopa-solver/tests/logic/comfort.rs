@@ -510,7 +510,7 @@ fn a_puzzle_beyond_the_techniques_of_a_line_is_not_comfortable() {
     for seed in 0..40 {
         let (puzzle, _) = styled_puzzle(seed, 6, Style::SignHeavy);
         let rating = solver.solve_with_difficulty(&puzzle).unwrap().difficulty;
-        if rating.is_some_and(|tier| tier >= Difficulty::Expert) {
+        if rating == Some(Difficulty::Master) {
             found += 1;
             assert_eq!(solver.solvable(&puzzle), Ok(true));
             assert_eq!(solver.comfortable(&puzzle), Ok(false), "{puzzle}");

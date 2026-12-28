@@ -306,7 +306,8 @@ fn hints_lead_to_the_solution_of_a_large_sample() {
 /// boards on which the player has already filled one to three cells with
 /// the hands of the solution: for every size of `sizes`, that many
 /// puzzles of each style, without a difficulty and with the hardest that
-/// the generator offers there, and each of them from `boards` boards.
+/// the generator offers there but expert, for which this game has no
+/// technique, and each of them from `boards` boards.
 ///
 /// Such entries are what the solver does not do in its own order, and a
 /// what-if can get longer when more cells are known. So the hints of
@@ -321,7 +322,8 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
             .iter()
             .filter(|entry| (entry.rules, entry.size) == (TWO, size));
         for entry in offered {
-            let hardest = entry.difficulties.last().copied();
+            let mut hardest = entry.difficulties.iter().rev().copied();
+            let hardest = hardest.find(|&difficulty| difficulty != Difficulty::Expert);
             for difficulty in [None, hardest] {
                 for seed in 0..puzzles {
                     let params = GeneratorParams {

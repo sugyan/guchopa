@@ -103,16 +103,18 @@ fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, config: LogicConfig, s
     }
     assert_eq!(found, listed, "{}", context());
 
+    // Where the list is empty, a what-if may be the first step. These have
+    // tests of their own.
+    let config = LogicConfig {
+        max_tier: Difficulty::Expert,
+        ..config
+    };
     let solver = LogicSolver::new(config);
     let own = solver.instances_with_marks(puzzle, placed, marks);
     assert_eq!(own.as_ref(), Ok(&listed));
-    // Where the list is empty, a what-if may be the first step. These have
-    // tests of their own.
-    if !listed.is_empty() {
-        let first = solver.next_step_with_marks(puzzle, placed, marks).unwrap();
-        assert_eq!(first.as_ref(), listed.first());
-        assert_eq!(first, first_step_with_marks(puzzle, placed, marks, &config));
-    }
+    let first = solver.next_step_with_marks(puzzle, placed, marks).unwrap();
+    assert_eq!(first.as_ref(), listed.first());
+    assert_eq!(first, first_step_with_marks(puzzle, placed, marks, &config));
     for step in &listed {
         let read = verify_step_with_marks(puzzle, placed, marks, step, &config);
         assert_eq!(read, Ok(()), "{step:?}\n{}", context());
@@ -295,7 +297,7 @@ fn the_states_of_a_solution_follow_the_definition() {
 #[test]
 fn a_cap_leaves_the_techniques_above_it_out() {
     let mut rng = Lcg(64);
-    let mut fewer = [0; 3];
+    let mut fewer = [0; 4];
     for _ in 0..40 {
         let solution = full_board_of(&mut rng, THREE, 6);
         let puzzle = cut(&mut rng, &solution, 25, 60);
@@ -320,9 +322,10 @@ fn a_cap_leaves_the_techniques_above_it_out() {
             *fewer += usize::from(expected.len() < all.len());
         }
     }
-    // Each of the caps leaves something out.
+    // The caps up to hard leave something out, the cap expert nothing.
     assert!(fewer.is_sorted_by(|a, b| a >= b), "{fewer:?}");
     assert!(fewer[2] > 0, "{fewer:?}");
+    assert_eq!(fewer[3], 0);
     assert_eq!(
         ON_BOARD.as_slice(),
         &Technique::THREE_HAND_LADDER[..ON_BOARD.len()]

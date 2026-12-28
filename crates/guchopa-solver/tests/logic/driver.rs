@@ -46,7 +46,7 @@ fn demanding(sizes: &[(u8, u64)]) -> Vec<(Puzzle, Solution)> {
         let result = solver.solve_with_difficulty(puzzle).unwrap();
         result
             .difficulty
-            .is_none_or(|tier| tier >= Difficulty::Expert)
+            .is_none_or(|tier| tier == Difficulty::Master)
     });
     puzzles
 }
@@ -237,9 +237,9 @@ fn the_solver_takes_the_first_step_of_the_definition_on_many_boards() {
 #[test]
 fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
     // Other limits for the chains and for the completions of a line, a cap
-    // on the tier among them, and limits that leave nothing to a short
-    // what-if or to an enumeration. Where the short chain is the longer
-    // one, every what-if is short.
+    // on the tier among them that leaves no what-if, and limits that leave
+    // nothing to a short what-if or to an enumeration. Where the short chain
+    // is the longer one, every what-if is short.
     let limits = [
         (Difficulty::Master, 4, 6, 3),
         (Difficulty::Master, 0, 4, 0),
@@ -293,13 +293,13 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
         (0, Technique::WhatIfLong),
         (9, Technique::WhatIfShort),
         (1, Technique::WhatIfLong),
-        (7, Technique::WhatIfShort),
     ] {
         assert!(met(short_chain, technique), "{short_chain} {technique}");
     }
     for (short_chain, technique) in [
         (0, Technique::WhatIfShort),
         (9, Technique::WhatIfLong),
+        (7, Technique::WhatIfShort),
         (7, Technique::WhatIfLong),
     ] {
         assert!(!met(short_chain, technique), "{short_chain} {technique}");
@@ -372,8 +372,11 @@ fn check_caps(sizes: &[(u8, u64)]) -> ([usize; 5], usize) {
 fn a_cap_cuts_the_steps_and_solvable_agrees_with_the_solution() {
     let (rated, unrated) = check_caps(&[(4, 10), (6, 16), (8, 2)]);
     assert_eq!(rated.iter().sum::<usize>() + unrated, 84);
-    // Every answer occurs: each tier as a rating, and no rating at all.
-    assert!(rated.iter().all(|&count| count > 0), "{rated:?}");
+    // Every answer occurs: each tier that has a technique as a rating, which
+    // expert has not, and no rating at all.
+    for (tier, count) in Difficulty::ALL.into_iter().zip(rated) {
+        assert_eq!(count > 0, tier != Difficulty::Expert, "{rated:?}");
+    }
     assert!(unrated > 0);
 }
 

@@ -568,8 +568,7 @@ mod tests {
             });
             assert_eq!(patient.next_step(&puzzle, board.cells()), Ok(Some(step)));
 
-            // A solver that may not use the long what-if gives no such
-            // hint.
+            // A solver that may not follow a what-if gives no such hint.
             let expert = LogicSolver::new(LogicConfig {
                 max_tier: Difficulty::Expert,
                 ..config

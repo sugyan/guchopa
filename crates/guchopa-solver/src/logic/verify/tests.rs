@@ -3016,11 +3016,16 @@ fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
         &puzzle,
         &placed,
         &what_if(short),
-        &up_to(Difficulty::Expert),
+        &up_to(Difficulty::Master),
     ));
     refuse(
-        verify_step(&puzzle, &placed, &what_if(short), &up_to(Difficulty::Hard)),
-        "the technique what-if-short is expert, above the tier hard",
+        verify_step(
+            &puzzle,
+            &placed,
+            &what_if(short),
+            &up_to(Difficulty::Expert),
+        ),
+        "the technique what-if-short is master, above the tier expert",
     );
 
     // A line with more completions than a step may list.

@@ -29,8 +29,8 @@ const TIERS: [Difficulty; 5] = [
     Difficulty::Master,
 ];
 
-/// Two puzzles of every tier, each with one solution. Between them every
-/// technique makes a step.
+/// Two puzzles or more of every tier that has a technique, which expert has
+/// not, each with one solution. Between them every technique makes a step.
 const RATED: [Rated; 10] = [
     Rated {
         text: "
@@ -159,7 +159,7 @@ const RATED: [Rated; 10] = [
             |         |
             | . .x.x. |
             +---------+",
-        difficulty: Difficulty::Expert,
+        difficulty: Difficulty::Master,
         steps: 13,
         uses: [4, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0],
         chains: &[3],
@@ -179,7 +179,7 @@ const RATED: [Rated; 10] = [
             | =         = |
             | . . . . . . |
             +-------------+",
-        difficulty: Difficulty::Expert,
+        difficulty: Difficulty::Master,
         steps: 30,
         uses: [12, 1, 3, 5, 1, 1, 1, 2, 1, 0, 1, 1, 1, 0],
         chains: &[3],
@@ -280,7 +280,8 @@ fn a_rating_is_the_lowest_tier_whose_techniques_solve_the_puzzle() {
 fn the_rated_puzzles_cover_the_tiers_and_the_techniques() {
     for tier in TIERS {
         let of_tier = RATED.iter().filter(|rated| rated.difficulty == tier);
-        assert_eq!(of_tier.count(), 2, "{tier:?}");
+        let least = if tier == Difficulty::Expert { 0 } else { 2 };
+        assert!(of_tier.count() >= least, "{tier:?}");
     }
     for (rung, technique) in Technique::LADDER.into_iter().enumerate() {
         let used = RATED.iter().any(|rated| rated.uses[rung] > 0);

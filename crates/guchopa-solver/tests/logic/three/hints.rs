@@ -346,7 +346,8 @@ fn games_with_hints_alone(seed: u64, sizes: &[(u8, usize)]) -> Seen {
 
 #[test]
 fn a_game_with_hints_alone_takes_the_steps_of_the_rating() {
-    let seen = games_with_hints_alone(95, &[(6, 1)]);
+    // An expert puzzle is rare at this size. This seed has one.
+    let seen = games_with_hints_alone(153, &[(6, 1)]);
     assert_eq!((seen.games, seen.automatic), (3 * 6, 3));
     assert!(seen.rated.iter().all(|&count| count > 0), "{seen:?}");
     // At most the puzzles that are minimal for one solution are unrated.
@@ -362,7 +363,11 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
     let seen = games_with_hints_alone(96, &[(6, 60), (9, 12), (12, 1)]);
     println!("{seen:?}");
     assert_eq!((seen.games, seen.automatic), (3 * 6 * 73, 3 * 145));
-    assert!(seen.rated.iter().all(|&count| count > 100), "{seen:?}");
+    // Expert puzzles are rare without a generator that looks for them.
+    for (tier, count) in Difficulty::ALL.into_iter().zip(seen.rated) {
+        let least = if tier == Difficulty::Expert { 10 } else { 100 };
+        assert!(count > least, "{tier}: {seen:?}");
+    }
     assert!(seen.stuck > 0 && seen.beyond > 0, "{seen:?}");
 }
 
@@ -370,12 +375,15 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
 /// every style and every difficulty that it offers, and for a request without
 /// a difficulty, those of the first `seeds` seeds. All of them are rated, so
 /// every hint is a step of the rating, and the last one solves the puzzle. A
-/// third of the games are played with automatic candidates.
+/// third of the games are played with automatic candidates. An expert puzzle
+/// of 6x6 is so rare that the generator can give up on it, so none is asked
+/// for.
 fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
     let mut seen = Seen::default();
     for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
-        let targets = entry.difficulties.iter().copied().map(Some);
-        for difficulty in targets.chain([None]) {
+        let targets = entry.difficulties.iter().copied();
+        let targets = targets.filter(|&target| (entry.size, target) != (6, Difficulty::Expert));
+        for difficulty in targets.map(Some).chain([None]) {
             let params = GeneratorParams {
                 rules: THREE,
                 size: entry.size,
@@ -550,25 +558,32 @@ fn a_wrong_entry_is_named_before_anything_is_looked_for() {
 #[test]
 fn a_solver_of_a_lower_tier_gives_the_hints_that_it_has() {
     let mut rng = Lcg::new(100);
-    let easy = LogicSolver::new(LogicConfig {
-        max_tier: Difficulty::Easy,
-        ..LogicConfig::default()
-    });
-    let mut stuck = 0;
-    for _ in 0..6 {
-        let solution = full_board(&mut rng, 6);
-        let puzzle = puzzle_within(&mut rng, &solution, Style::Mixed, Difficulty::Hard);
-        let result = easy.solve_with_difficulty(&puzzle).unwrap();
-        let mut board = Board::new(puzzle.givens().clone());
-        for expected in &result.steps {
-            let hint = easy.hint(&puzzle, &board);
-            assert_eq!(hint, Ok(Hint::Step(expected.clone())));
-            accept(&mut board, expected);
+    // The expert solver follows no what-if, not even a longer one than the
+    // rating asks for.
+    for (max_tier, cap) in [
+        (Difficulty::Easy, Difficulty::Hard),
+        (Difficulty::Expert, Difficulty::Master),
+    ] {
+        let solver = LogicSolver::new(LogicConfig {
+            max_tier,
+            ..LogicConfig::default()
+        });
+        let mut stuck = 0;
+        for _ in 0..6 {
+            let solution = full_board(&mut rng, 6);
+            let puzzle = puzzle_within(&mut rng, &solution, Style::Mixed, cap);
+            let result = solver.solve_with_difficulty(&puzzle).unwrap();
+            let mut board = Board::new(puzzle.givens().clone());
+            for expected in &result.steps {
+                let hint = solver.hint(&puzzle, &board);
+                assert_eq!(hint, Ok(Hint::Step(expected.clone())));
+                accept(&mut board, expected);
+            }
+            if result.solution.is_none() {
+                assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Stuck));
+                stuck += 1;
+            }
         }
-        if result.solution.is_none() {
-            assert_eq!(easy.hint(&puzzle, &board), Ok(Hint::Stuck));
-            stuck += 1;
-        }
+        assert!(stuck > 0, "{max_tier}");
     }
-    assert!(stuck > 0);
 }

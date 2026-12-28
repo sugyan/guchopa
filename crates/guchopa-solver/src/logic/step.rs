@@ -34,7 +34,7 @@ const TIERS: [(Technique, Difficulty); 24] = [
     (Technique::HandFit, Difficulty::Hard),
     (Technique::LineFit, Difficulty::Hard),
     (Technique::LongLineFit, Difficulty::Expert),
-    (Technique::WhatIfShort, Difficulty::Expert),
+    (Technique::WhatIfShort, Difficulty::Master),
     (Technique::WhatIfLong, Difficulty::Master),
 ];
 
@@ -88,6 +88,10 @@ const _: () = {
         assert!((lower as usize) < upper as usize);
         rung += 1;
     }
+    // A cap on the tier allows both what-if techniques or neither of them.
+    let short = TIERS[Technique::WhatIfShort as usize].1;
+    let long = TIERS[Technique::WhatIfLong as usize].1;
+    assert!(short as usize == long as usize);
 };
 
 /// How hard a puzzle is: the hardest kind of reasoning that it asks for.
@@ -101,9 +105,11 @@ pub enum Difficulty {
     Medium,
     /// A whole line has to be thought through.
     Hard,
-    /// A hand has to be tried and followed for a few deductions.
+    /// A line has to be thought through with more to keep in view than for
+    /// [`Difficulty::Hard`]. Still no hand has to be tried: every conclusion
+    /// is drawn from the board as it is.
     Expert,
-    /// A hand has to be tried and followed for many deductions.
+    /// A hand has to be tried in a cell and followed until it fails.
     Master,
 }
 
@@ -1135,7 +1141,7 @@ mod tests {
                 ("hand-fit", Hard),
                 ("line-fit", Hard),
                 ("long-line-fit", Expert),
-                ("what-if-short", Expert),
+                ("what-if-short", Master),
                 ("what-if-long", Master),
             ]
         );
@@ -1208,20 +1214,20 @@ mod tests {
 
     #[test]
     fn every_technique_has_its_tier() {
-        use Difficulty::{Easy, Expert, Hard, Master, Medium};
+        use Difficulty::{Easy, Hard, Master, Medium};
         let tiers = Technique::LADDER.map(Technique::difficulty);
         assert_eq!(
             tiers,
             [
                 Easy, Easy, Easy, Easy, Medium, Medium, Medium, Medium, Medium, Hard, Hard, Hard,
-                Expert, Master
+                Master, Master
             ]
         );
         // A technique further up the ladder is never easier.
         assert!(tiers.is_sorted());
-        // Every tier has a technique.
+        // Every tier but expert has a technique.
         for tier in Difficulty::ALL {
-            assert!(tiers.contains(&tier), "{tier}");
+            assert_eq!(tiers.contains(&tier), tier != Difficulty::Expert, "{tier}");
         }
     }
 

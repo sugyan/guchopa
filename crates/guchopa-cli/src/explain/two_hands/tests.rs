@@ -744,7 +744,7 @@ fn a_what_if_is_told_round_by_round() {
     assert_eq!(
         conflict,
         [
-            "what-if-short (expert), a chain of 4 deductions",
+            "what-if-short (master), a chain of 4 deductions",
             "Suppose row 3, column 1 holds paper. That forces at the same time:",
             "  - Row 3, column 2 is rock: in row 3, an x sign joins the cells in columns \
              1 and 2: they hold different hands. The cell in column 1 holds paper.",
@@ -811,7 +811,7 @@ fn two_hands_for_a_cell_are_one_statement_in_the_first_round_too() {
     assert_eq!(
         told_of(board, step),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 1, column 1 holds rock.",
             "Now row 1, column 2 would have to be rock and paper at once:",
             "  - rock, because in row 1, an = sign joins the cells in columns 1 and 2: \
@@ -841,7 +841,7 @@ fn the_moves_of_one_instance_stand_together() {
     assert_eq!(
         triple,
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 2 holds paper. That forces:",
             "  - In column 2, rows 2 and 3 are rock: in column 2, an = sign joins the \
              empty cells in rows 2 and 3: they hold the same hand. Next to them, the cell \
@@ -973,7 +973,7 @@ fn a_last_pair_in_a_chain_is_told_with_its_whole_reason() {
     assert_eq!(
         pair,
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 6, column 3 holds rock. That forces:",
             "  - In row 6, columns 2 and 5 are paper: in row 6, the cells in columns 3 \
              and 4 both hold rock. A third rock next to them would make three in a row.",
@@ -1017,7 +1017,7 @@ fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
     assert_eq!(
         both,
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 3 holds paper. That forces:",
             "  - In row 1, columns 1 and 2 are rock: in row 1, an = sign joins the empty \
              cells in columns 1 and 2: they hold the same hand. Next to them, the cell in \
@@ -1144,7 +1144,7 @@ fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
     assert_eq!(
         none,
         [
-            "what-if-short (expert), a chain of 4 deductions",
+            "what-if-short (master), a chain of 4 deductions",
             "Suppose row 2, column 7 holds paper. That forces:",
             "  - Row 4, column 7 is rock: column 7 already holds paper in 4 cells, as \
              many as a column may hold.",

@@ -111,6 +111,10 @@ pub fn first_step_with_marks(
         }
     }
 
+    // The two what-if techniques have the same tier.
+    if !allowed(Technique::WhatIfShort) {
+        return None;
+    }
     let (length, actions, reason) = shortest(puzzle, placed)?;
     let technique = if length <= usize::from(config.short_chain) {
         Technique::WhatIfShort
@@ -119,7 +123,7 @@ pub fn first_step_with_marks(
     } else {
         return None;
     };
-    allowed(technique).then_some(Step {
+    Some(Step {
         technique,
         actions,
         reason,

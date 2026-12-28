@@ -254,7 +254,7 @@ const RATED: [Rated; 15] = [
             |     =       |
             | . .>. . P . |
             +-------------+",
-        difficulty: Some(Difficulty::Expert),
+        difficulty: Some(Difficulty::Master),
         steps: 39,
         uses: [10, 18, 0, 3, 1, 1, 0, 1, 0, 1, 0, 4, 0],
         lengths: &[2, 2, 1, 2],
@@ -275,7 +275,7 @@ const RATED: [Rated; 15] = [
             |             |
             | P . . S . P |
             +-------------+",
-        difficulty: Some(Difficulty::Expert),
+        difficulty: Some(Difficulty::Master),
         steps: 23,
         uses: [0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
         lengths: &[2],

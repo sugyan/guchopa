@@ -174,6 +174,7 @@ fn the_limits_on_the_length_decide_which_what_if_is_a_step() {
     assert_eq!(techniques(limited(Master, 2, 0)), [Short; 4]);
     // The first what-if is already too long.
     assert_eq!(techniques(limited(Master, 1, 1)), []);
-    assert_eq!(techniques(limited(Expert, 1, 12)), []);
-    assert_eq!(techniques(limited(Expert, 2, 0)), [Short; 4]);
+    // Below master there is none, whatever the limits are.
+    assert_eq!(techniques(limited(Expert, 2, 12)), []);
+    assert_eq!(techniques(limited(Expert, 2, 0)), []);
 }

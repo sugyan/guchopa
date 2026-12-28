@@ -96,7 +96,7 @@ fn the_example_with_two_hands_is_too_hard_for_the_easy_techniques() {
 
 /// A minimal puzzle that needs one what-if with a short chain: five moves
 /// in four deductions.
-const EXPERT: &str = "
+const SHORT_WHAT_IF: &str = "
     +-------------+
     | . . . . . . |
     |   =         |
@@ -111,12 +111,13 @@ const EXPERT: &str = "
     | . . . P .=. |
     +-------------+";
 
-/// The rows of the solution of [`EXPERT`].
-const EXPERT_SOLUTION: [&str; 6] = ["RPRRPP", "PPRPRR", "RRPPRP", "RRPRPP", "PPRRPR", "PRPPRR"];
+/// The rows of the solution of [`SHORT_WHAT_IF`].
+const SHORT_WHAT_IF_SOLUTION: [&str; 6] =
+    ["RPRRPP", "PPRPRR", "RRPPRP", "RRPRPP", "PPRRPR", "PRPPRR"];
 
 /// A minimal puzzle that needs one what-if with a chain of five
 /// deductions.
-const MASTER: &str = "
+const LONG_WHAT_IF: &str = "
     +-------------+
     | P . . . . . |
     |     =       |
@@ -131,8 +132,9 @@ const MASTER: &str = "
     | . .x. . . . |
     +-------------+";
 
-/// The rows of the solution of [`MASTER`].
-const MASTER_SOLUTION: [&str; 6] = ["PRPRRP", "PRPRPR", "RPRPPR", "PRRPRP", "RPPRPR", "RPRPRP"];
+/// The rows of the solution of [`LONG_WHAT_IF`].
+const LONG_WHAT_IF_SOLUTION: [&str; 6] =
+    ["PRPRRP", "PRPRPR", "RPRPPR", "PRRPRP", "RPPRPR", "RPRPRP"];
 
 /// A minimal puzzle on which the solver finds no step at all.
 const UNRATED: &str = "
@@ -161,6 +163,16 @@ fn up_to(max_tier: Difficulty) -> LogicSolver {
     })
 }
 
+/// The solver that takes a what-if up to the length `short_chain` as a short
+/// one and up to `long_chain` as a long one.
+fn within(short_chain: u8, long_chain: u8) -> LogicSolver {
+    LogicSolver::new(LogicConfig {
+        short_chain,
+        long_chain,
+        ..LogicConfig::default()
+    })
+}
+
 /// How often the steps of `result` use each technique, in the order of
 /// the ladder.
 fn uses(result: &SolveResult) -> [usize; 14] {
@@ -183,59 +195,56 @@ fn chain_length(result: &SolveResult) -> (usize, usize) {
 }
 
 #[test]
-fn a_puzzle_that_needs_a_short_what_if_is_expert() {
-    let puzzle: Puzzle = EXPERT.parse().unwrap();
+fn a_puzzle_that_needs_a_short_what_if_is_master() {
+    let puzzle: Puzzle = SHORT_WHAT_IF.parse().unwrap();
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(&puzzle).unwrap();
 
     let solution = result.solution.as_ref().expect("the techniques solve it");
-    assert_eq!(solution.to_grid(), board(&EXPERT_SOLUTION));
-    assert_eq!(result.difficulty, Some(Difficulty::Expert));
+    assert_eq!(solution.to_grid(), board(&SHORT_WHAT_IF_SOLUTION));
+    assert_eq!(result.difficulty, Some(Difficulty::Master));
     assert_eq!(uses(&result), [8, 0, 3, 8, 4, 0, 1, 2, 0, 0, 0, 0, 1, 0]);
     // One deduction of the chain fills two cells that the contradiction
     // needs: the length is the number of deductions.
     assert_eq!(chain_length(&result), (5, 4));
 
-    // Without the what-if the solver stops where it is needed.
-    let hard = up_to(Difficulty::Hard);
-    let stuck = hard.solve_with_difficulty(&puzzle).unwrap();
+    // Below master the solver stops where the what-if is needed.
+    let expert = up_to(Difficulty::Expert);
+    let stuck = expert.solve_with_difficulty(&puzzle).unwrap();
     assert_eq!((stuck.solution, stuck.difficulty), (None, None));
-    assert_eq!(hard.solvable(&puzzle), Ok(false));
+    assert_eq!(expert.solvable(&puzzle), Ok(false));
     let shared = stuck.steps.len();
     assert_eq!(stuck.steps, result.steps[..shared]);
     assert_eq!(result.steps[shared].technique, Technique::WhatIfShort);
-    assert_eq!(up_to(Difficulty::Expert).solvable(&puzzle), Ok(true));
-    // Four deductions are as many as a short chain may have.
-    let hasty = LogicSolver::new(LogicConfig {
-        max_tier: Difficulty::Expert,
-        short_chain: 3,
-        ..LogicConfig::default()
-    });
-    assert_eq!(hasty.solvable(&puzzle), Ok(false));
+    // Four deductions are as many as a short chain may have. With a lower
+    // limit the what-if is a long one, and without those there is none.
+    assert_eq!(within(4, 4).solvable(&puzzle), Ok(true));
+    let hasty = within(3, 4).solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!(hasty.steps[shared].technique, Technique::WhatIfLong);
+    assert_eq!(hasty.difficulty, Some(Difficulty::Master));
+    assert_eq!(within(3, 3).solvable(&puzzle), Ok(false));
 }
 
 #[test]
 fn a_puzzle_that_needs_a_long_what_if_is_master() {
-    let puzzle: Puzzle = MASTER.parse().unwrap();
+    let puzzle: Puzzle = LONG_WHAT_IF.parse().unwrap();
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(&puzzle).unwrap();
 
     let solution = result.solution.as_ref().expect("the techniques solve it");
-    assert_eq!(solution.to_grid(), board(&MASTER_SOLUTION));
+    assert_eq!(solution.to_grid(), board(&LONG_WHAT_IF_SOLUTION));
     assert_eq!(result.difficulty, Some(Difficulty::Master));
     assert_eq!(uses(&result), [5, 3, 5, 7, 2, 1, 1, 1, 0, 0, 1, 1, 0, 1]);
     assert_eq!(chain_length(&result), (6, 5));
 
-    // A chain of five deductions is one too long for an expert.
+    // A chain of five deductions is one too long for a short what-if. A
+    // solver that takes no longer ones does not solve the puzzle.
     assert_eq!(up_to(Difficulty::Expert).solvable(&puzzle), Ok(false));
-    let patient = LogicSolver::new(LogicConfig {
-        max_tier: Difficulty::Expert,
-        short_chain: 5,
-        ..LogicConfig::default()
-    });
-    let relaxed = patient.solve_with_difficulty(&puzzle).unwrap();
-    assert_eq!(relaxed.difficulty, Some(Difficulty::Expert));
-    assert_eq!(relaxed.solution, result.solution);
+    assert_eq!(within(4, 4).solvable(&puzzle), Ok(false));
+    let patient = within(5, 5).solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!(uses(&patient), [5, 3, 5, 7, 2, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
+    assert_eq!(patient.difficulty, Some(Difficulty::Master));
+    assert_eq!(patient.solution, result.solution);
 }
 
 #[test]

@@ -150,17 +150,12 @@ impl LogicConfig {
     }
 
     /// The longest chain of a what-if that the configuration allows, or
-    /// `None` when it allows no what-if at all.
+    /// `None` when it allows no what-if at all. The two what-if techniques
+    /// have the same tier, so it allows both or neither.
     fn longest_chain(&self) -> Option<usize> {
-        let short = usize::from(self.short_chain);
-        let long = usize::from(self.long_chain);
-        if self.allows(Technique::WhatIfLong) {
-            Some(short.max(long))
-        } else if self.allows(Technique::WhatIfShort) {
-            Some(short)
-        } else {
-            None
-        }
+        let longest = self.short_chain.max(self.long_chain);
+        self.allows(Technique::WhatIfShort)
+            .then_some(usize::from(longest))
     }
 
     /// The technique of a what-if of the length `length`.
@@ -1348,14 +1343,11 @@ mod tests {
     }
 
     #[test]
-    fn a_what_if_is_expert_or_master_by_the_length_of_its_chain() {
+    fn the_length_of_its_chain_decides_which_technique_a_what_if_is() {
         let puzzle = puzzle(NEEDS_A_WHAT_IF);
         let next = |solver: LogicSolver| solver.next_step(&puzzle, puzzle.givens()).unwrap();
         let short = what_if(Technique::WhatIfShort);
         let long = what_if(Technique::WhatIfLong);
-        assert_eq!(Technique::WhatIfShort.difficulty(), Difficulty::Expert);
-        assert_eq!(Technique::WhatIfLong.difficulty(), Difficulty::Master);
-
         // The chain fills four cells in three deductions, and the
         // deductions count: it is short by default.
         let Reason::WhatIf { chain, .. } = &short.reason else {
@@ -1371,11 +1363,15 @@ mod tests {
         assert_eq!(next(limited(Difficulty::Master, 2, 2)), None);
         assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
 
-        // Up to expert only a short chain counts, whatever the limit of
-        // the long ones is.
-        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), Some(short));
-        assert_eq!(next(limited(Difficulty::Expert, 2, 12)), None);
-        assert_eq!(next(limited(Difficulty::Hard, 4, 12)), None);
+        // The larger limit counts, whichever it is.
+        assert_eq!(next(limited(Difficulty::Master, 3, 0)), Some(short));
+
+        // Both are of the tier master, so below it the limits do not matter.
+        for max_tier in [Difficulty::Expert, Difficulty::Hard] {
+            for (short_chain, long_chain) in [(4, 12), (3, 0), (u8::MAX, u8::MAX)] {
+                assert_eq!(next(limited(max_tier, short_chain, long_chain)), None);
+            }
+        }
     }
 
     #[test]

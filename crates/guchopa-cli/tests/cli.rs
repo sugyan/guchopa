@@ -124,6 +124,25 @@ hands=3
 +-------------+
 ";
 
+/// A puzzle of the three-hand game with one solution, rated expert: one of its
+/// lines has more ways to be completed than a hard puzzle asks for.
+const THREE_HANDS_EXPERT: &str = "\
+hands=3
++-------------+
+| .=. . . . . |
+|             |
+| P . . R . . |
+|     ^       |
+| . . . . S . |
+|   v     =   |
+| P S . . . . |
+|     =       |
+| . . . . . . |
+|       v     |
+| R . . . . . |
++-------------+
+";
+
 /// A puzzle of the three-hand game with one solution whose first step rules a
 /// hand out, and whose second step rests on that.
 const THREE_HANDS_NOTED: &str = "\
@@ -992,6 +1011,26 @@ steps: 29
     let solved = enter(THREE_HANDS, entries);
     let plain = |text: &str| text.replace(['=', '>', 'v', '^'], " ");
     assert_eq!(plain(&solved), plain(THREE_HANDS_SOLUTION));
+}
+
+#[test]
+fn rate_calls_a_puzzle_with_a_longer_list_of_ways_expert() {
+    let report = output(&["rate", "--steps"], THREE_HANDS_EXPERT);
+    let (rating, steps) = report.split_once("\n\n").expect("an empty line");
+    assert_eq!(
+        rating,
+        "\
+difficulty: expert
+steps: 30
+  sign                 6
+  last-hand           19
+  last-place           1
+  linked-last-hand     2
+  line-count           1
+  long-line-fit        1"
+    );
+    let steps: Vec<&str> = steps.lines().collect();
+    assert_eq!(steps[2], "  3  long-line-fit      r2c3!=R r3c3!=P");
 }
 
 #[test]

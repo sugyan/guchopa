@@ -127,6 +127,7 @@ pub(in crate::logic::verify) fn first_step(known: Known<'_>, config: &LogicConfi
     if !steps.is_empty() {
         return Some(steps.swap_remove(0));
     }
+    // The two what-if techniques have the same tier.
     if Technique::WhatIfShort.difficulty() > config.max_tier {
         return None;
     }
@@ -142,7 +143,7 @@ pub(in crate::logic::verify) fn first_step(known: Known<'_>, config: &LogicConfi
     } else {
         return None;
     };
-    (technique.difficulty() <= config.max_tier).then(|| Step {
+    Some(Step {
         technique,
         actions: vec![Action::Eliminate {
             cell: shortest.cell,

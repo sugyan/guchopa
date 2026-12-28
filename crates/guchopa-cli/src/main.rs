@@ -125,10 +125,11 @@ enum DifficultyArg {
     /// A whole line has to be thought through or, with three hands, a chain
     /// of signs
     Hard,
-    /// A hand has to be tried and followed for a few deductions
+    /// A line has to be thought through with more to keep in view, but no
+    /// hand has to be tried
     Expert,
-    /// A hand has to be tried and followed for many deductions; made with two
-    /// hands only
+    /// A hand has to be tried and followed until it fails; made with two hands
+    /// only
     Master,
 }
 
