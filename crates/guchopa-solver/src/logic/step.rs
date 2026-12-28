@@ -220,10 +220,9 @@ pub enum Technique {
     /// Two hands: four empty cells are the corners of a rectangle, and each
     /// of three of its sides has a [`Link`], which says whether its two
     /// cells hold the same hand or different hands. That settles the fourth
-    /// side, which lies in the line of the step. The ways to complete this
-    /// line that agree with it are few enough to list, and some empty cell
-    /// that is open as long as the line is seen alone holds the same hand in
-    /// all of them.
+    /// side, which lies in the line of the step, and rules out a way to
+    /// complete this line. The ways that are left are few enough to list, and
+    /// some empty cell holds the same hand in all of them.
     Rectangle,
     /// Three hands: an empty cell cannot hold two of the hands, each for a
     /// reason that the placed cells of its lines or a placed neighbour show
@@ -643,9 +642,9 @@ pub enum Reason {
     ///
     /// `completions` lists every way to fill the line, as a
     /// [`Reason::LineEnumeration`] describes them, in which u and v are in
-    /// `relation`. The actions fill every empty cell that holds the same hand
-    /// in all of them. At least one of these cells does not hold it in every
-    /// way to fill the line: the relation of u and v settles something.
+    /// `relation`. The line has more ways to fill it than these: the relation
+    /// of u and v rules the others out. The actions fill every empty cell that
+    /// holds the same hand in all of them, and there is at least one.
     Rectangle {
         /// The line that is completed.
         line: Line,

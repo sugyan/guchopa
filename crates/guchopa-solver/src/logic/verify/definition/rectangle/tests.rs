@@ -11,6 +11,7 @@ use guchopa_core::{Edge, Grid, Hands, Rules, Signs};
 use super::*;
 use crate::logic::rectangle::{Known, scan};
 use crate::logic::state::State;
+use crate::logic::step::Action;
 use crate::logic::{LogicSolver, verify};
 use crate::testing::{Lcg, cut, full_board, minimal_puzzle};
 
@@ -115,6 +116,9 @@ struct Tally {
     instances: usize,
     /// The boards with more than five instances.
     rich: usize,
+    /// The instances in a line with more ways than a step may list that fill
+    /// nothing but cells on which all of these agree.
+    agreed: usize,
     /// The links of the sides of the instances.
     kinds: Kinds,
 }
@@ -142,10 +146,18 @@ fn compare_boards(puzzle: &Puzzle, placed: &Grid, tally: &mut Tally) {
         );
         for step in &expected {
             assert_eq!(verify::verify_step(puzzle, placed, step, &config), Ok(()));
-            if let Reason::Rectangle { sides, .. } = &step.reason {
+            if let Reason::Rectangle { line, sides, .. } = &step.reason {
                 for side in sides {
                     tally.kinds[kind(&side.why)] += 1;
                 }
+                let view = View::read(puzzle, placed, *line).unwrap();
+                let ways = view.completions();
+                let agree = |action: &Action| {
+                    let pos = view.position(action.cell()).unwrap();
+                    ways.iter().all(|way| way[pos] == action.hand())
+                };
+                let agreed = ways.len() > most && step.actions.iter().all(agree);
+                tally.agreed += usize::from(agreed);
             }
         }
         tally.instances += expected.len();
@@ -173,16 +185,33 @@ fn compare_parts(rng: &mut Lcg, n: u8, boards: usize, mistakes: usize, tally: &m
     }
 }
 
-/// Compares every board on the way of the solver through a puzzle of size `n`
-/// from which no clue can be removed.
-fn compare_way(rng: &mut Lcg, n: u8, tally: &mut Tally) {
+/// Compares every board on a way through a puzzle of size `n` from which no
+/// clue can be removed: that of the solver or, in `percent` of a hundred steps
+/// and wherever the solver has none, that of a player who fills any empty cell
+/// with the hand of the solution.
+fn compare_way(rng: &mut Lcg, n: u8, percent: usize, tally: &mut Tally) {
     let solution = full_board(rng, n);
     let puzzle = minimal_puzzle(rng, &solution);
     let mut placed = puzzle.givens().clone();
-    while let Some(step) = LogicSolver::default().next_step(&puzzle, &placed).unwrap() {
+    loop {
+        let open: Vec<Cell> = Cell::all(n)
+            .filter(|&cell| placed.get(cell).is_none())
+            .collect();
+        if open.is_empty() {
+            return;
+        }
         compare_boards(&puzzle, &placed, tally);
-        for action in &step.actions {
-            placed.set(action.cell(), Some(action.hand()));
+        let step = LogicSolver::default().next_step(&puzzle, &placed).unwrap();
+        match step {
+            Some(step) if !rng.chance(percent) => {
+                for action in &step.actions {
+                    placed.set(action.cell(), Some(action.hand()));
+                }
+            }
+            _ => {
+                let cell = open[rng.below(open.len())];
+                placed.set(cell, Some(solution.get(cell)));
+            }
         }
     }
 }
@@ -205,9 +234,21 @@ fn the_scan_finds_the_instances_of_the_definition_on_the_way_through_a_puzzle() 
     let mut rng = Lcg(82);
     let mut tally = Tally::default();
     for n in [4, 4, 6, 6] {
-        compare_way(&mut rng, n, &mut tally);
+        compare_way(&mut rng, n, 0, &mut tally);
     }
     assert!(tally.instances > 20, "{tally:?}");
+}
+
+#[test]
+fn the_scan_finds_the_instances_of_the_definition_after_entries_of_a_player() {
+    // Entries take ways of a line away until those that are left agree on a
+    // cell, and they can still be more than a step may list.
+    let mut rng = Lcg(110);
+    let mut tally = Tally::default();
+    for n in [4, 6, 6, 8] {
+        compare_way(&mut rng, n, 30, &mut tally);
+    }
+    assert!(tally.instances > 20 && tally.agreed > 5, "{tally:?}");
 }
 
 #[test]
@@ -226,9 +267,17 @@ fn the_scan_finds_the_instances_of_the_definition_on_many_boards() {
     let mut tally = Tally::default();
     for (n, puzzles) in [(4, 100), (6, 50), (8, 20), (10, 3)] {
         for _ in 0..puzzles {
-            compare_way(&mut rng, n, &mut tally);
+            compare_way(&mut rng, n, 0, &mut tally);
         }
     }
     println!("on the way through puzzles: {tally:?}");
     assert!(tally.instances > 1_000, "{tally:?}");
+    let mut tally = Tally::default();
+    for (n, puzzles) in [(4, 60), (6, 60), (8, 120), (10, 10), (12, 3)] {
+        for _ in 0..puzzles {
+            compare_way(&mut rng, n, 30, &mut tally);
+        }
+    }
+    println!("after entries of a player: {tally:?}");
+    assert!(tally.agreed > 50, "{tally:?}");
 }

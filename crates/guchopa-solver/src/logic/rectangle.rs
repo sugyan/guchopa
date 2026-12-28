@@ -51,13 +51,23 @@
 //! u and v is `same` when none or two of the three links say `differ`, and
 //! `differ` when one or all three do.
 //!
-//! The rectangle is an *instance* of the technique when L has at least one
-//! and at most `max_completions` ways in which u and v are in this relation,
-//! and at least one empty cell of L holds the same hand in all of these but
-//! not in all ways of L: the relation settles a cell. Its step puts into
-//! every empty cell of L that holds the same hand in all of these ways that
-//! hand. That can include a cell on which all ways of L agree, which
-//! `line-enumeration` passes over where they are too many to list.
+//! The rectangle is an *instance* of the technique when the ways of L in which
+//! u and v are in this relation
+//!
+//! - are at least one and at most `max_completions`,
+//! - are fewer than all ways of L: the relation rules a way out, and
+//! - agree on at least one empty cell of L.
+//!
+//! Its step puts into every empty cell of L that holds the same hand in all of
+//! these ways that hand.
+//!
+//! All ways of L can agree on such a cell as well, and it counts like any
+//! other. Where L has at most `max_completions` ways, `line-enumeration` fills
+//! the cell before the solver looks for a rectangle. Where it has more, they
+//! are too many for a step to list, and the relation is what makes the list
+//! short enough. Right entries of a player lead to such lines: each one takes
+//! ways of L away, until those that are left agree on a cell that only the
+//! relation gave before. The ways with the relation agree on it all along.
 //!
 //! ## Order
 //!
@@ -187,8 +197,7 @@ fn scan_line(
 ) -> ControlFlow<()> {
     let line = this.view.line();
     let at = usize::from(position(line));
-    // The cells on which all ways of the line agree, once they are asked for.
-    let mut agreed = None;
+    let total = this.completions.len();
     let empty = this.view.empty();
     for u in bits(empty) {
         let from_u = &across[usize::from(u)].links;
@@ -207,9 +216,8 @@ fn scan_line(
                     continue;
                 };
                 let fill = *fills[relation as usize].get_or_insert_with(|| {
-                    let agreed = *agreed.get_or_insert_with(|| this.completions.settled());
                     let ways = this.completions.with([u, v], relation);
-                    settles(&ways, agreed, empty, max_completions)
+                    settles(&ways, total, empty, max_completions)
                 });
                 if let Some(place) = fill {
                     visit(&Rectangle {
@@ -240,22 +248,22 @@ fn around(sides: [Option<Relation>; 3]) -> Option<Relation> {
     })
 }
 
-/// The positions at `empty` that take rock and those that take paper when
-/// `ways` are all ways that a line has left, or `None` when these are no
-/// instance: when there is none or more than `max_completions`, or when no
-/// cell takes a hand beside those of `agreed`.
+/// The positions at `empty` that take rock and those that take paper when a
+/// relation leaves `ways` of the `total` ways of a line, or `None` when these
+/// are no instance: when there is none or more than `max_completions`, when
+/// the relation rules none out, or when they agree on no empty cell.
 fn settles(
     ways: &Completions,
-    agreed: [u16; 2],
+    total: usize,
     empty: u16,
     max_completions: usize,
 ) -> Option<[u16; 2]> {
-    if !(1..=max_completions).contains(&ways.len()) {
+    let left = ways.len();
+    if !(1..=max_completions).contains(&left) || left == total {
         return None;
     }
-    let [rock, paper] = ways.settled().map(|positions| positions & empty);
-    let new = rock & !agreed[0] | paper & !agreed[1];
-    (new != 0).then_some([rock, paper])
+    let place = ways.settled().map(|positions| positions & empty);
+    (place != [0, 0]).then_some(place)
 }
 
 /// What the scan knows about one line of a board.

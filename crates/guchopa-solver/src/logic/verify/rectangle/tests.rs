@@ -1,6 +1,8 @@
 //! The reader of a rectangle with certificates that are written by hand, and
 //! with copies of them that are wrong in one detail.
 
+use guchopa_core::Edge;
+
 use super::super::tests::{accept, board, cell, down, put, refuse, right};
 use super::super::{LogicConfig, verify_reason, verify_step};
 use super::*;
@@ -349,16 +351,21 @@ fn a_link_by_a_list_is_checked() {
     fails(stuck, [2, 5], &list(0, &[]), "the line has no completion");
 }
 
+/// A side of which a sign on `edge` shows the relation.
+fn sign(cells: [Cell; 2], relation: Relation, edge: Edge) -> Side {
+    let why = Link::Sign { edge };
+    Side {
+        cells,
+        relation,
+        why,
+    }
+}
+
 #[test]
-fn a_rectangle_that_settles_no_cell_is_refused() {
+fn a_rectangle_whose_ways_agree_on_no_cell_is_refused() {
     // The first two cells of the first row are the same, and the two ways
     // that this leaves agree on no cell.
     let (puzzle, placed) = board(&[". . . .", "x x    ", ".=. . ."]);
-    let sign = |cells, relation, edge| Side {
-        cells,
-        relation,
-        why: Link::Sign { edge },
-    };
     let [u, v, a, b] = [cell(0, 0), cell(0, 1), cell(1, 0), cell(1, 1)];
     let fields = Rectangle {
         line: ROW,
@@ -372,10 +379,13 @@ fn a_rectangle_that_settles_no_cell_is_refused() {
         total: 2,
         completions: vec![vec![R, R, P, P], vec![P, P, R, R]],
     };
-    let cause = "the relation of the two cells settles no cell";
+    let cause = "the ways with this relation agree on no empty cell";
     let reason = fields.with(|_| ());
     refuse(verify_reason(&puzzle, &placed, &[], &reason), cause);
+}
 
+#[test]
+fn a_rectangle_that_rules_out_no_way_is_refused() {
     // The last two cells of the first row differ, and they do in all ways of
     // the row, which agree on the first cell by themselves.
     let (puzzle, placed) = board(&[".xR . .", "    = =", ". . .x."]);
@@ -393,8 +403,52 @@ fn a_rectangle_that_settles_no_cell_is_refused() {
         completions: vec![vec![P, R, R, P], vec![P, R, P, R]],
     };
     let actions = [put(0, 0, P)];
+    let cause = "the relation of the two cells rules out no way of the line";
     let reason = fields.with(|_| ());
     refuse(verify_reason(&puzzle, &placed, &actions, &reason), cause);
+}
+
+#[test]
+fn a_rectangle_can_fill_a_cell_on_which_all_ways_of_the_line_agree() {
+    // The second column has two more ways, P R R P P R P R and P R P R R P R P.
+    // They have a rock in the second cell as well.
+    let mut lines = [""; 15];
+    lines[0] = ". P . . . . . .";
+    lines[7] = "  =            ";
+    lines[9] = "    =          ";
+    lines[10] = ". .x. . . . . .";
+    lines[12] = ". .=. . . . . .";
+    let (puzzle, placed) = board(&lines);
+    let [u, v, a, b] = [cell(5, 1), cell(6, 1), cell(5, 2), cell(6, 2)];
+    let fields = Rectangle {
+        line: Line::Col(1),
+        cells: [u, v],
+        relation: Relation::Same,
+        sides: [
+            sign([u, a], Relation::Differ, right(5, 1)),
+            Side {
+                cells: [a, b],
+                relation: Relation::Differ,
+                why: Link::EqualPair { edge: down(4, 2) },
+            },
+            sign([b, v], Relation::Same, right(6, 1)),
+        ],
+        total: 2,
+        completions: vec![vec![P, R, R, P, P, R, R, P], vec![P, R, P, R, R, P, P, R]],
+    };
+    let actions = [put(1, 1, R)];
+    let reason = fields.with(|_| ());
+    accept(verify_reason(&puzzle, &placed, &actions, &reason));
+
+    // The list is that of the relation, not that of the line.
+    let reason = fields.with(|it| {
+        it.total = 3;
+        it.completions.insert(1, vec![P, R, R, P, P, R, P, R]);
+    });
+    refuse(
+        verify_reason(&puzzle, &placed, &actions, &reason),
+        "PRRPPRPR is not a completion of the line with this relation",
+    );
 }
 
 #[test]

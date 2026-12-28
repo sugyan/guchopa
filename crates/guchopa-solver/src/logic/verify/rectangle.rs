@@ -102,11 +102,13 @@ pub(super) fn conclusions(
     left.retain(|hands| related(hands[from], hands[to]) == claim.relation);
     let line = "the line with this relation";
     check_list(line, claim.completions, claim.total, &left)?;
-    let agree = |ways: &[Vec<Hand>], pos: usize| ways.iter().all(|way| way[pos] == ways[0][pos]);
+    if left.len() == all.len() {
+        return Err("the relation of the two cells rules out no way of the line".to_owned());
+    }
     let mut settled = view.open();
-    settled.retain(|&pos| agree(&left, pos));
-    if settled.iter().all(|&pos| agree(&all, pos)) {
-        return Err("the relation of the two cells settles no cell".to_owned());
+    settled.retain(|&pos| left.iter().all(|way| way[pos] == left[0][pos]));
+    if settled.is_empty() {
+        return Err("the ways with this relation agree on no empty cell".to_owned());
     }
     let filled = settled.into_iter();
     Ok(filled

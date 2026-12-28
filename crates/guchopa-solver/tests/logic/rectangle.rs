@@ -4,14 +4,14 @@
 //! The step of the solver is the first rectangle of a board, and only where
 //! no technique of a single line applies. Here every rectangle of a board is
 //! checked, on every board on the way through a puzzle: on puzzles of the
-//! generator in each of its styles, and on boards that show so little of a
-//! solution that they have others as well.
+//! generator in each of its styles, also after right entries of a player, and
+//! on boards that show so little of a solution that they have others as well.
 
-use guchopa_core::{Cell, Grid, Hand, Line, Puzzle};
+use guchopa_core::{Cell, Grid, Hand, HandSet, Hands, Line, Puzzle};
 use guchopa_generator::Style;
-use guchopa_solver::ExactSolver;
 use guchopa_solver::logic::verify::{rectangles, verify_step};
 use guchopa_solver::logic::{Link, LogicConfig, LogicSolver, Reason, Step, Technique};
+use guchopa_solver::{ExactSolver, LineTable};
 
 use crate::common::{Lcg, cut, full_board, styled_puzzle};
 
@@ -22,6 +22,9 @@ struct Seen {
     boards: usize,
     with_one: usize,
     rectangles: usize,
+    /// The rectangles in a line with more ways than a step may list that fill
+    /// nothing but cells on which all of these agree.
+    agreed: usize,
     /// The steps of the solver that are rectangles.
     steps: usize,
     /// The starting boards with more than one solution.
@@ -41,6 +44,21 @@ fn other(hand: Hand) -> Hand {
 /// The puzzle with the signs of `puzzle` and the cells of `placed`.
 fn board(puzzle: &Puzzle, placed: &Grid) -> Puzzle {
     Puzzle::new(puzzle.rules(), placed.clone(), puzzle.signs().clone()).expect("hands of the game")
+}
+
+/// Whether `line` has more ways than a step may list and all of them have, in
+/// every cell that `step` fills, the hand of the step.
+fn is_agreed(puzzle: &Puzzle, placed: &Grid, line: Line, step: &Step) -> bool {
+    let table = LineTable::get(puzzle.rules(), placed.size()).expect("two hands");
+    let allowed = |hand: Option<Hand>| hand.map_or(HandSet::full(Hands::Two), HandSet::only);
+    let ways = table.matching(placed.line(line).map(allowed), puzzle.signs().line(line));
+    let agree = |cell: Cell, hand: Hand| {
+        let pos = line.position(cell).expect("a cell of the line");
+        ways.candidates(pos) == HandSet::only(hand)
+    };
+    let most = usize::from(LogicConfig::default().max_completions);
+    let mut filled = step.actions.iter();
+    ways.len() > most && filled.all(|action| agree(action.cell(), action.hand()))
 }
 
 /// Checks every rectangle on the board `placed` of `puzzle`, which has a
@@ -69,9 +87,10 @@ fn check(puzzle: &Puzzle, placed: &Grid, seen: &mut Seen) {
                 forced.push((cell, hand));
             }
         }
-        let Reason::Rectangle { sides, .. } = &step.reason else {
+        let Reason::Rectangle { line, sides, .. } = &step.reason else {
             panic!("another reason\n{}", context());
         };
+        seen.agreed += usize::from(is_agreed(puzzle, placed, *line, &step));
         for side in sides {
             seen.links[match side.why {
                 Link::Sign { .. } => 0,
@@ -118,6 +137,31 @@ fn walk_through_puzzles(sizes: &[(u8, u64)]) -> Seen {
     seen
 }
 
+/// Walks through puzzles of the generator from boards on which a player has
+/// already filled one to three cells with the hands of the solution: for every
+/// size of `sizes`, that many puzzles of each style, and `boards` boards of
+/// each.
+fn walk_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
+    let mut rng = Lcg::new(32);
+    let mut seen = Seen::default();
+    for &(size, puzzles) in sizes {
+        for (number, style) in (0..).zip(Style::ALL) {
+            for seed in 0..puzzles {
+                let (puzzle, solution) = styled_puzzle(4_000_000 * number + seed, size, style);
+                for _ in 0..boards {
+                    let mut placed = puzzle.givens().clone();
+                    for _ in 0..1 + rng.below(3) {
+                        let cell = Cell::from_index(rng.below(Cell::count(size)), size);
+                        placed.set(cell, Some(solution.get(cell)));
+                    }
+                    walk(&board(&puzzle, &placed), &mut seen);
+                }
+            }
+        }
+    }
+    seen
+}
+
 /// Walks from boards with a small part of the clues of a full board: for
 /// every size of `sizes`, that many.
 fn walk_from_open_boards(sizes: &[(u8, usize)]) -> Seen {
@@ -143,6 +187,12 @@ fn every_rectangle_on_the_way_through_a_puzzle_agrees_with_its_solution() {
 }
 
 #[test]
+fn every_rectangle_after_entries_of_a_player_agrees_with_the_solution() {
+    let seen = walk_after_entries(&[(4, 5), (6, 4), (8, 3)], 2);
+    assert!(seen.steps > 0 && seen.agreed > 10, "{seen:?}");
+}
+
+#[test]
 fn every_rectangle_agrees_with_all_solutions_of_a_board() {
     let seen = walk_from_open_boards(&[(4, 60), (6, 30), (8, 5), (10, 1), (12, 1)]);
     assert!(seen.open > 60, "{seen:?}");
@@ -157,6 +207,10 @@ fn every_rectangle_agrees_with_all_solutions_on_many_boards() {
     let seen = walk_through_puzzles(&sizes);
     println!("on the way through puzzles: {seen:?}");
     assert!(seen.boards > 20_000 && seen.steps > 200, "{seen:?}");
+    let sizes = [(4, 50), (6, 50), (8, 25), (10, 4), (12, 2)];
+    let seen = walk_after_entries(&sizes, 4);
+    println!("after entries of a player: {seen:?}");
+    assert!(seen.steps > 100 && seen.agreed > 100, "{seen:?}");
     let sizes = [(4, 1_500), (6, 1_000), (8, 250), (10, 50), (12, 20)];
     let seen = walk_from_open_boards(&sizes);
     println!("on the way from open boards: {seen:?}");

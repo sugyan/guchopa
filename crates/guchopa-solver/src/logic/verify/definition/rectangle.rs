@@ -112,12 +112,15 @@ fn rectangle(
         Relation::Differ => way[from] != way[to],
     });
     let completions: Vec<Vec<Hand>> = kept.cloned().collect();
-    if completions.is_empty() || completions.len() > most {
+    // At least one way and at most the limit, and fewer than without the
+    // relation.
+    if completions.is_empty() || completions.len() > most || completions.len() >= ways.len() {
         return None;
     }
-    let agree = |ways: &[Vec<Hand>], pos: usize| ways.iter().all(|way| way[pos] == ways[0][pos]);
-    let mut open = view.open().into_iter();
-    if !open.any(|pos| agree(&completions, pos) && !agree(ways, pos)) {
+    // An empty cell with the same hand in all of them.
+    let first = &completions[0];
+    let agree = |pos: usize| completions.iter().all(|way| way[pos] == first[pos]);
+    if !view.open().into_iter().any(agree) {
         return None;
     }
     Some(Reason::Rectangle {

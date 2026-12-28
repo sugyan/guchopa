@@ -47,9 +47,9 @@
 //! - each side has the relation of its link, and the two cells differ when
 //!   an odd number of the sides does;
 //! - the completions are the ones of the line in which the two cells are in
-//!   that relation, all of them, and they agree on an empty cell on which the
-//!   completions of the line as a whole do not agree. The actions are for all
-//!   cells on which they agree.
+//!   that relation, all of them, and the line has others besides: the relation
+//!   rules a completion out. They agree on at least one empty cell, and the
+//!   actions are for all cells on which they agree.
 //!
 //! The chain of a [`Reason::WhatIf`] is replayed round by round. A move of
 //! round `r` is read on the board with the assumed hand and the moves of the

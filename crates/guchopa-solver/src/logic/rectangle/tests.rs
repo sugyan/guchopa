@@ -2,7 +2,7 @@
 //! premise just fails.
 
 use guchopa_core::Hand::{Paper as P, Rock as R};
-use guchopa_core::{Line, Puzzle};
+use guchopa_core::{Edge, Line, Puzzle};
 
 use super::*;
 use crate::logic::techniques::testing::{cell, down, place, right};
@@ -46,14 +46,17 @@ fn steps(text: &str) -> Vec<Step> {
 }
 
 /// The step of the solver on a board on which no technique of a single line
-/// has an instance.
+/// has an instance. It has to be that of the definition.
 fn first_step(text: &str) -> Step {
     let puzzle = board(text);
     let solver = LogicSolver::default();
     let in_line = solver.instances(&puzzle, puzzle.givens());
     assert_eq!(in_line, Ok(Vec::new()), "{puzzle}");
     let step = solver.next_step(&puzzle, puzzle.givens());
-    step.expect("two hands").expect("the board has a step")
+    let step = step.expect("two hands");
+    let defined = verify::first_step(&puzzle, puzzle.givens(), &solver.config());
+    assert_eq!(step, defined, "{puzzle}");
+    step.expect("the board has a step")
 }
 
 /// The ways of a line with the given letters, one per cell.
@@ -389,10 +392,11 @@ fn a_line_with_more_ways_than_a_step_may_list_gives_no_link() {
 }
 
 #[test]
-fn a_relation_that_settles_no_cell_is_no_instance() {
+fn a_relation_that_leaves_no_cell_with_one_hand_is_no_instance() {
     // The first two cells of the first row are the same. R R P P and P P R R
     // are left of its six ways, and these agree on no cell.
-    let open = "
+    let found = steps(
+        "
         +---------+
         | . . . . |
         | x x     |
@@ -401,13 +405,18 @@ fn a_relation_that_settles_no_cell_is_no_instance() {
         | . . . . |
         |         |
         | . . . . |
-        +---------+";
-    assert_eq!(steps(open), []);
+        +---------+",
+    );
+    assert_eq!(found, []);
+}
 
-    // The last two cells of the first row differ. That leaves P R R P and
-    // P R P R, which agree on two cells, but these are all ways of the row: it
-    // says as much by itself.
-    let known = "
+#[test]
+fn a_relation_that_every_way_of_the_line_keeps_is_no_instance() {
+    // The last two cells of the first row differ. They do in P R R P and in
+    // P R P R, which are all ways of the row, so the relation says nothing
+    // that the row does not say by itself.
+    let found = steps(
+        "
         +---------+
         | .xR . . |
         |     = = |
@@ -416,8 +425,9 @@ fn a_relation_that_settles_no_cell_is_no_instance() {
         | . . . . |
         |         |
         | . . . . |
-        +---------+";
-    assert_eq!(steps(known), []);
+        +---------+",
+    );
+    assert_eq!(found, []);
 }
 
 #[test]
@@ -466,6 +476,92 @@ fn a_rectangle_fills_a_cell_on_which_all_ways_of_the_line_agree_as_well() {
         },
     };
     assert_eq!(step, expected);
+}
+
+/// A board on which all ways of the second column agree on a cell, which no
+/// technique of a single line finds. No clue of the board can be spared, and no
+/// smaller board does the same: in a line of six cells the cheaper techniques
+/// leave such a cell only where the line has two ways.
+const AGREED: &str = "
+    +-----------------+
+    | . P . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |                 |
+    | . . . . . . . . |
+    |   =             |
+    | . . . . . . . . |
+    |     =           |
+    | . .x. . . . . . |
+    |                 |
+    | . .=. . . . . . |
+    |                 |
+    | . . . . . . . . |
+    +-----------------+";
+
+#[test]
+fn a_rectangle_lists_what_a_line_with_too_many_ways_agrees_on() {
+    // The second column has four ways: P R R P P R P R, P R P R R P R P and
+    // the two of the step. All have a rock in the second cell, but they are one
+    // more than a step may list. The sixth and the seventh cell are the same in
+    // two of them, and these agree on the second cell and on no other one.
+    let expected = Step {
+        technique: Technique::Rectangle,
+        actions: vec![place(1, 1, R)],
+        reason: Reason::Rectangle {
+            line: Line::Col(1),
+            cells: [cell(5, 1), cell(6, 1)],
+            relation: SAME,
+            sides: [
+                side([(5, 1), (5, 2)], DIFFER, Link::Sign { edge: right(5, 1) }),
+                side(
+                    [(5, 2), (6, 2)],
+                    DIFFER,
+                    Link::EqualPair { edge: down(4, 2) },
+                ),
+                side([(6, 2), (6, 1)], SAME, Link::Sign { edge: right(6, 1) }),
+            ],
+            total: 2,
+            completions: ways(&["PRRPPRRP", "PRPRRPPR"]),
+        },
+    };
+    assert_eq!(first_step(AGREED), expected);
+
+    // A solver that may list four ways has the rectangle as well, and a
+    // `line-enumeration` that comes before it.
+    assert_eq!(steps_within(4, AGREED), steps(AGREED));
+    let solver = LogicSolver::new(LogicConfig {
+        max_completions: 4,
+        ..LogicConfig::default()
+    });
+    let puzzle = board(AGREED);
+    let step = solver.next_step(&puzzle, puzzle.givens()).unwrap();
+    let step = step.expect("the board has a step");
+    assert_eq!(step.technique, Technique::LineEnumeration);
+    assert_eq!(step.actions, expected.actions);
+
+    // Without any of its clues the board has no rectangle in that column.
+    let mut clues = 0;
+    let mut check = |puzzle: &Puzzle| {
+        let mut about = steps(&puzzle.to_string()).into_iter();
+        assert!(!about.any(|step| told(&step).starts_with("column 1:")));
+        clues += 1;
+    };
+    for cell in Cell::all(8) {
+        let mut puzzle = board(AGREED);
+        if puzzle.remove_given(cell).is_some() {
+            check(&puzzle);
+        }
+    }
+    for edge in Edge::all(8) {
+        let mut puzzle = board(AGREED);
+        if puzzle.remove_sign(edge).is_some() {
+            check(&puzzle);
+        }
+    }
+    assert_eq!(clues, 5);
 }
 
 #[test]
