@@ -449,9 +449,10 @@ fn direction(line: Line) -> &'static str {
 /// are the cells in which the completions differ and those of `known`. For the
 /// line that a step is about these are the cells that it fills, since it fills
 /// every empty cell that holds one hand in all of the completions. For the
-/// line of a side of a `rectangle` they are the two cells of the side. Where
-/// the solver shows such a step, no cell of a line is certain by the line
-/// alone, so the completions differ in every other empty cell.
+/// line of a side of a `rectangle` they are the two cells of the side. The
+/// completions differ in every other empty cell of that line: they are few
+/// enough to list, so the solver would fill a cell on which they agree before
+/// it shows a `rectangle`.
 fn restrictions(puzzle: &Puzzle, line: Line, completions: &[Vec<Hand>], known: &[Cell]) -> String {
     let no_three = "no three equal hands may stand in a row";
     let Some(first) = completions.first() else {

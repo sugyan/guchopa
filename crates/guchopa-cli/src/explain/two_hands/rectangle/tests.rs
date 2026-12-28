@@ -161,6 +161,55 @@ fn several_ways_can_be_left_for_the_line() {
 }
 
 #[test]
+fn a_cell_on_which_all_ways_of_the_line_agree_is_told() {
+    // Column 2 has two more ways, P R R P P R P R and P R P R R P R P. They
+    // have a rock in row 2 as well, and the text says nothing against that.
+    let words = told(
+        "
+        +-----------------+
+        | . P . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |   =             |
+        | . . . . . . . . |
+        |     =           |
+        | . .x. . . . . . |
+        |                 |
+        | . .=. . . . . . |
+        |                 |
+        | . . . . . . . . |
+        +-----------------+",
+    );
+    assert_eq!(
+        words,
+        [
+            "rectangle (expert)",
+            "In column 2, the empty cells in rows 6 and 7 hold the same hand. With two empty \
+             cells of column 3 they are the corners of a rectangle, and its other three sides \
+             show this:",
+            "  - In row 6, the cells in columns 2 and 3 hold different hands: an x sign joins \
+             them.",
+            "  - In column 3, the cells in rows 6 and 7 hold different hands: an = sign joins the \
+             empty cells in rows 5 and 6, and with their hand in row 7 as well, rows 5 to 7 would \
+             hold it three times in a row.",
+            "  - In row 7, the cells in columns 3 and 2 hold the same hand: an = sign joins them.",
+            "The hand changes along two of the three sides, and the second change undoes the \
+             first, so the two cells of column 2 hold the same hand.",
+            "That leaves 2 ways to complete column 2, from top to bottom: P R R P P R R P and P R \
+             P R R P P R. Every other way to fill the column gives the two cells different hands \
+             or breaks a rule: the column needs 4 more rock and 3 more paper, an = sign joins the \
+             cells in rows 4 and 5, and no three equal hands may stand in a row. A cell that \
+             holds the same hand in all of them is certain.",
+            "So row 2, column 2 is rock.",
+        ]
+    );
+}
+
+#[test]
 fn a_count_with_several_pairs_is_told() {
     let words = told(
         "
