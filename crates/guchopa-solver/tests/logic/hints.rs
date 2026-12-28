@@ -34,6 +34,8 @@ struct Seen {
     /// Those of them that the solver does not take: a what-if with a
     /// chain beyond its limit.
     beyond: usize,
+    /// The games with such a step.
+    extended: usize,
     /// The hints that found no step, after each of which the player looked
     /// one cell up in the solution.
     stuck: usize,
@@ -168,6 +170,7 @@ fn play(
     let n = puzzle.size();
     let mut steps: Vec<(usize, Step)> = Vec::new();
     let mut helped = 0;
+    let beyond_before = seen.beyond;
     // Every hint but the last one fills a cell.
     for _ in 0..=usize::from(n) * usize::from(n) {
         scribble(rng, &mut board);
@@ -208,6 +211,7 @@ fn play(
                 assert_eq!(board.cells(), &solution.to_grid(), "{}", context());
                 seen.games += 1;
                 seen.unaided += usize::from(helped == 0);
+                seen.extended += usize::from(seen.beyond > beyond_before);
                 return steps;
             }
             Hint::Mistakes { .. } => panic!("the player made no mistake\n{}", context()),
@@ -367,7 +371,7 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     let seen = games_after_entries(&[(4, 3), (6, 6), (8, 1)], 3);
     assert_eq!(seen.games, 3 * 2 * 3 * (3 + 6 + 1));
     assert_eq!(seen.stuck, 0, "{seen:?}");
-    assert_eq!(seen.unaided + seen.beyond, seen.games, "{seen:?}");
+    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
     assert!(seen.steps[12..].iter().all(|&count| count > 0), "{seen:?}");
 }
 
@@ -380,7 +384,7 @@ fn hints_never_leave_a_player_of_a_large_board_alone() {
     println!("{seen:#?}");
     assert_eq!(seen.games, 3 * 2 * 5 * (40 + 20));
     assert_eq!(seen.stuck, 0, "{seen:?}");
-    assert_eq!(seen.unaided + seen.beyond, seen.games, "{seen:?}");
+    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
 }
 
 #[test]

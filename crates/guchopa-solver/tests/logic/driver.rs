@@ -151,9 +151,9 @@ fn the_solver_takes_the_first_step_of_the_definition_for_every_cap() {
 }
 
 #[test]
-#[ignore = "follows the definition on 360 puzzles; run it in release mode"]
+#[ignore = "follows the definition on 720 puzzles; run it in release mode"]
 fn the_solver_takes_the_first_step_of_the_definition_on_a_large_sample() {
-    let seen = compare_for_every_cap(&[(4, 40), (6, 70), (8, 10)]);
+    let seen = compare_for_every_cap(&[(4, 80), (6, 140), (8, 20)]);
     println!("{seen:#?}");
     assert!(seen.what_ifs > 200 && seen.stuck > 500, "{seen:?}");
     assert!(seen.rectangles > 200, "{seen:?}");
@@ -223,7 +223,7 @@ fn the_solver_takes_the_first_step_of_the_definition_on_boards_with_mistakes() {
 }
 
 #[test]
-#[ignore = "follows the definition from 12,254 boards; run it in release mode"]
+#[ignore = "follows the definition from 13,630 boards; run it in release mode"]
 fn the_solver_takes_the_first_step_of_the_definition_on_many_boards() {
     // Boards of a player, of all puzzles and of those that need a rectangle
     // or a what-if.
@@ -231,7 +231,7 @@ fn the_solver_takes_the_first_step_of_the_definition_on_many_boards() {
     let seen = compare_on_boards(&generated(&sizes), 2, false);
     println!("boards of a player: {seen:?}");
     let puzzles = demanding(&sizes);
-    let seen = compare_on_boards(&puzzles, 4, false);
+    let seen = compare_on_boards(&puzzles, 8, false);
     println!(
         "boards of a player, {} demanding puzzles: {seen:?}",
         puzzles.len()
@@ -246,7 +246,7 @@ fn the_solver_takes_the_first_step_of_the_definition_on_many_boards() {
     let seen = compare_on_boards(&puzzles, 12, true);
     println!("boards with mistakes, demanding puzzles: {seen:?}");
     assert!(seen.rectangles > 0 && seen.what_ifs > 0, "{seen:?}");
-    assert_eq!(2 * 1_125 + 16 * puzzles.len() + 4_500, 12_254);
+    assert_eq!(2 * 1_125 + 20 * puzzles.len() + 4_500, 13_630);
 }
 
 #[test]
