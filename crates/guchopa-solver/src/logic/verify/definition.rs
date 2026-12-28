@@ -512,7 +512,8 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
         | Technique::ChainedLastPlace
         | Technique::LineCount
         | Technique::HandFit
-        | Technique::LineFit => {}
+        | Technique::LineFit
+        | Technique::LongLineFit => {}
     }
     found
 }

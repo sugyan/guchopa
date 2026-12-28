@@ -273,7 +273,7 @@ fn the_example_with_three_hands_is_solved_by_the_techniques() {
         let steps = result.steps.iter();
         steps.filter(|step| step.technique == technique).count()
     });
-    assert_eq!(uses, [7, 17, 1, 2, 0, 0, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(uses, [7, 17, 1, 2, 0, 0, 1, 1, 0, 0, 0, 0, 0]);
 
     // The techniques of the lower tiers fill cells only and stop where a
     // whole line has to be looked at.

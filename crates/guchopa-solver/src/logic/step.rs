@@ -11,7 +11,7 @@ use super::{techniques, three};
 ///
 /// The tiers and the limits below are the constants that a calibration of
 /// the difficulty sets. They are defined here and nowhere else.
-const TIERS: [(Technique, Difficulty); 23] = [
+const TIERS: [(Technique, Difficulty); 24] = [
     (Technique::Pair, Difficulty::Easy),
     (Technique::Sandwich, Difficulty::Easy),
     (Technique::Sign, Difficulty::Easy),
@@ -33,6 +33,7 @@ const TIERS: [(Technique, Difficulty); 23] = [
     (Technique::LineCount, Difficulty::Hard),
     (Technique::HandFit, Difficulty::Hard),
     (Technique::LineFit, Difficulty::Hard),
+    (Technique::LongLineFit, Difficulty::Expert),
     (Technique::WhatIfShort, Difficulty::Expert),
     (Technique::WhatIfLong, Difficulty::Master),
 ];
@@ -49,6 +50,10 @@ pub(crate) const LONG_CHAIN: u8 = 12;
 /// [`Technique::LineEnumeration`] and [`Technique::LineFit`] list, unless a
 /// configuration says otherwise.
 pub(crate) const MAX_COMPLETIONS: u8 = 3;
+
+/// The largest number of completions of a line that
+/// [`Technique::LongLineFit`] lists, unless a configuration says otherwise.
+pub(crate) const MAX_LONG_COMPLETIONS: u8 = 6;
 
 /// The largest number of fits of a hand in a line that
 /// [`Technique::HandFit`] lists, unless a configuration says otherwise.
@@ -149,11 +154,12 @@ impl fmt::Display for Difficulty {
 /// other one, and a line holds each hand `h` times, where `h` is half the
 /// size of the board. Each of them looks at a single row or column.
 ///
-/// The techniques from [`Technique::LastHand`] to [`Technique::LineFit`]
-/// belong to the three-hand game, where knowing that a cell does not hold a
-/// hand still leaves two. They read what each empty cell cannot hold off an
-/// [`Exclusion`], which looks at the row, the column and the signs of the
-/// cell and has a *reach*: the number of signs that it looks through.
+/// The techniques from [`Technique::LastHand`] to
+/// [`Technique::LongLineFit`] belong to the three-hand game, where knowing
+/// that a cell does not hold a hand still leaves two. They read what each
+/// empty cell cannot hold off an [`Exclusion`], which looks at the row, the
+/// column and the signs of the cell and has a *reach*: the number of signs
+/// that it looks through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Technique {
     /// Two neighbouring cells of a line hold A. The empty cells next to the
@@ -235,6 +241,9 @@ pub enum Technique {
     /// cell that holds the same hand in all of them holds it, and a hand
     /// that a cell has in none of them is ruled out there.
     LineFit,
+    /// Like [`Technique::LineFit`], for a line that can be completed in more
+    /// ways than that technique lists, with a longer list.
+    LongLineFit,
     /// Assuming a hand in an empty cell forces a short chain of deductions
     /// that ends in a contradiction. The cell does not hold the hand: with
     /// two hands it holds the other one.
@@ -248,8 +257,8 @@ pub enum Technique {
 
 impl Technique {
     /// Every technique of either game, in the order of the type.
-    pub const ALL: [Technique; 23] = {
-        let mut all = [Technique::Pair; 23];
+    pub const ALL: [Technique; 24] = {
+        let mut all = [Technique::Pair; 24];
         let mut index = 0;
         while index < TIERS.len() {
             all[index] = TIERS[index].0;
@@ -279,7 +288,7 @@ impl Technique {
 
     /// The ladder of the three-hand game: its techniques in the order in
     /// which the solver tries them, the cheapest first.
-    pub const THREE_HAND_LADDER: [Technique; 12] = [
+    pub const THREE_HAND_LADDER: [Technique; 13] = [
         Technique::Sign,
         Technique::LastHand,
         Technique::LastPlace,
@@ -290,6 +299,7 @@ impl Technique {
         Technique::LineCount,
         Technique::HandFit,
         Technique::LineFit,
+        Technique::LongLineFit,
         Technique::WhatIfShort,
         Technique::WhatIfLong,
     ];
@@ -319,6 +329,7 @@ impl Technique {
             Technique::LineCount => "line-count",
             Technique::HandFit => "hand-fit",
             Technique::LineFit => "line-fit",
+            Technique::LongLineFit => "long-line-fit",
             Technique::WhatIfShort => "what-if-short",
             Technique::WhatIfLong => "what-if-long",
         }
@@ -416,7 +427,11 @@ pub struct Step {
 /// three techniques each, which differ only in how far the [`Exclusion`]s of
 /// the reason reach: 0 for the technique with the name of the reason, 1 at
 /// most and at least once for its `linked-` form, and 2 or more at least
-/// once for its `chained-` form.
+/// once for its `chained-` form. [`Reason::LineFit`] serves two, which
+/// differ only in the number of completions that the reason lists: a
+/// [`LogicConfig`](crate::logic::LogicConfig) says how many a step of
+/// [`Technique::LineFit`] has at most, and one with more of them is a step
+/// of [`Technique::LongLineFit`].
 ///
 /// Lists of cells are in the order of their positions in the line, and lists
 /// of edges, of capped pairs and of triples in the order of their first
@@ -1119,6 +1134,7 @@ mod tests {
                 ("line-count", Hard),
                 ("hand-fit", Hard),
                 ("line-fit", Hard),
+                ("long-line-fit", Expert),
                 ("what-if-short", Expert),
                 ("what-if-long", Master),
             ]

@@ -14,8 +14,9 @@
 //! never that it can go into those of each, and it names the fits that an `x`
 //! forbids, because a player sees that at once.
 //!
-//! `line-fit` lists the ways to complete the line, after the hands that are
-//! out there.
+//! `line-fit` and `long-line-fit` list the ways to complete the line, after the
+//! hands that are out there. The two differ in the number of the ways only, so
+//! they share a reason and its words.
 
 use guchopa_core::{Cell, Edge, Hand, Line, Sign};
 use guchopa_solver::logic::{Action, Excluded, Exclusion, Unit, UnitState, UnitStatus};
@@ -117,8 +118,8 @@ pub(super) fn hand_fit(
     text + &what_is_left(line, units)
 }
 
-/// The reason of a `line-fit`: the hands that are out in the line, and every
-/// way to complete it without them.
+/// The reason of a `line-fit` and of a `long-line-fit`: the hands that are out
+/// in the line, and every way to complete it without them.
 pub(super) fn line_fit(
     scene: Scene<'_>,
     line: Line,

@@ -43,10 +43,10 @@
 //! an exclusion is the number of signs that it looks through, and it
 //! decides how demanding a technique is.
 //!
-//! The techniques of the hard tier that look at a line as a whole can also
-//! rule a hand out without filling the cell. A solution carries these
-//! eliminations along as [`Marks`]. Two of these techniques speak of the
-//! [`Unit`]s of a line, the empty cells that signs tie together.
+//! The techniques that look at a line as a whole, which are of the hard tier
+//! or above it, can also rule a hand out without filling the cell. A solution
+//! carries these eliminations along as [`Marks`]. Two of these techniques
+//! speak of the [`Unit`]s of a line, the empty cells that signs tie together.
 //!
 //! A what-if of this game rules the assumed hand out and leaves the cell
 //! with the others. It follows the techniques of the easy and the medium
@@ -99,6 +99,7 @@ use three::{Driver, Sheet};
 /// assert_eq!(config.max_tier, Difficulty::Master);
 /// assert_eq!((config.short_chain, config.long_chain), (4, 12));
 /// assert_eq!((config.max_completions, config.max_fits), (3, 3));
+/// assert_eq!(config.max_long_completions, 6);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LogicConfig {
@@ -118,6 +119,11 @@ pub struct LogicConfig {
     /// [`Technique::LineEnumeration`] or [`Technique::LineFit`] lists. A
     /// line with more completions makes no such step.
     pub max_completions: u8,
+    /// The largest number of completions of a line that a step of
+    /// [`Technique::LongLineFit`] lists. It has more of them than
+    /// `max_completions` allows, so with a value that is not above that one
+    /// there is no such step. Only the three-hand game has the technique.
+    pub max_long_completions: u8,
     /// The largest number of ways to put a hand into a line that a step of
     /// [`Technique::HandFit`] lists. A line with more of them makes no such
     /// step for that hand. Only the three-hand game has the technique.
@@ -131,6 +137,7 @@ impl Default for LogicConfig {
             short_chain: step::SHORT_CHAIN,
             long_chain: step::LONG_CHAIN,
             max_completions: step::MAX_COMPLETIONS,
+            max_long_completions: step::MAX_LONG_COMPLETIONS,
             max_fits: step::MAX_FITS,
         }
     }

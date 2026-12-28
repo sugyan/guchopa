@@ -9,8 +9,10 @@
 //!
 //! Without a limit on the completions that a `line-fit` lists, no such line
 //! may be *silent*, which means without an instance. With the limits of the
-//! solver some are, and the tests count them. They are left to the what-if,
-//! or to what the rest of the board says about the line.
+//! solver, those of `long-line-fit` included, a line of six cells is silent
+//! at most when it has marks, and few longer ones are. The tests count them.
+//! They are left to the what-if, or to what the rest of the board says about
+//! the line.
 
 use std::ops::ControlFlow;
 
@@ -110,10 +112,10 @@ fn count_sampled_lines(rng: &mut Lcg, n: u8, count: usize) -> Tally {
 fn a_line_of_six_that_says_something_new_has_an_instance() {
     let tally = count_every_line(&LINKS, 13);
     assert!(tally.telling > 5_000, "{tally:?}");
-    // The limits leave nothing out as long as no `differ` is there.
     assert_eq!(tally.silent, 0, "{tally:?}");
     let tally = count_every_line(&Sign::ALL, 101);
     assert!(tally.telling > 3_000, "{tally:?}");
+    assert_eq!(tally.silent, 0, "{tally:?}");
 }
 
 /// Prints the tallies; `--nocapture` shows them.
@@ -130,13 +132,13 @@ fn every_line_of_six_that_says_something_new_has_an_instance() {
     assert_eq!(tally, expected);
 
     // A `differ` ties no unit together, so the techniques know less about
-    // it, and one line in 378 has more completions than a `line-fit` lists.
+    // it, and one line in 378 has nothing but a `long-line-fit`.
     let tally = count_every_line(&Sign::ALL, 1);
     println!("lines of six cells with every sign: {tally:?}");
     let expected = Tally {
         lines: 725_292,
         telling: 494_718,
-        silent: 1_308,
+        silent: 0,
     };
     assert_eq!(tally, expected);
 }
@@ -159,6 +161,6 @@ fn many_longer_lines_that_say_something_new_have_an_instance() {
         let tally = count_sampled_lines(&mut rng, n, count);
         println!("random lines of {n} cells: {tally:?}");
         assert!(tally.telling > count / 5, "{n}: {tally:?}");
-        assert!(tally.silent < tally.telling / 100, "{n}: {tally:?}");
+        assert!(tally.silent < tally.telling / 500, "{n}: {tally:?}");
     }
 }

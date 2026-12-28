@@ -26,7 +26,7 @@ struct Rated {
 
 /// Two puzzles or more of every tier and one that the solver does not rate,
 /// each with one solution. Between them every technique makes a step.
-const RATED: [Rated; 12] = [
+const RATED: [Rated; 15] = [
     Rated {
         text: "
             +-------------+
@@ -44,7 +44,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Easy),
         steps: 29,
-        uses: [8, 20, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        uses: [8, 20, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -64,7 +64,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Easy),
         steps: 29,
-        uses: [10, 18, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        uses: [10, 18, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -84,7 +84,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Medium),
         steps: 29,
-        uses: [8, 16, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0],
+        uses: [8, 16, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -104,7 +104,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Medium),
         steps: 28,
-        uses: [7, 17, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0],
+        uses: [7, 17, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -124,7 +124,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Hard),
         steps: 27,
-        uses: [6, 14, 1, 2, 0, 0, 1, 2, 0, 1, 0, 0],
+        uses: [6, 14, 1, 2, 0, 0, 1, 2, 0, 1, 0, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -144,7 +144,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Hard),
         steps: 33,
-        uses: [13, 13, 1, 2, 1, 1, 0, 2, 0, 0, 0, 0],
+        uses: [13, 13, 1, 2, 1, 1, 0, 2, 0, 0, 0, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -170,7 +170,73 @@ const RATED: [Rated; 12] = [
             +-------------------+",
         difficulty: Some(Difficulty::Hard),
         steps: 60,
-        uses: [16, 30, 2, 3, 1, 0, 0, 3, 5, 0, 0, 0],
+        uses: [16, 30, 2, 3, 1, 0, 0, 3, 5, 0, 0, 0, 0],
+        lengths: &[],
+    },
+    Rated {
+        text: "
+            +-------------+
+            | .=. . . . . |
+            |             |
+            | P . . R . . |
+            |     ^       |
+            | . . . . S . |
+            |   v     =   |
+            | P S . . . . |
+            |     =       |
+            | . . . . . . |
+            |       v     |
+            | R . . . . . |
+            +-------------+",
+        difficulty: Some(Difficulty::Expert),
+        steps: 30,
+        uses: [6, 19, 1, 2, 0, 0, 0, 1, 0, 0, 1, 0, 0],
+        lengths: &[],
+    },
+    Rated {
+        text: "
+            +-------------+
+            | . . . .>.<. |
+            | ^   v       |
+            | . . . . . . |
+            |   ^         |
+            | .>. P<. . . |
+            |   ^   =     |
+            | . . . . . . |
+            |             |
+            | .>. . .=. . |
+            | =           |
+            | . . .<. . . |
+            +-------------+",
+        difficulty: Some(Difficulty::Expert),
+        steps: 36,
+        uses: [11, 17, 0, 2, 0, 0, 0, 3, 0, 1, 2, 0, 0],
+        lengths: &[],
+    },
+    Rated {
+        text: "
+            +-------------------+
+            | . . . . . . .<. S |
+            | =                 |
+            | . . . . . . . . P |
+            |   =     ^ v     ^ |
+            | . . . . . S . . . |
+            | =             v   |
+            | . S . .=. . . . . |
+            |   =       ^   =   |
+            | R .=. .<. . . . . |
+            |             =   ^ |
+            | . . . . R . . . P |
+            |         ^         |
+            | . . . . . . .<.<R |
+            |       v ^         |
+            | . . .<S . . . . . |
+            |     v             |
+            | . .>. .>. .=P . . |
+            +-------------------+",
+        difficulty: Some(Difficulty::Expert),
+        steps: 69,
+        uses: [26, 29, 3, 6, 0, 0, 0, 1, 3, 0, 1, 0, 0],
         lengths: &[],
     },
     Rated {
@@ -190,7 +256,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Expert),
         steps: 39,
-        uses: [10, 18, 0, 3, 1, 1, 0, 1, 0, 1, 4, 0],
+        uses: [10, 18, 0, 3, 1, 1, 0, 1, 0, 1, 0, 4, 0],
         lengths: &[2, 2, 1, 2],
     },
     // A puzzle without a sign. Nearly every one of this size is easy.
@@ -211,7 +277,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Expert),
         steps: 23,
-        uses: [0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+        uses: [0, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
         lengths: &[2],
     },
     Rated {
@@ -231,7 +297,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Master),
         steps: 41,
-        uses: [11, 16, 1, 1, 1, 1, 0, 3, 0, 1, 2, 4],
+        uses: [11, 16, 1, 1, 1, 1, 0, 3, 0, 1, 0, 2, 4],
         lengths: &[2, 4, 5, 11, 7, 9],
     },
     Rated {
@@ -251,7 +317,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: Some(Difficulty::Master),
         steps: 42,
-        uses: [8, 15, 1, 3, 2, 0, 0, 3, 1, 1, 5, 3],
+        uses: [8, 15, 1, 3, 2, 0, 0, 3, 1, 1, 0, 5, 3],
         lengths: &[8, 6, 6, 2, 2, 3, 3, 2],
     },
     Rated {
@@ -271,7 +337,7 @@ const RATED: [Rated; 12] = [
             +-------------+",
         difficulty: None,
         steps: 9,
-        uses: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 6],
+        uses: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 6],
         lengths: &[8, 8, 8, 9, 11, 12],
     },
 ];

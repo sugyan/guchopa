@@ -110,7 +110,9 @@
 //! fits agrees with them. The reader tries every choice of cells to find
 //! the fits itself. For a `line-fit` it fills the line cell by cell in every
 //! way that keeps the rules and avoids the listed hands, each of which has a
-//! certificate, and has to come to the listed completions.
+//! certificate, and has to come to the listed completions. A `long-line-fit`
+//! has the same reason: the number of the completions decides which of the two
+//! the step is.
 //!
 //! Of the two kinds of actions, the one that rules a hand out has to say
 //! something new: the reason knows of no certificate against the hand there.

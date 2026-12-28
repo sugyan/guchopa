@@ -22,7 +22,7 @@ pub(in crate::logic) mod what_if;
 /// The techniques that conclude from the board as it is, in the order of
 /// the ladder. The two families of three are told apart by the largest
 /// reach that each of them looks at.
-const ON_BOARD: [(Technique, Scan); 10] = [
+const ON_BOARD: [(Technique, Scan); 11] = [
     (Technique::Sign, Scan::Sign),
     (Technique::LastHand, Scan::LastHand(DIRECT)),
     (Technique::LastPlace, Scan::LastPlace(DIRECT)),
@@ -33,6 +33,7 @@ const ON_BOARD: [(Technique, Scan); 10] = [
     (Technique::LineCount, Scan::LineCount),
     (Technique::HandFit, Scan::HandFit),
     (Technique::LineFit, Scan::LineFit),
+    (Technique::LongLineFit, Scan::LongLineFit),
 ];
 
 /// How a technique goes through the board.
@@ -44,6 +45,7 @@ enum Scan {
     LineCount,
     HandFit,
     LineFit,
+    LongLineFit,
 }
 
 /// A level of the table: the largest reach that counts, and the largest one
@@ -160,7 +162,11 @@ impl Known<'_> {
             Scan::LastPlace(level) => self.last_places(table, level),
             Scan::LineCount => self.line_counts(table),
             Scan::HandFit => self.hand_fits(table, usize::from(config.max_fits)),
-            Scan::LineFit => self.line_fits(table, usize::from(config.max_completions)),
+            Scan::LineFit => self.line_fits(table, 1, config.max_completions),
+            Scan::LongLineFit => {
+                let least = usize::from(config.max_completions) + 1;
+                self.line_fits(table, least, config.max_long_completions)
+            }
         }
     }
 
@@ -506,9 +512,11 @@ impl Known<'_> {
         self.drafts(table).into_iter().filter_map(reason).collect()
     }
 
-    /// `line-fit`: every line with an empty cell, at least one completion
-    /// and at most `most`, and something that follows from them.
-    fn line_fits(&self, table: &Table, most: usize) -> Vec<Reason> {
+    /// `line-fit` and `long-line-fit`: every line with an empty cell, at
+    /// least `least` completions and at most `most`, and something that
+    /// follows from them.
+    fn line_fits(&self, table: &Table, least: usize, most: u8) -> Vec<Reason> {
+        let most = usize::from(most);
         let mut found = Vec::new();
         for line in Line::all(self.puzzle.size()) {
             let view = View::read(self.puzzle, self.placed, line).expect("a line of the board");
@@ -518,7 +526,8 @@ impl Known<'_> {
             };
             let excluded: Vec<Vec<Hand>> = (0..view.len()).map(of_cell).collect();
             let completions = units::completions(&view, &excluded, most + 1);
-            if view.open().is_empty() || completions.is_empty() || completions.len() > most {
+            let few = (least..=most).contains(&completions.len());
+            if view.open().is_empty() || !few {
                 continue;
             }
             if units::fit_actions(&view, &excluded, &completions).is_empty() {

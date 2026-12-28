@@ -1,7 +1,8 @@
-//! The technique `line-fit`: the ways to complete a line are few enough to
-//! list, and what they have in common is certain.
+//! The techniques `line-fit` and `long-line-fit`: the ways to complete a line
+//! are few enough to list, and what they have in common is certain. The two
+//! differ only in how long the list is.
 
-use std::ops::ControlFlow;
+use std::ops::{ControlFlow, RangeInclusive};
 
 use guchopa_core::{Hand, Hands, Line, Rules, Sign};
 
@@ -66,14 +67,17 @@ impl Completions {
     }
 }
 
-/// Visits the lines, rows first, with an empty cell, at least one completion
-/// and at most `max_completions`, when these say something new about a cell:
+/// Visits the lines, rows first, with an empty cell and with as many
+/// completions as `totals` allows, when these say something new about a cell:
 /// a cell that holds the same hand in all of them takes it, and any other
-/// loses each candidate that it holds in none.
+/// loses each candidate that it holds in none. The instances are of `kind`.
+///
+/// `totals` never holds 0: from no completion anything would follow.
 pub(super) fn scan(
     state: &State,
     table: &mut Table,
-    max_completions: usize,
+    kind: Kind,
+    totals: RangeInclusive<usize>,
     visit: Visit<'_>,
 ) -> ControlFlow<()> {
     table.raise(state, Level::Full);
@@ -87,13 +91,14 @@ pub(super) fn scan(
         completions.read(state, excluded, line);
         let mut total = 0;
         let mut seen = [0; 3];
-        for index in completions.iter().take(max_completions.saturating_add(1)) {
+        // One completion too many is enough to leave the line out.
+        for index in completions.iter().take(totals.end().saturating_add(1)) {
             total += 1;
             for (seen, held) in seen.iter_mut().zip(completions.table.masks(index)) {
                 *seen |= held;
             }
         }
-        if total == 0 || total > max_completions {
+        if !totals.contains(&total) {
             continue;
         }
         let [rock, paper, scissors] = seen;
@@ -105,7 +110,6 @@ pub(super) fn scan(
             }),
         };
         if effect != Effect::default() {
-            let kind = Kind::LineFit;
             visit(&Instance { kind, line, effect })?;
         }
     }
@@ -143,24 +147,40 @@ mod tests {
         cell, eliminate, excluded, linked, place, quota, right, steps_within,
     };
 
-    /// The steps of the technique about `line` when a reason lists as many
-    /// as `max_completions`. There is one at most.
+    /// The step of `technique` about `line` when a `line-fit` lists as many
+    /// completions as `most` says first, and a `long-line-fit` as many as it
+    /// says then. There is one at most.
+    fn step_of(
+        technique: Technique,
+        most: [usize; 2],
+        board: &str,
+        marked: &[(Cell, Hand)],
+        line: Line,
+    ) -> Option<Step> {
+        let [completions, long_completions] = most;
+        let limits = Limits {
+            completions,
+            long_completions,
+            fits: 0,
+        };
+        let mut found = steps_within(limits, technique, board, marked);
+        found.retain(
+            |step| matches!(step.reason, Reason::LineFit { line: about, .. } if about == line),
+        );
+        assert!(found.len() <= 1, "{found:?}");
+        found.pop()
+    }
+
+    /// The `line-fit` about `line` when it lists as many completions as
+    /// `max_completions`.
     fn step(
         max_completions: usize,
         board: &str,
         marked: &[(Cell, Hand)],
         line: Line,
     ) -> Option<Step> {
-        let limits = Limits {
-            completions: max_completions,
-            fits: 0,
-        };
-        let mut found = steps_within(limits, Technique::LineFit, board, marked);
-        found.retain(
-            |step| matches!(step.reason, Reason::LineFit { line: about, .. } if about == line),
-        );
-        assert!(found.len() <= 1, "{found:?}");
-        found.pop()
+        let most = [max_completions, 0];
+        step_of(Technique::LineFit, most, board, marked, line)
     }
 
     /// The step about `line` with the completions in letters.
@@ -279,6 +299,55 @@ mod tests {
         let listed: Vec<String> = completions.iter().map(letters).collect();
         let expected = ["RRPPSS", "RPRPSS", "RPPRSS", "PRRPSS", "PRPRSS", "PPRRSS"];
         assert_eq!(listed, expected);
+    }
+
+    #[test]
+    fn a_longer_list_belongs_to_the_other_technique() {
+        // The row of six ways again. Its step is the same under either name
+        // and belongs to the technique that the first limit asks for.
+        let board = first_row(". . . . .=S");
+        let both = |most| {
+            [Technique::LineFit, Technique::LongLineFit]
+                .map(|technique| step_of(technique, most, &board, &[], ROW))
+        };
+        let [Some(short), None] = both([6, 6]) else {
+            panic!("six ways are few enough for a line-fit");
+        };
+        let long = Step {
+            technique: Technique::LongLineFit,
+            ..short.clone()
+        };
+        for most in [[3, 6], [5, 6], [0, 6], [3, 7], [3, usize::MAX]] {
+            assert_eq!(both(most), [None, Some(long.clone())], "{most:?}");
+        }
+        for most in [[6, 0], [7, 6], [usize::MAX, usize::MAX]] {
+            assert_eq!(both(most), [Some(short.clone()), None], "{most:?}");
+        }
+        for most in [[3, 5], [5, 5], [5, 3], [0, 0]] {
+            assert_eq!(both(most), [None, None], "{most:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_list_shows_every_exclusion_and_can_be_without_news() {
+        // The marks leave the fourth cell with paper and the row with four
+        // ways, which have nothing else in common.
+        let marked = [(cell(0, 2), P), (cell(0, 3), R), (cell(0, 3), S)];
+        let noted = |&(Cell { row, col }, hand): &_| excluded(row, col, hand, Exclusion::Noted);
+        let expected = Step {
+            technique: Technique::LongLineFit,
+            ..line_fit(
+                ROW,
+                &["RRSPPS", "RPRPSS", "RPSPRS", "RSRPPS"],
+                marked.iter().map(noted).collect(),
+                vec![place(0, 3, P)],
+            )
+        };
+        let long =
+            |board: &str, marked: &[_]| step_of(Technique::LongLineFit, [3, 6], board, marked, ROW);
+        assert_eq!(long(&first_row("R . . . . S"), &marked), Some(expected));
+        // Six ways that say nothing that the full scissors have not said.
+        assert_eq!(long(&first_row(". . . . S S"), &[]), None);
     }
 
     #[test]

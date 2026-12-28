@@ -186,6 +186,20 @@ const LINE_FIT: &str = concat!(
     r#""cells":[{"row":0,"col":1}]}}]}}"#,
 );
 
+/// A step of `long-line-fit` as the solver takes it. Its reason has the kind of
+/// a `line-fit`.
+const LONG_LINE_FIT: &str = concat!(
+    r#"{"technique":"long-line-fit","actions":["#,
+    r#"{"kind":"eliminate","cell":{"row":5,"col":1},"hand":2},"#,
+    r#"{"kind":"eliminate","cell":{"row":5,"col":2},"hand":0}],"#,
+    r#""reason":{"kind":"line-fit","line":{"row":5},"total":4,"#,
+    r#""completions":[[0,0,1,2,2,1],[1,0,1,2,2,0],[1,1,2,0,0,2],[2,1,2,0,0,1]],"#,
+    r#""excluded":[{"cell":{"row":5,"col":3},"hand":1,"why":{"kind":"linked","#,
+    r#""edge":{"row":5,"col":3,"dir":"right"},"via":{"row":5,"col":4},"hand":1,"#,
+    r#""why":{"kind":"noted"}}},"#,
+    r#"{"cell":{"row":5,"col":4},"hand":1,"why":{"kind":"noted"}}]}}"#,
+);
+
 /// A step of `what-if-short` as the solver takes it. The assumed hand alone
 /// leaves a cell without a hand.
 const NO_HAND: &str = concat!(
@@ -421,6 +435,42 @@ fn a_line_fit() {
     check_text(&step, LINE_FIT);
 }
 
+#[test]
+fn a_line_fit_with_a_longer_list() {
+    let step = Step {
+        technique: Technique::LongLineFit,
+        actions: vec![eliminate(5, 1, S), eliminate(5, 2, R)],
+        reason: Reason::LineFit {
+            line: Line::Row(5),
+            total: 4,
+            completions: vec![
+                vec![R, R, P, S, S, P],
+                vec![P, R, P, S, S, R],
+                vec![P, P, S, R, R, S],
+                vec![S, P, S, R, R, P],
+            ],
+            excluded: vec![
+                Excluded {
+                    cell: cell(5, 3),
+                    hand: P,
+                    why: Exclusion::Linked {
+                        edge: Edge::new(cell(5, 3), Dir::Right),
+                        via: cell(5, 4),
+                        hand: P,
+                        why: Box::new(Exclusion::Noted),
+                    },
+                },
+                Excluded {
+                    cell: cell(5, 4),
+                    hand: P,
+                    why: Exclusion::Noted,
+                },
+            ],
+        },
+    };
+    check_text(&step, LONG_LINE_FIT);
+}
+
 /// The step that rules `assumed` out in the cell because of `contradiction`,
 /// without a move.
 fn refuted(at: Cell, assumed: Hand, contradiction: Contradiction) -> Step {
@@ -651,9 +701,15 @@ fn a_wrong_shape_is_refused() {
     assert!(refused::<Exclusion>(triple).contains("invalid length 1"));
 
     // A technique is no kind of a reason when it shares one.
-    let mut last = step(LAST_HAND);
-    last["reason"]["kind"] = json!("linked-last-hand");
-    assert!(refused::<Step>(last).contains("unknown variant `linked-last-hand`"));
+    for (text, technique) in [
+        (LAST_HAND, "linked-last-hand"),
+        (LONG_LINE_FIT, "long-line-fit"),
+    ] {
+        let mut shared = step(text);
+        shared["reason"]["kind"] = json!(technique);
+        let message = refused::<Step>(shared);
+        assert!(message.contains(&format!("unknown variant `{technique}`")));
+    }
 
     // Neither a list of the values nor the bare name of the kind.
     assert!(refused::<Exclusion>(json!("noted")).contains("a map with the fields of an exclusion"));

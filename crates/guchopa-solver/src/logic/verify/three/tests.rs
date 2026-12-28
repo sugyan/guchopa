@@ -1385,6 +1385,7 @@ fn a_solver_has_limits_on_the_lists_of_a_reason() {
     let read = |board: &Board, step: &Step, max_completions, max_fits| {
         let config = LogicConfig {
             max_completions,
+            max_long_completions: 0,
             max_fits,
             ..LogicConfig::default()
         };
@@ -1455,6 +1456,84 @@ fn a_solver_has_limits_on_the_lists_of_a_reason() {
     };
     let capped = verify_step(&board.puzzle, board.puzzle.givens(), &line, &hard);
     refused(capped, "above the tier");
+}
+
+#[test]
+fn the_number_of_completions_tells_the_technique_of_a_step() {
+    // The two scissors stand at the end of the row, and rock and paper in
+    // any order before them.
+    let board = board(
+        "+-------------+
+         | . . . . .=S |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         |             |
+         | . . . . . . |
+         +-------------+",
+    );
+    let six_ways = |technique| Step {
+        technique,
+        actions: vec![
+            eliminate(0, 0, S),
+            eliminate(0, 1, S),
+            eliminate(0, 2, S),
+            eliminate(0, 3, S),
+            place(0, 4, S),
+        ],
+        reason: Reason::LineFit {
+            line: Line::Row(0),
+            total: 6,
+            completions: vec![
+                vec![R, R, P, P, S, S],
+                vec![R, P, R, P, S, S],
+                vec![R, P, P, R, S, S],
+                vec![P, R, R, P, S, S],
+                vec![P, R, P, R, S, S],
+                vec![P, P, R, R, S, S],
+            ],
+            excluded: vec![],
+        },
+    };
+    let read = |technique, config: LogicConfig| {
+        let step = six_ways(technique);
+        verify_step(&board.puzzle, board.puzzle.givens(), &step, &config)
+    };
+    let within = |max_completions, max_long_completions| LogicConfig {
+        max_completions,
+        max_long_completions,
+        ..LogicConfig::default()
+    };
+    let (short, long) = (Technique::LineFit, Technique::LongLineFit);
+    for config in [LogicConfig::default(), within(5, 6), within(0, 255)] {
+        assert_eq!(read(long, config), Ok(()));
+        refused(read(short, config), "its reason is one of long-line-fit");
+    }
+    for config in [within(6, 6), within(6, 0), within(255, 255)] {
+        assert_eq!(read(short, config), Ok(()));
+        refused(read(long, config), "its reason is one of line-fit");
+    }
+    // The larger limit is the one that counts, whichever it is.
+    for (config, most) in [(within(3, 5), 5), (within(5, 3), 5), (within(0, 0), 0)] {
+        for technique in [short, long] {
+            let too_long =
+                format!("the reason lists 6 completions, more than the {most} that a step");
+            refused(read(technique, config), &too_long);
+        }
+    }
+    let hard = LogicConfig {
+        max_tier: Difficulty::Hard,
+        ..LogicConfig::default()
+    };
+    refused(
+        read(long, hard),
+        "the technique long-line-fit is expert, above the tier hard of the solver",
+    );
 }
 
 #[test]

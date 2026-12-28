@@ -11,8 +11,9 @@
 //! from the reason of the step, and of the modules that write the words it
 //! uses none. Only the frame is held to the step: the name of the technique,
 //! what the last sentence says follows, how many signs the text looks
-//! through, which is what the forms of a technique differ in, and how many
-//! deductions a what-if has.
+//! through, which is what the forms of a technique differ in, how many ways to
+//! complete a line it lists, which is what tells `line-fit` and
+//! `long-line-fit` apart, and how many deductions a what-if has.
 //!
 //! What a sentence says about the cell of another one is read in the order
 //! of the text: `it` is the cell of the sentence before, and what is left
@@ -35,11 +36,12 @@
 //! reader knows of the board.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
 use guchopa_core::{
     Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution,
 };
-use guchopa_solver::logic::{Action, Reason, Step, Technique, chain_length};
+use guchopa_solver::logic::{Action, LogicConfig, Reason, Step, Technique, chain_length};
 
 mod completions;
 mod exclusions;
@@ -160,6 +162,17 @@ struct Page<'a> {
 
 type Read<T> = Result<T, String>;
 
+/// How many ways to complete a line a step of `technique` lists, which is
+/// `line-fit` or `long-line-fit`, when a hint has the usual limits.
+fn listed_ways(technique: Technique) -> RangeInclusive<usize> {
+    let limits = LogicConfig::default();
+    let short = usize::from(limits.max_completions);
+    match technique {
+        Technique::LongLineFit => short + 1..=usize::from(limits.max_long_completions),
+        _ => 1..=short,
+    }
+}
+
 impl Page<'_> {
     fn read(&mut self, step: &Step, text: &str) -> Read<Reading> {
         let technique = step.technique;
@@ -208,7 +221,10 @@ impl Page<'_> {
                 self.settle(technique == Technique::HandFit)?;
                 true
             }
-            Technique::LineFit => self.is_complete(),
+            Technique::LineFit | Technique::LongLineFit => {
+                let ways = listed_ways(technique);
+                self.told_ways().is_some_and(|told| ways.contains(&told))
+            }
             _ => match &step.reason {
                 Reason::WhatIf {
                     chain,

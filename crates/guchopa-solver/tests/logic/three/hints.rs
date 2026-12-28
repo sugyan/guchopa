@@ -104,7 +104,7 @@ fn every_request_has_the_answer_that_is_written_down_for_it() {
         assert_eq!(found, request.answer, "{}", request.name);
         seen += 1;
     }
-    assert_eq!(seen, 22);
+    assert_eq!(seen, 24);
 }
 
 #[test]

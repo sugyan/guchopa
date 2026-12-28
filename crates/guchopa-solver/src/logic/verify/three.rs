@@ -59,8 +59,13 @@ pub(super) fn verify_step(
             Technique::HandFit
         }
         (Reason::LineFit { completions, .. }, _) => {
-            check_length("completions", completions.len(), config.max_completions)?;
-            Technique::LineFit
+            if completions.len() <= usize::from(config.max_completions) {
+                Technique::LineFit
+            } else {
+                let most = config.max_completions.max(config.max_long_completions);
+                check_length("completions", completions.len(), most)?;
+                Technique::LongLineFit
+            }
         }
         (
             Reason::WhatIf {

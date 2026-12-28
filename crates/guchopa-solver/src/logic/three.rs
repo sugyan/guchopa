@@ -36,9 +36,9 @@
 //! order of the ladder and, within a technique, in the order of its scan:
 //! `sign` by line, the rows before the columns, and position; the
 //! `last-hand` forms by cell in row-major order; the `last-place` forms,
-//! `line-count` and `hand-fit` by line and then by hand; `line-fit` by line.
-//! The step of the solver is the first instance in this order. The what-ifs
-//! have an order of their own.
+//! `line-count` and `hand-fit` by line and then by hand; `line-fit` and
+//! `long-line-fit` by line. The step of the solver is the first instance in
+//! this order. The what-ifs have an order of their own.
 
 use std::ops::ControlFlow;
 

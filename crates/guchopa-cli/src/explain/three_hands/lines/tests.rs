@@ -1177,6 +1177,89 @@ fn the_ways_to_complete_a_line_are_listed_with_the_rules() {
 }
 
 #[test]
+fn a_longer_list_of_ways_is_told_in_the_same_words() {
+    assert_eq!(
+        completed(
+            Line::Row(1),
+            "hands=3
+            +-------------+
+            | .>. . . P . |
+            |       v     |
+            | .=. . . .<. |
+            |     v   v   |
+            | . R . S . . |
+            |       v     |
+            | S=S P P R=R |
+            |             |
+            | . R . . . . |
+            | v           |
+            | . . .<. . . |
+            +-------------+",
+        ),
+        [
+            "long-line-fit (expert)",
+            "In row 2, the cell in column 1 cannot be rock: if it were, the = sign to row 2, \
+             column 2 would ask for rock there as well; but column 2 already holds rock in 2 \
+             cells, as many as a column may hold. That also rules out rock for the cell in column \
+             2. With that, row 2 can be completed in 4 ways, from left to right: P P R S S R, P P \
+             S R S R, S S R P R P and S S P R R P. These are all the ways to fill the row without \
+             a hand that is out and without breaking a rule: the row needs 2 more rock, 2 more \
+             paper and 2 more scissors, an = sign joins the cells in columns 1 and 2, a < sign \
+             joins the cells in columns 5 and 6, and no three equal hands may stand in a row. A \
+             hand that a cell holds in none of them is out there.",
+            "So in row 2, the cell in column 5 cannot be paper, and the cell in column 6 cannot be \
+             scissors.",
+            "In the notes of row 2, write RS (rock or scissors) in column 5, and RP (rock or \
+             paper) in column 6.",
+        ]
+    );
+    assert_eq!(
+        completed(
+            Line::Col(6),
+            "hands=3
+            +-------------------+
+            | . . . . . . . . . |
+            |                   |
+            | . . . . . . . . . |
+            |                   |
+            | . . . . . . . . . |
+            |                   |
+            | . . . . . . . . . |
+            |             v     |
+            | . . . . . . . . . |
+            |             ^     |
+            | . . . . . . . . . |
+            |             =     |
+            | . . . S P R . . . |
+            |             v     |
+            | . . . . . . . . . |
+            |         =         |
+            | . . . . .=.>. . . |
+            +-------------------+",
+        ),
+        [
+            "long-line-fit (expert)",
+            "In column 7, the cell in row 9 cannot be rock: if it were, the > sign to row 9, \
+             column 6 would ask for paper there, which beats rock; then the = sign to row 9, \
+             column 5 would ask for paper there as well; then the = sign to row 8, column 5 would \
+             ask for paper there as well; but in column 5, rows 7 to 9 would then hold paper three \
+             times in a row, because the cell in row 7 holds it already. With that, column 7 can \
+             be completed in 6 ways, from top to bottom: R S S P R P P R S, P P S R S R R S P, P S \
+             P R S R R S P, S R S P R P P R S, S P P R S R R S P and S S R P R P P R S. These are \
+             all the ways to fill the column without a hand that is out and without breaking a \
+             rule: the column needs 3 more rock, 3 more paper and 3 more scissors, v signs join \
+             the cells in rows 4 and 5 and in rows 7 and 8, a ^ sign joins the cells in rows 5 and \
+             6, an = sign joins the cells in rows 6 and 7, and no three equal hands may stand in a \
+             row. A hand that a cell holds in none of them is out there.",
+            "So in column 7, the cells in rows 4, 6 and 7 cannot be scissors, and the cells in \
+             rows 5 and 8 cannot be paper.",
+            "In the notes of column 7, write RP (rock or paper) in rows 4, 6 and 7, and RS (rock \
+             or scissors) in rows 5 and 8.",
+        ]
+    );
+}
+
+#[test]
 fn a_hand_that_a_way_along_the_signs_shows_is_told_with_it() {
     assert_eq!(
         completed(

@@ -95,7 +95,8 @@ pub(crate) fn scan_line(
         | Technique::ChainedLastPlace
         | Technique::LineCount
         | Technique::HandFit
-        | Technique::LineFit => ControlFlow::Continue(()),
+        | Technique::LineFit
+        | Technique::LongLineFit => ControlFlow::Continue(()),
     }
 }
 
