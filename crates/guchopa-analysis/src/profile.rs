@@ -335,6 +335,7 @@ pub fn technique_of(reason: &Reason) -> Technique {
         Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
+        Reason::Rectangle { .. } => Technique::Rectangle,
         Reason::LastHand { .. } => form([
             Technique::LastHand,
             Technique::LinkedLastHand,

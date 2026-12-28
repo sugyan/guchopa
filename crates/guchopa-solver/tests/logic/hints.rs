@@ -30,7 +30,7 @@ struct Seen {
     games: usize,
     unaided: usize,
     /// The hints with a step, by the technique in the order of the ladder.
-    steps: [usize; 14],
+    steps: [usize; 15],
     /// Those of them that the solver does not take: a what-if with a
     /// chain beyond its limit.
     beyond: usize,
@@ -264,7 +264,7 @@ fn hints_lead_from_the_givens_to_the_solution() {
     assert!(2 * seen.unaided > seen.games, "{seen:?}");
     assert!(seen.steps.iter().sum::<usize>() > 1_000, "{seen:?}");
     assert!(seen.steps[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
+    assert!(seen.steps[12..].iter().all(|&count| count > 0), "{seen:?}");
     // Every board of every game was also shown with wrong entries.
     assert!(seen.spoiled > seen.steps.iter().sum::<usize>(), "{seen:?}");
     assert!(seen.mistakes > seen.spoiled, "{seen:?}");
@@ -306,8 +306,7 @@ fn hints_lead_to_the_solution_of_a_large_sample() {
 /// boards on which the player has already filled one to three cells with
 /// the hands of the solution: for every size of `sizes`, that many
 /// puzzles of each style, without a difficulty and with the hardest that
-/// the generator offers there but expert, for which this game has no
-/// technique, and each of them from `boards` boards.
+/// the generator offers there, and each of them from `boards` boards.
 ///
 /// Such entries are what the solver does not do in its own order, and a
 /// what-if can get longer when more cells are known. So the hints of
@@ -322,8 +321,7 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
             .iter()
             .filter(|entry| (entry.rules, entry.size) == (TWO, size));
         for entry in offered {
-            let mut hardest = entry.difficulties.iter().rev().copied();
-            let hardest = hardest.find(|&difficulty| difficulty != Difficulty::Expert);
+            let hardest = entry.difficulties.last().copied();
             for difficulty in [None, hardest] {
                 for seed in 0..puzzles {
                     let params = GeneratorParams {
@@ -370,7 +368,7 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     assert_eq!(seen.games, 3 * 2 * 3 * (3 + 6 + 1));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.beyond, seen.games, "{seen:?}");
-    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
+    assert!(seen.steps[12..].iter().all(|&count| count > 0), "{seen:?}");
 }
 
 /// The same on the boards of the chain, the largest that the generator

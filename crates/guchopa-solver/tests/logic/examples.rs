@@ -70,7 +70,7 @@ fn the_example_with_two_hands_is_medium() {
         let steps = result.steps.iter();
         steps.filter(|step| step.technique == technique).count()
     });
-    assert_eq!(uses, [5, 5, 6, 7, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(uses, [5, 5, 6, 7, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -94,9 +94,8 @@ fn the_example_with_two_hands_is_too_hard_for_the_easy_techniques() {
     assert_eq!(all.steps[shared].technique.difficulty(), Difficulty::Medium);
 }
 
-/// A minimal puzzle that needs one what-if with a short chain: five moves
-/// in four deductions.
-const SHORT_WHAT_IF: &str = "
+/// A minimal puzzle that needs one rectangle.
+const RECTANGLE: &str = "
     +-------------+
     | . . . . . . |
     |   =         |
@@ -111,9 +110,29 @@ const SHORT_WHAT_IF: &str = "
     | . . . P .=. |
     +-------------+";
 
+/// The rows of the solution of [`RECTANGLE`].
+const RECTANGLE_SOLUTION: [&str; 6] = ["RPRRPP", "PPRPRR", "RRPPRP", "RRPRPP", "PPRRPR", "PRPPRR"];
+
+/// A minimal puzzle that needs one what-if with a short chain: five moves
+/// in four deductions.
+const SHORT_WHAT_IF: &str = "
+    +-------------+
+    | . . . . . . |
+    | =           |
+    | . . . .xR . |
+    |             |
+    | . .x. .x. . |
+    |             |
+    | R . . P . . |
+    |     x     = |
+    | . . .x.x. . |
+    |             |
+    | . . . . . . |
+    +-------------+";
+
 /// The rows of the solution of [`SHORT_WHAT_IF`].
 const SHORT_WHAT_IF_SOLUTION: [&str; 6] =
-    ["RPRRPP", "PPRPRR", "RRPPRP", "RRPRPP", "PPRRPR", "PRPPRR"];
+    ["RPPRPR", "RRPPRP", "PPRRPR", "RRPPRP", "PRRPRP", "PPRRPR"];
 
 /// A minimal puzzle that needs one what-if with a chain of five
 /// deductions.
@@ -175,7 +194,7 @@ fn within(short_chain: u8, long_chain: u8) -> LogicSolver {
 
 /// How often the steps of `result` use each technique, in the order of
 /// the ladder.
-fn uses(result: &SolveResult) -> [usize; 14] {
+fn uses(result: &SolveResult) -> [usize; 15] {
     Technique::LADDER.map(|technique| {
         let steps = result.steps.iter();
         steps.filter(|step| step.technique == technique).count()
@@ -195,6 +214,42 @@ fn chain_length(result: &SolveResult) -> (usize, usize) {
 }
 
 #[test]
+fn a_puzzle_that_needs_a_rectangle_is_expert() {
+    let puzzle: Puzzle = RECTANGLE.parse().unwrap();
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+
+    let solution = result.solution.as_ref().expect("the techniques solve it");
+    assert_eq!(solution.to_grid(), board(&RECTANGLE_SOLUTION));
+    assert_eq!(result.difficulty, Some(Difficulty::Expert));
+    let expected = [8, 0, 5, 8, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0];
+    assert_eq!(uses(&result), expected);
+    // No what-if is among the steps, so a solver that has none takes them
+    // too. Below expert it stops where the rectangle is needed.
+    let expert = up_to(Difficulty::Expert);
+    assert_eq!(expert.solve_with_difficulty(&puzzle), Ok(result.clone()));
+    let hard = up_to(Difficulty::Hard);
+    let stuck = hard.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!((stuck.solution, stuck.difficulty), (None, None));
+    assert_eq!(hard.solvable(&puzzle), Ok(false));
+    let shared = stuck.steps.len();
+    assert_eq!(stuck.steps, result.steps[..shared]);
+    assert_eq!(result.steps[shared].technique, Technique::Rectangle);
+
+    // A solver that may not list a completion has no rectangle. It needs a
+    // what-if there, and for that solver the puzzle is master.
+    let blind = LogicSolver::new(LogicConfig {
+        max_completions: 0,
+        ..LogicConfig::default()
+    });
+    let hasty = blind.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!(hasty.steps[shared].technique, Technique::WhatIfShort);
+    assert_eq!(chain_length(&hasty), (5, 4));
+    assert_eq!(hasty.difficulty, Some(Difficulty::Master));
+    assert_eq!(hasty.solution, result.solution);
+}
+
+#[test]
 fn a_puzzle_that_needs_a_short_what_if_is_master() {
     let puzzle: Puzzle = SHORT_WHAT_IF.parse().unwrap();
     let solver = LogicSolver::default();
@@ -203,7 +258,8 @@ fn a_puzzle_that_needs_a_short_what_if_is_master() {
     let solution = result.solution.as_ref().expect("the techniques solve it");
     assert_eq!(solution.to_grid(), board(&SHORT_WHAT_IF_SOLUTION));
     assert_eq!(result.difficulty, Some(Difficulty::Master));
-    assert_eq!(uses(&result), [8, 0, 3, 8, 4, 0, 1, 2, 0, 0, 0, 0, 1, 0]);
+    let expected = [7, 1, 7, 10, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0];
+    assert_eq!(uses(&result), expected);
     // One deduction of the chain fills two cells that the contradiction
     // needs: the length is the number of deductions.
     assert_eq!(chain_length(&result), (5, 4));
@@ -234,7 +290,8 @@ fn a_puzzle_that_needs_a_long_what_if_is_master() {
     let solution = result.solution.as_ref().expect("the techniques solve it");
     assert_eq!(solution.to_grid(), board(&LONG_WHAT_IF_SOLUTION));
     assert_eq!(result.difficulty, Some(Difficulty::Master));
-    assert_eq!(uses(&result), [5, 3, 5, 7, 2, 1, 1, 1, 0, 0, 1, 1, 0, 1]);
+    let expected = [5, 3, 5, 7, 2, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1];
+    assert_eq!(uses(&result), expected);
     assert_eq!(chain_length(&result), (6, 5));
 
     // A chain of five deductions is one too long for a short what-if. A
@@ -242,7 +299,8 @@ fn a_puzzle_that_needs_a_long_what_if_is_master() {
     assert_eq!(up_to(Difficulty::Expert).solvable(&puzzle), Ok(false));
     assert_eq!(within(4, 4).solvable(&puzzle), Ok(false));
     let patient = within(5, 5).solve_with_difficulty(&puzzle).unwrap();
-    assert_eq!(uses(&patient), [5, 3, 5, 7, 2, 1, 1, 1, 0, 0, 1, 1, 1, 0]);
+    let expected = [5, 3, 5, 7, 2, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0];
+    assert_eq!(uses(&patient), expected);
     assert_eq!(patient.difficulty, Some(Difficulty::Master));
     assert_eq!(patient.solution, result.solution);
 }

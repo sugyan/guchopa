@@ -12,7 +12,10 @@
 //! | `Technique`     | its name, such as `"quota-full"` or `"what-if-short"`   |
 //! | `Action`        | `{ "kind": "place", "cell": ..., "hand": 1 }`, or the kind `eliminate` |
 //! | `Step`          | `{ "technique": ..., "actions": [...], "reason": ... }` |
-//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and seventeen more kinds |
+//! | `Reason`        | `{ "kind": "pair", "line": ..., "cells": [...], "hand": 0 }` and eighteen more kinds |
+//! | `Relation`      | its name, `"same"` or `"differ"`                        |
+//! | `Side`          | `{ "cells": [..., ...], "relation": ..., "why": ... }`  |
+//! | `Link`          | `{ "kind": "sign", "edge": ... }`, `{ "kind": "equal-pair", "edge": ... }`, `{ "kind": "count", "line": ..., "pairs": [...] }` or `{ "kind": "list", "line": ..., "total": 2, "completions": [...] }` |
 //! | `Excluded`      | `{ "cell": ..., "hand": 0, "why": ... }`                |
 //! | `Exclusion`     | `{ "kind": "quota", "line": ..., "cells": [...] }` and six more kinds |
 //! | `Unit`          | `{ "cells": [...], "states": [..., ..., ...] }`         |
@@ -28,13 +31,14 @@
 //! what-if techniques share the kind `what-if` and that the `linked-` and
 //! the `chained-` form of `last-hand` and of `last-place` have the kind of
 //! the plain form. The fields of a reason are those of [`Reason`], under the
-//! same names and in the same order, and so are the fields of an exclusion.
+//! same names and in the same order, and so are the fields of a side, of a
+//! link and of an exclusion.
 //!
 //! Reading is as strict as in `guchopa-core`: a value with named fields is
 //! read from a map of exactly these fields and from nothing else, and a
-//! kind, a tier or a technique from its name and from nothing else. Reading
-//! checks the shape only. Whether a step that was read is right on a board
-//! is a question for the solver.
+//! kind, a tier, a technique or a relation from its name and from nothing
+//! else. Reading checks the shape only. Whether a step that was read is
+//! right on a board is a question for the solver.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -48,8 +52,8 @@ use serde::ser::{Serialize, Serializer};
 
 use super::hint::Hint;
 use super::step::{
-    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
-    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication, Link,
+    Reason, Relation, Side, Step, Technique, Unit, UnitState, UnitStatus, Witness,
 };
 
 /// The JSON shape of a type with named fields: a copy of its declaration
@@ -355,6 +359,14 @@ enum ReasonShape {
         total: u16,
         completions: Vec<Vec<Hand>>,
     },
+    Rectangle {
+        line: Line,
+        cells: [Cell; 2],
+        relation: Relation,
+        sides: [Side; 3],
+        total: u16,
+        completions: Vec<Vec<Hand>>,
+    },
     LastHand {
         cell: Cell,
         hand: Hand,
@@ -396,6 +408,59 @@ enum ReasonShape {
 }
 
 shaped!(Reason, ReasonShape, "a reason");
+
+impl Serialize for Relation {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Relation {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Relation, D::Error> {
+        let both = &[Relation::Same, Relation::Differ];
+        from_name(deserializer, "a relation", both, Relation::name)
+    }
+}
+
+/// The JSON shape of a [`Side`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Side", rename = "Side", deny_unknown_fields)]
+struct SideShape {
+    cells: [Cell; 2],
+    relation: Relation,
+    why: Link,
+}
+
+shaped!(Side, SideShape, "a side of a rectangle");
+
+/// The JSON shape of a [`Link`].
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(
+    remote = "Link",
+    rename = "Link",
+    tag = "kind",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
+enum LinkShape {
+    Sign {
+        edge: Edge,
+    },
+    EqualPair {
+        edge: Edge,
+    },
+    Count {
+        line: Line,
+        pairs: Vec<Edge>,
+    },
+    List {
+        line: Line,
+        total: u16,
+        completions: Vec<Vec<Hand>>,
+    },
+}
+
+shaped!(Link, LinkShape, "a link");
 
 /// The JSON shape of an [`Excluded`].
 #[derive(serde::Serialize, serde::Deserialize)]

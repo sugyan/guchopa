@@ -18,7 +18,14 @@
 //! # Two hands
 //!
 //! The techniques up to [`Technique::LineEnumeration`] look at a single
-//! row or column. Where none of them applies, the solver tries a hand in
+//! row or column. Where none of them applies, the solver looks for a
+//! rectangle of empty cells three of whose sides settle the fourth one:
+//! whether the two cells of a line hold the same hand or different hands can
+//! be seen from three other lines, and that narrows down the ways to complete
+//! it. This is [`Technique::Rectangle`], and each of the three sides comes
+//! with a [`Link`] that shows it.
+//!
+//! Where there is no such rectangle either, the solver tries a hand in
 //! an empty cell and follows the moves that this forces: if they end in a
 //! contradiction, the cell holds the other hand. Such a what-if is a step
 //! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
@@ -67,6 +74,7 @@ mod chain;
 mod comfort;
 mod hint;
 mod marks;
+mod rectangle;
 #[cfg(feature = "serde")]
 mod serde_impl;
 mod state;
@@ -79,11 +87,13 @@ pub mod verify;
 pub use hint::{Hint, HintError, InvalidBoard};
 pub use marks::Marks;
 pub use step::{
-    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
-    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness, chain_length, deductions,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication, Link,
+    Reason, Relation, Side, Step, Technique, Unit, UnitState, UnitStatus, Witness, chain_length,
+    deductions,
 };
 
 use chain::{Refutation, Search};
+use rectangle::Rectangle;
 use state::{State, other};
 use techniques::Instance;
 use three::{Driver, Sheet};
@@ -117,7 +127,9 @@ pub struct LogicConfig {
     pub long_chain: u8,
     /// The largest number of completions of a line that a step of
     /// [`Technique::LineEnumeration`] or [`Technique::LineFit`] lists. A
-    /// line with more completions makes no such step.
+    /// line with more completions makes no such step. A step of
+    /// [`Technique::Rectangle`] lists as many at most, those of its line that
+    /// are left and those of a [`Link::List`] alike.
     pub max_completions: u8,
     /// The largest number of completions of a line that a step of
     /// [`Technique::LongLineFit`] lists. It has more of them than
@@ -424,18 +436,18 @@ impl LogicSolver {
 
     /// Every place on the board of `puzzle` where a technique applies that
     /// concludes from the board as it is, when the cells of `placed` are
-    /// known: each instance of these techniques, which are all but the two
-    /// what-if techniques, as the step that it would make, in the order of
-    /// the solver. That order is by technique from the cheapest on and then
-    /// the order in which the technique goes through the board: line by
-    /// line with the rows before the columns, or, for the forms of
-    /// `last-hand`, cell by cell in row-major order.
+    /// known: each instance of these techniques, which are all but
+    /// `rectangle` and the two what-if techniques, as the step that it would
+    /// make, in the order of the solver. That order is by technique from the
+    /// cheapest on and then the order in which the technique goes through
+    /// the board: line by line with the rows before the columns, or, for the
+    /// forms of `last-hand`, cell by cell in row-major order.
     ///
     /// The first entry is the step of [`LogicSolver::next_step`]. Where
-    /// the list is empty, that step is a what-if or there is none; a
-    /// what-if is never listed here. Every entry is found on the board as
-    /// it is, so several of them can fill the same cell. The techniques
-    /// are those that the configuration allows, and a line whose
+    /// the list is empty, that step is a rectangle or a what-if or there is
+    /// none; neither of the two is ever listed here. Every entry is found on
+    /// the board as it is, so several of them can fill the same cell. The
+    /// techniques are those that the configuration allows, and a line whose
     /// completions, or whose ways to put a hand into it, are more than it
     /// allows has no instance of the technique that lists them.
     ///
@@ -539,6 +551,11 @@ impl LogicSolver {
                         state.place(cell, hand);
                     }
                 }
+                Found::Rectangle(rectangle) => {
+                    for (cell, hand) in rectangle.placements() {
+                        state.place(cell, hand);
+                    }
+                }
                 Found::WhatIf(refutation) => {
                     state.place(refutation.cell, other(refutation.assumed));
                 }
@@ -550,8 +567,8 @@ impl LogicSolver {
 
     /// What the solver does first on the board, among the techniques that
     /// the configuration allows: the first instance of the cheapest
-    /// technique that looks at one line, or else the what-if with the
-    /// shortest chain.
+    /// technique that looks at one line, or else the first rectangle, or else
+    /// the what-if with the shortest chain.
     fn first(&self, state: &State, search: &mut Search<'_>) -> Option<Found> {
         let mut first = None;
         let _ = techniques::scan(state, &self.config, &mut |instance| {
@@ -561,14 +578,25 @@ impl LogicSolver {
         if let Some(instance) = first {
             return Some(Found::Line(instance));
         }
+        if self.config.allows(Technique::Rectangle) {
+            if let Some(found) = rectangle::first(state, self.max_completions()) {
+                return Some(Found::Rectangle(found));
+            }
+        }
         let refutation = search.shortest(state, self.config.longest_chain()?)?;
         Some(Found::WhatIf(refutation))
+    }
+
+    /// The largest number of completions of a line that a step lists.
+    fn max_completions(&self) -> usize {
+        usize::from(self.config.max_completions)
     }
 
     /// The technique of the step that `found` makes.
     fn technique(&self, found: &Found) -> Technique {
         match found {
             Found::Line(instance) => instance.technique(),
+            Found::Rectangle(_) => Technique::Rectangle,
             Found::WhatIf(refutation) => self.config.what_if(refutation.length),
         }
     }
@@ -578,6 +606,7 @@ impl LogicSolver {
     fn step(&self, found: &Found, state: &State, search: &mut Search<'_>) -> Step {
         match found {
             Found::Line(instance) => instance.step(),
+            Found::Rectangle(rectangle) => rectangle.step(state, self.max_completions()),
             Found::WhatIf(refutation) => Step {
                 technique: self.technique(found),
                 actions: vec![Action::Place {
@@ -595,6 +624,9 @@ impl LogicSolver {
 enum Found {
     /// An instance of a technique that looks at one line.
     Line(Instance),
+    /// Four empty cells of which three sides settle the fourth one, and what
+    /// that leaves of its line.
+    Rectangle(Rectangle),
     /// A hand that a cell cannot hold, because it leads to a
     /// contradiction.
     WhatIf(Refutation),

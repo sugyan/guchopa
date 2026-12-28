@@ -151,6 +151,7 @@ fn named(reason: &Reason, puzzle: &Puzzle, cells: &Grid) -> Named {
         Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
+        | Reason::Rectangle { .. }
         | Reason::LastHand { .. }
         | Reason::LastPlace { .. }
         | Reason::LineCount { .. }

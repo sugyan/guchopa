@@ -114,6 +114,8 @@ fn the_count_of_the_steps_is_that_of_a_solution() {
     let seen = compare_many(Hands::Two, &[(4, 20), (6, 20), (8, 3)]);
     assert!(seen.solved > 100 && seen.unsolved > 100, "{seen:?}");
     assert!(seen.ended > 1_000 && seen.kept > 5_000, "{seen:?}");
+    let last = &Technique::LADDER[12..];
+    assert!(has_limited(&seen, last), "{seen:?}");
 }
 
 #[test]

@@ -15,7 +15,7 @@ struct Rated {
     /// The number of steps of the solver.
     steps: usize,
     /// How often the steps use each technique, in the order of the ladder.
-    uses: [usize; 14],
+    uses: [usize; 15],
     /// The deductions in the chain of every what-if among the steps.
     chains: &'static [usize],
 }
@@ -29,9 +29,9 @@ const TIERS: [Difficulty; 5] = [
     Difficulty::Master,
 ];
 
-/// Two puzzles or more of every tier that has a technique, which expert has
-/// not, each with one solution. Between them every technique makes a step.
-const RATED: [Rated; 10] = [
+/// Two puzzles or more of every tier, each with one solution. Between them
+/// every technique makes a step.
+const RATED: [Rated; 11] = [
     Rated {
         text: "
             +---------+
@@ -45,7 +45,7 @@ const RATED: [Rated; 10] = [
             +---------+",
         difficulty: Difficulty::Easy,
         steps: 10,
-        uses: [4, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        uses: [4, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         chains: &[],
     },
     Rated {
@@ -65,7 +65,7 @@ const RATED: [Rated; 10] = [
             +-------------+",
         difficulty: Difficulty::Easy,
         steps: 24,
-        uses: [10, 5, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        uses: [10, 5, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         chains: &[],
     },
     Rated {
@@ -81,7 +81,7 @@ const RATED: [Rated; 10] = [
             +---------+",
         difficulty: Difficulty::Medium,
         steps: 11,
-        uses: [2, 1, 0, 5, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+        uses: [2, 1, 0, 5, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
         chains: &[],
     },
     Rated {
@@ -101,7 +101,7 @@ const RATED: [Rated; 10] = [
             +-------------+",
         difficulty: Difficulty::Medium,
         steps: 27,
-        uses: [11, 2, 5, 4, 1, 0, 1, 2, 1, 0, 0, 0, 0, 0],
+        uses: [11, 2, 5, 4, 1, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0],
         chains: &[],
     },
     Rated {
@@ -121,7 +121,7 @@ const RATED: [Rated; 10] = [
             +-------------+",
         difficulty: Difficulty::Hard,
         steps: 31,
-        uses: [9, 2, 4, 8, 1, 0, 1, 4, 1, 0, 1, 0, 0, 0],
+        uses: [9, 2, 4, 8, 1, 0, 1, 4, 1, 0, 1, 0, 0, 0, 0],
         chains: &[],
     },
     Rated {
@@ -145,7 +145,7 @@ const RATED: [Rated; 10] = [
             +-----------------+",
         difficulty: Difficulty::Hard,
         steps: 44,
-        uses: [17, 10, 4, 5, 1, 1, 1, 3, 0, 1, 0, 1, 0, 0],
+        uses: [17, 10, 4, 5, 1, 1, 1, 3, 0, 1, 0, 1, 0, 0, 0],
         chains: &[],
     },
     Rated {
@@ -159,10 +159,30 @@ const RATED: [Rated; 10] = [
             |         |
             | . .x.x. |
             +---------+",
-        difficulty: Difficulty::Master,
-        steps: 13,
-        uses: [4, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0],
-        chains: &[3],
+        difficulty: Difficulty::Expert,
+        steps: 12,
+        uses: [3, 1, 3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+        chains: &[],
+    },
+    Rated {
+        text: "
+            +-------------+
+            | . .x. . . . |
+            | =         x |
+            | . . R . . . |
+            |             |
+            | . . .=. . . |
+            |             |
+            | . P . .=. . |
+            |         x   |
+            | . . . R . . |
+            |             |
+            | . P . . . . |
+            +-------------+",
+        difficulty: Difficulty::Expert,
+        steps: 26,
+        uses: [6, 6, 5, 5, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0],
+        chains: &[],
     },
     Rated {
         text: "
@@ -181,7 +201,7 @@ const RATED: [Rated; 10] = [
             +-------------+",
         difficulty: Difficulty::Master,
         steps: 30,
-        uses: [12, 1, 3, 5, 1, 1, 1, 2, 1, 0, 1, 1, 1, 0],
+        uses: [12, 1, 3, 5, 1, 1, 1, 2, 1, 0, 1, 1, 0, 1, 0],
         chains: &[3],
     },
     Rated {
@@ -201,7 +221,7 @@ const RATED: [Rated; 10] = [
             +-------------+",
         difficulty: Difficulty::Master,
         steps: 32,
-        uses: [7, 4, 5, 4, 2, 1, 1, 1, 0, 0, 1, 1, 3, 2],
+        uses: [7, 4, 5, 4, 2, 1, 1, 1, 0, 0, 1, 1, 0, 3, 2],
         chains: &[4, 4, 4, 5, 6],
     },
     Rated {
@@ -221,8 +241,8 @@ const RATED: [Rated; 10] = [
             +-------------+",
         difficulty: Difficulty::Master,
         steps: 30,
-        uses: [6, 4, 4, 6, 1, 0, 1, 1, 1, 0, 1, 0, 2, 3],
-        chains: &[5, 5, 6, 4, 3],
+        uses: [6, 4, 4, 6, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 3],
+        chains: &[5, 5, 6, 4],
     },
 ];
 
@@ -280,8 +300,7 @@ fn a_rating_is_the_lowest_tier_whose_techniques_solve_the_puzzle() {
 fn the_rated_puzzles_cover_the_tiers_and_the_techniques() {
     for tier in TIERS {
         let of_tier = RATED.iter().filter(|rated| rated.difficulty == tier);
-        let least = if tier == Difficulty::Expert { 0 } else { 2 };
-        assert!(of_tier.count() >= least, "{tier:?}");
+        assert!(of_tier.count() >= 2, "{tier:?}");
     }
     for (rung, technique) in Technique::LADDER.into_iter().enumerate() {
         let used = RATED.iter().any(|rated| rated.uses[rung] > 0);
@@ -290,7 +309,7 @@ fn the_rated_puzzles_cover_the_tiers_and_the_techniques() {
     // The pinned numbers agree with each other.
     for rated in &RATED {
         assert_eq!(rated.uses.iter().sum::<usize>(), rated.steps);
-        let what_ifs = rated.uses[12] + rated.uses[13];
+        let what_ifs = rated.uses[13] + rated.uses[14];
         assert_eq!(rated.chains.len(), what_ifs);
     }
 }

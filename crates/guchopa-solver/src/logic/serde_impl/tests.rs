@@ -11,7 +11,9 @@ use guchopa_core::{Board, Dir, Puzzle};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::super::{LogicConfig, LogicSolver};
+use super::super::chain::Search;
+use super::super::state::State;
+use super::super::{Found, LogicConfig, LogicSolver};
 use super::*;
 
 mod three;
@@ -40,6 +42,18 @@ fn first_step(text: &str) -> Step {
     let puzzle = puzzle(text);
     let step = LogicSolver::default().next_step(&puzzle, puzzle.givens());
     step.unwrap().expect("the board has a step")
+}
+
+/// The what-if with the shortest chain on the board that `text` draws, as the
+/// step that the solver makes of it. On some of these boards the solver takes
+/// a rectangle first.
+fn what_if(text: &str) -> Step {
+    let puzzle = puzzle(text);
+    let state = State::new(&puzzle, puzzle.givens());
+    let mut search = Search::new(&puzzle);
+    let refutation = search.shortest(&state, usize::MAX);
+    let found = Found::WhatIf(refutation.expect("the board has a what-if"));
+    LogicSolver::default().step(&found, &state, &mut search)
 }
 
 #[test]
@@ -71,6 +85,7 @@ fn a_technique_is_its_name() {
         "group-count",
         "balanced-block",
         "line-enumeration",
+        "rectangle",
         "what-if-short",
         "what-if-long",
     ];
@@ -570,6 +585,100 @@ fn a_line_enumeration() {
     );
 }
 
+/// A board with a rectangle of which every side has a link of another kind.
+const RECTANGLE: &str = "
+    +---------+
+    | . . . R |
+    |         |
+    | R . . . |
+    |   =     |
+    | . . .x. |
+    |         |
+    | .=. . . |
+    +---------+";
+
+#[test]
+fn a_rectangle() {
+    let json = json!({
+        "technique": "rectangle",
+        "actions": [
+            { "kind": "place", "cell": { "row": 0, "col": 0 }, "hand": 0 },
+            { "kind": "place", "cell": { "row": 2, "col": 0 }, "hand": 1 },
+            { "kind": "place", "cell": { "row": 3, "col": 0 }, "hand": 1 }
+        ],
+        "reason": {
+            "kind": "rectangle",
+            "line": { "col": 0 },
+            "cells": [{ "row": 2, "col": 0 }, { "row": 3, "col": 0 }],
+            "relation": "same",
+            "sides": [
+                {
+                    "cells": [{ "row": 2, "col": 0 }, { "row": 2, "col": 1 }],
+                    "relation": "differ",
+                    "why": {
+                        "kind": "count",
+                        "line": { "row": 2 },
+                        "pairs": [{ "row": 2, "col": 2, "dir": "right" }]
+                    }
+                },
+                {
+                    "cells": [{ "row": 2, "col": 1 }, { "row": 3, "col": 1 }],
+                    "relation": "differ",
+                    "why": {
+                        "kind": "equal-pair",
+                        "edge": { "row": 1, "col": 1, "dir": "down" }
+                    }
+                },
+                {
+                    "cells": [{ "row": 3, "col": 1 }, { "row": 3, "col": 0 }],
+                    "relation": "same",
+                    "why": { "kind": "sign", "edge": { "row": 3, "col": 0, "dir": "right" } }
+                }
+            ],
+            "total": 1,
+            "completions": [[0, 0, 1, 1]]
+        }
+    });
+    check(&first_step(RECTANGLE), json);
+}
+
+/// The step on a board with a rectangle that rests on the list of the ways of
+/// a line, as text: a person who compares two documents sees the order of the
+/// fields.
+const RECTANGLE_WITH_A_LIST: &str = concat!(
+    r#"{"technique":"rectangle","actions":["#,
+    r#"{"kind":"place","cell":{"row":0,"col":0},"hand":0},"#,
+    r#"{"kind":"place","cell":{"row":0,"col":2},"hand":1},"#,
+    r#"{"kind":"place","cell":{"row":0,"col":3},"hand":1}],"#,
+    r#""reason":{"kind":"rectangle","line":{"row":0},"#,
+    r#""cells":[{"row":0,"col":2},{"row":0,"col":3}],"relation":"same","sides":["#,
+    r#"{"cells":[{"row":0,"col":2},{"row":1,"col":2}],"relation":"differ","#,
+    r#""why":{"kind":"sign","edge":{"row":0,"col":2,"dir":"down"}}},"#,
+    r#"{"cells":[{"row":1,"col":2},{"row":1,"col":3}],"relation":"differ","#,
+    r#""why":{"kind":"sign","edge":{"row":1,"col":2,"dir":"right"}}},"#,
+    r#"{"cells":[{"row":1,"col":3},{"row":0,"col":3}],"relation":"same","#,
+    r#""why":{"kind":"list","line":{"col":3},"total":2,"#,
+    r#""completions":[[0,0,1,1],[1,1,0,0]]}}],"#,
+    r#""total":1,"completions":[[0,0,1,1]]}}"#,
+);
+
+#[test]
+fn a_rectangle_with_a_list() {
+    let step = first_step(
+        "
+        +---------+
+        | . R . . |
+        |     x   |
+        | P R .x. |
+        |         |
+        | R P .x. |
+        |   =   = |
+        | . P . . |
+        +---------+",
+    );
+    check_text(&step, RECTANGLE_WITH_A_LIST);
+}
+
 /// A board on which a paper in the first cell of the third row would force
 /// two hands into one cell: the cell behind it is a rock and passes the
 /// rock down, while the first column, with its `x` and the paper, leaves a
@@ -588,7 +697,7 @@ const CONFLICT: &str = "
 #[test]
 fn a_what_if_that_ends_in_a_conflict() {
     check(
-        &first_step(CONFLICT),
+        &what_if(CONFLICT),
         json!({
             "technique": "what-if-short",
             "actions": [{ "kind": "place", "cell": { "row": 2, "col": 0 }, "hand": 0 }],
@@ -649,7 +758,7 @@ fn a_what_if_that_ends_in_a_conflict() {
 
 #[test]
 fn a_what_if_that_ends_in_three_equal_hands() {
-    let step = first_step(
+    let step = what_if(
         "
         +---------+
         | . . . . |
@@ -729,7 +838,7 @@ fn a_what_if_that_ends_in_three_equal_hands() {
 
 #[test]
 fn a_what_if_that_ends_in_a_hand_too_many() {
-    let step = first_step(
+    let step = what_if(
         "
         +---------+
         | . . R . |
@@ -804,7 +913,7 @@ fn a_what_if_that_ends_in_a_hand_too_many() {
 
 #[test]
 fn a_what_if_that_ends_in_a_broken_sign() {
-    let step = first_step(
+    let step = what_if(
         "
         +---------+
         | . . .x. |
@@ -903,7 +1012,7 @@ fn a_long_what_if_with_witnesses_of_a_broken_sign() {
     // that a last-one could run into.
     assert!(LogicConfig::default().short_chain < 5);
     check(
-        &first_step(LONG),
+        &what_if(LONG),
         json!({
             "technique": "what-if-long",
             "actions": [{ "kind": "place", "cell": { "row": 1, "col": 1 }, "hand": 1 }],
@@ -1197,6 +1306,19 @@ const SMALL: &str = "
 const SMALL_SOLUTION: [[Hand; 4]; 4] = [[R, R, P, P], [P, R, P, R], [R, P, R, P], [P, P, R, R]];
 
 #[test]
+fn a_relation_is_its_name() {
+    check(&Relation::Same, json!("same"));
+    check(&Relation::Differ, json!("differ"));
+    assert_eq!(
+        refused::<Relation>(json!("equal")),
+        "`equal` is not the name of a relation; expected one of: same, differ"
+    );
+    for other in [json!(0), json!({ "same": null }), json!(["same"])] {
+        assert!(refused::<Relation>(other).contains("expected the name of a relation"));
+    }
+}
+
+#[test]
 fn a_hint_with_a_step() {
     let puzzle = puzzle(SMALL);
     let board = Board::new(puzzle.givens().clone());
@@ -1280,7 +1402,7 @@ fn a_hint_of_a_solver_that_is_stuck() {
 fn the_fields_are_written_in_the_order_of_the_contract() {
     // A reader of JSON does not care, but a person who compares two
     // documents does.
-    let text = serde_json::to_string(&first_step(CONFLICT)).unwrap();
+    let text = serde_json::to_string(&what_if(CONFLICT)).unwrap();
     assert!(text.starts_with(concat!(
         r#"{"technique":"what-if-short","#,
         r#""actions":[{"kind":"place","cell":{"row":2,"col":0},"hand":0}],"#,
@@ -1355,6 +1477,15 @@ fn an_unknown_field_is_refused() {
     let mut step: Value = serde_json::from_str(GROUP_COUNT_TRIPLE).unwrap();
     step["reason"]["blocks"] = json!([]);
     assert!(refused::<Step>(step).contains("unknown field `blocks`"));
+    let mut step: Value = serde_json::from_str(RECTANGLE_WITH_A_LIST).unwrap();
+    step["reason"]["opposite"] = json!({ "row": 1 });
+    assert!(refused::<Step>(step).contains("unknown field `opposite`"));
+    let mut step: Value = serde_json::from_str(RECTANGLE_WITH_A_LIST).unwrap();
+    step["reason"]["sides"][0]["line"] = json!({ "col": 2 });
+    assert!(refused::<Step>(step).contains("unknown field `line`"));
+    let mut step: Value = serde_json::from_str(RECTANGLE_WITH_A_LIST).unwrap();
+    step["reason"]["sides"][0]["why"]["sign"] = json!("differ");
+    assert!(refused::<Step>(step).contains("unknown field `sign`"));
     let contradiction = json!({ "kind": "conflict", "cell": { "row": 0, "col": 0 }, "round": 2 });
     assert!(refused::<Contradiction>(contradiction).contains("unknown field `round`"));
     let implication = json!({
@@ -1442,6 +1573,27 @@ fn a_missing_or_wrong_field_is_refused() {
     cells.as_array_mut().unwrap().push(third);
     assert!(refused::<Step>(step).contains("invalid length 3"));
 
+    // A rectangle has three sides of two cells each, and each has its link.
+    let refused_with = |change: &dyn Fn(&mut Value)| {
+        let mut step: Value = serde_json::from_str(RECTANGLE_WITH_A_LIST).unwrap();
+        change(&mut step["reason"]);
+        refused::<Step>(step)
+    };
+    let remove = |part: &mut Value, field: &str| {
+        part.as_object_mut().unwrap().remove(field);
+    };
+    assert!(refused_with(&|reason| remove(reason, "relation")).contains("field `relation`"));
+    let two = |reason: &mut Value| drop(reason["sides"].as_array_mut().unwrap().pop());
+    assert!(refused_with(&two).contains("invalid length 2"));
+    let one = |reason: &mut Value| drop(reason["cells"].as_array_mut().unwrap().pop());
+    assert!(refused_with(&one).contains("invalid length 1"));
+    let no_why = |reason: &mut Value| remove(&mut reason["sides"][1], "why");
+    assert!(refused_with(&no_why).contains("missing field `why`"));
+    let no_total = |reason: &mut Value| remove(&mut reason["sides"][2]["why"], "total");
+    assert!(refused_with(&no_total).contains("missing field `total`"));
+    let link = |reason: &mut Value| reason["sides"][0]["why"]["kind"] = json!("pair");
+    assert!(refused_with(&link).contains("unknown variant `pair`"));
+
     assert!(refused::<Hint>(json!({ "kind": "hint" })).contains("unknown variant `hint`"));
     assert!(refused::<Hint>(json!({ "kind": "mistakes" })).contains("missing field `cells`"));
     assert!(refused::<Hint>(json!({ "step": pair_json() })).contains("missing field `kind`"));
@@ -1498,7 +1650,7 @@ fn check_kinds(json: &Value) {
 
 #[test]
 fn a_kind_is_read_from_its_name_and_not_from_a_number() {
-    let steps = [CONFLICT, LONG].map(|text| serde_json::to_value(first_step(text)).unwrap());
+    let steps = [CONFLICT, LONG].map(|text| serde_json::to_value(what_if(text)).unwrap());
     for json in &steps {
         check_kinds(json);
     }
@@ -1509,6 +1661,10 @@ fn a_kind_is_read_from_its_name_and_not_from_a_number() {
         .map(|json| with_a_number_as_a_kind(json).len());
     assert!(count.iter().all(|&count| count > 20), "{count:?}");
     check_kinds(&serde_json::from_str(LAST_PAIR).unwrap());
+    // Three actions, the reason and three links, each with two numbers.
+    let rectangle = serde_json::to_value(first_step(RECTANGLE)).unwrap();
+    assert_eq!(with_a_number_as_a_kind(&rectangle).len(), 14);
+    check_kinds(&rectangle);
     for hint in [
         json!({ "kind": 2 }),
         json!({ "kind": 1, "step": pair_json() }),
@@ -1540,6 +1696,10 @@ fn a_list_of_the_field_values_is_not_read() {
     assert!(refused::<Witness>(listed).contains("a map with the fields of a witness"));
     let listed = json!([[cell, cell], cell]);
     assert!(refused::<CappedPair>(listed).contains("a map with the fields of a capped pair"));
+    let side = json!([[cell, cell], "same", { "kind": "sign", "edge": edge }]);
+    assert!(refused::<Side>(side).contains("a map with the fields of a side of a rectangle"));
+    let link = json!(["sign", edge]);
+    assert!(refused::<Link>(link).contains("a map with the fields of a link"));
     let listed = json!([1, action, reason]);
     assert!(refused::<Implication>(listed).contains("a map with the fields of a move of a chain"));
     let listed = json!(["conflict", cell]);
@@ -1561,8 +1721,9 @@ fn a_list_of_the_field_values_is_not_read() {
 
 #[test]
 fn every_step_of_a_solution_survives_json() {
-    // A puzzle that needs a line enumeration and the two boards with a
-    // what-if from above, each followed to its solution.
+    // A puzzle that needs a line enumeration, one that needs what-ifs of
+    // both lengths, and the boards with a rectangle and with a what-if from
+    // above, each followed to its solution.
     let enumeration = "
         +-------------+
         | . . . . . . |
@@ -1577,8 +1738,22 @@ fn every_step_of_a_solution_survives_json() {
         |   =         |
         | . . . .x. . |
         +-------------+";
+    let what_ifs = "
+        +-------------+
+        | . . . . . . |
+        |             |
+        | .=. .x. . . |
+        |             |
+        | . . . . . . |
+        |           x |
+        | . . . . . P |
+        | x           |
+        | .x. . . .=. |
+        |         =   |
+        | . P . R . . |
+        +-------------+";
     let mut techniques = Vec::new();
-    for text in [enumeration, CONFLICT, LONG] {
+    for text in [enumeration, what_ifs, RECTANGLE, CONFLICT, LONG] {
         let result = LogicSolver::default().solve_with_difficulty(&puzzle(text));
         let result = result.unwrap();
         assert!(result.solution.is_some(), "{text}");
@@ -1600,6 +1775,7 @@ fn every_step_of_a_solution_survives_json() {
         Technique::EqualPairCapped,
         Technique::EqualPairQuota,
         Technique::LineEnumeration,
+        Technique::Rectangle,
         Technique::WhatIfShort,
         Technique::WhatIfLong,
     ] {

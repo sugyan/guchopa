@@ -5,11 +5,12 @@
 //! ladder and for every line, the rows before the columns, it writes down
 //! the reason of every instance in the order in which the technique scans
 //! the line, and it takes the first one that fills a cell. Where no
-//! technique of a single line has anything to say, it follows every
-//! assumption round by round, on a board that is read anew for every
-//! round and with every instance of the round written down, down to the
-//! round that ends in a contradiction or brings nothing new, and it takes
-//! the assumption whose chain has the fewest deductions.
+//! technique of a single line has anything to say, it looks for the first
+//! rectangle, trying every place for one in order. Where there is none
+//! either, it follows every assumption round by round, on a board that is
+//! read anew for every round and with every instance of the round written
+//! down, down to the round that ends in a contradiction or brings nothing
+//! new, and it takes the assumption whose chain has the fewest deductions.
 //!
 //! Nothing here is clever, and nothing is shared with the solver. What an
 //! instance concludes is what the reader of the certificates says that
@@ -26,6 +27,10 @@ use crate::logic::step::{
     Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Technique,
 };
 use crate::logic::{LogicConfig, Marks};
+
+mod rectangle;
+
+pub use rectangle::rectangles;
 
 /// The techniques that look at a single line, in the order of the ladder.
 const IN_LINE: [Technique; 12] = [
@@ -111,6 +116,13 @@ pub fn first_step_with_marks(
         }
     }
 
+    if allowed(Technique::Rectangle) {
+        let first = rectangles(puzzle, placed, config).next();
+        if first.is_some() {
+            return first;
+        }
+    }
+
     // The two what-if techniques have the same tier.
     if !allowed(Technique::WhatIfShort) {
         return None;
@@ -130,11 +142,11 @@ pub fn first_step_with_marks(
     })
 }
 
-/// Every instance of the techniques other than the two what-if techniques
-/// that `config` allows on the board of `puzzle` when the cells of `placed`
-/// are known, each as the step that it makes, in the order of the solver:
-/// by technique in the order of the ladder and then in the order in which
-/// the technique goes through the board.
+/// Every instance of the techniques other than `rectangle` and the two
+/// what-if techniques that `config` allows on the board of `puzzle` when the
+/// cells of `placed` are known, each as the step that it makes, in the order
+/// of the solver: by technique in the order of the ladder and then in the
+/// order in which the technique goes through the board.
 ///
 /// This is the list that [`LogicSolver::instances`] has to return, written
 /// down by the definition of each technique and without the code of the
@@ -506,7 +518,8 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
-        Technique::WhatIfShort | Technique::WhatIfLong => {}
+        // The techniques that look at more than one line.
+        Technique::Rectangle | Technique::WhatIfShort | Technique::WhatIfLong => {}
         // The techniques of the three-hand game.
         Technique::LastHand
         | Technique::LastPlace

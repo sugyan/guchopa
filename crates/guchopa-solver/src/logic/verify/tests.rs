@@ -13,7 +13,7 @@ use Hand::{Paper as P, Rock as R};
 /// A board without rules to break yet: the lines of the box of the text
 /// format from the top, without the frame. A line that is left out or empty
 /// holds no hand and no sign. The placed cells are the givens.
-fn board(lines: &[&str]) -> (Puzzle, Grid) {
+pub(super) fn board(lines: &[&str]) -> (Puzzle, Grid) {
     let n = lines[0].len().div_ceil(2);
     let mut text = format!("+{}+\n", "-".repeat(2 * n + 1));
     for index in 0..2 * n - 1 {
@@ -35,19 +35,19 @@ fn board(lines: &[&str]) -> (Puzzle, Grid) {
     (puzzle, placed)
 }
 
-fn cell(row: u8, col: u8) -> Cell {
+pub(super) fn cell(row: u8, col: u8) -> Cell {
     Cell::new(row, col)
 }
 
-fn right(row: u8, col: u8) -> Edge {
+pub(super) fn right(row: u8, col: u8) -> Edge {
     Edge::new(cell(row, col), Dir::Right)
 }
 
-fn down(row: u8, col: u8) -> Edge {
+pub(super) fn down(row: u8, col: u8) -> Edge {
     Edge::new(cell(row, col), Dir::Down)
 }
 
-fn put(row: u8, col: u8, hand: Hand) -> Action {
+pub(super) fn put(row: u8, col: u8, hand: Hand) -> Action {
     Action::Place {
         cell: cell(row, col),
         hand,
@@ -77,14 +77,14 @@ fn blocked(row: u8, col: u8, witness: Witness) -> Blocked {
 }
 
 #[track_caller]
-fn accept(result: Result<(), String>) {
+pub(super) fn accept(result: Result<(), String>) {
     if let Err(error) = result {
         panic!("a certificate that holds is refused: {error}");
     }
 }
 
 #[track_caller]
-fn refuse(result: Result<(), String>, cause: &str) {
+pub(super) fn refuse(result: Result<(), String>, cause: &str) {
     match result {
         Ok(()) => panic!("a certificate that is wrong is accepted; expected: {cause}"),
         Err(error) => assert!(error.contains(cause), "refused for another cause: {error}"),

@@ -5,7 +5,9 @@ use guchopa_core::Hands;
 use guchopa_solver::logic::Technique;
 
 use super::*;
-use crate::explain::testing::{empty, first_step, place, told, told_of};
+use crate::explain::testing::{
+    empty, first_step, first_what_if, place, told, told_of, told_what_if,
+};
 use crate::explain::{step_line, technique_counts};
 
 #[test]
@@ -729,7 +731,7 @@ fn a_line_enumeration_names_what_its_completions_have_to_respect() {
 
 #[test]
 fn a_what_if_is_told_round_by_round() {
-    let conflict = told(
+    let conflict = told_what_if(
         "
         +---------+
         | . . . . |
@@ -826,7 +828,7 @@ fn two_hands_for_a_cell_are_one_statement_in_the_first_round_too() {
 #[test]
 fn the_moves_of_one_instance_stand_together() {
     // Both ends of the equal pair are moves of the chain.
-    let triple = told(
+    let triple = told_what_if(
         "
         +---------+
         | . . . . |
@@ -859,7 +861,7 @@ fn the_moves_of_one_instance_stand_together() {
 
 #[test]
 fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
-    let quota = told(
+    let quota = told_what_if(
         "
         +---------+
         | . . R . |
@@ -887,7 +889,7 @@ fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
         ]
     );
 
-    let sign = told(
+    let sign = told_what_if(
         "
         +---------+
         | . . .x. |
@@ -914,8 +916,8 @@ fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
     );
 }
 
-/// A puzzle whose first step is a what-if with two `last-one` of
-/// three cells, one of two and one of a single cell.
+/// A puzzle whose what-if has two `last-one` of three cells, one of two and
+/// one of a single cell.
 const LAST_ONES: &str = "
     +---------+
     | . .=. . |
@@ -929,7 +931,7 @@ const LAST_ONES: &str = "
 
 #[test]
 fn a_witness_of_a_broken_sign_names_the_sign() {
-    let long = told(LAST_ONES);
+    let long = told_what_if(LAST_ONES);
     assert_eq!(long.len(), 11);
     // Eight moves in five deductions.
     assert_eq!(long[0], "what-if-long (master), a chain of 5 deductions");
@@ -954,7 +956,7 @@ fn a_witness_of_a_broken_sign_names_the_sign() {
 fn a_last_pair_in_a_chain_is_told_with_its_whole_reason() {
     // The chain needs one of the two cells of the equal pair: what
     // stops the paper in both is the reason for that cell too.
-    let pair = told(
+    let pair = told_what_if(
         "
         +-------------+
         | R . . P R P |
@@ -1002,7 +1004,7 @@ fn remarks(text: &[String]) -> Vec<&str> {
 fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
     // Both deductions of the last round fill one cell of their pair,
     // one because of the paper above it and one for the lack of room.
-    let both = told(
+    let both = told_what_if(
         "
         +---------+
         | .=. . . |
@@ -1037,7 +1039,7 @@ fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
     );
 
     // The pair gives one of the two hands of the contradiction.
-    let conflict = told(
+    let conflict = told_what_if(
         "
         +---------+
         | . . . . |
@@ -1065,7 +1067,7 @@ fn the_other_cell_of_an_equal_pair_is_left_out_where_a_move_fills_it() {
     // The = pair of column 3 gives the paper in row 6. The chain takes
     // the paper in row 5 from the = pair of row 5, which gives the
     // cell next to it as well.
-    let elsewhere = told(
+    let elsewhere = told_what_if(
         "
         +-------------+
         | . . . .=. . |
@@ -1100,7 +1102,7 @@ fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
     // The last move of this chain fills the one cell that is left for
     // the rock of column 1, which rests on what stops the rock in
     // every other cell.
-    let left = told(LAST_ONES);
+    let left = told_what_if(LAST_ONES);
     assert_eq!(
         left[8],
         "  - Row 3, column 1 is rock: column 1 needs exactly one more rock; its other \
@@ -1121,7 +1123,7 @@ fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
     // No cell of row 2 can take its last paper. The chain needs the
     // rock in columns 3 and 4, which rests on these two cells alone,
     // so the text says nothing about the other empty cells of the row.
-    let none = told(
+    let none = told_what_if(
         "
         +-----------------+
         | . . P R R P=P R |
@@ -1171,7 +1173,7 @@ fn a_line_beyond_help_is_called_so_only_where_every_cell_was_told() {
     // with a paper too many in that column: it needs all four cells.
     // The text has told what stops the rock in each of them, so it can
     // say that none is left.
-    let all = told(
+    let all = told_what_if(
         "
         +-------------+
         | . . .x. R P |
@@ -1208,7 +1210,7 @@ fn a_line_beyond_help_is_called_so_only_where_every_cell_was_told() {
     // cell would have to take. What stops the paper there is all that
     // the text says: a claim about the other cells would be one that
     // the reader cannot check, and the chain does not rest on it.
-    let one = told(
+    let one = told_what_if(
         "
         +-------------+
         | . . . . . . |
@@ -1286,7 +1288,7 @@ fn a_step_fits_on_one_line_of_a_list() {
         step_line(Hands::Two, 12, &capped),
         " 12  equal-pair-capped r2c4=P r3c4=P"
     );
-    let what_if = first_step(
+    let what_if = first_what_if(
         "
         +---------+
         | . .=. . |

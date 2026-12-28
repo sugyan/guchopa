@@ -122,6 +122,7 @@ fn line_of(reason: &Reason) -> Line {
         | Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
         | Reason::LineEnumeration { line, .. }
+        | Reason::Rectangle { line, .. }
         | Reason::LastPlace { line, .. }
         | Reason::LineCount { line, .. }
         | Reason::HandFit { line, .. }
