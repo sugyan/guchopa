@@ -46,6 +46,26 @@ impl Completions {
     fn set(&self) -> &[u64] {
         &self.words[..self.table.words()]
     }
+
+    /// The number of completions.
+    fn len(&self) -> usize {
+        count(self.set())
+    }
+
+    /// The positions that hold rock and the positions that hold paper in
+    /// every completion. Without a completion there are none.
+    fn settled(&self) -> [u16; 2] {
+        let [rock, paper, _] = self.table.occurring(self.set());
+        [rock & !paper, paper & !rock]
+    }
+
+    /// The completions as a reason lists them: in lexicographic order, rock
+    /// before paper, each with the hands of the line in the order of their
+    /// positions.
+    fn listed(&self) -> Vec<Vec<Hand>> {
+        let hands = |index| self.table.hands(index).collect();
+        ones(self.set()).map(hands).collect()
+    }
 }
 
 /// Visits the line of `view` when it has at least one and at most
@@ -57,12 +77,11 @@ pub(super) fn scan(view: &LineView, max_completions: usize, visit: Visit<'_>) ->
         return ControlFlow::Continue(());
     }
     let completions = Completions::of(view);
-    let total = count(completions.set());
+    let total = completions.len();
     if total == 0 || total > max_completions {
         return ControlFlow::Continue(());
     }
-    let [rock, paper, _] = completions.table.occurring(completions.set());
-    let place = [rock & !paper & empty, paper & !rock & empty];
+    let place = completions.settled().map(|positions| positions & empty);
     if place != [0, 0] {
         // The technique has no hand of its own. What a cell holds in every
         // completion depends on every placed cell.
@@ -74,11 +93,7 @@ pub(super) fn scan(view: &LineView, max_completions: usize, visit: Visit<'_>) ->
 
 /// The reason of the instance: every completion of the line.
 pub(super) fn reason(view: &LineView) -> Reason {
-    let completions = Completions::of(view);
-    let table = completions.table;
-    let completions: Vec<Vec<Hand>> = ones(completions.set())
-        .map(|index| table.hands(index).collect())
-        .collect();
+    let completions = Completions::of(view).listed();
     Reason::LineEnumeration {
         line: view.line(),
         total: u16::try_from(completions.len()).expect("a line has few completions"),
