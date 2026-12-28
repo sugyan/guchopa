@@ -127,8 +127,9 @@ pub struct Path {
     pub boards: u64,
     /// The sum of their widths. The *width* of a board is the number of
     /// cells to which at least one instance does something, for the
-    /// techniques up to the rating of the puzzle and without the what-if. It
-    /// is zero where only a what-if goes on.
+    /// techniques up to the rating of the puzzle and without those that look
+    /// at more than one line: the what-if and, with two hands, the rectangle.
+    /// It is zero where only one of these goes on.
     pub widths: u64,
     /// The width of the givens.
     pub first: u64,
@@ -281,8 +282,9 @@ impl<'a> Position<'a> {
             .expect("the solver knows both games")
     }
 
-    /// The instances of the techniques that conclude from the board as it is,
-    /// in the order of the solver: all but the what-if.
+    /// The instances of the techniques that look at one line of the board as
+    /// it is, in the order of the solver: all but the what-if and the
+    /// rectangle.
     pub fn instances(&self, solver: &LogicSolver) -> Vec<Step> {
         solver
             .instances_with_marks(self.puzzle, &self.placed, &self.marks)
@@ -348,7 +350,14 @@ pub fn technique_of(reason: &Reason) -> Technique {
         ]),
         Reason::LineCount { .. } => Technique::LineCount,
         Reason::HandFit { .. } => Technique::HandFit,
-        Reason::LineFit { .. } => Technique::LineFit,
+        // The number of the completions tells the two apart.
+        Reason::LineFit { total, .. } => {
+            if *total > u16::from(LogicConfig::default().max_completions) {
+                Technique::LongLineFit
+            } else {
+                Technique::LineFit
+            }
+        }
         Reason::WhatIf { .. } => Technique::WhatIfShort,
     }
 }
@@ -405,7 +414,7 @@ mod tests {
 
     #[test]
     fn the_numbers_of_a_puzzle_fit_together() {
-        for (rules, size, seeds) in [(TWO, 4, 15), (TWO, 6, 15), (THREE, 6, 8)] {
+        for (rules, size, seeds) in [(TWO, 4, 15), (TWO, 6, 60), (THREE, 6, 8)] {
             let mut chains = 0;
             for style in Style::ALL {
                 for seed in 0..seeds {
@@ -448,8 +457,10 @@ mod tests {
                     assert!(path.boards <= profile.all_steps(), "{context}");
                     assert!(path.least <= path.first, "{context}");
                     assert!(path.least * path.boards <= path.widths, "{context}");
-                    // Only a board where a what-if goes on has no place.
-                    assert_eq!(path.least == 0, what_ifs > 0, "{context}");
+                    // Only a board where a what-if or a rectangle goes on has
+                    // no place.
+                    let beyond = what_ifs + profile.steps_by(Technique::Rectangle);
+                    assert_eq!(path.least == 0, beyond > 0, "{context}");
                     chains += profile.chains.len();
                 }
             }
