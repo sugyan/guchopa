@@ -6,12 +6,14 @@ no source of entropy and builds for WebAssembly.
 
 A generated puzzle has exactly one solution, and the techniques of the logic solver find it, so
 every puzzle has a rating: `easy`, `medium`, `hard`, `expert` or `master`. A puzzle can be asked
-for by its difficulty. It keeps no clue that it can do without: when any one of its clues is
-removed, it has several solutions or needs a harder technique than it was allowed. A puzzle that
-is asked for as easy or medium is also [*comfortable*](#comfort): it opens with at least three
-cells that can be deduced and does not lead a player from one single place to look to the next,
-and it keeps the clues that this takes. A two-hand puzzle that is made without a difficulty can be
-rated easy or medium as well, but nothing makes it comfortable.
+for by its difficulty. A master puzzle is one in which a hand has to be tried and followed until it
+fails, a *what-if*. It asks for at most three of them, all of them short, and no puzzle of another
+difficulty asks for any. A puzzle keeps no clue that it can do without: when any one of its clues
+is removed, it has several solutions, or it needs more than it was allowed. A puzzle that is asked
+for as easy or medium is also [*comfortable*](#comfort): it opens with at least three cells that
+can be deduced and does not lead a player from one single place to look to the next, and it keeps
+the clues that this takes. A puzzle that is made without a difficulty can be rated easy or medium
+as well, but as a rule nothing makes it comfortable.
 
 ## Example
 
@@ -64,7 +66,7 @@ assert_eq!(generated.stats.attempts, 3);
 | `capabilities`, `Capability` | What `generate` offers: the difficulties for every game, board size and style. |
 | `supported_sizes` | The board sizes that `generate` offers for a rule set. |
 | `MAX_ATTEMPTS` | How many puzzles `generate` makes at most for one request. |
-| `MAX_WHAT_IF_STEPS` | How many what-ifs the solver may need at most for an expert puzzle of the three-hand game. |
+| `MAX_WHAT_IF_STEPS` | How many what-ifs the solver may need at most for a master puzzle. |
 | `GENERATOR_VERSION` | Grows whenever a seed starts to give a different puzzle. |
 | `sample_solution`, `NotSampled` | The first step on its own: a random full board, and the error for a size that is not drawn. |
 | `sampled_sizes`, `exact_sizes` | The sizes at which full boards are drawn, and those among them at which the boards are exactly uniformly distributed. |
@@ -82,20 +84,21 @@ request without a difficulty wherever the table has a line:
 
 | Game | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|---|
-| two hands | 4 | easy, medium, expert | easy, medium, expert | easy |
+| two hands | 4 | easy, medium, expert | easy, medium, expert, master | easy |
 | two hands | 6 | easy to master | easy to master | easy, medium |
-| two hands | 8 | easy to master | easy to master | easy, medium, expert |
-| two hands | 10 | easy to master | easy to master | easy to master |
-| two hands | 12 | easy to master | easy to master | easy to master |
-| three hands | 6 | easy to expert | easy to expert | easy |
-| three hands | 9 | easy to expert | easy to expert | easy, hard, expert |
+| two hands | 8 | easy to master | easy to master | easy, medium, master |
+| two hands | 10 | easy to master | easy to master | easy, medium, hard, master |
+| two hands | 12 | easy to master | easy to master | easy, medium, hard, master |
+| three hands | 6 | easy, medium, hard, master | easy, medium, hard, master | easy |
+| three hands | 9 | easy to master | easy to master | easy, hard, master |
+
+*Easy to master* are all five of them.
 
 Everything else is refused with `GenerateError::Unsupported` before a random number is drawn.
 `capabilities()` returns the table, and `GeneratorParams::is_offered` looks a request up.
 
-The three-hand game holds two things back. Its `master` puzzles are rated and explained by the
-logic solver, but not made. And its boards of 12x12 come from a chain that is not proven to reach
-every board, so no puzzles are made of them. Without a sign no puzzle of this game is medium,
+The three-hand game holds its boards of 12x12 back: they come from a chain that is not proven to
+reach every board, so no puzzles are made of them. Without a sign no puzzle of this game is medium,
 because every technique of that tier looks through one.
 
 The two-hand boards of 10x10 and 12x12 come from such a chain as well. They are *randomised, not
@@ -127,18 +130,20 @@ The
 has the rule and the numbers of every line of the two-hand game.
 
 They are why some lists have a gap or stop early. No attempt at size 4 is rated hard, although some
-need a what-if, and a long what-if is found by one attempt in a hundred with many signs and by fewer
-otherwise. Without signs few puzzles of the small boards need a technique above `medium` at all: one
-in seventy at size 6. At size 8 one in thirteen is an expert puzzle, which is enough, and hard and
-master ones stay too rare. From size 10 on every difficulty is reached often enough in every style.
-The share alone decides all of these lists. No time comes near its limit: the slowest puzzles are
-the master ones of 12x12 with many signs, which take less than half of what the rule allows.
+need a `rectangle` or a what-if, and a what-if is needed by three attempts in a hundred in the
+mixed style, which is too few, and by six with many signs. Without signs few puzzles of the small
+boards need a technique above `medium` at all: one or two in a hundred at size 6. At size 8 six in
+a hundred are master puzzles, which is enough, and hard and expert ones stay too rare. From size 10
+on every difficulty is reached often enough in the styles with signs. Without signs an expert
+puzzle stays rare there as well: about three attempts in a hundred give one. The share alone
+decides all of these lists: a difficulty that takes too long for the rule is reached too rarely for
+it as well.
 
 The table says what can be asked for, not what a rating can be. A puzzle that is made without
 a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
-list lacks: about 1 in a hundred sign-heavy puzzles of size 4 and classic puzzles of size 6,
-about 1 in 600 mixed puzzles of size 4, and about 3 in a hundred classic puzzles of size 8. A
-program that shows the rating of a puzzle must not look it up in the list.
+list lacks: about 3 in a hundred mixed puzzles of size 4, about 4 in a hundred classic puzzles of
+size 8, and 1 or 2 in a hundred classic puzzles of the other sizes above 4. A program that shows the
+rating of a puzzle must not look it up in the list.
 
 ### The lists of three hands
 
@@ -148,25 +153,23 @@ has the rule and the numbers of every line of the three-hand game as well. These
 the attempts that reach a difficulty under it as the cap, out of 5,000 attempts at size 6 and 3,000
 at size 9 for every cap:
 
-| Size | Style | `easy` | `medium` | `hard` | `expert` |
-|---|---|---|---|---|---|
-| 6 | `mixed` | 100.0 % | 94.6 % | 61.3 % | 45.7 % |
-| 6 | `sign-heavy` | 100.0 % | 99.1 % | 89.7 % | 77.5 % |
-| 6 | `classic` | 100.0 % | 0.0 % | 0.0 % | 0.0 % |
-| 9 | `mixed` | 100.0 % | 99.8 % | 98.1 % | 80.4 % |
-| 9 | `sign-heavy` | 100.0 % | 100.0 % | 99.9 % | 94.0 % |
-| 9 | `classic` | 100.0 % | 0.0 % | 74.7 % | 13.2 % |
+| Size | Style | `easy` | `medium` | `hard` | `expert` | `master` |
+|---|---|---|---|---|---|---|
+| 6 | `mixed` | 100.0 % | 94.6 % | 61.3 % | 0.4 % | 45.9 % |
+| 6 | `sign-heavy` | 100.0 % | 99.1 % | 89.7 % | 4.2 % | 77.3 % |
+| 6 | `classic` | 100.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| 9 | `mixed` | 100.0 % | 99.8 % | 98.1 % | 19.7 % | 79.8 % |
+| 9 | `sign-heavy` | 100.0 % | 100.0 % | 99.9 % | 44.8 % | 93.1 % |
+| 9 | `classic` | 100.0 % | 0.0 % | 74.7 % | 3.9 % | 11.5 % |
 
 No time comes near its limit, so the shares alone decide this table. Without a sign no attempt is
 medium, because every technique of that tier looks through a sign. At size 6 none of these classic
-attempts was harder than easy; such puzzles exist, but they are very rare. The difficulty `master`,
-which the game holds back, would pass the rule in both styles with signs: it was reached by 24.4 %
-of the mixed and by 80.1 % of the sign-heavy attempts at size 6, and by 80.4 % and 98.5 % at size 9.
-Without signs it was 2.8 % at size 9 and none at size 6. The record tells
-[why no such puzzle is made](../../docs/logic-solver-analysis.md#why-no-master-puzzle-is-made).
+attempts was harder than easy; such puzzles exist, but they are very rare. The table has no expert
+puzzle at that size, although it has master ones: hardly any puzzle of the small board needs a
+`long-line-fit`, a line with four to six ways left, and no what-if.
 
 A three-hand puzzle that is made without a difficulty is never harder than the last difficulty of
-its list.
+its list. It can have a rating in between that the list lacks, as an expert puzzle of size 6 has.
 
 ## How a puzzle is made
 
@@ -190,16 +193,17 @@ stopped:
    put back otherwise:
    - it still has exactly one solution, which the exact solver decides by counting up to two.
      This test is the cheapest one and comes first;
-   - the logic solver with the techniques up to the cap, and with its default limits, still
-     solves it (`LogicSolver::solvable`);
+   - the logic solver with the techniques up to the cap still solves it (`LogicSolver::solvable`).
+     It has the default limits except for one: it follows no `what-if-long`. Both kinds of a
+     what-if are of the tier `master`, so under every other cap it follows none at all;
    - under the caps `easy` and `medium` only: it is comfortable for that solver
      (`LogicSolver::comfortable`), which the next section describes. A comfortable puzzle with
      one solution is solved by the solver, so under these caps this test answers the one
      before it as well;
-   - under the cap `expert` of the three-hand game only: the solver takes at most
-     `MAX_WHAT_IF_STEPS` steps of `what-if-short`, which is 3, on its way
-     (`LogicSolver::count_steps_up_to`). A what-if of that game only rules one hand out, so
-     without this test an expert puzzle can ask for many of them.
+   - under the cap `master` only: the solver takes at most `MAX_WHAT_IF_STEPS` steps of
+     `what-if-short`, which is 3, on its way (`LogicSolver::count_steps_up_to`). To try a hand and
+     follow it is the most tiring step that a puzzle can ask for, and without this test a master
+     puzzle can ask for many of them.
 
    The clues that are left are then tried again in the same order, pass after pass, until a
    pass takes none. At least one given hand always remains: without one, renaming the hands
@@ -213,25 +217,29 @@ its rating is that difficulty; otherwise the next attempt starts, up to `MAX_ATT
 300. An offered difficulty is reached by at least one attempt in twenty, so fewer than one
 request in a million runs out of attempts and ends in `GenerateError::TargetNotReached`.
 
-The result is *minimal under the cap*: without any one of its clues, the puzzle fails one of
-the tests. The repeated passes are what guarantees this. For the first test one pass would do,
-because a clue that a puzzle needs for its single solution stays needed when even more clues
-are gone. The second test is different: a clue more nearly always makes a puzzle easier, but a
-what-if counts the deductions up to the first contradiction, and one more sign can bring an
-earlier contradiction, or let a cheaper technique make a move of the chain from more cells, so
-that the chain has more deductions than the solver follows. So a clue that could not go at
-first can sometimes go later. Under the caps above `medium` this is rare: among 3,000 attempts
-at size 6, a later pass took another clue in 11 under the cap `master` with many signs and in
-one in the mixed style. The third test makes it common: a clue more can take a place to look
+The result is *minimal under the cap*: without any one of its clues, the puzzle fails one of the
+tests. The repeated passes are what guarantees this. For the first test one pass would do, because
+a clue that a puzzle needs for its single solution stays needed when even more clues are gone. The
+tests that ask the solver are different: a clue more nearly always makes a puzzle easier, but not
+always. A what-if counts the deductions up to the first contradiction, and one more sign can bring
+an earlier contradiction, or let a cheaper technique make a move of the chain from more cells, so
+that the chain has more deductions than the solver follows. With one more clue the solver can also
+take another way, on which it needs a what-if more. And one more sign can change the pairs that a
+`rectangle` counts with, and so take away what one of its sides rests on. So a clue that could not
+go at first can sometimes go later. Under the caps above `medium` this is rare: among 3,000
+attempts of the two-hand game at size 6, a later pass took another clue in 13 under the cap
+`master` with many signs and in two in the mixed style, and in two under the cap `expert` with many
+signs. It is less rare with three hands, where it was 118 and 46 under the cap `master` and none
+under `expert`. The condition of comfort makes it common: a clue more can take a place to look
 away, by giving a cell that was one. Under the cap `easy`, a later pass took a clue in 29 of a
-hundred mixed attempts of size 6 and in 46 of a hundred with many signs, and under `medium` in
-8 and in 10.
+hundred mixed attempts of the two-hand game at size 6 and in 46 of a hundred with many signs, and
+under `medium` in 8 and in 10.
 
 ### Comfort
 
-This section is about the puzzles that are asked for as easy or medium. One that is made without
-a difficulty is made under the cap `master` and is not held to the condition, whatever its
-rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
+This section is about the puzzles that are asked for as easy or medium. A two-hand puzzle that is
+made without a difficulty is made under the cap `master` and is not held to the condition, whatever
+its rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
 medium, and 91.7 % and 83.0 % of these are not comfortable.
 
 This and the numbers below are about the two-hand game. The condition is the same with three hands,
