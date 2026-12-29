@@ -10,8 +10,8 @@ use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::{
-    Action, Contradiction, Difficulty, Excluded, Exclusion, Hint, LogicConfig, LogicSolver, Marks,
-    Reason, Step, Technique, chain_length, deductions,
+    Action, Contradiction, Difficulty, Excluded, Exclusion, Hint, Link, LogicConfig, LogicSolver,
+    Marks, Reason, Step, Technique, chain_length, deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -232,12 +232,21 @@ fn check_soundness(puzzle: &Puzzle, step: &Step) {
 }
 
 /// The hands of neighbouring cells that a step goes through one by one, as
-/// the page writes them: the ways to complete a line, and those to fill a
-/// group of three cells or more.
+/// the page writes them: the ways to complete a line, also the line of a
+/// side of a rectangle, and those to fill a group of three cells or more.
 fn ways(step: &Step) -> Vec<String> {
     let lists: Vec<&Vec<Hand>> = match &step.reason {
         Reason::LineEnumeration { completions, .. } | Reason::LineFit { completions, .. } => {
             completions.iter().collect()
+        }
+        Reason::Rectangle {
+            sides, completions, ..
+        } => {
+            let of_a_side = sides.iter().flat_map(|side| match &side.why {
+                Link::List { completions, .. } => completions.as_slice(),
+                _ => &[],
+            });
+            completions.iter().chain(of_a_side).collect()
         }
         Reason::LineCount { units, .. } | Reason::HandFit { units, .. } => units
             .iter()
@@ -309,14 +318,18 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
     }
 
     // The board is one that can come up in a game: it can be completed.
-    // Those of the what-ifs, and no others, have a single solution, which a
-    // hint asks for, and the technique is the hardest one that they need.
+    // Those of the techniques that look at more than one line at a time, and
+    // no others, have a single solution, which a hint asks for, and the
+    // technique is the hardest one that they need.
     let first = &steps[0];
-    let is_what_if = matches!(first.reason, Reason::WhatIf { .. });
+    let is_puzzle = matches!(
+        first.reason,
+        Reason::Rectangle { .. } | Reason::WhatIf { .. }
+    );
     let solutions = solutions(&puzzle);
     assert!(solutions > 0, "{heading}");
-    assert_eq!(solutions == 1, is_what_if, "{heading}");
-    if is_what_if {
+    assert_eq!(solutions == 1, is_puzzle, "{heading}");
+    if is_puzzle {
         let solved = solver.solve_with_difficulty(&puzzle);
         let rating = solved.expect("the solver knows the game").difficulty;
         assert_eq!(rating, Some(first.technique.difficulty()), "{heading}");
@@ -330,7 +343,7 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
     for fewer in with_a_clue_less(&puzzle) {
         let is_spare = first.technique != Technique::LastPair
             && first_steps(&fewer, below.len()) == steps
-            && (!is_what_if || ExactSolver::new().count(&fewer, 2) == 1);
+            && (!is_puzzle || ExactSolver::new().count(&fewer, 2) == 1);
         assert!(!is_spare, "{heading}: the board can do with less:\n{fewer}");
     }
     steps
@@ -394,7 +407,26 @@ fn check_techniques(game: &str, ladder: &[Technique]) -> Vec<Step> {
 
 #[test]
 fn every_example_of_the_techniques_is_the_step_of_the_solver() {
-    check_techniques("Two hands: ", &Technique::LADDER);
+    let steps = check_techniques("Two hands: ", &Technique::LADDER);
+    // The rectangles have a side of every kind that the page tells about, and
+    // one of them leaves more than one way.
+    let rectangles = steps.iter().filter_map(|step| match &step.reason {
+        Reason::Rectangle { sides, total, .. } => Some((sides, *total)),
+        _ => None,
+    });
+    let (sides, totals): (Vec<_>, Vec<u16>) = rectangles.unzip();
+    let of_a_kind = |is_kind: fn(&Link) -> bool| {
+        let mut links = sides.iter().flat_map(|sides| sides.iter());
+        links.any(|side| is_kind(&side.why))
+    };
+    assert!(of_a_kind(|link| matches!(link, Link::Sign { .. })));
+    assert!(of_a_kind(|link| matches!(link, Link::EqualPair { .. })));
+    assert!(of_a_kind(
+        |link| matches!(link, Link::Count { pairs, .. } if !pairs.is_empty())
+    ));
+    assert!(of_a_kind(|link| matches!(link, Link::List { .. })));
+    assert!(totals.iter().any(|total| *total > 1), "{totals:?}");
+
     let steps = check_techniques("Three hands: ", &Technique::THREE_HAND_LADDER);
     // One of them needs what an earlier step has ruled out.
     let noted = |step: &Step| format!("{:?}", step.reason).contains("Noted");
@@ -483,14 +515,15 @@ fn the_easy_techniques_use_notes_in_a_harder_puzzle_only() {
     let document = document("techniques.md");
     let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
     assert!(words.contains(
-        "In an easy puzzle it needs only what stands on the board. In a hard or an expert one \
-         these techniques also use what you have written down."
+        "In an easy puzzle it needs only what stands on the board. In a hard, an expert or a \
+         master one these techniques also use what you have written down."
     ));
-    // The steps of the easy tier that rest on a note, in a few puzzles.
-    let noted = |difficulty| {
+    // The steps of the easy tier that rest on a note, in a few puzzles. Those
+    // that are expert are made on the larger board only.
+    let noted = |size, difficulty| {
         let params = GeneratorParams {
             difficulty: Some(difficulty),
-            ..GeneratorParams::new(THREE, 6)
+            ..GeneratorParams::new(THREE, size)
         };
         let steps = (0..10).flat_map(|seed| {
             let made = generate_seeded(seed, &params).expect("the request is offered");
@@ -502,17 +535,23 @@ fn the_easy_techniques_use_notes_in_a_harder_puzzle_only() {
             .filter(|step| format!("{:?}", step.reason).contains("Noted"))
             .count()
     };
-    assert_eq!(noted(Difficulty::Easy), 0);
-    assert!(noted(Difficulty::Hard) > 0);
-    assert!(noted(Difficulty::Expert) > 0);
+    assert_eq!(noted(6, Difficulty::Easy), 0);
+    assert_eq!(noted(9, Difficulty::Easy), 0);
+    assert!(noted(6, Difficulty::Hard) > 0);
+    assert!(noted(9, Difficulty::Expert) > 0);
+    assert!(noted(6, Difficulty::Master) > 0);
 }
 
-/// Plays a puzzle with nothing but hints after one right entry, and returns
-/// the techniques of the hints. What a hint rules out goes into the notes.
-fn hints_after(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Vec<Technique> {
+/// Plays a puzzle with nothing but hints, after one right entry if there is
+/// one, and returns the techniques of the hints. What a hint rules out goes
+/// into the notes.
+fn hints_after(puzzle: &Puzzle, entry: Option<(Cell, Hand)>) -> Vec<Technique> {
     let solver = LogicSolver::default();
     let mut board = Board::new(puzzle.givens().clone());
-    board.set(cell, Some(hand));
+    if let Some((cell, hand)) = entry {
+        assert_eq!(puzzle.givens().get(cell), None);
+        board.set(cell, Some(hand));
+    }
     let mut techniques = Vec::new();
     while let Ok(Hint::Step(step)) = solver.hint(puzzle, &board) {
         for action in &step.actions {
@@ -533,29 +572,89 @@ fn hints_after(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Vec<Technique> {
     techniques
 }
 
+/// Checks that `docs/techniques.md` has a sentence in the section on the tier
+/// master of either game.
+fn check_told_of_both_games(sentence: &str) {
+    let document = document("techniques.md");
+    for section in ["Two hands: master", "Three hands: master"] {
+        let found = sections(&document, section);
+        assert_eq!(found.len(), 1, "{section}");
+        check_told(found[0].1, sentence);
+    }
+}
+
+/// Counts the steps of a technique among some of them.
+fn count_of(techniques: &[Technique], technique: Technique) -> usize {
+    techniques.iter().filter(|one| **one == technique).count()
+}
+
 #[test]
 fn a_hint_can_show_a_longer_chain_than_the_difficulty_lets_expect() {
-    let document = document("techniques.md");
-    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
-    assert!(words.contains("A hint of the game can show a longer chain than the difficulty"));
-    assert!(words.contains("needs a long chain. But a hint can show one all the same."));
+    check_told_of_both_games(
+        "Every puzzle that the game makes has a way through it on which you need short chains \
+         only, and three of them at most.",
+    );
+    check_told_of_both_games(
+        "In a master puzzle, a hint can then be a *what if? with a long chain*, although the way \
+         of the solver has short ones only.",
+    );
     // One right entry that the solver would not have made yet.
     for (rules, seed, cell) in [
         (TWO, 119, Cell { row: 4, col: 1 }),
         (THREE, 295, Cell { row: 4, col: 1 }),
     ] {
         let params = GeneratorParams {
-            difficulty: Some(Difficulty::Expert),
+            difficulty: Some(Difficulty::Master),
             ..GeneratorParams::new(rules, 6)
         };
         let made = generate_seeded(seed, &params).expect("the request is offered");
-        assert_eq!(made.difficulty, Difficulty::Expert);
-        assert_eq!(made.puzzle.givens().get(cell), None);
-        let techniques = hints_after(&made.puzzle, cell, made.solution.get(cell));
+        assert_eq!(made.difficulty, Difficulty::Master);
+        // Without the entry the hints are the way of the solver.
+        let techniques = hints_after(&made.puzzle, None);
+        assert_eq!(count_of(&techniques, Technique::WhatIfLong), 0);
+        let short = count_of(&techniques, Technique::WhatIfShort);
+        assert!((1..=3).contains(&short), "{techniques:?}");
+
+        let entry = (cell, made.solution.get(cell));
+        let techniques = hints_after(&made.puzzle, Some(entry));
         assert!(
             techniques.contains(&Technique::WhatIfLong),
             "{techniques:?}"
         );
+    }
+}
+
+#[test]
+fn no_hint_is_harder_than_the_difficulty_as_far_as_is_known() {
+    check_told_of_both_games(
+        "In a puzzle from easy to expert, no hint that is harder than the difficulty is known \
+         there either.",
+    );
+    // A small sample of what the sentence is about: puzzles of every such
+    // difficulty that is offered at a size, each played with hints alone and
+    // after each of a few right entries. The tests of the solver look at
+    // many more.
+    for (rules, size) in [(TWO, 6), (THREE, 6), (THREE, 9)] {
+        for difficulty in Difficulty::ALL {
+            let params = GeneratorParams {
+                difficulty: Some(difficulty),
+                ..GeneratorParams::new(rules, size)
+            };
+            if difficulty == Difficulty::Master || !params.is_offered() {
+                continue;
+            }
+            for seed in 0..4 {
+                let made = generate_seeded(seed, &params).expect("the request is offered");
+                let empty =
+                    Cell::all(size).filter(|cell| made.puzzle.givens().get(*cell).is_none());
+                let entries = empty.step_by(5).map(|cell| (cell, made.solution.get(cell)));
+                for entry in std::iter::once(None).chain(entries.map(Some)) {
+                    let techniques = hints_after(&made.puzzle, entry);
+                    let hardest = techniques.iter().map(|one| one.difficulty()).max();
+                    assert!(hardest <= Some(difficulty), "{entry:?}: {}", made.puzzle);
+                }
+            }
+        }
     }
 }
 
