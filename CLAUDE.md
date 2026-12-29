@@ -736,10 +736,24 @@ Of the text on a game it takes every percentage, every number with a decimal poi
 number from 100 on, and asks that it stands somewhere in the tables of that game; it does not know
 in which cell, and a wrong percentage is often in there as well. The smaller counts that were
 measured are looked up in their cells, each with its sentence, so such a sentence needs an entry in
-the test. It looks up in the same tables what the READMEs of the generator and of the solver take
-from them, holds the table of what is offered in the READMEs of the generator, of the module and of
-the tool to the generator, and follows every relative link of the documents and the READMEs. What
-the prose says about a board is not read by any test, and no test here holds the names of the
+the test. It also follows every relative link of the documents and the READMEs.
+
+Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
+of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
+hands*; in that of the solver under *Logic solver*, up to *What-if*, and under *Three hands*, up to
+the first heading below it. Three sentences have an entry: the two in the README of the generator by
+which the share alone decides the lists, and the one in the README of the analysis on the line that
+rests on few attempts. The table of what is offered, which the READMEs of the generator, of the
+module and of the tool have, is held to the generator, and the words for the numbers of techniques,
+which this file has as well, are held to the ladders.
+
+No test reads the other measurements in the READMEs. After a change to the solver or to the removal
+they are checked by hand, above all these: in that of the generator *The lists of two hands*, how
+often a later pass of the removal takes a clue, what a style leaves of the clues, and *Time*; in
+that of the module the ratings that a list lacks, and *Time*. Not all of them are in the tables: the
+times of the module, for one, were measured with Node.js.
+
+What the prose says about a board is not read by any test, and no test here holds the names of the
 techniques to those that the player shows. No test notices tables that were made with an older
 engine of the same version and with the same ladder either. So a change that raises
 `GENERATOR_VERSION`, or one to the engine before that version is published, also makes the tables of
