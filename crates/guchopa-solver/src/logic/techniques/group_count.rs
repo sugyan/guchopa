@@ -763,9 +763,8 @@ mod tests {
         // The first row is one for `cross-pair-count`. The two cells around
         // its rock are a capped pair, but one that costs both pairs of `x`. In
         // the fourth the two pairs beside the rock are all that is empty. In
-        // the seventh
-        // a pair lies between two rocks, which is one group for paper
-        // where two are missing, and none for rock; the last two cells
+        // the seventh a pair lies between two rocks, which is one group for
+        // paper where two are missing, and none for rock; the last two cells
         // follow a paper, which is one group for rock.
         assert_eq!(found, []);
     }
