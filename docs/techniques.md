@@ -196,9 +196,9 @@ would make three in the row. Both cells are paper.
 ### 7. Counting x pairs (`cross-pair-count`)
 
 An `x` joins two empty cells. You do not know which is which, but exactly one of them is a rock.
-So you can count the pair as one rock. When the rocks on the board and the pairs together are all
-the rocks that the row may hold, every other empty cell is paper. Two pairs that you count must
-not share a cell.
+So you can count the pair as one rock. When the rocks that the row holds already and the pairs
+together are all the rocks that it may hold, every other empty cell is paper. Two pairs that you
+count must not share a cell.
 
 ```text
 +-------------+
@@ -295,9 +295,9 @@ at least one paper. There are three kinds:
   them, behind them or between them;
 - three empty cells in a row: they cannot all be rocks.
 
-Find groups that share no cell. Any such groups will do. When the papers on the board and the groups
-together make as many papers as the row may hold, every group holds exactly one, and no paper is
-left for the other empty cells. They are rocks.
+Find groups that share no cell. Any such groups will do. When the papers that the row holds already
+and the groups together make as many papers as it may hold, every group holds exactly one, and no
+paper is left for the other empty cells. They are rocks.
 
 ```text
 +-----------------+
@@ -360,8 +360,9 @@ You need this one on boards of 8x8 and larger. On smaller boards *last one* find
 An `=` joins two empty cells, and the cells on both sides of them are empty as well. That is a
 block of four cells. Whatever the middle two are, the outer two are the other hand, because the
 middle two would otherwise be part of three in a row. So the block holds two rocks and two papers.
-You do not know where, but you can count it. When the rocks on the board, two for every block and
-one for every `x` pair beside it are all that the row may hold, every other empty cell is paper.
+You do not know where, but you can count it. When the rocks that the row holds already, two for
+every block and one for every `x` pair beside it are all that it may hold, every other empty cell is
+paper.
 
 ```text
 +-------------+

@@ -458,6 +458,47 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
     assert!(steps.iter().any(noted));
 }
 
+/// Three techniques count the hands that a row holds already. The example of
+/// each is still a step when a hand more stands in any other row.
+#[test]
+fn a_count_takes_the_hands_of_its_row_alone() {
+    let page = document("techniques.md");
+    let solver = LogicSolver::default();
+    for (heading, sentence) in [
+        (
+            "\n### 7. Counting x pairs (`cross-pair-count`)\n",
+            "When the rocks that the row holds already and the pairs together are all the rocks \
+             that it may hold,",
+        ),
+        (
+            "\n### 10. Counting groups (`group-count`)\n",
+            "When the papers that the row holds already and the groups together make as many \
+             papers as it may hold,",
+        ),
+        (
+            "\n### 11. Balanced block (`balanced-block`)\n",
+            "When the rocks that the row holds already, two for every block and one for every `x` \
+             pair beside it are all that it may hold,",
+        ),
+    ] {
+        let section = between(&page, heading, "\n##");
+        check_told(section, sentence);
+        for block in blocks(section) {
+            let (puzzle, _) = board_and_lines(&block);
+            let step = first_steps(&puzzle, 1).remove(0);
+            // The step is about the first row.
+            for cell in Cell::all(puzzle.size()).filter(|cell| cell.row > 0) {
+                for hand in TWO.hands {
+                    let more = with(&puzzle, cell, hand);
+                    let steps = solver.instances(&more, more.givens());
+                    let steps = steps.expect("the solver knows the game");
+                    assert!(steps.contains(&step), "{heading}:\n{more}");
+                }
+            }
+        }
+    }
+}
+
 /// The number of ways to fill the empty cells of a line without breaking a
 /// rule, found by trying every hand. No other line counts.
 fn ways_of_line(puzzle: &Puzzle, placed: &Grid, line: Line) -> usize {
