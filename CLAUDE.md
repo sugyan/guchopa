@@ -708,9 +708,9 @@ itself.
 
 Three documents, each for one reader. What they say about the engine is checked by a test or comes
 from the report, and a new claim needs one of the two. The record, the READMEs and `techniques.md`
-have one more kind of statement: what a run or a comparison outside the repository has shown, such
-as the comparison of two versions of the generator. No test reads such a statement, and the text
-tells it in words where the test would refuse its numbers.
+have one more kind of statement: what only a run or a comparison outside the repository has shown,
+such as the comparison of two versions of the generator. No test reads such a statement, and the
+text tells it in words where the test would refuse its numbers.
 
 - `rules.md` is for somebody who has never seen the puzzle and will not read code: short
   sentences, one worked example for each game, and nothing about the implementation. Either game has
@@ -752,14 +752,14 @@ with a decimal point and every whole number from 100 on, and asks that it stands
 tables of that game; it does not know in which cell, and a wrong percentage is often in there as
 well. The smaller counts that were measured are looked up in their cells, each with its sentence, so
 such a sentence needs an entry in the test. No test reads the shares that the text tells in words
-under *Which puzzles a seed gives*, what it tells of runs outside the repository, the share of the
-lines that only a `long-line-fit` reaches, which the record and the README of the solver take from a
-test of the solver, or the shares of the random orders in `rules.md`. Of the two tables of decisions
-it asks that every file in the column *Set in* is there in some crate, that each name in that column
-or in the column *Decision* stands in one of the files of its row, as it is or in capitals, and that
-a name which is no technique is defined in one of them as a constant or as a function. It does not
-read which crate a cell names, and it cannot tell whether the decision is made there. It also
-follows every relative link of the documents and the READMEs.
+under *Which puzzles a seed gives*, what only runs outside the repository have shown, the share of
+the lines that only a `long-line-fit` reaches, which the record and the README of the solver take
+from a test of the solver, or the shares of the random orders in `rules.md`. Of the two tables of
+decisions it asks that every file in the column *Set in* is there in some crate, that each name in
+that column or in the column *Decision*, of `A::b` only the `b`, stands in one of the files of its
+row, as it is or in capitals, and that a name which is no technique is defined in one of them as a
+constant or as a function. It does not read which crate a cell names, and it cannot tell whether the
+decision is made there. It also follows every relative link of the documents and the READMEs.
 
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
