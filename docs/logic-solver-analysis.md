@@ -1618,7 +1618,7 @@ tiers were set as this record describes them. Not every request gives another pu
 
 - Easy and medium puzzles are the same at every size, in both games. The new techniques and the
   bounds of a master puzzle have no say under these caps.
-- Hard puzzles are the same with three hands, and with two hands at 6x6; a board of 4x4 has none.
+- Hard puzzles are the same with three hands, and with two hands at 6x6; at 4x4 none is offered.
   With two hands from 8x8 on they can differ, because the wider `group-count` lets a clue go that
   the removal had to keep before. In a comparison of the two versions that was so for well under one
   request in a hundred at 8x8, and more often at 10x10 and 12x12. No table here shows it.
