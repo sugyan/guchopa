@@ -535,25 +535,33 @@ fn cross_pairs(line: Line, pairs: &[Edge], hand: Hand) -> String {
 }
 
 /// What the capped pairs of a line say about `hand`, as a sentence that
-/// starts with a small letter: two empty neighbours beside a placed cell
-/// with the other hand cannot both hold that other hand.
+/// starts with a small letter: two empty cells that make three in a row
+/// together with a placed cell cannot both hold the hand of that cell.
 fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
     let rest = other(hand);
-    let beside = |pair: &CappedPair| format!("the {rest} in {}", places(line, &[pair.cap]));
-    if let [pair] = capped {
-        // The three cells that would hold the other hand: the pair with
-        // its cap before or behind it.
-        let (first, last) = if number_in(line, pair.cap) < number_in(line, pair.cells[0]) {
-            (pair.cap, pair.cells[1])
+    // Where the placed cell of a pair is: outside of the two or between them.
+    let between = |pair: &CappedPair| {
+        let [first, second] = pair.cells.map(|cell| number_in(line, cell));
+        (first..second).contains(&number_in(line, pair.cap))
+    };
+    let beside = |pair: &CappedPair| {
+        let side = if between(pair) {
+            "on both sides of"
         } else {
-            (pair.cells[0], pair.cap)
+            "next to"
         };
+        format!("{side} the {rest} in {}", places(line, &[pair.cap]))
+    };
+    if let [pair] = capped {
+        // The three cells that would hold the other hand: the pair with its cap.
+        let mut three = [pair.cells[0], pair.cells[1], pair.cap];
+        three.sort_by_key(|&cell| number_in(line, cell));
         return format!(
-            "the empty cells in {} lie next to {}: if both were {rest}, \
+            "the empty cells in {} lie {}: if both were {rest}, \
              {} would hold {rest} three times in a row, so at least one of them is {hand}.",
             places(line, &pair.cells),
             beside(pair),
-            span(line, first, last)
+            span(line, three[0], three[2])
         );
     }
     let mut named: Vec<String> = Vec::new();
@@ -561,16 +569,23 @@ fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
         let cells = places(line, &pair.cells);
         named.push(
             match index.checked_sub(1).map(|before| capped[before].cap) {
-                None => format!("the empty cells in {cells} lie next to {}", beside(pair)),
+                None => format!("the empty cells in {cells} lie {}", beside(pair)),
+                // Two pairs that share no cell can share their cap only when it
+                // is between neither of them.
                 Some(cap) if cap == pair.cap => format!("so do those in {cells}"),
-                Some(_) => format!("those in {cells} next to {}", beside(pair)),
+                Some(_) => format!("those in {cells} {}", beside(pair)),
             },
         );
     }
+    let third = match capped.iter().filter(|pair| between(pair)).count() {
+        0 => "next to it",
+        all if all == capped.len() => "between them",
+        _ => "next to or between them",
+    };
     // The names of the pairs hold an "and" themselves.
     format!(
         "{}: two {rest} in such a pair would stand three in a row with the {rest} \
-         next to it, so each of these pairs holds at least one {hand}.",
+         {third}, so each of these pairs holds at least one {hand}.",
         named.join(", and ")
     )
 }

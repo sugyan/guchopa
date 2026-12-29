@@ -352,7 +352,9 @@ fn a_last_pair_is_told_with_what_breaks() {
 /// A step of a `group-count` for paper in `line`: the positions of the
 /// cells that hold paper, of the `x` signs, of the first cell of every
 /// capped pair with that of its cap, of the first cell of every run of
-/// three, and of the cells that the step fills with rock.
+/// three, and of the cells that the step fills with rock. The second cell of a
+/// capped pair is the one behind the first, or behind the cap where that is
+/// the one behind the first.
 fn group_count(
     line: Line,
     held: &[u8],
@@ -376,7 +378,10 @@ fn group_count(
             capped: capped
                 .iter()
                 .map(|&(first, cap)| CappedPair {
-                    cells: [line.cell(first), line.cell(first + 1)],
+                    cells: [
+                        line.cell(first),
+                        line.cell(first + if cap == first + 1 { 2 } else { 1 }),
+                    ],
                     cap: line.cell(cap),
                 })
                 .collect(),
@@ -502,6 +507,71 @@ fn a_group_count_with_one_group_speaks_of_its_cells() {
         "In column 8, rows 1 to 3 are empty: they cannot all three be rock, so at least \
          one of them is paper. The column already holds paper in 3 cells and may hold it \
          in 4, so exactly one of them is paper and no paper is left for the other empty \
+         cells."
+    );
+}
+
+#[test]
+fn a_group_count_tells_a_pair_around_a_placed_cell() {
+    let puzzle = "
+        +-----------------+
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | .x. . P . R . P |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        +-----------------+";
+    let around = group_count(Line::Row(2), &[3, 7], &[0], &[(4, 5)], &[], &[2]);
+    assert_eq!(first_step(puzzle), around);
+    assert_eq!(
+        told_of(puzzle, around),
+        [
+            "group-count (hard)",
+            "In row 3, an x sign joins the empty cells in columns 1 and 2: exactly one \
+             of them is paper. The empty cells in columns 5 and 7 lie on both sides of \
+             the rock in column 6: if both were rock, columns 5 to 7 would hold rock \
+             three times in a row, so at least one of them is paper. Together these 2 \
+             groups hold at least 2 paper. The row already holds paper in 2 cells and \
+             may hold it in 4, so each group holds exactly one paper and no paper is \
+             left for the other empty cells.",
+            "So row 3, column 3 is rock.",
+        ]
+    );
+
+    // The first column of a board of ten holds `. R . P . R . P P .`, and the
+    // second `. R . P R . . P P .`.
+    let both = [(0, 1), (4, 5)];
+    let both = group_count(Line::Col(0), &[3, 7, 8], &[], &both, &[], &[9]);
+    assert_eq!(
+        told_of(&empty(10), both)[1],
+        "In column 1, the empty cells in rows 1 and 3 lie on both sides of the rock in \
+         row 2, and those in rows 5 and 7 on both sides of the rock in row 6: two rock \
+         in such a pair would stand three in a row with the rock between them, so each \
+         of these pairs holds at least one paper. Together these 2 groups hold at least \
+         2 paper. The column already holds paper in 3 cells and may hold it in 5, so \
+         each group holds exactly one paper and no paper is left for the other empty \
+         cells."
+    );
+    let one = [(0, 1), (5, 4)];
+    let one = group_count(Line::Col(1), &[3, 7, 8], &[], &one, &[], &[9]);
+    assert_eq!(
+        told_of(&empty(10), one)[1],
+        "In column 2, the empty cells in rows 1 and 3 lie on both sides of the rock in \
+         row 2, and those in rows 6 and 7 next to the rock in row 5: two rock in such a \
+         pair would stand three in a row with the rock next to or between them, so each \
+         of these pairs holds at least one paper. Together these 2 groups hold at least \
+         2 paper. The column already holds paper in 3 cells and may hold it in 5, so \
+         each group holds exactly one paper and no paper is left for the other empty \
          cells."
     );
 }
