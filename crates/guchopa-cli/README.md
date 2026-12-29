@@ -512,11 +512,11 @@ the solver's own steps the player has made. A step that does nothing but rule ha
 again when the notes show all of it, and later hints can rest on it. Every other step is told as a
 whole: where the notes show only a part of it, the hint can rule out the hands of that part once
 more. Somebody who starts at the givens, makes every step and writes down what the hints say goes
-the way that `guchopa rate --steps` lists. With entries of one's own in between it can be otherwise:
-a hint can then rule a hand out by a step that the solver does not come to again on a later board.
-The note of it is not read then, and a later hint can be harder than the notes would allow. In the
-two-hand game a hand that is ruled out fills the cell with the other one. The option is accepted
-there as well, but the file is not read.
+the way that `guchopa rate --steps` lists. With entries of one's own in between, and on an unrated
+puzzle, it can be otherwise: a hint can then rule a hand out by a step that the solver comes to
+neither on its way from the givens nor on a later board. The note of it is not read then, and a
+later hint can be harder than the notes would allow. In the two-hand game a hand that is ruled out
+fills the cell with the other one. The option is accepted there as well, but the file is not read.
 
 ### Other hints
 

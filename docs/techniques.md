@@ -1515,7 +1515,7 @@ single board is known, in a master puzzle of 9x9, on which the solver finds no s
 no hint for it.
 
 **Does a hint use all my notes?** Not always. It uses a note when the solver comes to the same step
-itself, and that is always so when you go by the hints alone. After cells of your own, a hint can
-pass over a note that an earlier hint asked for. Now and then it is then a harder step than your
-notes would need: most often a *last hand through a sign* where a *last hand* would do. It is never
-a wrong step.
+itself, and in a puzzle that the game makes, that is always so when you go by the hints alone. After
+cells of your own, a hint can pass over a note that an earlier hint asked for. Now and then it is
+then a harder step than your notes would need: most often a *last hand through a sign* where a *last
+hand* would do. It is never a wrong step.

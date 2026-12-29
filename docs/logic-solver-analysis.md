@@ -2852,8 +2852,8 @@ of them the player has. So a note is read in two places and nowhere else: where 
 solver's way from the givens makes its elimination, and where the next step of the solver on the
 board of the hint makes it and does nothing that the notes do not show. On a puzzle with a rating,
 in a game with hints alone, that is every note that a hint has asked for, because the hints are the
-steps of that way. It is not so after an entry of the player, nor on a puzzle without a rating once
-the way has ended. A hint is then found on a board that the way does not pass, and it can rule a
+steps of that way. It need not be so after an entry of the player, nor on a puzzle without a rating
+once the way has ended. A hint can then be found on a board that the way does not pass, and rule a
 hand out that no step of the way rules out. When the solver finds another step first on a later
 board, the note of that elimination is not read, and the hint can be harder than the notes would
 allow.

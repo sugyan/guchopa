@@ -32,9 +32,9 @@
 //!
 //! The notes are read at these two points and nowhere else. After an entry
 //! of the player, and on a puzzle without a rating once the way of the first
-//! point has ended, a hint is found on a board that this way does not pass,
-//! and it can rule a hand out that no step of the way rules out. When the
-//! solver finds another step first on a later board, the note of that
+//! point has ended, a hint can be found on a board that this way does not
+//! pass, and it can rule a hand out that no step of the way rules out. When
+//! the solver finds another step first on a later board, the note of that
 //! elimination is not read, and the hint can be harder than the notes would
 //! allow. The record of the calibration says how often that was seen.
 

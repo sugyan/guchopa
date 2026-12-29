@@ -655,12 +655,12 @@ eliminations itself, and the notes only decide which of them the player has:
 
 So a note is read where the solver comes to its elimination itself: at a step of its way from the
 givens, or with its next step on the board of the hint. On a rated puzzle, in a game with hints
-alone, that is every note that a hint has asked for. It is not so after an entry of the player, nor
-on a puzzle without a rating once the way has ended: a hint is then found on a board that the way
-does not pass. It can rule a hand out that no step of the way rules out, and when the solver finds
-another step first on a later board, that elimination is not in force. The hint can then be harder
-than the notes would allow: most often a `linked-last-hand` where they allow a `last-hand`, and
-rarely a what-if where they allow an easy step. The
+alone, that is every note that a hint has asked for. It need not be so after an entry of the player,
+nor on a puzzle without a rating once the way has ended: a hint can then be found on a board that
+the way does not pass. It can rule a hand out that no step of the way rules out, and when the solver
+finds another step first on a later board, that elimination is not in force. The hint can then be
+harder than the notes would allow: most often a `linked-last-hand` where they allow a `last-hand`,
+and rarely a what-if where they allow an easy step. The
 [record](../../docs/logic-solver-analysis.md#why-a-hint-reads-the-notes) says how often that was
 seen. A what-if with a chain beyond `long_chain`, which only a hint shows, is never a step of that
 way. It has been seen on puzzles without a rating and, very rarely, on rated master puzzles that the
