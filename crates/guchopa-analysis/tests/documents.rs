@@ -1334,6 +1334,37 @@ fn the_times_decide_no_list_of_the_readme() {
     assert!(time(too_long) > 480.0);
 }
 
+/// The README of this crate says how many attempts the rule of the capability
+/// table asks for where a share is close to its limit, and names the one line
+/// that has fewer.
+#[test]
+fn the_readme_names_the_line_that_rests_on_few_attempts() {
+    let record = record();
+    let mut few = Vec::new();
+    for tables in &record.generated {
+        let yields = Table::find(tables, &["Reached", "5 % or more"]);
+        for (index, share) in yields.column("Reached", &[]).into_iter().enumerate() {
+            let line = yields.lines[index][..3].to_vec();
+            let attempts = attempts_of(&yields, &line);
+            if (4.0..=6.0).contains(&percentage(share)) && attempts < 3_000 {
+                few.push((line, share, attempts));
+            }
+        }
+    }
+    let [(line, share, 1_000)] = &few[..] else {
+        panic!("not the one line: {few:?}");
+    };
+    assert_eq!(line[..], ["8x8", "classic", "master"]);
+
+    let readme = text(&root().join("crates/guchopa-analysis/README.md"));
+    let sentence = format!(
+        "from 4 to 6 %, the rule asks for 3,000 attempts or more. One line of the table rests on \
+         fewer so far: the master puzzles of 8x8 without signs are listed with {share} of 1,000 \
+         attempts."
+    );
+    check_told(&readme, &sentence);
+}
+
 /// The READMEs of the generator, of the module and of the tool have a table of
 /// what is offered, in which a line can be about several sizes and a cell can
 /// say *easy to master* for every difficulty.

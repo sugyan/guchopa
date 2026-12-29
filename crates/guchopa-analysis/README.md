@@ -271,7 +271,12 @@ the same in both games. The time depends on the machine, so the limit has a marg
 | more than 480 ms | never |
 
 The part `yield` shows the first half of the rule and the part `times` both. A small sample cannot
-decide on a share close to the limit: from 4 to 6 %, the share is taken from 3,000 attempts or more.
+decide on a share close to the limit: from 4 to 6 %, the rule asks for 3,000 attempts or more. One
+line of the table rests on fewer so far: the master puzzles of 8x8 without signs are listed with
+5.8 % of 1,000 attempts. [The record of the
+calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table) says what speaks
+for them all the same, and it asks for more attempts there when its tables are made again.
+
 For each game, a test holds the table to the first half, which does not depend on the machine, and
 names what is left out for its time alone, which is nothing so far. The two tests are slow, so they
 only run when they are asked for:
