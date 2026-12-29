@@ -927,11 +927,11 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     assert!(check_numbers(&record.written[0], &[two], &others) > 220);
     // The text on three hands compares some of its numbers with those of the
     // other game.
-    let of_two_hands = ["11.4 %", "14.7 %", "3.17", "5.54", "9.32"];
+    let of_two_hands = ["12.7 %", "17.0 %", "2.38", "4.02", "8.17"];
     check_numbers(&of_two_hands.join("\n"), &[two], &[]);
-    let mut others = vec!["50 %", "0.7", "0.9", "1.6", "2.2"];
+    let mut others = vec!["50 %", "0.3", "0.7", "0.9", "1.6", "2.2"];
     others.extend(of_two_hands);
-    assert!(check_numbers(&record.written[1], &[three], &others) > 150);
+    assert!(check_numbers(&record.written[1], &[three], &others) > 220);
     check_numbers(&record.shared, &[two, three], &[]);
 
     // The README of the generator quotes the tables on comfort, where the
@@ -1220,13 +1220,14 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let record = record();
     let (text, tables) = (&record.written[1], &record.generated[1]);
 
-    // The what-ifs in an expert puzzle, without a limit and with one.
+    // The what-ifs in a master puzzle, without a bound on their number and
+    // with one.
     let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
     let [[mean_6, most_6], [mean_9, most_9]] = ["6x6", "9x9"]
         .map(|size| ["Mean", "Most"].map(|name| limits.cell(name, &[size, "mixed", "any number"])));
     let sentence = format!(
-        "would then need {mean_6} what-ifs on average and up to {most_6}, and one of 9x9 would \
-         need {mean_9} and up to {most_9}."
+        "With short what-ifs in any number it is still {mean_6} at 6x6 with mixed clues and up to \
+         {most_6}, and {mean_9} at 9x9 and up to {most_9}."
     );
     check_told(text, &sentence);
     for (size, style, clues) in [
@@ -1236,19 +1237,60 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
         ("9x9", "sign-heavy", "many signs"),
         ("9x9", "classic", "without signs"),
     ] {
+        let bounds = limits.column("What-ifs", &[size, style]);
+        let expected = [
+            "any number of any length",
+            "any number",
+            "at most 3",
+            "at most 2",
+            "at most 1",
+        ];
+        assert_eq!(bounds, expected, "{size}, {style}");
         let shares = limits.column("Reached", &[size, style]);
-        assert_eq!(shares.len(), 4, "{size}, {style}");
         let line = format!("| {size}, {clues} | {} |", shares.join(" | "));
         check_told(text, &line);
     }
 
-    // The ratings of the puzzles that are made without a difficulty.
-    let yields = Table::find(tables, &["Reached", "5 % or more"]);
-    let [easy, medium, hard, expert] = ["easy", "medium", "hard", "expert"]
-        .map(|rating| yields.cell(rating, &["6x6", "mixed", "expert"]));
-    let sentence =
-        format!("{expert} are expert puzzles, {hard} hard, {medium} medium and {easy} easy.");
+    // What the text compares with the other game.
+    let of_two_hands = Table::find(&record.generated[0], &["What-ifs", "Reached", "Mean"]);
+    let [small, middle, large] = ["6x6", "8x8", "12x12"]
+        .map(|size| of_two_hands.cell("Mean", &[size, "mixed", "any number of any length"]));
+    let sentence = format!(
+        "In the two-hand game it would be {small} at 6x6, {middle} at 8x8 and {large} at 12x12 \
+         with mixed clues."
+    );
     check_told(text, &sentence);
+    let of_two_hands = Table::find(&record.generated[0], &["A line decides"]);
+    let [mixed, many] =
+        ["mixed", "sign-heavy"].map(|style| of_two_hands.cell("Share", &["8x8", style, "master"]));
+    let sentence = format!("it is so at {mixed} and {many} of the what-ifs of 8x8.");
+    check_told(text, &sentence);
+
+    // The attempts for a puzzle of the narrow lines.
+    let yields = Table::find(tables, &["Reached", "5 % or more"]);
+    let attempts = |labels: [&str; 3]| ["Attempts", "Most"].map(|name| yields.cell(name, &labels));
+    let [mean, most] = attempts(["9x9", "mixed", "expert"]);
+    let sentence = format!("takes {mean} attempts on average and took {most} at most,");
+    check_told(text, &sentence);
+    let [mean, most] = attempts(["9x9", "classic", "master"]);
+    let sentence = format!("{mean} on average and {most} at most in the sample.");
+    check_told(text, &sentence);
+
+    // The ratings of the puzzles that are made without a difficulty.
+    let labels = ["6x6", "mixed", "master"];
+    let [easy, medium, hard, expert, master] =
+        ["easy", "medium", "hard", "expert", "master"].map(|rating| yields.cell(rating, &labels));
+    let sentence = format!(
+        "Of 5,000 such attempts at 6x6 with mixed clues, {master} are master puzzles, {expert} \
+         expert, {hard} hard, {medium} medium and {easy} easy."
+    );
+    check_told(text, &sentence);
+    assert_eq!(attempts_of(&yields, &labels), 5_000);
+    let labels = ["9x9", "classic", "master"];
+    let expert = yields.cell("expert", &labels);
+    let sentence = format!("at 9x9 without signs for {expert} of 3,000 attempts.");
+    check_told(text, &sentence);
+    assert_eq!(attempts_of(&yields, &labels), 3_000);
     let comfort = Table::find(tables, &["Not comfortable"]);
     let [medium, easy, other] = [
         ["6x6", "mixed", "medium"],
@@ -1265,24 +1307,40 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let not = comfort.column("Not comfortable", &["6x6", "mixed"]);
     assert_eq!(not, ["100.0 %"; 2]);
 
-    // The hints above the rating, on the notes and after moves of the player.
+    // The hints that are harder than the puzzle, on the notes and after
+    // moves of the player.
     let hints = Table::find(tables, &["Cells: above"]);
-    assert_eq!(hints.lines.len(), 10);
-    assert_eq!(hints.counts("Games", &["expert"]), [1000; 5]);
-    let above: u32 = hints.counts("Cells: above", &["expert"]).iter().sum();
-    let sentence = format!("And {above} of the 5,000 games on expert puzzles show a hint");
-    check_told(text, &sentence);
-    let games = Table::find(tables, &["Entries", "Stuck"]);
-    assert_eq!(games.counts("Games", &[]), [10_000; 15]);
-    assert_eq!(games.counts("Stuck", &[]), [0; 15]);
-    assert_eq!(games.counts("Above", &["classic"]), [0; 3]);
-    let above = games.counts("Above", &[]);
-    let most = above.iter().max().expect("the table has lines");
+    assert_eq!(hints.lines.len(), 12);
+    assert_eq!(hints.column("Notes: as rated", &[]), ["100.0 %"; 12]);
+    assert_eq!(hints.counts("Notes: above", &[]), [0; 12]);
+    check_told(text, "in all twelve lines of the table");
+    assert_eq!(hints.counts("Games", &["master"]), [1000; 5]);
+    let above = |rating: &str| -> u32 { hints.counts("Cells: above", &[rating]).iter().sum() };
+    assert_eq!([above("hard"), above("expert")], [0; 2]);
     let sentence = format!(
-        "No line has more than {most} of them in 10,000, and those without signs have none. No \
-         game came to a board without a hint."
+        "And {} of the 5,000 games on master puzzles show a `what-if-long`,",
+        above("master")
     );
     check_told(text, &sentence);
+    let games = Table::find(tables, &["Entries", "Stuck"]);
+    assert_eq!(games.counts("Games", &[]), [10_000; 21]);
+    assert_eq!(games.counts("Above", &["expert"]), [0; 6]);
+    check_told(
+        text,
+        "On the expert puzzles no hint was of a higher tier than the rating.",
+    );
+    let above = games.counts("Above", &["master"]);
+    let most = above.iter().max().expect("the table has lines");
+    let sentence = format!("No line has more than {most} such games in 10,000.");
+    check_told(text, &sentence);
+
+    // The one board without a hint.
+    let labels = ["9x9", "sign-heavy", "master", "5 %"];
+    assert_eq!(games.counts("Stuck", &labels), [1]);
+    assert_eq!(games.counts("Stuck", &[]).iter().sum::<u32>(), 1);
+    let sentence = "One game of 10,000, on a master puzzle of 9x9 with many signs and with entries \
+                    on 5 % of the turns, came to a board on which the solver finds nothing";
+    check_told(text, sentence);
 
     // The rare steps of the easy tier.
     let rungs = Table::find(tables, &["Not easy"]);
