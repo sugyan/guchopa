@@ -1281,6 +1281,59 @@ fn the_numbers_in_the_readmes_are_in_the_tables_of_the_record() {
     assert!(check_numbers(three_hands, &[three], &others) > 20);
 }
 
+/// The README of the generator says of both games that the share alone decides
+/// what is listed, and which times of the three-hand game show it.
+#[test]
+fn the_times_decide_no_list_of_the_readme() {
+    let record = record();
+    let [two, three] = record
+        .generated
+        .each_ref()
+        .map(|tables| Table::find(tables, &["Per puzzle", "The rule", "Listed"]));
+
+    // What is listed takes less time than the rule looks at twice, and what is
+    // not listed is too rare, whatever its time. A difficulty that no attempt
+    // reaches has none.
+    let time = |cell: &str| cell.parse().unwrap_or(f64::INFINITY);
+    for table in [&two, &three] {
+        for (index, listed) in table.column("Listed", &[]).into_iter().enumerate() {
+            let cell = |name| table.column(name, &[])[index];
+            let (time, share) = (time(cell("Per puzzle")), percentage(cell("Reached")));
+            let line = &table.lines[index];
+            match listed {
+                "yes" => assert!(share >= 5.0 && time < 320.0, "{line:?}"),
+                _ => assert!(share < 5.0, "{line:?}"),
+            }
+        }
+    }
+
+    let readme = text(&root().join("crates/guchopa-generator/README.md"));
+    let of_two_hands = between(&readme, "\n### The lists of two hands\n", "\n### ");
+    check_told(
+        of_two_hands,
+        "The share alone decides all of these lists: a difficulty that takes too long for the rule \
+         is reached too rarely for it as well.",
+    );
+
+    let of_three_hands = between(&readme, "\n### The lists of three hands\n", "\n## ");
+    let slowest = three.cell("Per puzzle", &["9x9", "mixed", "expert"]);
+    let too_long = three.cell("Per puzzle", &["6x6", "mixed", "expert"]);
+    let sentence = format!(
+        "The shares alone decide what is listed. No difficulty on the lists comes near the limit \
+         on the time: the slowest, an expert puzzle of size 9 in the mixed style, takes {slowest} \
+         milliseconds on average. Only an expert puzzle of size 6 in that style would take too \
+         long, with {too_long} milliseconds, and it is too rare for the rule as well."
+    );
+    check_told(of_three_hands, &sentence);
+    let listed = three.column("Per puzzle", &["yes"]).into_iter().map(time);
+    assert_eq!(listed.fold(0.0, f64::max), time(slowest));
+    assert!(10.0 * time(slowest) < 400.0);
+    let all = three.column("Per puzzle", &[]).into_iter().map(time);
+    let is_long = |time: &f64| time.is_finite() && *time > 320.0;
+    assert_eq!(all.filter(is_long).collect::<Vec<_>>(), [time(too_long)]);
+    assert!(time(too_long) > 480.0);
+}
+
 /// The READMEs of the generator, of the module and of the tool have a table of
 /// what is offered, in which a line can be about several sizes and a cell can
 /// say *easy to master* for every difficulty.
