@@ -1791,20 +1791,26 @@ fn the_numbers_of_techniques_are_those_of_the_ladders() {
         check_told(&text(&root().join(name)), &sentence);
     }
 
-    // The sections on the harder techniques say how many come before them.
+    // The sections on the harder techniques say how many come before them,
+    // one of them twice.
     let page = document("techniques.md");
-    let mut sections = 0;
+    let mut counts = 0;
     for section in page.split("\n### ").skip(1) {
-        let Some((above, _)) = section.split_once(" techniques above") else {
+        let words = section.split_whitespace().collect::<Vec<&str>>().join(" ");
+        let mut told: Vec<&str> = words.split(" techniques above").collect();
+        told.pop();
+        if told.is_empty() {
             continue;
-        };
+        }
         let (number, _) = section.split_once(". ").expect("a number is there");
         let number: usize = number.parse().expect("the heading starts with it");
         let count = format!(" {}", WORDS[number - 1]);
-        assert!(above.ends_with(&count), "{number}: not{count}");
-        sections += 1;
+        for above in told {
+            assert!(above.ends_with(&count), "{number}: not{count}");
+            counts += 1;
+        }
     }
-    assert!(sections >= 4, "{sections} sections");
+    assert!(counts >= 5, "{counts} counts");
 }
 
 /// A table of the record: the names of its columns and the cells of its
