@@ -1593,17 +1593,21 @@ lead to boards that are not on it, and there a rating promises nothing. This is 
 - **On a master puzzle no hint can be above the rating by its tier, but it can be longer than
   expected.** The master puzzles of the generator need short what-ifs only, and after right entries
   a hint on one of them can be a `what-if-long`. In samples at 6x6 with a single entry at the start
-  that was so in a few games of a thousand.
-- **No board without a hint is known on a puzzle with a rating.** With three hands [there is
-  one](#the-three-hand-game-the-limits-of-the-method).
+  that was so in a few games of a thousand. A rated puzzle from elsewhere can need long what-ifs
+  itself, and after right entries the chain of a hint on it can even be longer than `long_chain`: a
+  hint shows the shortest chain of its board, whatever its length. That is very rare, also on
+  puzzles that need chains of nearly this length, and on a puzzle of the generator it was not seen.
+- **With two hands, no board without a hint is known on a puzzle with a rating.** With three hands
+  [there is one](#the-three-hand-game-the-limits-of-the-method).
 
 No table here is about this for two hands. The tests in `tests/logic/hints.rs` of the solver hold
 it: they play puzzles of every size from boards with right entries, ask that no hint is of a higher
 tier than the rating and that every game comes to its end, and pin one example of each cause and one
-of a longer what-if. What is said above of several million hints and of a few games of a thousand
-comes from larger runs of the same kind outside the repository. A change to a technique up to expert
-can bring such hints back, so these tests, with the ignored ones among them, are the first to run
-after one.
+of a longer what-if. An ignored one plays rated puzzles that the generator does not make, and asks
+that some of the hints have a chain beyond `long_chain`. What is said above of several million hints
+and of a few games of a thousand comes from larger runs of the same kind outside the repository. A
+change to a technique up to expert can bring such hints back, so these tests, with the ignored ones
+among them, are the first to run after one.
 
 ### Which puzzles a seed gives
 
@@ -2843,7 +2847,9 @@ the 5,000 games on master puzzles show a `what-if-long`, which none of these puz
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
 of them the player has. That has one cost. When a hint shows a chain beyond `long_chain`, for lack
 of a shorter one, its elimination is on no way of the solver. A later hint takes it for known only
-if the solver comes to the same step again. This was seen on puzzles without a rating only.
+if the solver comes to the same step again. Otherwise the note on it is not read, and the hint can
+be harder than the step that the note would allow. Such a hint was seen on puzzles without a rating
+only.
 
 ## The three-hand game: what was tried and not adopted
 
@@ -2912,8 +2918,11 @@ day. The others are these:
   larger runs outside the repository. That is measured and not proven. While a short what-if was an
   expert step, a longer one could come up on an expert puzzle and was above its rating. Both are
   master steps now. On a master puzzle a right hand more can still make the shortest what-if longer,
-  and then the hint is a `what-if-long`, which the puzzle itself does not need. No line has more
-  than 17 such games in 10,000.
+  and then the hint is a `what-if-long`, which a puzzle of the generator never needs itself. No line
+  has more than 17 such games in 10,000. A rated puzzle from elsewhere can need long what-ifs
+  itself, and then the chain of a hint can even be longer than `long_chain`. In a run outside the
+  repository, on minimal puzzles of 6x6 that need a what-if of nearly that length, a few right
+  entries led to such a hint on fewer than two boards of a thousand.
 - **One board without a hint is known.** One game of 10,000, on a master puzzle of 9x9 with many
   signs and with entries on 5 % of the turns, came to a board on which the solver finds nothing: no
   technique applies, and no what-if of any length ends in a contradiction. That was after many hints

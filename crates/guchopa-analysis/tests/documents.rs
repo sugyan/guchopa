@@ -1767,6 +1767,11 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let sentence = "One game of 10,000, on a master puzzle of 9x9 with many signs and with entries \
                     on 5 % of the turns, came to a board on which the solver finds nothing";
     check_told(text, sentence);
+    check_told(
+        &record.written[0],
+        "**With two hands, no board without a hint is known on a puzzle with a rating.** With \
+         three hands [there is one]",
+    );
 
     // The rare steps of the easy tier.
     let rungs = Table::find(tables, &["Not easy"]);
