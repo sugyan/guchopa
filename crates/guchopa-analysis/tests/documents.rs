@@ -933,6 +933,14 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     others.extend(of_two_hands);
     assert!(check_numbers(&record.written[1], &[three], &others) > 150);
     check_numbers(&record.shared, &[two, three], &[]);
+}
+
+/// The READMEs of the solver and of the generator quote tables of the record,
+/// and each number is looked up there as one of its text is.
+#[test]
+fn the_numbers_in_the_readmes_are_in_the_tables_of_the_record() {
+    let record = record();
+    let [two, three] = record.generated.each_ref().map(String::as_str);
 
     // The README of the generator quotes the tables on comfort, where the
     // others are differences of two means, and those on the yield.
@@ -949,7 +957,7 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     let two_hands = between(&readme, "\n## Logic solver\n", "\n### What-if\n");
     assert!(check_numbers(two_hands, &[two], &[]) > 15);
     let three_hands = between(&readme, "\n### Three hands\n", "\n#### ");
-    let others = ["104712", "1308", "494718"];
+    let others = ["104712", "494718"];
     assert!(check_numbers(three_hands, &[three], &others) > 20);
 }
 
