@@ -6,8 +6,8 @@ hardest one it needs. If you do not know the rules yet, start with [How to play]
 
 Each game has techniques of its own, and you can read the part about one without the other:
 
-- [two hands](#two-hands-how-to-read-this-part), with fourteen techniques;
-- [three hands](#three-hands-how-to-read-this-part), with twelve.
+- [two hands](#two-hands-how-to-read-this-part), with fifteen techniques;
+- [three hands](#three-hands-how-to-read-this-part), with thirteen.
 
 ## Two hands: how to read this part
 
@@ -25,9 +25,12 @@ Each game has techniques of its own, and you can read the part about one without
 Every example is a board with a step below it. It is the first step that the solver, the program
 behind the hints, takes there. Most of these boards are almost empty, so that nothing distracts from
 the cells that matter; they are not whole puzzles. The name in brackets behind each title is the one
-that the command-line tool prints. A hint, from the tool or in the app, needs a puzzle with exactly
-one solution. Of these boards only the two under [expert and master](#two-hands-expert-and-master)
-are such puzzles, so the tool gives a hint for them and refuses the others.
+that the command-line tool prints.
+
+A hint, from the tool or in the app, needs a puzzle with exactly one solution. Of these boards only
+those under [expert](#two-hands-expert) and [master](#two-hands-master) are such puzzles, so the
+tool gives a hint for them and refuses the others. When a clue on one of them plays no part in the
+step, the puzzle would have more than one solution without it.
 
 The solver always takes the first technique of this list that works anywhere on the board. You can
 use them in any order.
@@ -288,12 +291,13 @@ This is counting `x` pairs with more kinds of groups. A *group* is a set of empt
 at least one paper. There are three kinds:
 
 - two empty cells joined by an `x`: one of them is a paper;
-- two empty cells next to a rock: if both were rocks, there would be three in a row;
+- two empty cells that would make three rocks in a row together with a rock: the rock stands before
+  them, behind them or between them;
 - three empty cells in a row: they cannot all be rocks.
 
-Find groups that share no cell. When the papers on the board and the groups together make as many
-papers as the row may hold, every group holds exactly one, and no paper is left for the other
-empty cells. They are rocks.
+Find groups that share no cell. Any such groups will do. When the papers on the board and the groups
+together make as many papers as the row may hold, every group holds exactly one, and no paper is
+left for the other empty cells. They are rocks.
 
 ```text
 +-----------------+
@@ -320,6 +324,34 @@ Row 1 may hold four papers and has two, in columns 1 and 7. The rock in column 4
 cells on each side. Columns 2 and 3 are not both rocks, or columns 2 to 4 would be three in a row.
 So there is a paper in them. In the same way there is one in columns 5 and 6. That makes four. The
 cell in column 8 is a rock.
+
+In the next example, the rock of a group stands between its two cells.
+
+```text
++-----------------+
+| .x. . P . R . P |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
++-----------------+
+group-count: r1c3=R
+```
+
+Row 1 may hold four papers and has two, in columns 4 and 8. The `x` pair in columns 1 and 2 holds
+one. The rock in column 6 has an empty cell on each side. Columns 5 and 7 are not both rocks, or
+columns 5 to 7 would be three in a row. So there is a paper in them. That makes four. The cell in
+column 3 is a rock.
 
 You need this one on boards of 8x8 and larger. On smaller boards *last one* finds the same cells.
 
@@ -382,51 +414,180 @@ The pair in columns 1 and 2 of row 1 is either rock or paper.
 
 Column 5 is a rock both times.
 
-## Two hands: expert and master
+## Two hands: expert
 
-### 13. What if? (`what-if-short`) and 14. What if? Long chain (`what-if-long`)
+### 13. Rectangle (`rectangle`)
 
-Now none of the twelve techniques above gets you any further. So you ask: what if this cell were a
+Now none of the twelve techniques above works anywhere on the board. Each of them stays within a
+single row or column. So you look at two rows together, or at two columns.
+
+Take two empty cells of a row, and the two cells in the same columns of another row. If these are
+empty as well, the four are the corners of a rectangle. Neither the two cells nor the two rows have
+to be neighbours. Go around the rectangle from corner to corner. Along each side the hand either
+stays the same or changes to the other one. After four sides you are back in the cell where you
+started, with the hand that you started with. So the hand has changed an even number of times.
+
+**When you know for three of the sides whether their two cells are equal or different, you know it
+for the fourth.** Count the sides that say "different". If there are none or two, the cells of the
+fourth side are equal. If there is one, or if there are three, they are different.
+
+You suppose nothing for this. You still do not know which hand any of the four cells holds. You
+know how two of them belong together, and that is true of the board as it is. It is like a sign
+that nobody printed.
+
+Now go through the ways to complete the row of the fourth side, as in
+[all completions](#12-all-completions-line-enumeration), and leave out every way in which its two
+cells do not fit what you have found. A cell that is the same in all the ways that are left is
+certain.
+
+```text
++---------+
+| . . . R |
+| = =     |
+| .=. . . |
+|         |
+| . . . . |
+|         |
+| . . . . |
++---------+
+rectangle: r1c1=P r1c2=P r1c3=R
+```
+
+Row 1 can be completed in three ways, `R P P R`, `P R P R` and `P P R R`, and none of its empty
+cells is the same in all three. Now look at the four cells in rows 1 and 2 of columns 1 and 2. They
+are all empty. Start in row 1, column 1, and go around:
+
+- down column 1, across an `=`: the same hand;
+- along row 2, across an `=`: the same hand;
+- up column 2, across an `=`: the same hand.
+
+No side says "different", so the cells in columns 1 and 2 of row 1 are equal as well. Only
+`P P R R` has two equal hands there. It fills the whole row.
+
+**How you know a side.** There are four ways to see that two empty cells of a row are equal or
+different. The solver tries them in this order.
+
+1. **A sign between them.** `=` says equal, and `x` says different.
+2. **An empty `=` pair and the cell next to it.** The two cells of the pair hold the same hand. If
+   the cell next to the pair held it too, there would be three in a row. So this cell is different
+   from each cell of the pair.
+3. **One rock and one paper left.** The two are the last empty cells of their row, and the row still
+   needs one rock and one paper. So they are different. Empty cells that an `x` joins are left out
+   of this count, as in [counting x pairs](#7-counting-x-pairs-cross-pair-count): such a pair takes
+   one rock and one paper whatever happens.
+4. **All completions.** Their row can be completed in at most three ways, and the two cells are
+   equal in every one of them, or different in every one of them.
+
+The next example has the first three of these. It fills cells of a column, so the fourth side of the
+rectangle lies in that column.
+
+```text
++---------+
+| . . . R |
+|         |
+| R . . . |
+|   =     |
+| . . .x. |
+|         |
+| .=. . . |
++---------+
+rectangle: r1c1=R r3c1=P r4c1=P
+```
+
+Column 1 has a rock in row 2. It can be completed in three ways, from the top: `R R P P`, `P R R P`
+and `P R P R`. Look at the cells in rows 3 and 4 of columns 1 and 2, and go around from row 3,
+column 1:
+
+- **Along row 3: different.** The `x` joins columns 3 and 4 of this row, and these two take one rock
+  and one paper. Columns 1 and 2 are the only other empty cells, and they get the other rock and the
+  other paper.
+- **Down column 2: different.** The `=` joins rows 2 and 3 of this column, and the cell in row 4 is
+  the one next to this pair.
+- **Back along row 4: equal.** An `=` joins columns 1 and 2.
+
+Two sides say "different", so the cells in rows 3 and 4 of column 1 are equal. Only `R R P P` has
+two equal hands there.
+
+The last example has a side that you know from all completions, and two ways are left at the end.
+
+```text
++---------+
+| . . P . |
+| x =     |
+| . . .=. |
+|         |
+| . . . R |
+|         |
+| . . . . |
++---------+
+rectangle: r1c4=R
+```
+
+Row 1 has a paper in column 3. It can be completed in three ways: `R R P P`, `R P P R` and
+`P R P R`. Look at the cells in rows 1 and 2 of columns 1 and 2, and go around from row 1, column 1:
+
+- **Down column 1: different.** There is an `x`.
+- **Along row 2: equal.** The `=` joins columns 3 and 4 of this row. If they are papers, columns 1
+  and 2 are rocks, and if they are rocks, columns 1 and 2 are papers. So the row can only be
+  `R R P P` or `P P R R`. You do not know which, but columns 1 and 2 are equal both times.
+- **Up column 2: equal.** There is an `=`.
+
+One side says "different", so the cells in columns 1 and 2 of row 1 are different. That leaves out
+`R R P P`. In both of the other ways, `R P P R` and `P R P R`, column 4 is a rock. You do not know
+yet which of columns 1 and 2 is the paper.
+
+The solver goes through the rows from the top and then through the columns from the left, and it
+takes the first rectangle that settles a cell. It never goes around more than four cells, and it
+never uses a list of more than three ways, neither for a side nor for the row that it fills.
+
+On a board of 8x8 or larger you may still find a single row that gives something away here: it has
+more than three completions, and all of them agree on a cell. Nobody asks you to list that many. If
+you do it all the same, you need no rectangle at this point.
+
+## Two hands: master
+
+### 14. What if? (`what-if-short`) and 15. What if? Long chain (`what-if-long`)
+
+Now none of the thirteen techniques above gets you any further. So you ask: what if this cell were a
 paper? You follow what that forces, step by step, until something breaks. Then the cell is not a
 paper. It is a rock. This is no guess. You do not hope that you were right; you prove that you
 would be wrong.
 
-On a board of 8x8 or larger you may still find a row that gives something away here: it has more
-than three completions, and all of them agree on a cell. Nobody asks you to list that many. If you
-do it all the same, you need no "what if?" at this point.
+Here too, a long list of completions can still give something away on a board of 8x8 or larger. If
+you write it down all the same, you need no "what if?" at this point.
 
 ```text
 +---------+
-| . . . . |
+| . . P . |
 |         |
-| . .=. . |
-|   =     |
+| R . . . |
+|   x     |
 | . .=. . |
 |         |
-| . . R . |
+| .=. . . |
 +---------+
-what-if-short: r1c2=R (chain of 3)
+what-if-short: r3c1=P (chain of 3)
 ```
 
-Suppose the cell in row 1, column 2 is a **paper**.
+Suppose the cell in row 3, column 1 is a **rock**.
 
-- **Round 1.** An `=` joins rows 2 and 3 of column 2. Next to this pair is now a paper. The pair
-  cannot be paper as well, so both cells are rocks (*blocked = pair*).
-- **Round 2.** In row 2, an `=` joins columns 2 and 3. Column 2 is a rock now, so column 3 is one
-  as well (*sign*). In row 3 there is another `=` between the same columns, and it does the same
-  (*sign*).
-- **The end.** Column 3 has rocks in rows 2 and 3 now, and there is one in row 4. That is three in
-  a row, which cannot be. (Other chains end with too many of one hand in a row, or with a sign that
-  does not hold.)
+- **Round 1.** An `=` joins columns 2 and 3 of row 3. Next to this pair is now a rock. The pair
+  cannot be rock as well, so both cells are papers (*blocked = pair*).
+- **Round 2.** In column 3, the cell in row 2 is between two papers now, so it is a rock
+  (*sandwich*). In column 2, an `x` joins rows 2 and 3. The cell in row 3 is a paper now, so the one
+  in row 2 is a rock (*sign*).
+- **The end.** Row 2 has rocks in columns 2 and 3 now, and there is one in column 1. That is three
+  in a row, which cannot be. (Other chains end with too many of one hand in a row, or with a sign
+  that does not hold.)
 
-So the cell in row 1, column 2 is not a paper. It is a rock. In short:
+So the cell in row 3, column 1 is not a rock. It is a paper. In short:
 
 ```text
-suppose r1c2=P
-round 1, equal-pair-capped: r2c2=R r3c2=R
-round 2, sign: r2c3=R
-round 2, sign: r3c3=R
-contradiction: rock three times in a row in column 3, from row 2 to row 4
+suppose r3c1=R
+round 1, equal-pair-capped: r3c2=P r3c3=P
+round 2, sandwich: r2c3=R
+round 2, sign: r2c2=R
+contradiction: rock three times in a row in row 2, from column 1 to column 3
 ```
 
 **Rounds.** In every round you look at the board as the round before left it, and you fill in
@@ -439,57 +600,66 @@ once. So this chain fills four cells and has three deductions. Only what the con
 is counted. If a cell can be reached in two ways, the way that gives more of the needed cells
 counts, once.
 
-- Up to **four** deductions make a *what if?*, which is an expert step.
-- **Five to twelve** make a *what if? with a long chain*, which is a master step.
+- Up to **four** deductions make a *what if?*.
+- **Five to twelve** make a *what if? with a long chain*.
+
+Both are master steps. The difference is still good to know. Every puzzle that the game makes has a
+way through it on which you need short chains only, and three of them at most. A long chain can come
+up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
 
 The solver looks at both hands in every empty cell and takes the shortest chain of the whole
-board. Inside a chain it uses the techniques 1 to 9 only. It never supposes a second thing inside
-the first, and it uses none of the hard techniques there.
+board. Inside a chain it uses the techniques 1 to 9 only, so neither the hard ones nor the
+rectangle. It never supposes a second thing inside the first.
 
 Here is a longer one. It ends in yet another way: one cell would have to be two hands at once.
 
 ```text
 +---------+
-| .x. . . |
-|   =     |
-| . .x. . |
-|       = |
-| P . . . |
+| R . . . |
 |         |
+| . .x. . |
+|         |
+| P . . . |
+|   =   = |
 | . . .x. |
 +---------+
-what-if-long: r2c1=R (chain of 5)
+what-if-long: r1c2=P (chain of 6)
 ```
 
-Suppose the cell in row 2, column 1 is a **paper**.
+Suppose the cell in row 1, column 2 is a **rock**.
 
-- **Round 1.** Rows 2 and 3 of column 1 are now a pair of papers. The cells above and below it, in
-  rows 1 and 4, are rocks (*pair*).
-- **Round 2.** In row 1, the `x` joins columns 1 and 2, so column 2 is a paper (*sign*). In row 4,
-  the `x` joins columns 3 and 4: one of them is a rock. With the rock in column 1 the row has its
-  two rocks, so column 2 is a paper (*counting x pairs*).
-- **Round 3.** Look at row 2, column 2. The `=` above it joins it with row 1, where a paper is, so
-  it has to be a paper (*sign*). But column 2 already has two papers, in rows 1 and 4, so it has
-  to be a rock (*full count*). It cannot be both.
+- **Round 1.** Row 1 has its two rocks now, so the cells in columns 3 and 4 are papers (*full
+  count*). Column 2 has one rock now and needs just one more. It cannot be in row 3 or in row 4,
+  because the `=` joins these two and only one of them would be a rock. So it is in row 2
+  (*last one*).
+- **Round 2.** In row 2, the `x` joins columns 2 and 3. Column 2 is a rock now, so column 3 is a
+  paper (*sign*). Column 4 has a paper in row 1 now, and room for only one more. The `=` joins rows
+  3 and 4 of this column, so both are rocks (*no room for an = pair*). The chain needs only the one
+  in row 4.
+- **Round 3.** Look at row 4, column 3. The `x` joins it with column 4, where a rock is now, so it
+  has to be a paper (*sign*). But column 3 has its two papers now, in rows 1 and 2, so it has to be
+  a rock (*full count*). It cannot be both.
 
-So the cell in row 2, column 1 is a rock. The chain has five deductions, one in the first round
-and two in each of the others:
+So the cell in row 1, column 2 is a paper. The chain has six deductions, two in every round:
 
 ```text
-suppose r2c1=P
-round 1, pair: r1c1=R r4c1=R
-round 2, sign: r1c2=P
-round 2, cross-pair-count: r4c2=P
-round 3, sign: r2c2=P
-round 3, quota-full: r2c2=R
-contradiction: r2c2=R and r2c2=P at once
+suppose r1c2=R
+round 1, quota-full: r1c3=P r1c4=P
+round 1, last-one: r2c2=R
+round 2, sign: r2c3=P
+round 2, equal-pair-quota: r4c4=R
+round 3, sign: r4c3=P
+round 3, quota-full: r4c3=R
+contradiction: r4c3=R and r4c3=P at once
 ```
 
-A hint of the game can show a longer chain than the difficulty lets you expect: one of more than
-four deductions in an expert puzzle, or one of more than twelve in a master puzzle. The difficulty
-belongs to the way that the solver takes. When you have filled in cells in another order, even the
-shortest chain of your board can now and then be longer. The puzzle is still solvable from where you
-are, and the hint shows the shortest chain that there is.
+**Can a hint be harder than the puzzle?** The difficulty of a puzzle belongs to the way that the
+solver takes. If you follow the hints from the start, you go this way, and no hint is harder than
+the difficulty. When you fill in cells of your own in another order, you can come to a board that is
+not on this way. In a puzzle from easy to expert, no hint that is harder than the difficulty is
+known there either. In a master puzzle, a hint can then be a *what if? with a long chain*, although
+the way of the solver has short ones only. That is rare. It is still the shortest chain on your
+board.
 
 ## Three hands: how to read this part
 
@@ -511,9 +681,12 @@ are, and the hint shows the shortest chain that there is.
 Below every board stands the step that the solver, the program behind the hints, takes first there.
 Where two steps stand below it, the solver takes one after the other. Most of these boards are
 almost empty, so that nothing distracts from the cells that matter; they are not whole puzzles. The
-name in brackets behind each title is the one that the command-line tool prints. A hint, from the
-tool or in the app, needs a puzzle with exactly one solution. Of these boards only the three in the
-last section are such puzzles, so the tool gives a hint for them and refuses the others.
+name in brackets behind each title is the one that the command-line tool prints.
+
+A hint, from the tool or in the app, needs a puzzle with exactly one solution. Of these boards only
+the three under [master](#three-hands-master) are such puzzles, so the tool gives a hint for them
+and refuses the others. When a clue on one of them plays no part in the step, the puzzle would have
+more than one solution without it.
 
 The solver always takes the first technique of this list that works anywhere on the board. You can
 use them in any order.
@@ -577,13 +750,14 @@ r5c1!=R: look along two signs
 
 How far you have to look makes the difference between the difficulties. For the easy techniques, a
 full count and three in a row are enough. For the medium ones you also look through one sign, and
-the two kinds of pairs belong there. For the hard ones you look along as many signs as it takes. A
-note counts for all of them, because there is nothing to look for: you have written it down.
+the two kinds of pairs belong there. For the hard ones and the expert one you look along as many
+signs as it takes. A note counts for all of them, because there is nothing to look for: you have
+written it down.
 
 ## Three hands: easy
 
-Every step fills a cell. In an easy puzzle it needs only what stands on the board. In a hard or an
-expert one these techniques also use what you have written down.
+Every step fills a cell. In an easy puzzle it needs only what stands on the board. In a hard, an
+expert or a master one these techniques also use what you have written down.
 
 ### 1. Sign (`sign`)
 
@@ -1022,20 +1196,108 @@ paper and room for only one more.
 No cell is the same both times. But the cell in column 1 is never a paper, the one in column 5 is
 never a rock, and the one in column 6 is never scissors.
 
-## Three hands: expert and master
+## Three hands: expert
 
-### 11. What if? (`what-if-short`) and 12. What if? Long chain (`what-if-long`)
+### 11. Fitting a whole line from a longer list (`long-line-fit`)
 
-Now none of the ten techniques above gets you any further. So you ask: what if this cell were a
+This is [fitting a whole line](#10-fitting-a-whole-line-line-fit) again, and it only asks for more
+patience. None of the ten techniques above works anywhere on the board. But some row can be
+completed in four, five or six ways. Write them all down, as before. A cell that is the same in
+every one of them is certain. A hand that a cell has in none of them is out there.
+
+```text
+hands=3
++-------------+
+| .<. .=. . . |
+|             |
+| . . R . . . |
+|             |
+| . . . . . . |
+|             |
+| . . R . . . |
+|             |
+| . . . . . . |
+|             |
+| . . . . . . |
++-------------+
+long-line-fit: r1c1!=P r1c2!=S
+```
+
+The `=` in row 1 joins the cells in columns 3 and 4. They are not rocks, because column 3 has its
+two rocks. The `<` says that the cell in column 2 wins against the one in column 1.
+
+- If the pair is scissors, the row still needs two rocks and two papers. So the cells in columns 1
+  and 2 are rock and paper. The other rock and the other paper are left for columns 5 and 6, and
+  they can go either way: `R P S S R P` and `R P S S P R`.
+- If the pair is paper, the row still needs two rocks and two scissors. So the cells in columns 1
+  and 2 are scissors and rock. The other rock and the other scissors are left for columns 5 and 6,
+  and they can go either way: `S R P P R S` and `S R P P S R`.
+
+These are four ways, and no cell is the same in all of them. But the cell in column 1 is never a
+paper, and the one in column 2 is never scissors.
+
+The next list is longer. It has five ways, and it fills two cells:
+
+```text
+hands=3
++-------------------+
+| . . . R R .>. .=. |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . . |
++-------------------+
+long-line-fit: r1c8=S r1c9=S
+```
+
+Row 1 has two rocks. It still needs one rock, three papers and three scissors. The `=` joins the
+cells in columns 8 and 9. They are not rocks, because the row has room for only one more. The `>`
+says that the cell in column 6 wins against the one in column 7. It is not a rock, or there would be
+three in a row, from column 4 to column 6. So the two are either paper and rock, or scissors and
+paper.
+
+- **The cells in columns 8 and 9 are papers.** This does not work out. With paper and rock in
+  columns 6 and 7, all three scissors would go to columns 1 to 3, and that is three in a row. With
+  scissors and paper in columns 6 and 7, there would be three papers in a row, from column 7 to
+  column 9.
+- **The cells in columns 8 and 9 are scissors.** Now there are five ways.
+  - With paper and rock in columns 6 and 7, two papers and the third scissors are left for columns 1
+    to 3. They can go in any order: `P P S R R P R S S`, `P S P R R P R S S` and
+    `S P P R R P R S S`.
+  - With scissors and paper in columns 6 and 7, a rock and two papers are left for columns 1 to 3.
+    The rock cannot go to column 3, next to the other two: `R P P R R S P S S` and
+    `P R P R R S P S S`.
+
+The cells in columns 8 and 9 are scissors in all five of them.
+
+Six ways are the limit. The solver leaves a row with more of them alone.
+
+## Three hands: master
+
+### 12. What if? (`what-if-short`) and 13. What if? Long chain (`what-if-long`)
+
+Now none of the eleven techniques above gets you any further. So you ask: what if this cell were a
 rock? You follow what that forces, step by step, until something breaks. Then the cell is not a
 rock. This is no guess. You do not hope that you were right; you prove that you would be wrong.
 
 A "what if?" never fills a cell. It rules out one hand in one cell. You write that down, and often
 it is just what an easier technique was waiting for.
 
-Above all on a board of 9x9, you may still find a row that gives something away here: there are more
-than three ways to complete it, and all of them agree on something. Nobody asks you to list that
-many. If you do it all the same, you need no "what if?" at this point.
+On a board of 9x9 you may still find a row that gives something away here: there are more than six
+ways to complete it, and all of them agree on something. Nobody asks you to list that many. If you
+do it all the same, you need no "what if?" at this point.
 
 ```text
 hands=3
@@ -1138,8 +1400,12 @@ contradiction needs is counted. When a chain ends in a cell without a hand, or i
 places, you still have to see that, and it counts as one more deduction. So the chain above has a
 length of three: two deductions that fill a cell, and the end.
 
-- A length of up to **four** makes a *what if?*, which is an expert step.
-- A length of **five to twelve** makes a *what if? with a long chain*, which is a master step.
+- A length of up to **four** makes a *what if?*.
+- A length of **five to twelve** makes a *what if? with a long chain*.
+
+Both are master steps. The difference is still good to know. Every puzzle that the game makes has a
+way through it on which you need short chains only, and three of them at most. A long chain can come
+up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
 
 The solver tries every hand that an empty cell can still hold, in every empty cell, and takes the
 shortest chain of the whole board.
@@ -1190,7 +1456,11 @@ round 4, sign: r1c4=P
 contradiction: paper 3 times in row 1, more than the quota allows
 ```
 
-No puzzle with three hands is made that needs a long chain. But a hint can show one all the same.
-The difficulty of a puzzle belongs to the way that the solver takes. When you have filled in cells
-in another order, even the shortest chain of your board can now and then be longer than four. The
-puzzle is still solvable from where you are, and the hint shows the shortest chain that there is.
+**Can a hint be harder than the puzzle?** The difficulty of a puzzle belongs to the way that the
+solver takes. If you follow the hints from the start and write down what they rule out, you go this
+way, and no hint is harder than the difficulty. When you fill in cells of your own in another order,
+you can come to a board that is not on this way. In a puzzle from easy to expert, no hint that is
+harder than the difficulty is known there either. In a master puzzle, a hint can then be a *what if?
+with a long chain*, although the way of the solver has short ones only. That is rare. It is still
+the shortest chain on your board. And one single board is known, in a master puzzle of 9x9, on which
+the solver finds no step at all. There is no hint for it.
