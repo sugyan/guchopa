@@ -491,8 +491,9 @@ With three hands:
 The app starts with easy puzzles until you choose something else. You can also ask for any
 difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
 when it is there. Now and then it is one that the table does not have for its board and its clues.
-On the largest boards with signs it is a master puzzle more often than not: at 10x10 and 12x12 with
-two hands, and at 9x9 with three. When you want an easy or a medium puzzle that is
+On some boards it is a master puzzle more often than not. With mixed clues that is so at 10x10 and
+12x12 with two hands, and at 9x9 with three. With mostly signs it is so from 8x8 on with two hands,
+and at both 6x6 and 9x9 with three. When you want an easy or a medium puzzle that is
 [comfortable](#what-comfortable-means), ask for it by its difficulty.
 
 A board of 12x12 is wider than most phones. The app then shows a part of it, and you swipe sideways

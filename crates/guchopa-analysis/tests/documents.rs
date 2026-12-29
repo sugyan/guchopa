@@ -1136,16 +1136,26 @@ fn the_reasons_for_the_missing_puzzles_are_in_the_record() {
     assert_eq!(sum(&three, &harder, &line), 0);
     assert!(sum(&three, &["easy"], &line) > 2_000);
 
-    // A request without a difficulty has the cap master on these boards.
+    // A request without a difficulty has the cap master, on every board that
+    // can have a master puzzle. The page names all boards where most of these
+    // attempts reach it.
     check_told(
         &page,
-        "On the largest boards with signs it is a master puzzle more often than not: at 10x10 and \
-         12x12 with two hands, and at 9x9 with three.",
+        "On some boards it is a master puzzle more often than not. With mixed clues that is so at \
+         10x10 and 12x12 with two hands, and at 9x9 with three. With mostly signs it is so from \
+         8x8 on with two hands, and at both 6x6 and 9x9 with three.",
     );
-    for (table, size) in [(&two, "10x10"), (&two, "12x12"), (&three, "9x9")] {
-        for style in ["mixed", "sign-heavy"] {
-            assert!(share(table, &[size, style, "master"]) > 50.0, "{size}");
-        }
+    for (table, style, named) in [
+        (&two, "mixed", &["10x10", "12x12"][..]),
+        (&three, "mixed", &["9x9"]),
+        (&two, "sign-heavy", &["8x8", "10x10", "12x12"]),
+        (&three, "sign-heavy", &["6x6", "9x9"]),
+        (&two, "classic", &[]),
+        (&three, "classic", &[]),
+    ] {
+        let mut sizes = table.column("Size", &[style, "master"]);
+        sizes.retain(|size| share(table, &[*size, style, "master"]) > 50.0);
+        assert_eq!(sizes, named, "{style}");
     }
 }
 
