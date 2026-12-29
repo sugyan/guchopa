@@ -2295,9 +2295,11 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
 }
 
 /// The tables of the decisions name the files in which each one is set, and
-/// often what to look for there. That the decision is made there and not in
-/// another file, a reader of the code has to see; that nothing has moved away
-/// can be checked here.
+/// often what to look for there. What can be checked here is little: that
+/// each of these files is there, and that each name of the row still stands
+/// in one of them, be it in a comment or where it is used. In which of the
+/// files a name is defined, and whether the decision is made there, a reader
+/// of the code has to see.
 #[test]
 fn the_places_that_the_decisions_name_are_there() {
     let entries = fs::read_dir(root().join("crates")).expect("the directory is there");

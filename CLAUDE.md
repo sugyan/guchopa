@@ -731,18 +731,21 @@ from the report, and a new claim needs one of the two.
 out of the Markdown files and compares them with the solver and the generator. It solves every board
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
 against the solver and what a step concludes against the solutions of its board, asks that no clue
-of an example is spare, and holds the worked examples to the seeds that the page names. A few
-passages of the two pages have a test of their own: in how many ways the row of a rectangle can be
-completed without it, below each of its boards, and that from 6x6 on these are usually more than
-three; that three techniques of the two-hand game count the hands of their row alone; and what
-`rules.md` calls comfortable. It refuses the record when the tables of a game were made with another
-`GENERATOR_VERSION` or another ladder. Of the text on a game it takes every percentage, every number
-with a decimal point and every whole number from 100 on, and asks that it stands somewhere in the
-tables of that game; it does not know in which cell, and a wrong percentage is often in there as
-well. The smaller counts that were measured are looked up in their cells, each with its sentence, so
-such a sentence needs an entry in the test. Of the two tables of decisions it asks that every file
-in the column *Set in* is there and has in it what the cell names; it cannot tell whether the
-decision is made there. It also follows every relative link of the documents and the READMEs.
+of an example is spare, and holds the worked examples to the seeds that the page names. Every way
+that the reason of a step lists has to stand in the text of its section. Some more passages of the
+two pages have a test of their own, among them these: in how many ways the row of a rectangle can be
+completed without it, below each of its boards, that from 6x6 on these are usually more than three,
+and what the limit of three ways is a limit of; that three techniques of the two-hand game count the
+hands of their row alone; and what `rules.md` calls comfortable. It refuses the record when the
+tables of a game were made with another `GENERATOR_VERSION` or another ladder. Of the text on a game
+it takes every percentage, every number with a decimal point and every whole number from 100 on, and
+asks that it stands somewhere in the tables of that game; it does not know in which cell, and a
+wrong percentage is often in there as well. The smaller counts that were measured are looked up in
+their cells, each with its sentence, so such a sentence needs an entry in the test. Of the two
+tables of decisions it asks that every file in the column *Set in* is there, and that each name in
+that column or in the column *Decision* stands in one of the files of its row, be it in a comment or
+where it is used; it cannot tell in which of them a name is defined, nor whether the decision is
+made there. It also follows every relative link of the documents and the READMEs.
 
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
@@ -759,11 +762,11 @@ often a later pass of the removal takes a clue, what a style leaves of the clues
 that of the module the ratings that a list lacks, and *Time*. Not all of them are in the tables: the
 times of the module, for one, were measured with Node.js.
 
-Apart from the passages named above, what the prose says about a board is not read by any test, and
-no test here holds the names of the techniques to those that the player shows. No test notices
-tables that were made with an older engine of the same version and with the same ladder either. So a
-change that raises `GENERATOR_VERSION`, or one to the engine before that version is published, also
-makes the tables of the record anew, and the text around them has to be read again.
+Most of what the prose says about a board is not read by any test, and no test here holds the names
+of the techniques to those that the player shows. No test notices tables that were made with an
+older engine of the same version and with the same ladder either. So a change that raises
+`GENERATOR_VERSION`, or one to the engine before that version is published, also makes the tables of
+the record anew, and the text around them has to be read again.
 
 ### Demo page (`packages/web`)
 
@@ -910,14 +913,17 @@ the command.
    player and ask whether a hint is of a higher tier than the rating. An entry can take a technique
    its premise and leave the cell to a harder one, so their ignored tests, which play many more
    games, matter here. What they show decides what the documentation of `LogicSolver::hint` and
-   every document may say. A technique that can rule a hand out also gets a board with notes in
-   `three/hints.txt`.
-6. **The generator.** When a seed gives another puzzle, raise `GENERATOR_VERSION` and replace the
-   texts of `tests/golden.rs`. These few seeds do not show every such change, so compare a few
-   thousand of every request with the tool from before it. Look at what each cap asks of the solver
-   in `reduce.rs` (comfort, `MAX_WHAT_IF_STEPS`, the longest chain). Then measure both parts of the
-   rule with `report yield --times` for both games, and decide on every line of `capability.rs` on
-   which the rule and the table disagree.
+   every document may say. A new technique that can rule a hand out also gets a board with notes in
+   `three/hints.txt`, as `long-line-fit` has.
+6. **The generator.** Look at what each cap asks of the solver in `reduce.rs` (comfort,
+   `MAX_WHAT_IF_STEPS`, the longest chain). Then measure both parts of the rule with
+   `report yield --times` for both games, and decide on every line of `capability.rs` on which the
+   rule and the table disagree. The table comes before the pinned puzzles, because they depend on
+   it: `tests/golden.rs` has a puzzle for everything that is offered with three hands, and a
+   three-hand puzzle without a difficulty is made under the last difficulty of its line. When a seed
+   gives another puzzle, raise `GENERATOR_VERSION` and replace the texts of `tests/golden.rs`. These
+   few seeds do not show every such change, so compare a few thousand of every request with the tool
+   from before it.
 7. **The tool.** `src/explain/` needs the words for a new reason and, with three hands, the reader
    in `src/explain/reader/` what they claim. The help of `--difficulty` in `src/main.rs` says what a
    tier means, and the tests in `src/main.rs` and `tests/cli.rs` have the list of what is offered.
@@ -925,8 +931,9 @@ the command.
    asks for them; then write the contract file anew, build the module and run its tests.
 9. **The analysis.** Its texts name techniques, limits and caps, so read what `report --quick`
    prints for both games. A new limit joins `src/limits.rs` and the text of `src/report/ladder.rs`,
-   and what `reduce.rs` asks of a puzzle is asked a second time in `src/making.rs`. The entries of
-   `tests/program.rs` follow the output: how many tables a part has and how many lines, and which
+   and what `reduce.rs` asks of a puzzle is asked a second time in `src/making.rs`. `src/games.rs`
+   says which hint is harder than its puzzle: one of a higher tier, or a `what-if-long`. The entries
+   of `tests/program.rs` follow the output: how many tables a part has and how many lines, and which
    difficulties have a what-if to describe. The README of the crate says what every part shows and
    how long a report takes.
 10. **The record.** Make the tables of both games anew, also when only one has changed, because both
@@ -940,8 +947,9 @@ the command.
     - `docs/techniques.md`: every technique in a section with an example.
     - `docs/rules.md`: what the difficulties mean, the table of what is offered with the reasons for
       what is not, and the version. Measured counts of both pages have their entries in
-      `tests/documents.rs` too, but not those of *What comfortable means*, which are checked by
-      hand; a test holds only what the word means there.
+      `tests/documents.rs` too, but not the shares of the random orders under *What comfortable
+      means*, which are checked by hand; tests hold what the word means there, the sentence on
+      puzzles of an open difficulty and the exception.
     - The top README: the sizes and the difficulties of each game, and what only a master puzzle
       asks for.
     - The README of the solver: the definition of every technique and of every JSON shape.
