@@ -1617,11 +1617,22 @@ tiers were set as this record describes them. Not every request gives another pu
   8x8 on they can differ, because the wider `group-count` lets a clue go that the removal had to
   keep before. In a comparison of the two versions that was so for well under one request in a
   hundred at 8x8, and more often at 10x10 and 12x12. No table here shows it.
-- Expert and master puzzles can be others, and nearly all master puzzles are.
-- Puzzles that are made without a difficulty can be others as well, but many are not. On the small
-  boards the removal seldom meets a bound of a master puzzle or a new technique, and then the same
-  clues go as before. What changes there is the rating. This was seen in a small comparison of the
-  two versions, and no table here shows it either.
+- Expert puzzles can be others, and the larger the board, the more often they are. With two hands
+  the puzzle stayed for most of the seeds at 4x4, for fewer than half of them at 6x6 and for hardly
+  one at 12x12. With three hands nearly all those of 9x9 are others.
+- Nearly all master puzzles are others, at every size that had them before. With three hands they are
+  new.
+- Puzzles that are made without a difficulty stay when the removal meets no bound of a master puzzle
+  and no step that the solver did not know before, because then the same clues go. With two hands
+  nearly all of them stayed at 4x4. At 6x6 about nine in ten did with mixed clues, but only about
+  six in ten with many signs. On larger boards fewer did: with mixed clues about two in three at
+  8x8, and with many signs hardly one at 12x12. Without signs most of them stayed at every size.
+  With three hands [more of them did](#a-request-without-a-difficulty). A puzzle that stays can
+  still have another rating, because a short what-if is a master step now.
+
+What is said here of expert and master puzzles and of those without a difficulty comes from a
+comparison of the two versions as well, on some dozens to some hundreds of seeds for every request.
+No table here shows it either.
 
 ## The two-hand game: what was tried and not adopted
 
