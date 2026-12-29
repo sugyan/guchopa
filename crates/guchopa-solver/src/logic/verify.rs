@@ -28,8 +28,11 @@
 //!
 //! The groups of a `group-count` are the exception to the last point. Any
 //! groups that share no cell and hold the hand at least once each make a
-//! certificate, and the reader accepts them all; that the solver names the
-//! groups of its two walks shows in the comparison with [`first_step`].
+//! certificate, and the reader accepts them all: the two ends of an `x`; two
+//! empty cells that make three cells in a row together with their cap, a cell
+//! with the other hand before them, behind them or between them; and three
+//! empty cells in a row. That the solver names the groups which its definition
+//! asks for shows in the comparison with [`first_step`].
 //! So are the links of a `rectangle`: two cells can be linked in several
 //! ways, and every link that holds is a certificate. Of a rectangle the
 //! reader checks that
@@ -986,13 +989,12 @@ fn conclusions(
             let view = View::read(puzzle, placed, *line)?;
             let rest = other(*hand)?;
             view.counted(*hand, cells)?;
-            // The first position of every group and the number of its
-            // cells, kind by kind.
-            let mut groups: Vec<(usize, usize)> = Vec::new();
+            // The positions of the cells of every group, kind by kind.
+            let mut groups: Vec<Vec<usize>> = Vec::new();
             for &edge in pairs {
                 let slot = view.slot(edge)?;
                 view.open_pair(slot, Sign::Differ)?;
-                groups.push((slot, 2));
+                groups.push(vec![slot, slot + 1]);
             }
             if !groups.is_sorted_by(|a, b| a < b) {
                 return Err("the pairs are not in the order of their positions".to_owned());
@@ -1000,20 +1002,34 @@ fn conclusions(
             let kinds = groups.len();
             for entry in capped {
                 let first = view.position(entry.cells[0])?;
-                if view.position(entry.cells[1])? != first + 1 {
+                let second = view.position(entry.cells[1])?;
+                if second != first + 1 && second != first + 2 {
                     return Err(format!(
-                        "the cell {} of a capped pair is not followed by its neighbour",
-                        at(entry.cells[0])
+                        "the cells {} and {} of a capped pair are not in order with at most one \
+                         cell between them",
+                        at(entry.cells[0]),
+                        at(entry.cells[1])
                     ));
                 }
                 view.is_open(first)?;
-                view.is_open(first + 1)?;
+                view.is_open(second)?;
+                // The two cells and the cap are three in a row: the cap is the
+                // cell before two neighbours or the one behind them, and
+                // between two cells that are no neighbours.
                 let cap = view.position(entry.cap)?;
-                if cap + 1 != first && cap != first + 2 {
-                    return Err(format!("the cap {} is not next to its pair", at(entry.cap)));
+                let in_a_row = if second == first + 1 {
+                    cap + 1 == first || cap == second + 1
+                } else {
+                    cap == first + 1
+                };
+                if !in_a_row {
+                    return Err(format!(
+                        "the cap {} does not make three in a row with its pair",
+                        at(entry.cap)
+                    ));
                 }
                 view.holds(cap, rest)?;
-                groups.push((first, 2));
+                groups.push(vec![first, second]);
             }
             if !groups[kinds..].is_sorted_by(|a, b| a < b) {
                 return Err("the capped pairs are not in the order of their positions".to_owned());
@@ -1031,7 +1047,7 @@ fn conclusions(
                 for pos in first..first + 3 {
                     view.is_open(pos)?;
                 }
-                groups.push((first, 3));
+                groups.push((first..first + 3).collect());
             }
             if !groups[kinds..].is_sorted_by(|a, b| a < b) {
                 return Err("the triples are not in the order of their positions".to_owned());
@@ -1040,14 +1056,14 @@ fn conclusions(
                 return Err("the reason names no capped pair and no triple".to_owned());
             }
             let mut covered = vec![false; view.len()];
-            for &(first, length) in &groups {
-                if let Some(pos) = (first..first + length).find(|&pos| covered[pos]) {
+            for &pos in groups.iter().flatten() {
+                if covered[pos] {
                     return Err(format!(
                         "the cell {} belongs to two of the groups",
                         at(view.cell(pos))
                     ));
                 }
-                covered[first..first + length].fill(true);
+                covered[pos] = true;
             }
             if cells.len() + groups.len() != view.quota() {
                 return Err(format!(

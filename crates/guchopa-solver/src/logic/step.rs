@@ -591,8 +591,9 @@ pub enum Reason {
         cells: Vec<Cell>,
         /// The edges with an `x` and two empty ends, which hold one A each.
         pairs: Vec<Edge>,
-        /// The pairs of empty neighbours next to a placed B. Both of them
-        /// B would make three in a row.
+        /// The pairs of empty cells that make three in a row together with
+        /// a placed B, in the order of their first cells. Both of them B would
+        /// be three B in a row.
         capped: Vec<CappedPair>,
         /// The runs of three empty cells, which cannot all hold B. With
         /// `capped`, the list has at least one entry.
@@ -1019,13 +1020,16 @@ pub struct Blocked {
     pub witness: Witness,
 }
 
-/// Two empty neighbours in a line and the placed cell next to them that
-/// keeps them from both holding its hand, in a [`Reason::GroupCount`].
+/// Two empty cells in a line and the placed cell that makes three in a row
+/// with them, which keeps them from both holding its hand, in a
+/// [`Reason::GroupCount`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CappedPair {
-    /// The two empty cells, in the order of their positions.
+    /// The two empty cells, in the order of their positions: neighbours, or
+    /// the two cells on both sides of the cap.
     pub cells: [Cell; 2],
-    /// The placed cell before or behind the two in the line. It holds B.
+    /// The placed cell before the two in the line, behind them or between them.
+    /// It holds B.
     pub cap: Cell,
 }
 

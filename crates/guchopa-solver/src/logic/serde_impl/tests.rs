@@ -428,6 +428,19 @@ const GROUP_COUNT_CAPPED: &str = concat!(
     r#""triples":[]}}"#,
 );
 
+/// A `group-count` with a capped pair on both sides of its cap: the third row
+/// of a board of eight holds `. . . P . R . P` with `x` between its first two
+/// cells.
+const GROUP_COUNT_AROUND: &str = concat!(
+    r#"{"technique":"group-count","actions":["#,
+    r#"{"kind":"place","cell":{"row":2,"col":2},"hand":0}],"#,
+    r#""reason":{"kind":"group-count","line":{"row":2},"hand":1,"#,
+    r#""cells":[{"row":2,"col":3},{"row":2,"col":7}],"#,
+    r#""pairs":[{"row":2,"col":0,"dir":"right"}],"#,
+    r#""capped":[{"cells":[{"row":2,"col":4},{"row":2,"col":6}],"cap":{"row":2,"col":5}}],"#,
+    r#""triples":[]}}"#,
+);
+
 /// The example of a `group-count` with a triple in the engine contract:
 /// the second row of a board of eight holds `P . . P . . . .` with `x`
 /// between its second and its third cell.
@@ -498,6 +511,26 @@ fn a_count_of_groups() {
         },
     };
     check_text(&capped, GROUP_COUNT_CAPPED);
+
+    let around = Step {
+        technique: Technique::GroupCount,
+        actions: vec![Action::Place {
+            cell: Cell::new(2, 2),
+            hand: R,
+        }],
+        reason: Reason::GroupCount {
+            line: Line::Row(2),
+            hand: P,
+            cells: vec![Cell::new(2, 3), Cell::new(2, 7)],
+            pairs: vec![Edge::new(Cell::new(2, 0), Dir::Right)],
+            capped: vec![CappedPair {
+                cells: [Cell::new(2, 4), Cell::new(2, 6)],
+                cap: Cell::new(2, 5),
+            }],
+            triples: vec![],
+        },
+    };
+    check_text(&around, GROUP_COUNT_AROUND);
 
     let triple = Step {
         technique: Technique::GroupCount,
