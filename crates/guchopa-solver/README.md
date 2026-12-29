@@ -174,21 +174,22 @@ A `last-pair` shows what breaks, like a blocked cell of a `last-one` does: the f
 hands in a row of the line that it tries, of either hand, and without such three the first
 broken sign.
 
-The groups of a `group-count` for the hand A are picked in two walks along the line, each from
-its first cell on. The first walk takes pairs of neighbours. Where a cell and the next one are
-both empty, an `x` between them makes them a pair; without an `x`, a B in the cell before them
-makes them a capped pair, and failing that a B in the cell behind them. The walk goes on behind a
-pair that it took and at the next cell otherwise. The second walk takes every three neighbouring
-empty cells of which none is in a pair, and goes on behind them. If the groups of the walks meet
-the premise, they are the groups of the step.
+The groups of a `group-count` for the hand A are picked in two walks along the line, each from its
+first cell on. The first walk takes pairs of neighbours. Where a cell and the next one are both
+empty, an `x` between them makes them a pair; without an `x`, a B in the cell before them makes them
+a capped pair, and failing that a B in the cell behind them. The walk goes on behind a pair that it
+took and at the next cell otherwise. The second walk takes every three neighbouring empty cells of
+which none is in a pair, and goes on behind them. If the groups of the walks meet the premise and
+leave an empty cell to fill, they are the groups of the step.
 
 The walks never take a capped pair with the B between its two cells, and a pair that they take can
-stand in the way of two other groups. So where their groups do not meet the premise, the solver
-looks at the largest choices of groups: those in which no two groups share a cell and which have as
-many groups as such a choice can have. The step has the first of them that meets the premise, if
-there is one. The order of two choices is decided at the first cell at which not the same group
-starts in both: the one with the pair of this cell and the next one comes first, then the one with
-the triple, then the one with the pair around a B, and last the one in which no group starts there.
+stand in the way of two other groups. Where the groups of the walks make no step, the solver looks
+at the largest choices of groups: those in which no two groups share a cell and which have as many
+groups as such a choice can have. The step has the first of them that meets the premise and leaves
+an empty cell to fill, if there is one. The order of two choices is decided at the first cell at
+which not the same group starts in both: the one with the pair of this cell and the next one comes
+first, then the one with the triple, then the one with the pair around a B, and last the one in
+which no group starts there.
 
 Other groups could prove the same step, and a reason with any groups that meet the premise is a
 valid certificate; the solver gives the ones of this definition. A capped pair or a triple has to
