@@ -2803,12 +2803,14 @@ three hands it says little. Next to a filled cell, `=`, `<` and `>` leave one ha
 two. It also joins no cells into a group, so a `line-count`, which counts a row by its groups, has
 nothing to hold on to.
 
-The tests of the solver show the difference on every row of six cells. When the signs are `=`, `<`
-and `>`, a technique up to the hard tier applies in every row that tells something new. With `x`
-signs there are rows in which none does; the README of
-[`guchopa-solver`](../crates/guchopa-solver/README.md#three-hands) has the numbers. So the generator
-starts with the exact sign between any two cells, and an `x` never comes in. No table here compares
-the two kinds of puzzles, because the generator cannot make the other one.
+The tests of the solver show the difference on every row of six cells without notes. When the signs
+are `=`, `<` and `>`, a technique up to the hard tier applies in every row that tells something new.
+When an `x` can be among the signs as well, there are rows in which none of these techniques does,
+and only the `long-line-fit` of the expert tier is left. They are few, fewer than three in a
+thousand; the README of [`guchopa-solver`](../crates/guchopa-solver/README.md#three-hands) tells how
+many rows there are. So the generator starts with the exact sign between any two cells, and an `x`
+never comes in. No table here compares the two kinds of puzzles, because the generator cannot make
+the other one.
 
 ### Why a hint reads the notes
 

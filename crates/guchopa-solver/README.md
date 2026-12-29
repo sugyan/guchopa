@@ -575,11 +575,13 @@ which of them a step is.
 
 These limits cost little. A line *says something new* when an empty cell has a hand that is not
 excluded there and that no valid completion of the line gives it. Without a mark, every line of six
-cells that says something new has an instance of one of the eleven techniques: all 104,712 with
-links alone, and all 494,718 with `x` signs as well, which tie no unit together. Of the latter,
-fewer than three in a thousand have nothing but a `long-line-fit`. Of random lines of nine and
-twelve cells with signs and marks of every kind, fewer than one in five hundred of those that say
-something new have no instance. Without the limit on the completions there is no such line.
+cells that says something new has an instance of one of the eleven techniques. With links as the only
+signs there are 104,712 such lines, and one of the first ten techniques, those up to the hard tier,
+has an instance on every one of them. With every sign there are 494,718, and fewer than three in a
+thousand of these have nothing but a `long-line-fit`: all of those have an `x`, which ties no unit
+together. Of random lines of nine and twelve cells with signs and marks of every kind, fewer than
+one in five hundred of those that say something new have no instance. Without the limit on the
+completions there is no such line.
 
 These four techniques can rule a hand out in a cell without filling it, and a what-if does nothing
 else. A solution carries the eliminations along as *marks*, `logic::Marks`, and

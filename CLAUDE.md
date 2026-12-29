@@ -297,9 +297,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   table and every technique of `ON_BOARD` say about a line to all completions of the line, and
   `three/oracle.rs` what they say about a board to all its solutions; a new technique joins both
   by joining `ON_BOARD`. `completeness.rs` checks the other direction: a line whose completions
-  say something that the table does not has an instance, and the test counts the lines where the
-  limits on the lists of a reason leave none. `three/testing.rs` has the lines that these tests
-  look at.
+  say something that the table does not has an instance, and the tests count the lines where the
+  limits on the lists of a reason leave none and those where they leave nothing but a
+  `long-line-fit`. The second count shows what an `x` costs; the README of the crate and the record
+  of the calibration rest on it. `three/testing.rs` has the lines that these tests look at.
 - `logic/verify.rs` (the public module `logic::verify`, which exists only with the feature
   `testing`; the tests of this crate always have it, through a dev-dependency of the crate on
   itself): `verify_reason` and `verify_step`, a reader who checks the reason of a step as a

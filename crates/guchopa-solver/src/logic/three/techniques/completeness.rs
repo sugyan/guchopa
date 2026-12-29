@@ -13,6 +13,11 @@
 //! at most when it has marks, and few longer ones are. The tests count them.
 //! They are left to the what-if, or to what the rest of the board says about
 //! the line.
+//!
+//! The tests also count the lines on which a `long-line-fit` is the only
+//! technique with an instance. A line of six cells without marks has to have
+//! an `x` for that. What the README of the crate and the record of the
+//! calibration say about the `x` comes from this count.
 
 use std::ops::ControlFlow;
 
@@ -20,6 +25,7 @@ use guchopa_core::{Hand, Sign};
 
 use super::{Limits, ON_BOARD, scan};
 use crate::logic::LogicConfig;
+use crate::logic::step::Technique;
 use crate::logic::three::state::State;
 use crate::logic::three::table::{Level, Table};
 use crate::logic::three::testing::{LINKS, Sketch, every_line, sampled_lines};
@@ -32,6 +38,9 @@ struct Tally {
     lines: usize,
     /// Those that say something new.
     telling: usize,
+    /// Those of them on which `long-line-fit` has an instance and none of
+    /// the techniques before it has one, which are those up to the hard tier.
+    only_long: usize,
     /// Those of them without an instance under the limits of the solver.
     silent: usize,
 }
@@ -70,23 +79,25 @@ impl Tally {
         }
         self.telling += 1;
         let limits = Limits::of(&LogicConfig::default());
-        if !has_an_instance(&state, &mut table, limits) {
-            self.silent += 1;
-            let without_limit = Limits {
-                completions: usize::MAX,
-                ..limits
-            };
-            assert!(
-                has_an_instance(&state, &mut table, without_limit),
-                "{sketch:?}"
-            );
+        match cheapest(&state, &mut table, limits) {
+            Some(Technique::LongLineFit) => self.only_long += 1,
+            Some(_) => {}
+            None => {
+                self.silent += 1;
+                let without_limit = Limits {
+                    completions: usize::MAX,
+                    ..limits
+                };
+                let found = cheapest(&state, &mut table, without_limit);
+                assert!(found.is_some(), "{sketch:?}");
+            }
         }
     }
 }
 
-/// Whether a technique has an instance on the board.
-fn has_an_instance(state: &State, table: &mut Table, limits: Limits) -> bool {
-    ON_BOARD.into_iter().any(|technique| {
+/// The first technique of the ladder that has an instance on the board.
+fn cheapest(state: &State, table: &mut Table, limits: Limits) -> Option<Technique> {
+    ON_BOARD.into_iter().find(|&technique| {
         let flow = scan(technique, state, table, limits, &mut |_| {
             ControlFlow::Break(())
         });
@@ -112,9 +123,10 @@ fn count_sampled_lines(rng: &mut Lcg, n: u8, count: usize) -> Tally {
 fn a_line_of_six_that_says_something_new_has_an_instance() {
     let tally = count_every_line(&LINKS, 13);
     assert!(tally.telling > 5_000, "{tally:?}");
-    assert_eq!(tally.silent, 0, "{tally:?}");
+    assert_eq!([tally.only_long, tally.silent], [0, 0], "{tally:?}");
     let tally = count_every_line(&Sign::ALL, 101);
     assert!(tally.telling > 3_000, "{tally:?}");
+    assert!(tally.only_long > 0, "{tally:?}");
     assert_eq!(tally.silent, 0, "{tally:?}");
 }
 
@@ -127,17 +139,20 @@ fn every_line_of_six_that_says_something_new_has_an_instance() {
     let expected = Tally {
         lines: 145_702,
         telling: 104_712,
+        only_long: 0,
         silent: 0,
     };
     assert_eq!(tally, expected);
 
     // A `differ` ties no unit together, so the techniques know less about
-    // it, and one line in 378 has nothing but a `long-line-fit`.
+    // it: on one of the telling lines in 378 those up to the hard tier find
+    // nothing, and a `long-line-fit` does.
     let tally = count_every_line(&Sign::ALL, 1);
     println!("lines of six cells with every sign: {tally:?}");
     let expected = Tally {
         lines: 725_292,
         telling: 494_718,
+        only_long: 1_308,
         silent: 0,
     };
     assert_eq!(tally, expected);
