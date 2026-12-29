@@ -3021,5 +3021,5 @@ After a change to a technique, to a tier, to a limit or to the comfort condition
 3. Make the tables of both games again, also when only one has changed, because both parts name the
    version. Then read the text around them. Its numbers are written by hand. A test refuses a
    percentage, a mean or a count from 100 on that is in no table of its game, but it does not know
-   which line a sentence speaks of. It looks up some of the smaller counts in their lines, and the
-   rest has to be checked by hand.
+   which line a sentence speaks of. Of the smaller numbers it looks up the counts that were measured
+   in their lines, and the rest has to be checked by hand.

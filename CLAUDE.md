@@ -651,13 +651,14 @@ puzzle. Run it in release mode after a change to the removal, to a technique, to
 numbers. Before and after a change to a search of the logic solver, the part `times` shows what the
 change does to the time of a rating.
 
-A number about the tiers that a document or a README of the repository states comes from here.
-`report` is about the two-hand game unless it gets `--hands 3`. Both games go through the same
-modules: a table goes over the ladder of its game (`profile::ladder`), never over
+A number about the tiers that a document or a README of the repository states comes from here, from
+a test, or from a run outside the repository, as the section on the [documents](#documents-docs)
+tells. `report` is about the two-hand game unless it gets `--hands 3`. Both games go through the
+same modules: a table goes over the ladder of its game (`profile::ladder`), never over
 `Technique::ALL`, and where the games differ the module has a text for each. A text must not say
-anything about a three-hand puzzle that is only true of the other game. The part `hints` and
-some tables of the other parts belong to the three-hand game alone; the README lists them. A
-change for one game leaves the bytes of the other alone.
+anything about a three-hand puzzle that is only true of the other game. The part `hints` and some
+tables of the other parts belong to the three-hand game alone; the README lists them. A change for
+one game leaves the bytes of the other alone.
 
 The report is the same on every machine and for any number of threads, but for its last part, the
 times, which is only made with `--times`. Keep it so: a result is a function of its seed, sums are
@@ -706,10 +707,10 @@ itself.
 ### Documents (`docs/`)
 
 Three documents, each for one reader. What they say about the engine is checked by a test or comes
-from the report, and a new claim needs one of the two. The record and the READMEs have one more kind
-of statement: what a run or a comparison outside the repository has shown, such as the comparison of
-two versions of the generator. The text says where such a statement comes from and tells it in
-words, since its numbers stand in no table, and no test reads it.
+from the report, and a new claim needs one of the two. The record, the READMEs and `techniques.md`
+have one more kind of statement: what a run or a comparison outside the repository has shown, such
+as the comparison of two versions of the generator. No test reads such a statement, and the text
+tells it in words where the test would refuse its numbers.
 
 - `rules.md` is for somebody who has never seen the puzzle and will not read code: short
   sentences, one worked example for each game, and nothing about the implementation. Either game has
@@ -736,27 +737,29 @@ words, since its numbers stand in no table, and no test reads it.
 out of the Markdown files and compares them with the solver and the generator. It solves every board
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
 against the solver and what a step concludes against the solutions of its board, asks that no clue
-of an example is spare, and holds the worked examples to the seeds that the page names. Every way to
-complete a line that the reason of a step lists has to stand in the text of its section, and so has
-every way to fill a group of three cells or more of a `line-count` or a `hand-fit`; the places for
-the hand of a `hand-fit` and the ways of a group of two cells are not looked up. Some more passages
-of the two pages have a test of their own, among them these: in how many ways the row of a rectangle
-can be completed without it, below each of its boards, that from 6x6 on these are usually more than
-three, and what the limit of three ways is a limit of; that three techniques of the two-hand game
-count the hands of their row alone; and what `rules.md` calls comfortable. It refuses the record
-when the tables of a game were made with another `GENERATOR_VERSION` or another ladder, or when the
-table of decisions or the section *Which puzzles a seed gives* names another version. Of the text on
-a game it takes every percentage, every number with a decimal point and every whole number from 100
-on, and asks that it stands somewhere in the tables of that game; it does not know in which cell,
-and a wrong percentage is often in there as well. The smaller counts that were measured are looked
-up in their cells, each with its sentence, so such a sentence needs an entry in the test. No test
-reads the shares that the text tells in words under *Which puzzles a seed gives*, what it tells of
-runs outside the repository, or the shares of the random orders in `rules.md`. Of the two tables of
-decisions it asks that every file in the column *Set in* is there in some crate, that each name in
-that column or in the column *Decision* stands in one of the files of its row, and that a name which
-is no technique is defined in one of them as a constant or as a function. It does not read which
-crate a cell names, and it cannot tell whether the decision is made there. It also follows every
-relative link of the documents and the READMEs.
+of an example is spare, and holds the worked examples to the seeds that the page names. In
+`techniques.md`, every way to complete a line that the reason of a step lists has to stand in the
+text of its section, and so has every way to fill a group of three cells or more of a `line-count`
+or a `hand-fit`; the places for the hand of a `hand-fit` and the ways of a group of two cells are
+not looked up. Some more passages of the two pages have a test of their own, among them these: in
+how many ways the row of a rectangle can be completed without it, below each of its boards, that
+from 6x6 on these are usually more than three, and what the limit of three ways is a limit of; that
+three techniques of the two-hand game count the hands of their row alone; and what `rules.md` calls
+comfortable. It refuses the record when the tables of a game were made with another
+`GENERATOR_VERSION` or another ladder, or when the table of decisions or the section *Which puzzles
+a seed gives* names another version. Of the text on a game it takes every percentage, every number
+with a decimal point and every whole number from 100 on, and asks that it stands somewhere in the
+tables of that game; it does not know in which cell, and a wrong percentage is often in there as
+well. The smaller counts that were measured are looked up in their cells, each with its sentence, so
+such a sentence needs an entry in the test. No test reads the shares that the text tells in words
+under *Which puzzles a seed gives*, what it tells of runs outside the repository, the share of the
+lines that only a `long-line-fit` reaches, which the record and the README of the solver take from a
+test of the solver, or the shares of the random orders in `rules.md`. Of the two tables of decisions
+it asks that every file in the column *Set in* is there in some crate, that each name in that column
+or in the column *Decision* stands in one of the files of its row, as it is or in capitals, and that
+a name which is no technique is defined in one of them as a constant or as a function. It does not
+read which crate a cell names, and it cannot tell whether the decision is made there. It also
+follows every relative link of the documents and the READMEs.
 
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
@@ -954,7 +957,7 @@ the command.
     tables, and the READMEs of the generator, of the solver and of the module, for numbers and for
     sentences that the new tables make untrue. `crates/guchopa-analysis/tests/documents.rs` has the
     sentences with small counts word for word, so its entries follow the text, and a new count needs
-    one. The section on the [documents](#documents-docs) says which numbers no test reads.
+    one. The section on the [documents](#documents-docs) names shares and counts that no test reads.
 11. **The documents.** Each of them has its part:
     - `docs/techniques.md`: every technique in a section with an example.
     - `docs/rules.md`: what the difficulties mean, the table of what is offered with the reasons for
@@ -975,12 +978,12 @@ the command.
     How many techniques a game has is told in words in the top README, in those of the module and of
     the solver, in `docs/techniques.md`, in the record and here; `tests/documents.rs` holds these
     words to the ladders. The places on a ladder, as in *the techniques 1 to 12*, stand in the
-    README of the solver and in the text of `docs/techniques.md`, where no test reads them. No test
-    reads the other counts of techniques either: how many of them can rule a hand out (the README of
-    the solver and `docs/techniques.md`), how many of a tier come again in the next one
-    (`docs/techniques.md`), and how many rest on a sign (the record). Run every example of a README
-    that no test runs. The doc comments name tiers, limits and caps too: search the repository for
-    the names of what has changed.
+    README of the solver and in the text of `docs/techniques.md`, where no test reads them. Several
+    other counts of techniques are read by no test either, among them how many a tier has (the
+    record), how many can rule a hand out (the README of the solver and `docs/techniques.md`), how
+    many of a tier come again in the next one (`docs/techniques.md` and the record), and how many
+    rest on a sign (the record). Run every example of a README that no test runs. The doc comments
+    name tiers, limits and caps too: search the repository for the names of what has changed.
 12. **The demo page.** The player of the other repository needs the names and the texts of what is
     new, and the page needs a build that has them; the section on the
     [demo page](#demo-page-packagesweb) has the order. Until then `npm test` in `packages/web`
