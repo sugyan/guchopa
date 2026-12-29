@@ -1634,7 +1634,8 @@ tiers were set as this record describes them. Not every request gives another pu
   8x8, and with many signs hardly one at 12x12. Without signs most of them stayed at every size.
   With three hands [more of them did](#a-request-without-a-difficulty). A puzzle that stays can
   still have another rating: mostly a higher one, because a short what-if is a master step now, and
-  now and then a lower one, because a new or a wider technique takes the place of a what-if.
+  with two hands now and then a lower one, because `rectangle` or the wider `group-count` takes the
+  place of a what-if.
 
 What is said here of expert and master puzzles and of those without a difficulty comes from a
 comparison of the two versions as well, on some dozens to some hundreds of seeds for every request.
