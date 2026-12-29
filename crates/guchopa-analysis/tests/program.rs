@@ -166,6 +166,37 @@ fn listed(rules: Rules, chosen: impl Fn(Difficulty) -> bool) -> usize {
         .count()
 }
 
+/// Checks that the attempts under other limits are those of the table on the
+/// yield where the limits are those of today. `limits` are the tables on the
+/// limits of an attempt: one on the lists of each of the difficulties `lists`,
+/// one on the number of what-ifs and one on their length. The report has as
+/// many attempts as puzzles.
+fn check_the_limits_of_today(
+    limits: &[Vec<Vec<String>>],
+    lists: &[Difficulty],
+    yields: &[Vec<String>],
+) {
+    let listed = yields[0].iter().position(|column| column == "Listed");
+    let listed = listed.expect("the yield tells what the table lists");
+    let reached = |difficulty: Difficulty| {
+        let is_listed = |row: &[String]| row[2] == difficulty.name() && row[listed] == "yes";
+        column(yields, "Reached", is_listed)
+    };
+    let (rest, [few, short]) = limits.split_at(lists.len()) else {
+        panic!("a table for each difficulty and two on what-ifs");
+    };
+    for (table, &difficulty) in rest.iter().zip(lists) {
+        let as_they_are = column(table, "Reached", |row| row[2] == "as they are");
+        assert_eq!(as_they_are, reached(difficulty), "{difficulty}");
+    }
+    let today = format!("at most {MAX_WHAT_IF_STEPS}");
+    let few = column(few, "Reached", |row| row[2] == today);
+    assert_eq!(few, reached(Difficulty::Master));
+    let up_to = format!("Up to {}", LogicConfig::default().short_chain);
+    let short = column(short, &up_to, |_| true);
+    assert_eq!(short, reached(Difficulty::Master));
+}
+
 #[test]
 fn the_quick_report_on_three_hands_has_every_table() {
     // As many attempts as puzzles, so that the tables on other limits are
@@ -249,21 +280,11 @@ fn the_quick_report_on_three_hands_has_every_table() {
         assert_eq!(marked, listed(THREE, |_| true));
     }
 
-    // With the limits of today, the attempts under other limits are those of
-    // the table on the yield.
-    let reached = |difficulty: Difficulty| {
-        let is_listed = |row: &[String]| row[2] == difficulty.name() && row[10] == "yes";
-        column(&yields.tables[0], "Reached", is_listed)
-    };
-    let as_they_are = column(&limits.tables[2], "Reached", |row| row[2] == "as they are");
-    assert_eq!(as_they_are, reached(Difficulty::Hard));
-    let as_they_are = column(&limits.tables[3], "Reached", |row| row[2] == "as they are");
-    assert_eq!(as_they_are, reached(Difficulty::Expert));
-    let today = format!("at most {MAX_WHAT_IF_STEPS}");
-    let few_what_ifs = column(&limits.tables[4], "Reached", |row| row[2] == today);
-    assert_eq!(few_what_ifs, reached(Difficulty::Master));
-    let short_ones = column(&limits.tables[5], &format!("Up to {short}"), every);
-    assert_eq!(short_ones, reached(Difficulty::Master));
+    check_the_limits_of_today(
+        &limits.tables[2..],
+        &[Difficulty::Hard, Difficulty::Expert],
+        &yields.tables[0],
+    );
 
     // With comfort, the givens of a puzzle open three cells or more, also
     // those of a hard one.
@@ -414,6 +435,38 @@ fn the_quick_report_has_every_table() {
         .iter()
         .filter(|row| row[row.len() - 3] == "yes");
     assert_eq!(marked.count(), listed(&|_| true));
+}
+
+#[test]
+fn the_limits_of_today_give_the_yield_of_the_two_hand_game() {
+    // As many attempts as puzzles, so that the tables are about the same ones,
+    // and enough of them that the difficulties differ in what they reach.
+    let arguments = "report limits yield --sizes 4,6 --minimal 1 --attempts 20 --puzzles 20";
+    let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+    let sections = sections(&report);
+    let [limits, yields] = &sections[..] else {
+        panic!("two sections");
+    };
+    check_the_limits_of_today(
+        &limits.tables[2..],
+        &[Difficulty::Expert],
+        &yields.tables[0],
+    );
+}
+
+#[test]
+fn the_times_of_a_size_that_is_held_back_ask_for_no_listing() {
+    let arguments = "report times --hands 3 --sizes 12 --styles classic --attempts 1 --timed 1";
+    let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+    let sections = sections(&report);
+    let [times] = &sections[..] else {
+        panic!("one section");
+    };
+    let verdicts = column(&times.tables[0], "The rule", |_| true);
+    assert_eq!(verdicts, ["held back"; 5]);
+    let listed = column(&times.tables[0], "Listed", |_| true);
+    assert_eq!(listed, ["no"; 5]);
+    assert!(report.contains("contradicts the capability table on no line"));
 }
 
 #[test]
