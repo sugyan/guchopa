@@ -6,13 +6,15 @@ single solution, a logic solver that rates the difficulty and explains the next 
 page that runs all of it in the browser through WebAssembly.
 
 There are two games. The one with two hands, rock and paper, has puzzles of 4x4, 6x6, 8x8, 10x10 and
-12x12 cells in up to five difficulties. The [one with three hands](#the-three-hand-game) has scissors
-as well, and puzzles of 6x6 and 9x9 cells in up to four. Both have hints that explain every step.
+12x12 cells. The [one with three hands](#the-three-hand-game) has scissors as well, and puzzles of
+6x6 and 9x9 cells. The puzzles of both come in up to five difficulties, from easy to master, with
+hints that explain every step. All but the master puzzles can be solved without ever supposing a hand
+to see where it leads.
 
 | To read | What it is about |
 |---|---|
 | [How to play](docs/rules.md) | The rules of both games, each with a puzzle from start to end, what every puzzle promises, and what the difficulties mean. For players. |
-| [The techniques](docs/techniques.md) | The ways of reasoning that the puzzles are made for, fourteen with two hands and twelve with three, each with a board to follow. For players who are stuck, or curious about a hint. |
+| [The techniques](docs/techniques.md) | The ways of reasoning that the puzzles are made for, fifteen with two hands and thirteen with three, each with a board to follow. For players who are stuck, or curious about a hint. |
 | [How the difficulty tiers were calibrated](docs/logic-solver-analysis.md) | The measurements behind the difficulties of both games, and why every limit is where it is. For contributors. |
 
 ## Playing
