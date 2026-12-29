@@ -139,7 +139,7 @@ impl StepCase {
 /// of reason, found by a search through the puzzles of the first seeds; each
 /// is one with a short answer on the smallest board that shows it. The
 /// comments tell what the reason of a step shows beyond its kind.
-const STEPS: [StepCase; 27] = [
+const STEPS: [StepCase; 28] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -215,6 +215,14 @@ const STEPS: [StepCase; 27] = [
         "group-count-with-a-triple",
         (8, Style::Mixed, None, 14),
         16,
+        Technique::GroupCount,
+    ),
+    // The groups are a pair of `x` and the two cells on both sides of a cell
+    // with the other hand.
+    StepCase::new(
+        "group-count-with-a-cap-between",
+        (8, Style::Mixed, None, 352),
+        5,
         Technique::GroupCount,
     ),
     StepCase::new(
@@ -947,6 +955,19 @@ fn show_every_shape_of_two_hands(entries: &[&Value]) {
         });
         assert!(shown, "{groups}");
     }
+    // The other hand is beside the two cells of such a pair and between them.
+    let capped = hints().filter_map(|(_, hint)| hint["step"]["reason"]["capped"].as_array());
+    let apart: BTreeSet<u64> = capped
+        .flatten()
+        .map(|pair| {
+            let at = |cell: usize| {
+                let place = |axis: &str| pair["cells"][cell][axis].as_u64().expect("a number");
+                place("row") + place("col")
+            };
+            at(1) - at(0)
+        })
+        .collect();
+    assert_eq!(apart, BTreeSet::from([1, 2]));
     // A rectangle with every kind of side, with both relations and with one,
     // two and three ways for its line; a count with and without a pair, and a
     // list of two and of three ways.
