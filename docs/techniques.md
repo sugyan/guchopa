@@ -441,7 +441,9 @@ in [all completions](#12-all-completions-line-enumeration). A cell that is the s
 is certain. The solver does this only when there are at most three of them.
 
 Without this sign the row can have many more ways than three. You do not have to list those. That is
-the point of the technique: the list was too long, and the sign that nobody printed makes it short.
+the point of the technique. You need it when the row has too many ways to list without the sign, or
+when it has few and they agree on no empty cell. With the sign that nobody printed, a short list is
+left, and its ways agree on a cell.
 
 ```text
 +---------+

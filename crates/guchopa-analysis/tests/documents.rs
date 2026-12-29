@@ -574,6 +574,18 @@ fn a_rectangle_makes_the_list_of_its_row_short() {
     }
     assert!(before.iter().any(|ways| *ways > 3), "{before:?}");
 
+    // What the limit of three is a limit of: the ways that fit the rectangle.
+    for sentence in [
+        "Go through the ways that respect it, as in [all \
+         completions](#12-all-completions-line-enumeration). A cell that is the same in all of \
+         them is certain. The solver does this only when there are at most three of them.",
+        "You need it when the row has too many ways to list without the sign, or when it has few \
+         and they agree on no empty cell.",
+        "For the row that it fills, the list has only the ways that fit the rectangle. How many \
+         ways this row has without the rectangle makes no difference.",
+    ] {
+        check_told(section, sentence);
+    }
     check_told(
         section,
         "This row had three ways from the start: a row of four that holds a hand never has more. \
