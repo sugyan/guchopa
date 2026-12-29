@@ -6,16 +6,23 @@ use guchopa_generator::GeneratorParams;
 use guchopa_solver::logic::{Difficulty, LogicConfig};
 
 use super::{first_seed, request_cells, shown};
-use crate::limits::MAX_WHAT_IF_STEPS;
-use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
+use crate::limits::{LENGTHS, NUMBERS};
+use crate::markdown::{Align, Group, NOTHING, Table, board, mean, percent, wrapped};
 use crate::profile::{Chain, End, ladder};
 use crate::samples::{Generated, Samples};
 use crate::scope::Scope;
 
-/// The largest length of a what-if that has a column of its own: that of the
-/// longest short one.
-fn longest() -> u64 {
-    u64::from(LogicConfig::default().short_chain)
+/// The columns, or the rows, of the lengths.
+fn of_lengths() -> Vec<Group> {
+    Group::up_to_each(&LENGTHS)
+}
+
+/// How many of the chains have each of these lengths.
+fn by_length<'a>(chains: impl Iterator<Item = &'a Chain> + Clone) -> impl Iterator<Item = String> {
+    of_lengths().into_iter().map(move |group| {
+        let of_it = chains.clone().filter(|chain| group.contains(chain.length));
+        of_it.count().to_string()
+    })
 }
 
 /// Whether a puzzle of the request can need a what-if, which is a question of
@@ -74,10 +81,10 @@ fn about_lengths(scope: &Scope) -> String {
     format!(
         "The what-if steps of the solver on the puzzles of `generate`, by {by}. Only a puzzle that \
          is made under the cap master can need one, and nothing limits their number or their \
-         length: *Steps* counts all of them, and those with a column of their own are the short \
-         ones, up to {}. The lines for *any* difficulty are about puzzles that were made without \
-         one: such a puzzle is made under {cap}. The sample has {} for every line. {}",
-        longest(),
+         length. Those up to {} are the short ones. The lines for *any* difficulty are about \
+         puzzles that were made without one: such a puzzle is made under {cap}. The sample has {} \
+         for every line. {}",
+        LogicConfig::default().short_chain,
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
     )
@@ -86,15 +93,12 @@ fn about_lengths(scope: &Scope) -> String {
 /// The what-if steps of every request by the lengths of their chains.
 fn lengths(requests: &[&Generated]) -> Table {
     let mut columns = vec![(String::from("Steps"), Align::Right)];
-    columns.extend((1..=longest()).map(|length| (length.to_string(), Align::Right)));
+    columns.extend(Group::columns(&of_lengths()));
     let mut table = Table::new(names().into_iter().chain(columns));
     for &made in requests {
         let mut row = request_cells(&made.request);
         row.push(chains_of(made).count().to_string());
-        row.extend((1..=longest()).map(|length| {
-            let count = chains_of(made).filter(|chain| chain.length == length);
-            count.count().to_string()
-        }));
+        row.extend(by_length(chains_of(made)));
         table.row(row);
     }
     table
@@ -109,17 +113,16 @@ fn about_numbers(hands: Hands) -> String {
     format!(
         "The same puzzles by the number of their what-if steps: the average and the largest \
          number in a puzzle, {longest}, and the shares of the puzzles without such a step and \
-         with one to {MAX_WHAT_IF_STEPS}."
+         with as many as the column says."
     )
 }
 
 /// The puzzles of every request by the number of their what-if steps.
 fn numbers(requests: &[&Generated]) -> Table {
-    let mut columns = ["Mean", "Most", "Longest", "None"]
-        .map(String::from)
-        .to_vec();
-    columns.extend((1..=MAX_WHAT_IF_STEPS).map(|number| number.to_string()));
-    let columns = columns.into_iter().map(|name| (name, Align::Right));
+    let groups = Group::up_to_each(&NUMBERS);
+    let columns = ["Mean", "Most", "Longest", "None"];
+    let columns = columns.map(|name| (String::from(name), Align::Right));
+    let columns = columns.into_iter().chain(Group::columns(&groups));
     let mut table = Table::new(names().into_iter().chain(columns));
     for &made in requests {
         let mut row = request_cells(&made.request);
@@ -130,10 +133,12 @@ fn numbers(requests: &[&Generated]) -> Table {
         let most = made.profiles().map(|profile| profile.chains.len() as u64);
         row.push(or_nothing(most.max()));
         row.push(or_nothing(chains_of(made).map(|chain| chain.length).max()));
-        for number in 0..=MAX_WHAT_IF_STEPS as usize {
-            let having = made.having(|profile| profile.chains.len() == number);
-            row.push(percent(having, made.count()));
-        }
+        let without = made.having(|profile| profile.chains.is_empty());
+        row.push(percent(without, made.count()));
+        row.extend(groups.iter().map(|group| {
+            let having = made.having(|profile| group.contains(profile.chains.len() as u64));
+            percent(having, made.count())
+        }));
         table.row(row);
     }
     table
@@ -210,7 +215,7 @@ fn beside_a_line(requests: &[&Generated], hands: Hands) -> String {
 }
 
 /// The chains of the what-if steps in the puzzles of a request.
-fn chains_of(made: &Generated) -> impl Iterator<Item = &Chain> {
+fn chains_of(made: &Generated) -> impl Iterator<Item = &Chain> + Clone {
     made.profiles().flat_map(|profile| &profile.chains)
 }
 
@@ -238,7 +243,7 @@ fn inside(requests: &[&Generated], scope: &Scope) -> String {
                 .chain(boards),
         )
     };
-    let (by_length, more) = match scope.rules.hands {
+    let (length, more) = match scope.rules.hands {
         Hands::Two => ("Deductions", ""),
         Hands::Three => (
             "Length",
@@ -247,11 +252,11 @@ fn inside(requests: &[&Generated], scope: &Scope) -> String {
         ),
     };
 
-    let mut cells = table(by_length);
-    for length in 1..=longest() {
-        let mut row = vec![length.to_string()];
+    let mut cells = table(length);
+    for group in of_lengths() {
+        let mut row = vec![group.to_string()];
         row.extend(sizes.iter().map(|(_, chains)| {
-            let filled = chains.iter().filter(|chain| chain.length == length);
+            let filled = chains.iter().filter(|chain| group.contains(chain.length));
             let filled: Vec<u64> = filled.map(|chain| chain.cells).collect();
             match (filled.iter().min(), filled.iter().max()) {
                 (Some(least), Some(most)) => {
@@ -296,7 +301,7 @@ fn ends(requests: &[&Generated]) -> String {
         (String::from("Steps"), Align::Right),
         (String::from("Share"), Align::Right),
     ];
-    columns.extend((1..=longest()).map(|length| (length.to_string(), Align::Right)));
+    columns.extend(Group::columns(&of_lengths()));
     let mut table = Table::new(columns);
     for (size, chains) in by_size(requests) {
         for end in End::ALL {
@@ -306,18 +311,15 @@ fn ends(requests: &[&Generated]) -> String {
                 End::NoHand => "a cell without a hand",
                 End::NoPlace => "a line without enough places",
             };
-            let of_it = || chains.iter().filter(|chain| chain.end == end);
-            let steps = of_it().count() as u64;
+            let of_it = chains.iter().copied().filter(|chain| chain.end == end);
+            let steps = of_it.clone().count() as u64;
             let mut row = vec![
                 board(size),
                 String::from(name),
                 steps.to_string(),
                 percent(steps, chains.len() as u64),
             ];
-            row.extend((1..=longest()).map(|length| {
-                let count = of_it().filter(|chain| chain.length == length).count();
-                count.to_string()
-            }));
+            row.extend(by_length(of_it));
             table.row(row);
         }
     }

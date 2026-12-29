@@ -10,10 +10,10 @@ use std::time::Instant;
 
 use guchopa_core::{Hands, Puzzle};
 use guchopa_generator::{GeneratorParams, Style};
-use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, StepCounts};
+use guchopa_solver::logic::{Difficulty, LogicSolver, StepCounts};
 
 use crate::games::{ENTRIES, Followed, Start, follow, follow_with_entries};
-use crate::limits::{Limit, MAX_WHAT_IF_STEPS, limits};
+use crate::limits::{LENGTHS, Limit, NUMBERS, limits};
 use crate::making::{Demands, attempt, attempt_with, generated, generated_with, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
@@ -35,7 +35,7 @@ pub struct Minimal {
     /// each rating and, last, the number without one.
     pub rated: Vec<[u64; 6]>,
     /// The number of what-if steps by the length of their chains, from
-    /// zero on, of a solver that follows a chain of any length.
+    /// zero on.
     pub chains: Vec<u64>,
 }
 
@@ -163,18 +163,21 @@ const ON_LONG_LISTS: [Option<Limit>; 6] = [
     Some(Limit::MaxLongCompletions(u8::MAX)),
 ];
 
-/// The limits under which the attempts for master puzzles are made: those on
-/// the number and on the length of the what-ifs.
-const ON_WHAT_IFS: [Option<Limit>; 8] = [
-    None,
-    Some(Limit::WhatIfs(None)),
-    Some(Limit::WhatIfs(Some(MAX_WHAT_IF_STEPS))),
-    Some(Limit::WhatIfs(Some(2))),
-    Some(Limit::WhatIfs(Some(1))),
-    Some(Limit::WhatIfsUpTo(3)),
-    Some(Limit::WhatIfsUpTo(5)),
-    Some(Limit::WhatIfsUpTo(6)),
-];
+/// The limits under which the attempts for master puzzles are made: none, as
+/// in the generator, then each of [`NUMBERS`] on the number of the what-ifs,
+/// from the largest one on, and each of [`LENGTHS`] on their length. The one
+/// between them limits both, as the generator did up to version 4.
+fn on_what_ifs() -> Vec<Option<Limit>> {
+    let numbers = NUMBERS.iter().rev();
+    let numbers = numbers.map(|&number| Some(Limit::WhatIfs(u32::from(number))));
+    let lengths = LENGTHS.map(|length| Some(Limit::LongChain(length)));
+    [None]
+        .into_iter()
+        .chain(numbers)
+        .chain([Some(Limit::ShortWhatIfs(3))])
+        .chain(lengths)
+        .collect()
+}
 
 /// How many of the puzzles of a request of the three-hand game would be
 /// solved with the techniques below or up to their tier if a technique stood
@@ -299,10 +302,10 @@ impl Samples<'_> {
     }
 
     /// First attempts for master puzzles under every limit of
-    /// [`ON_WHAT_IFS`], wherever the generator offers them.
+    /// [`on_what_ifs`], wherever the generator offers them.
     pub fn with_other_what_ifs(&self) -> Vec<Changed> {
         timed("master puzzles under other limits", || {
-            self.make_changed(Difficulty::Master, &ON_WHAT_IFS)
+            self.make_changed(Difficulty::Master, &on_what_ifs())
         })
     }
 
@@ -359,10 +362,7 @@ impl Samples<'_> {
             .into_iter()
             .map(|limits| LogicSolver::new(limits.config))
             .collect();
-        let any_length = LogicSolver::new(LogicConfig {
-            long_chain: None,
-            ..LogicConfig::default()
-        });
+        let as_it_is = LogicSolver::default();
         let amount = self.scope.amounts.minimal;
         let groups: Vec<_> = self
             .boards()
@@ -377,7 +377,7 @@ impl Samples<'_> {
                 let puzzle = minimal(seed, rules, size, style);
                 let rate = |solver: &LogicSolver| rating_index(rating(solver, &puzzle));
                 let ratings: Vec<usize> = solvers.iter().map(rate).collect();
-                let result = any_length
+                let result = as_it_is
                     .solve_with_difficulty(&puzzle)
                     .expect("the solver knows both games");
                 (ratings, chain_lengths(&result.steps))

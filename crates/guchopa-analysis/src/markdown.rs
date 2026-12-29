@@ -80,6 +80,51 @@ impl fmt::Display for Table {
     }
 }
 
+/// The numbers that a table counts together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Group {
+    first: u64,
+    /// The last one, or `None` when every larger number belongs to them.
+    last: Option<u64>,
+}
+
+impl Group {
+    /// The groups of the numbers from 1 on: one up to each of `ends`, which
+    /// ascend, and one for all larger numbers.
+    pub fn up_to_each(ends: &[u8]) -> Vec<Group> {
+        let lasts = ends.iter().map(|&end| Some(u64::from(end)));
+        let mut first = 1;
+        let groups = lasts.chain([None]).map(|last| {
+            let group = Group { first, last };
+            first = last.unwrap_or(first) + 1;
+            group
+        });
+        groups.collect()
+    }
+
+    /// A column of numbers for each of `groups`.
+    pub fn columns(groups: &[Group]) -> impl Iterator<Item = (String, Align)> {
+        groups.iter().map(|group| (group.to_string(), Align::Right))
+    }
+
+    /// Whether the number is one of them.
+    pub fn contains(self, number: u64) -> bool {
+        self.first <= number && self.last.is_none_or(|last| number <= last)
+    }
+}
+
+/// Writes the name of a column or of a row: `3`, `4–6` or `13 and more`.
+impl fmt::Display for Group {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let first = self.first;
+        match self.last {
+            Some(last) if last == first => write!(f, "{first}"),
+            Some(last) => write!(f, "{first}–{last}"),
+            None => write!(f, "{first} and more"),
+        }
+    }
+}
+
 /// What stands in a cell that has no number.
 pub const NOTHING: &str = "–";
 
@@ -191,6 +236,22 @@ mod tests {
             table.to_string(),
             "| a   |   b |\n| --- | --: |\n| 1   |   2 |\n"
         );
+    }
+
+    #[test]
+    fn every_number_from_one_on_is_in_one_group() {
+        let groups = Group::up_to_each(&[1, 2, 3, 6, 12]);
+        let names: Vec<String> = groups.iter().map(Group::to_string).collect();
+        assert_eq!(names, ["1", "2", "3", "4–6", "7–12", "13 and more"]);
+        let place = |number| {
+            let mut places = (0..groups.len()).filter(|&place| groups[place].contains(number));
+            (places.next(), places.next())
+        };
+        for (number, expected) in [(1, 0), (3, 2), (4, 3), (6, 3), (7, 4), (12, 4), (13, 5)] {
+            assert_eq!(place(number), (Some(expected), None), "{number}");
+        }
+        assert_eq!(place(u64::MAX), (Some(5), None));
+        assert_eq!(place(0), (None, None));
     }
 
     #[test]
