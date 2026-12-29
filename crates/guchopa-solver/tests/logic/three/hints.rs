@@ -222,6 +222,10 @@ struct Seen {
     steps: [usize; super::TECHNIQUES],
     /// The hints with a what-if that is longer than the solver takes.
     beyond: usize,
+    /// The hints of a higher tier than the rating of the puzzle, in the games
+    /// with entries of the player. Only the tiers are compared, so a master
+    /// puzzle never has one, however long the chain of a what-if is.
+    above: usize,
 }
 
 /// Checks a step that a hint shows on `board`: it says nothing that is wrong
@@ -434,9 +438,9 @@ fn scribble(rng: &mut Lcg, board: &mut Board) {
     }
 }
 
-/// Plays `puzzle` with a hint in most turns and a right entry of the player
-/// in a random cell in about `percent` in a hundred of them. With `scribbled`
-/// the player also writes notes that may be wrong.
+/// Plays `puzzle`, which the solver rates, with a hint in most turns and a
+/// right entry of the player in a random cell in about `percent` in a hundred
+/// of them. With `scribbled` the player also writes notes that may be wrong.
 fn play_with_entries(
     puzzle: &Puzzle,
     solution: &Solution,
@@ -445,8 +449,11 @@ fn play_with_entries(
     seen: &mut Seen,
 ) {
     let solver = LogicSolver::default();
+    let rated = solver.solve_with_difficulty(puzzle).unwrap();
+    let rating = rated.difficulty.expect("the solver solves the puzzle");
     let mut board = Board::new(puzzle.givens().clone());
     seen.games += 1;
+    seen.rated[rating as usize] += 1;
     loop {
         if scribbled {
             scribble(rng, &mut board);
@@ -465,6 +472,7 @@ fn play_with_entries(
         {
             Hint::Step(step) => {
                 check(puzzle, solution, &board, &step, seen);
+                seen.above += usize::from(step.technique.difficulty() > rating);
                 accept(&mut board, &step);
             }
             Hint::Solved => {
@@ -510,6 +518,8 @@ fn a_hint_is_right_whatever_the_player_enters_and_notes() {
         seen.steps.iter().filter(|&&count| count > 0).count() > 8,
         "{seen:?}"
     );
+    // No hint of a higher tier than the rating is known, and none comes up here.
+    assert_eq!(seen.above, 0, "{seen:?}");
 }
 
 #[test]
@@ -519,6 +529,7 @@ fn hints_are_right_in_many_games_with_entries_and_notes() {
     println!("{seen:?}");
     assert_eq!(seen.games, 3 * 4 * 109);
     assert!(seen.steps.iter().all(|&count| count > 20), "{seen:?}");
+    assert_eq!(seen.above, 0, "{seen:?}");
 }
 
 #[test]
