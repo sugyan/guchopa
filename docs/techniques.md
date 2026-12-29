@@ -1459,4 +1459,5 @@ way, and no hint is harder than the difficulty. When you fill in cells of your o
 you can come to a board that is not on this way. In a puzzle from easy to expert, no hint that is
 harder than the difficulty is known there either. In a master puzzle, a hint can then be a *what if?
 with a long chain*, although the way of the solver has short ones only. That is rare. It is still
-the shortest chain on your board.
+the shortest chain on your board. And one single board is known, in a master puzzle of 9x9, on which
+the solver finds no step at all. There is no hint for it.

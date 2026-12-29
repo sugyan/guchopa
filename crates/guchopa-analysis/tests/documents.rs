@@ -630,7 +630,13 @@ fn no_hint_is_harder_than_the_difficulty_as_far_as_is_known() {
         "In a puzzle from easy to expert, no hint that is harder than the difficulty is known \
          there either.",
     );
-    // A small sample of what the sentence is about: puzzles of every such
+    check_told(
+        &document("rules.md"),
+        "If you follow the hints of the app from the start, none of them is harder than the \
+         difficulty says. When you fill in cells of your own as well, no harder hint is known in an \
+         easy, a medium, a hard or an expert puzzle.",
+    );
+    // A small sample of what the sentences are about: puzzles of every such
     // difficulty that is offered at a size, each played with hints alone and
     // after each of a few right entries. The tests of the solver look at
     // many more.
@@ -791,24 +797,26 @@ fn the_rules_list_what_the_generator_offers() {
 }
 
 #[test]
-fn a_puzzle_with_three_hands_of_any_difficulty_is_one_that_the_rules_list() {
-    let words = document("rules.md");
-    let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
-    assert!(words.contains(
-        "With three hands it is always one of those that stand in the table for its board and its \
-         clues."
-    ));
-    for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
-        // A board of 9x9 takes this test a while without optimisation.
-        let seeds = if entry.size < 9 { 0..12 } else { 0..2 };
-        for seed in seeds {
-            let params = GeneratorParams {
-                style: entry.style,
-                ..GeneratorParams::new(THREE, entry.size)
-            };
-            let made = generate_seeded(seed, &params).expect("the request is offered");
-            assert!(entry.difficulties.contains(&made.difficulty), "{params:?}");
-        }
+fn a_puzzle_of_any_difficulty_can_be_one_that_the_rules_do_not_list() {
+    check_told(
+        &document("rules.md"),
+        "Now and then it is one that the table does not have for its board and its clues.",
+    );
+    for (rules, size, style, seed, difficulty) in [
+        (TWO, 4, Style::Mixed, 44, Difficulty::Master),
+        (THREE, 9, Style::Classic, 8, Difficulty::Expert),
+    ] {
+        let any = GeneratorParams {
+            style,
+            ..GeneratorParams::new(rules, size)
+        };
+        let made = generate_seeded(seed, &any).expect("the request is offered");
+        assert_eq!(made.difficulty, difficulty);
+        let asked = GeneratorParams {
+            difficulty: Some(difficulty),
+            ..any
+        };
+        assert!(!asked.is_offered(), "{asked:?}");
     }
 }
 
@@ -892,6 +900,198 @@ fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
     assert_eq!(solutions(&puzzle), 1);
     assert_eq!(solver.solvable(&puzzle), Ok(true));
     assert_eq!(solver.comfortable(&puzzle), Ok(false));
+}
+
+/// A percentage of a table.
+fn percentage(cell: &str) -> f64 {
+    let number = cell.strip_suffix(" %").expect("a share");
+    number.parse().expect("a number")
+}
+
+/// The counts and shares that `docs/rules.md` tells in words, each looked up
+/// in the very cells of the record that its sentence speaks of. They say how
+/// often the attempts of the generator reach a difficulty.
+#[test]
+fn the_reasons_for_the_missing_puzzles_are_in_the_record() {
+    let record = record();
+    let page = document("rules.md");
+    let [two, three] = record
+        .generated
+        .each_ref()
+        .map(|tables| Table::find(tables, &["Reached", "5 % or more", "Listed"]));
+    let share = |table: &Table, line: &[&str; 3]| percentage(table.cell("Reached", line));
+
+    check_told(
+        &page,
+        "A difficulty is on this list when at least one try in twenty reaches it.",
+    );
+    for table in [&two, &three] {
+        let reached = table.column("Reached", &[]).into_iter().map(percentage);
+        let listed = table.column("Listed", &[]).into_iter();
+        for (reached, listed) in reached.zip(listed) {
+            assert_eq!(reached >= 5.0, listed == "yes", "{reached}");
+        }
+    }
+
+    // About one try in so many, give or take a tenth.
+    for (sentence, table, line, tries) in [
+        (
+            "They exist, but only about one try in thirty makes one.",
+            &two,
+            ["4x4", "mixed", "master"],
+            30.0,
+        ),
+        (
+            "At 8x8 about one try in forty makes a hard puzzle,",
+            &two,
+            ["8x8", "classic", "hard"],
+            40.0,
+        ),
+        (
+            "and one in seventeen makes a master puzzle.",
+            &two,
+            ["8x8", "classic", "master"],
+            17.0,
+        ),
+        (
+            "At 12x12 about one try in thirty makes such a puzzle,",
+            &two,
+            ["12x12", "classic", "expert"],
+            30.0,
+        ),
+        (
+            "With mostly signs about one try in twenty-four makes such a puzzle,",
+            &three,
+            ["6x6", "sign-heavy", "expert"],
+            24.0,
+        ),
+        (
+            "At 9x9 about one try in twenty-six makes one,",
+            &three,
+            ["9x9", "classic", "expert"],
+            26.0,
+        ),
+    ] {
+        check_told(&page, sentence);
+        let found = 100.0 / share(table, &line);
+        assert!((found / tries - 1.0).abs() < 0.1, "{sentence}: {found}");
+    }
+
+    let sum = |table: &Table, names: &[&str], line: &[&str]| -> u32 {
+        let counts = names.iter().flat_map(|name| table.counts(name, line));
+        counts.sum()
+    };
+    check_told(
+        &page,
+        "Where the easy and the medium ones stop, only a rectangle or a \"what if?\" is left.",
+    );
+    assert_eq!(sum(&two, &["hard"], &["4x4"]), 0);
+    check_told(
+        &page,
+        "At 6x6 not even one try in fifty makes a puzzle that is harder than medium.",
+    );
+    for cap in ["hard", "expert", "master"] {
+        let line = ["6x6", "classic", cap];
+        let harder = sum(&two, &["hard", "expert", "master"], &line);
+        let all = harder + sum(&two, &["easy", "medium"], &line);
+        assert!(50 * harder < all, "{cap}: {harder} of {all}");
+    }
+    check_told(&page, "and hard puzzles come up often.");
+    for size in ["10x10", "12x12"] {
+        assert!(share(&two, &[size, "classic", "hard"]) > 20.0, "{size}");
+    }
+    check_told(&page, "and on smaller boards even fewer do.");
+    let without_signs = |size| share(&two, &[size, "classic", "expert"]);
+    let sizes = ["4x4", "6x6", "8x8", "10x10", "12x12"];
+    assert!(sizes.map(without_signs).is_sorted_by(|a, b| a < b));
+    check_told(&page, "and with mixed clues not even one in two hundred.");
+    assert!(share(&three, &["6x6", "mixed", "expert"]) < 0.5);
+    check_told(
+        &page,
+        "A harder one exists, but among thousands of puzzles not one came up.",
+    );
+    let line = ["6x6", "classic"];
+    let harder = ["medium", "hard", "expert", "master"];
+    assert_eq!(sum(&three, &harder, &line), 0);
+    assert!(sum(&three, &["easy"], &line) > 2_000);
+
+    // A request without a difficulty has the cap master on these boards.
+    check_told(
+        &page,
+        "On the largest boards with signs it is a master puzzle more often than not: at 10x10 and \
+         12x12 with two hands, and at 9x9 with three.",
+    );
+    for (table, size) in [(&two, "10x10"), (&two, "12x12"), (&three, "9x9")] {
+        for style in ["mixed", "sign-heavy"] {
+            assert!(share(table, &[size, style, "master"]) > 50.0, "{size}");
+        }
+    }
+}
+
+/// The same for the numbers of the hardest steps in a puzzle, and for what
+/// both pages say of the hints after entries of the player.
+#[test]
+fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
+    let record = record();
+    let [two, three] = record.generated.each_ref();
+    let page = document("rules.md");
+
+    // Every expert puzzle has one such step at least, so an average below
+    // one and a half says that most have no other.
+    check_told(
+        &page,
+        "Most expert puzzles of 4x4 need just one rectangle, and one of 12x12 with mostly signs \
+         needs two on average.",
+    );
+    let texture = Table::find(two, &["Of the tier"]);
+    let rectangles = |size, style| -> f64 {
+        let cell = texture.cell("Of the tier", &[size, style, "expert"]);
+        cell.parse().expect("an average")
+    };
+    assert!(rectangles("4x4", "mixed") < 1.5);
+    assert!(rectangles("4x4", "sign-heavy") < 1.5);
+    assert!((rectangles("12x12", "sign-heavy") - 2.0).abs() < 0.1);
+    check_told(
+        &page,
+        "Most master puzzles of 6x6 ask \"what if?\" just once, and most of 12x12 with mostly \
+         signs do it three times.",
+    );
+    let what_ifs = Table::find(two, &["Mean", "Most", "None"]);
+    let asking =
+        |times, size, style| -> f64 { percentage(what_ifs.cell(times, &[size, style, "master"])) };
+    assert!(asking("1", "6x6", "mixed") > 50.0);
+    assert!(asking("1", "6x6", "sign-heavy") > 50.0);
+    assert!(asking("3", "12x12", "sign-heavy") > 50.0);
+
+    // The game with three hands has a table on the hints after entries. No
+    // hint on an expert puzzle is harder than the puzzle there, few games on
+    // a master puzzle have one, and one board has no hint.
+    check_told(
+        &page,
+        "In a master puzzle a hint can then ask for longer reasoning than the puzzle itself does. \
+         That is rare.",
+    );
+    let hints = Table::find(three, &["Entries", "Above", "Stuck"]);
+    let above = hints.counts("Above", &["expert"]);
+    assert!(above.iter().all(|games| *games == 0), "{above:?}");
+    let above = hints.counts("Above", &["master"]);
+    assert!(above.iter().any(|games| *games > 0));
+    let games = hints.counts("Games", &["master"]);
+    let mut lines = above.iter().zip(&games);
+    assert!(lines.all(|(above, games)| 100 * above < *games));
+    check_told(
+        &document("techniques.md"),
+        "And one single board is known, in a master puzzle of 9x9, on which the solver finds no \
+         step at all.",
+    );
+    assert_eq!(hints.counts("Stuck", &[]).iter().sum::<u32>(), 1);
+    assert_eq!(
+        hints
+            .counts("Stuck", &["9x9", "master"])
+            .iter()
+            .sum::<u32>(),
+        1
+    );
 }
 
 /// The numbers in a text that were measured, as far as they can be told
