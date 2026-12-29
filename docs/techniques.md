@@ -654,8 +654,8 @@ Both are master steps. The difference is still good to know. Every puzzle that t
 way through it on which you need short chains only, and three of them at most. A long chain can come
 up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
 
-The solver looks at both hands in every empty cell and takes the shortest chain of the whole
-board. Inside a chain it uses the techniques 1 to 9 only, so neither the hard ones nor the
+The solver looks at both hands in every empty cell and takes the shortest chain that it finds on the
+whole board. Inside a chain it uses the techniques 1 to 9 only, so neither the hard ones nor the
 rectangle. It never supposes a second thing inside the first.
 
 Here is a longer one. It ends in yet another way: one cell would have to be two hands at once.
@@ -705,8 +705,8 @@ solver takes. If you follow the hints from the start, you go this way, and no hi
 the difficulty. When you fill in cells of your own in another order, you can come to a board that is
 not on this way. In a puzzle from easy to expert, no hint that is harder than the difficulty is
 known there either. In a master puzzle, a hint can then be a *what if? with a long chain*, although
-the way of the solver has short ones only. That is rare. It is still the shortest chain on your
-board.
+the way of the solver has short ones only. That is rare. It is the shortest chain that the solver
+finds on your board.
 
 ## Three hands: how to read this part
 
@@ -1456,7 +1456,7 @@ way through it on which you need short chains only, and three of them at most. A
 up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
 
 The solver tries every hand that an empty cell can still hold, in every empty cell, and takes the
-shortest chain of the whole board.
+shortest chain that it finds on the whole board.
 
 Here is a longer one:
 

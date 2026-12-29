@@ -1595,8 +1595,9 @@ lead to boards that are not on it, and there a rating promises nothing. This is 
   a hint on one of them can be a `what-if-long`. In samples at 6x6 with a single entry at the start
   that was so in a few games of a thousand. A rated puzzle from elsewhere can need long what-ifs
   itself, and after right entries the chain of a hint on it can even be longer than `long_chain`: a
-  hint shows the shortest chain of its board, whatever its length. That is very rare, also on
-  puzzles that need chains of nearly this length, and on a puzzle of the generator it was not seen.
+  hint shows the shortest chain that the solver finds on its board, whatever its length. That is
+  very rare, also on puzzles that need chains of nearly this length, and on a puzzle of the
+  generator it was not seen.
 - **With two hands, no board without a hint is known on a puzzle with a rating.** With three hands
   [one is known on a puzzle of the generator](#the-three-hand-game-the-limits-of-the-method), and
   rated puzzles from elsewhere come to such boards as well.
