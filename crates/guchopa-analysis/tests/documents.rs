@@ -339,14 +339,20 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
 
     // Every clue has a part in the example: without it the solver takes
     // other steps or has other reasons for them, or the board has several
-    // solutions where it has to have one. Only the row of the `last-pair`
-    // has a hand more: a paper in a cell that would be paper anyway if the
-    // pair were rock.
+    // solutions where it has to have one. Of the puzzles with two hands the
+    // page says that the solution alone needs every clue. Only the row of
+    // the `last-pair` has a hand more: a paper in a cell that would be paper
+    // anyway if the pair were rock.
     for fewer in with_a_clue_less(&puzzle) {
-        let is_spare = first.technique != Technique::LastPair
-            && first_steps(&fewer, below.len()) == steps
-            && (!is_puzzle || ExactSolver::new().count(&fewer, 2) == 1);
-        assert!(!is_spare, "{heading}: the board can do with less:\n{fewer}");
+        let is_needed = is_puzzle && ExactSolver::new().count(&fewer, 2) > 1;
+        let is_spare = !is_needed && first_steps(&fewer, below.len()) == steps;
+        assert!(
+            !is_spare || first.technique == Technique::LastPair,
+            "{heading}: the board can do with less:\n{fewer}"
+        );
+        if is_puzzle && puzzle.rules() == TWO {
+            assert!(is_needed, "{heading}: one solution is left:\n{fewer}");
+        }
     }
     steps
 }
@@ -409,6 +415,23 @@ fn check_techniques(game: &str, ladder: &[Technique]) -> Vec<Step> {
 
 #[test]
 fn every_example_of_the_techniques_is_the_step_of_the_solver() {
+    let page = document("techniques.md");
+    let [two, three] = ["Two hands", "Three hands"].map(|game| {
+        let heading = format!("\n## {game}: how to read this part\n");
+        between(&page, &heading, "\n## ")
+    });
+    check_told(
+        two,
+        "When a clue on one of them plays no part in the step, the puzzle would have more than \
+         one solution without it.",
+    );
+    check_told(
+        three,
+        "When a clue on one of them plays no part in the step, the puzzle needs it all the same. \
+         Without it, there would be more than one solution, or the solver would take another \
+         step first.",
+    );
+
     let steps = check_techniques("Two hands: ", &Technique::LADDER);
     // The rectangles have a side of every kind that the page tells about, and
     // one of them leaves more than one way.

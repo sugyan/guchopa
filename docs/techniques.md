@@ -729,8 +729,9 @@ name in brackets behind each title is the one that the command-line tool prints.
 
 A hint, from the tool or in the app, needs a puzzle with exactly one solution. Of these boards only
 the three under [master](#three-hands-master) are such puzzles, so the tool gives a hint for them
-and refuses the others. When a clue on one of them plays no part in the step, the puzzle would have
-more than one solution without it.
+and refuses the others. When a clue on one of them plays no part in the step, the puzzle needs it
+all the same. Without it, there would be more than one solution, or the solver would take another
+step first.
 
 The solver always takes the first technique of this list that works anywhere on the board. You can
 use them in any order.
