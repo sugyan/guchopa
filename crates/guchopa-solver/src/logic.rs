@@ -587,7 +587,8 @@ impl LogicSolver {
         Some(Found::WhatIf(refutation))
     }
 
-    /// The largest number of completions of a line that a step lists.
+    /// The largest number of completions of a line that a step of the two-hand
+    /// game lists.
     fn max_completions(&self) -> usize {
         usize::from(self.config.max_completions)
     }

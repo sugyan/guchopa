@@ -28,11 +28,11 @@
 //! | `Hint`          | `{ "kind": "mistakes", "cells": [...] }`, `{ "kind": "step", "step": ... }`, `{ "kind": "solved" }` or `{ "kind": "stuck" }` |
 //!
 //! The kind of a reason is the name of its technique, except that the two
-//! what-if techniques share the kind `what-if` and that the `linked-` and
-//! the `chained-` form of `last-hand` and of `last-place` have the kind of
-//! the plain form. The fields of a reason are those of [`Reason`], under the
-//! same names and in the same order, and so are the fields of a side, of a
-//! link and of an exclusion.
+//! what-if techniques share the kind `what-if`, that the `linked-` and the
+//! `chained-` form of `last-hand` and of `last-place` have the kind of the
+//! plain form, and that `long-line-fit` has the kind `line-fit`. The fields of
+//! a reason are those of [`Reason`], under the same names and in the same
+//! order, and so are the fields of a side, of a link and of an exclusion.
 //!
 //! Reading is as strict as in `guchopa-core`: a value with named fields is
 //! read from a map of exactly these fields and from nothing else, and a

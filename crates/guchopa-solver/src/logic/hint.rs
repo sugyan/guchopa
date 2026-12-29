@@ -162,6 +162,17 @@ impl LogicSolver {
     /// they are not read at all, and the step is found on the filled cells
     /// alone.
     ///
+    /// # Hints and the rating of the puzzle
+    ///
+    /// The rating of a puzzle speaks of the order in which the solver fills
+    /// the board. A player who only follows the hints keeps to that order and
+    /// gets no hint that is harder than the rating. Entries of the player that
+    /// the solver would have made later lead to boards that are not on its way.
+    /// With three hands a hint on such a board can be harder than the rating.
+    /// With two hands no such hint is known: the tests look for one in many
+    /// games with such entries and find none. That is no proof that there is
+    /// none, so do not take the rating for a promise about the hints.
+    ///
     /// # Notes with three hands
     ///
     /// In the three-hand game a step can rule a hand out without filling the
@@ -184,8 +195,7 @@ impl LogicSolver {
     /// out of the note of the cell, the hints are the steps of
     /// [`LogicSolver::solve_with_difficulty`] one by one, and none is harder
     /// than the rating. An empty note, or one that would become empty, then
-    /// has to be set to the two other hands. After entries of the player that
-    /// the solver would have made later, a hint can be harder than the rating.
+    /// has to be set to the two other hands.
     ///
     /// # Errors
     ///
