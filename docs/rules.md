@@ -425,9 +425,11 @@ games. This is what it means, exactly:
 
 - At the start there are at least three cells that you can work out.
 - There are two orders of play on which you never come to a board with only one place to look, as
-  long as two or more cells are empty. The program that checks the puzzles keeps a list of all the
-  places where a technique of this difficulty, or an easier one, works. One of the two orders
-  always takes the first place on that list, and the other one always takes the last.
+  long as two or more cells are empty. A place is the cell, or the cells, that one step fills. Two
+  steps that fill the same cells are one place, whatever their techniques are. The program that
+  checks the puzzles keeps a list of all the steps that a technique of this difficulty, or an easier
+  one, can take. One of the two orders always takes the first step on that list, and the other one
+  always takes the last.
 
 It does not mean more than that. If you go another way, you can still come to a board where only one
 place helps you on. That is not rare. When easy puzzles of 6x6 with two hands and mixed clues are

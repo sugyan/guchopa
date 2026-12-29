@@ -1029,6 +1029,95 @@ fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
     }
 }
 
+/// Whether a puzzle is comfortable in the words of `docs/rules.md`, where
+/// `places` counts the places to look that the steps on a board make.
+fn is_comfortable(puzzle: &Puzzle, solver: &LogicSolver, places: fn(&[Step]) -> usize) -> bool {
+    let steps_on = |placed: &Grid| {
+        let steps = solver.instances(puzzle, placed);
+        steps.expect("the solver knows the game")
+    };
+    let steps = steps_on(puzzle.givens());
+    let is_open = |cell: &Cell| {
+        let mut actions = steps.iter().flat_map(|step| &step.actions);
+        actions.any(|action| action.cell() == *cell)
+    };
+    if Cell::all(puzzle.size()).filter(is_open).count() < 3 {
+        return false;
+    }
+    let orders: [fn(&[Step]) -> Option<&Step>; 2] = [<[Step]>::first, <[Step]>::last];
+    orders.into_iter().all(|taken| {
+        let mut placed = puzzle.givens().clone();
+        while !placed.is_full() {
+            let steps = steps_on(&placed);
+            let empty = Cell::count(puzzle.size()) - placed.count();
+            let Some(step) = taken(&steps) else {
+                return false;
+            };
+            if empty > 1 && places(&steps) == 1 {
+                return false;
+            }
+            for action in &step.actions {
+                placed.set(action.cell(), Some(action.hand()));
+            }
+        }
+        true
+    })
+}
+
+/// The page tells exactly what comfortable means, and the solver means the
+/// same. Many of the puzzles here have lost a clue, so not all of them are
+/// comfortable; some fail for the sole reason that steps which fill the same
+/// cells are one place.
+#[test]
+fn comfortable_means_what_the_rules_say() {
+    check_told(
+        &document("rules.md"),
+        "A place is the cell, or the cells, that one step fills. Two steps that fill the same \
+         cells are one place, whatever their techniques are. The program that checks the puzzles \
+         keeps a list of all the steps that a technique of this difficulty, or an easier one, can \
+         take. One of the two orders always takes the first step on that list, and the other one \
+         always takes the last.",
+    );
+    let of_equal_cells = |steps: &[Step]| {
+        let mut places: Vec<String> = steps.iter().map(|step| cells(&step.actions)).collect();
+        places.sort();
+        places.dedup();
+        places.len()
+    };
+    for rules in [TWO, THREE] {
+        let (mut comfortable, mut others, mut by_equal_cells) = (0, 0, 0);
+        for asked in [Difficulty::Easy, Difficulty::Medium] {
+            let solver = LogicSolver::new(LogicConfig {
+                max_tier: asked,
+                ..LogicConfig::default()
+            });
+            let params = GeneratorParams {
+                difficulty: Some(asked),
+                ..GeneratorParams::new(rules, 6)
+            };
+            for seed in 0..16 {
+                let made = generate_seeded(seed, &params).expect("the request is offered");
+                let mut puzzles = with_a_clue_less(&made.puzzle);
+                puzzles.push(made.puzzle);
+                for puzzle in puzzles {
+                    let found = solver.comfortable(&puzzle) == Ok(true);
+                    assert_eq!(
+                        is_comfortable(&puzzle, &solver, of_equal_cells),
+                        found,
+                        "{asked}:\n{puzzle}"
+                    );
+                    comfortable += usize::from(found);
+                    others += usize::from(!found);
+                    let is_so = is_comfortable(&puzzle, &solver, <[Step]>::len);
+                    by_equal_cells += usize::from(is_so != found);
+                }
+            }
+        }
+        let counts = [comfortable, others, by_equal_cells];
+        assert!(!counts.contains(&0), "{rules:?}: {counts:?}");
+    }
+}
+
 #[test]
 fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
     let words = document("rules.md");
