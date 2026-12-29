@@ -1044,13 +1044,18 @@ fn is_comfortable(puzzle: &Puzzle, solver: &LogicSolver, places: fn(&[Step]) -> 
     if Cell::all(puzzle.size()).filter(is_open).count() < 3 {
         return false;
     }
-    let orders: [fn(&[Step]) -> Option<&Step>; 2] = [<[Step]>::first, <[Step]>::last];
-    orders.into_iter().all(|taken| {
+    // The one order takes the first step of every list, the other the last.
+    [true, false].into_iter().all(|is_first| {
         let mut placed = puzzle.givens().clone();
         while !placed.is_full() {
             let steps = steps_on(&placed);
             let empty = Cell::count(puzzle.size()) - placed.count();
-            let Some(step) = taken(&steps) else {
+            let taken = if is_first {
+                steps.first()
+            } else {
+                steps.last()
+            };
+            let Some(step) = taken else {
                 return false;
             };
             if empty > 1 && places(&steps) == 1 {
