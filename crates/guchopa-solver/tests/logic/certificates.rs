@@ -240,6 +240,13 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
         };
         capped.pop().is_some()
     });
+    spoil("a cell of a capped pair moved".to_owned(), &|copy| {
+        let Reason::GroupCount { capped, .. } = &mut copy.reason else {
+            return false;
+        };
+        let pair = capped.last_mut();
+        pair.map(|pair| pair.cells[1] = pair.cap).is_some()
+    });
     spoil("a triple left out".to_owned(), &|copy| {
         let Reason::GroupCount { triples, .. } = &mut copy.reason else {
             return false;

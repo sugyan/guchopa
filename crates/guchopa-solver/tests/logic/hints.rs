@@ -13,12 +13,14 @@
 //! the shortest chain of any length. The tests hold such a step to the
 //! definition of the solver without the limit on the chain.
 
-use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution};
+use guchopa_core::{
+    Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution,
+};
 use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
 use guchopa_solver::logic::verify::{first_step, verify_reason, verify_step};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Reason, Step, Technique,
-    deductions,
+    Action, CappedPair, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Reason, Step,
+    Technique, deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -37,8 +39,7 @@ struct Seen {
     beyond: usize,
     /// The games with such a step.
     extended: usize,
-    /// The hints that ask for more than the rating of the puzzle, which only
-    /// an entry of the player can bring up.
+    /// The hints that ask for more than the rating of the puzzle.
     above: usize,
     /// The hints that found no step, after each of which the player looked
     /// one cell up in the solution.
@@ -362,7 +363,8 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
 /// Such entries are what the solver does not do in its own order, and a
 /// what-if can get longer when more cells are known. So the hints of
 /// these games are not the steps of the rating, and some go beyond the
-/// limit of the solver; but none of them may leave the player alone.
+/// limit of the solver; but none of them may leave the player alone. Those
+/// that ask for more than the rating are counted.
 fn play_after_entries(
     puzzle: &Puzzle,
     solution: &Solution,
@@ -379,51 +381,17 @@ fn play_after_entries(
         board.set(cell, Some(solution.get(cell)));
     }
     let solver = LogicSolver::default();
-    let steps = play(&solver, puzzle, solution, board.clone(), rng, seen);
+    let steps = play(&solver, puzzle, solution, board, rng, seen);
     for (_, step) in &steps {
-        if step.technique.difficulty() > rating {
-            check_above(puzzle, board.cells(), rating, step);
-            seen.above += 1;
-        }
-        for action in &step.actions {
-            board.set(action.cell(), Some(action.hand()));
-        }
+        seen.above += usize::from(step.technique.difficulty() > rating);
     }
 }
 
-/// Checks a step of a hint that asks for more than the rating of the puzzle.
-///
-/// The way to such a hint is an entry that breaks up a group of a
-/// `group-count`, as
-/// [`an_entry_between_two_empty_cells_can_leave_only_a_what_if`] shows. All
-/// ways of the line still agree on the cell that the count would fill, but no
-/// technique counts them and they are too many to list, also with what a
-/// rectangle says about two of the cells. So the puzzle is an expert one, the
-/// hint is a what-if, and a solver of the tier expert that lists any number of
-/// ways has a `line-enumeration` on this board.
-fn check_above(puzzle: &Puzzle, placed: &Grid, rating: Difficulty, step: &Step) {
-    let context = || format!("{step:#?}\non {placed:?}\nof\n{puzzle}");
-    assert_eq!(rating, Difficulty::Expert, "{}", context());
-    assert!(
-        matches!(step.reason, Reason::WhatIf { .. }),
-        "{}",
-        context()
-    );
-    let patient = LogicSolver::new(LogicConfig {
-        max_tier: Difficulty::Expert,
-        max_completions: u8::MAX,
-        ..LogicConfig::default()
-    });
-    let listed = patient.next_step(puzzle, placed).expect("two hands");
-    let technique = listed.map(|step| step.technique);
-    assert_eq!(technique, Some(Technique::LineEnumeration), "{}", context());
-}
-
-/// The steps of the hints for a player of the puzzle that `text` draws who has
-/// filled `entry` with the hand of the solution, up to the first one above
-/// `most` or to the end, and the board after them. A step above `most` is the
-/// last one and is not taken.
-fn steps_after(text: &str, entry: Cell, most: Difficulty) -> (Puzzle, Board, Vec<Step>) {
+/// The steps of the hints, up to the solution, for a player of the puzzle that
+/// `text` draws who has filled `entry` with the hand of the solution. Each comes
+/// with the board on which it is the hint. The puzzle is an expert one, and no
+/// step may ask for more.
+fn steps_after(text: &str, entry: Cell) -> (Puzzle, Vec<(Board, Step)>) {
     let puzzle: Puzzle = text.parse().expect("the text draws a puzzle");
     let Uniqueness::Unique(solution) = ExactSolver::new().uniqueness(&puzzle) else {
         panic!("the puzzle has one solution\n{puzzle}");
@@ -437,16 +405,16 @@ fn steps_after(text: &str, entry: Cell, most: Difficulty) -> (Puzzle, Board, Vec
     loop {
         match solver.hint(&puzzle, &board).expect("one solution") {
             Hint::Step(step) => {
-                let above = step.technique.difficulty() > most;
-                steps.push(step.clone());
-                if above {
-                    return (puzzle, board, steps);
-                }
+                assert!(
+                    step.technique.difficulty() <= Difficulty::Expert,
+                    "{step:#?}"
+                );
+                steps.push((board.clone(), step.clone()));
                 for action in &step.actions {
                     board.set(action.cell(), Some(action.hand()));
                 }
             }
-            Hint::Solved => return (puzzle, board, steps),
+            Hint::Solved => return (puzzle, steps),
             hint => panic!("no step: {hint:?}\n{puzzle}"),
         }
     }
@@ -454,49 +422,58 @@ fn steps_after(text: &str, entry: Cell, most: Difficulty) -> (Puzzle, Board, Vec
 
 #[test]
 fn an_entry_can_leave_a_rectangle_in_a_line_that_agrees_already() {
-    // With a paper in the third cell of the first row the third column comes to
-    // four ways that all have a rock in the fourth row. They are too many to
-    // list, and the two of a rectangle are not.
+    // With a paper in its first cell the seventh row comes to four ways that all
+    // have a rock in the second cell. They are too many to list, and the two of a
+    // rectangle are not.
     let text = "
         +-----------------+
-        | . . . . . . . . |
-        |       x         |
-        | .x. . . . . . . |
-        | =   x           |
-        | . .=. . . . . . |
-        |           x     |
-        | . . . . .x. . . |
+        | R R . R . . . . |
+        |     =           |
+        | . . . . . R . . |
         |                 |
-        | . . .=. . . . . |
-        |         = =     |
-        | . . . . . . .=. |
-        |               = |
-        | .=. . . . . . . |
-        |             =   |
-        | R . .=. . . . . |
+        | .=. . . . . .x. |
+        |               x |
+        | . . . . P . . . |
+        |                 |
+        | .x. . . . . . . |
+        |                 |
+        | .=. . . P P . . |
+        |     x           |
+        | . . . .=. . . . |
+        |                 |
+        | . . . . . .=. . |
         +-----------------+";
-    let (_, _, steps) = steps_after(text, Cell::new(0, 2), Difficulty::Expert);
+    let (puzzle, steps) = steps_after(text, Cell::new(6, 0));
     let filled = Action::Place {
-        cell: Cell::new(3, 2),
+        cell: Cell::new(6, 1),
         hand: Hand::Rock,
     };
-    let step = steps.iter().find(|step| step.actions.contains(&filled));
-    let step = step.expect("the hints fill the board");
+    let step = steps
+        .iter()
+        .find(|(_, step)| step.actions.contains(&filled));
+    let (board, step) = step.expect("the hints fill the board");
     let Reason::Rectangle { line, total, .. } = step.reason else {
         panic!("another step: {step:#?}");
     };
-    assert_eq!((line, total), (Line::Col(2), 2));
+    assert_eq!((line, total), (Line::Row(6), 2));
     assert_eq!(step.actions, [filled]);
-    // No step is a what-if, so the hints bring the player to the end.
-    let above = |step: &Step| step.technique.difficulty() > Difficulty::Expert;
-    assert!(!steps.iter().any(above), "{steps:#?}");
+    // A solver that lists any number of ways fills the cell without a rectangle.
+    let patient = LogicSolver::new(LogicConfig {
+        max_completions: u8::MAX,
+        ..LogicConfig::default()
+    });
+    let in_line = patient.instances(&puzzle, board.cells()).unwrap();
+    let listed = in_line.iter().any(|step| {
+        let Reason::LineEnumeration { line, total, .. } = step.reason else {
+            return false;
+        };
+        (line, total) == (Line::Row(6), 4) && step.actions == [filled]
+    });
+    assert!(listed, "{in_line:#?}");
 }
 
-/// The one kind of entry that is known to bring up a hint above the rating of
-/// a puzzle. A line of six cells always has a cheaper step, so the board has
-/// lines of eight.
 #[test]
-fn an_entry_between_two_empty_cells_can_leave_only_a_what_if() {
+fn an_entry_between_two_empty_cells_leaves_them_a_group_of_the_count() {
     let text = "
         +-----------------+
         | . . R . . . . . |
@@ -516,32 +493,48 @@ fn an_entry_between_two_empty_cells_can_leave_only_a_what_if() {
         | . .=. . P . . P |
         +-----------------+";
     let entry = Cell::new(2, 5);
-    let (puzzle, mut board, steps) = steps_after(text, entry, Difficulty::Expert);
+    let (puzzle, steps) = steps_after(text, entry);
     let settled = [Action::Place {
         cell: Cell::new(2, 2),
         hand: Hand::Paper,
     }];
-    let last = steps.last().expect("a hint");
-    assert_eq!(last.technique, Technique::WhatIfShort);
-    assert_eq!(last.actions, settled);
-    // The third row is `.x. . R . P . R`. It needs two more rocks. The first
-    // two cells take one of them, and the two empty cells around the paper take
-    // the other, or three papers would stand in a row there. But a
-    // `group-count` knows no group of this kind, so no technique of one line
-    // has a step.
-    let solver = LogicSolver::default();
-    let in_line = solver.instances(&puzzle, board.cells());
-    assert_eq!(in_line, Ok(Vec::new()), "{:?}", board.cells());
-    // Without the entry the three cells are a group that takes a rock.
-    board.set(entry, None);
-    let in_line = solver.instances(&puzzle, board.cells()).unwrap();
-    let step = in_line.iter().find(|step| step.actions == settled);
-    let step = step.unwrap_or_else(|| panic!("{in_line:#?}"));
-    let Reason::GroupCount { line, triples, .. } = &step.reason else {
-        panic!("another step: {step:#?}");
+    let (board, step) = steps
+        .iter()
+        .find(|(_, step)| step.actions == settled)
+        .unwrap_or_else(|| panic!("{steps:#?}"));
+    // The third row is `.x. . R . P . R` and needs two more rocks. The first two
+    // cells take one of them, and the two cells around the paper take the other,
+    // or three papers would stand in a row there. The row has four ways, too
+    // many to list, so without this group the hint would be a what-if.
+    let row: Vec<Option<Hand>> = board.cells().line(Line::Row(2)).collect();
+    let (rock, paper) = (Some(Hand::Rock), Some(Hand::Paper));
+    assert_eq!(row, [None, None, None, rock, None, paper, None, rock]);
+    let around = CappedPair {
+        cells: [Cell::new(2, 4), Cell::new(2, 6)],
+        cap: entry,
     };
-    assert_eq!(*line, Line::Row(2));
-    assert_eq!(triples.concat(), [4, 5, 6].map(|col| Cell::new(2, col)));
+    let counted = |pairs: Vec<Edge>, capped: Vec<CappedPair>, triples: Vec<[Cell; 3]>| Step {
+        technique: Technique::GroupCount,
+        actions: settled.to_vec(),
+        reason: Reason::GroupCount {
+            line: Line::Row(2),
+            hand: Hand::Rock,
+            cells: vec![Cell::new(2, 3), Cell::new(2, 7)],
+            pairs,
+            capped,
+            triples,
+        },
+    };
+    let crossed = vec![Edge::new(Cell::new(2, 0), Dir::Right)];
+    assert_eq!(step, &counted(crossed.clone(), vec![around], vec![]));
+
+    // Without the entry the three cells are a triple.
+    let mut board = board.clone();
+    board.set(entry, None);
+    let in_line = LogicSolver::default().instances(&puzzle, board.cells());
+    let triple = [4, 5, 6].map(|col| Cell::new(2, col));
+    let step = counted(crossed, vec![], vec![triple]);
+    assert!(in_line.as_ref().unwrap().contains(&step), "{in_line:#?}");
 }
 
 /// The number of the games of [`games_after_entries`].
@@ -576,10 +569,7 @@ fn hints_never_leave_a_player_of_a_large_board_alone() {
     assert_eq!(seen.games, games_of(&sizes, 5));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
-    // Some entry breaks up a group of a line and brings up a hint that asks for
-    // more than the rating says, but such hints are rare.
-    let hints: usize = seen.steps.iter().sum();
-    assert!(10_000 * seen.above < hints, "{seen:?}");
+    assert_eq!(seen.above, 0, "{seen:?}");
 }
 
 #[test]

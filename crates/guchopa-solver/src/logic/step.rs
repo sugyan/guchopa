@@ -203,11 +203,12 @@ pub enum Technique {
     /// hold B, and that breaks a rule. Both ends hold B.
     LastPair,
     /// *Groups* of empty cells that share no cell hold A at least once
-    /// each: the two ends of an `x`, two neighbouring cells next to a
-    /// placed B, and three cells in a row. When the groups and the placed
-    /// A add up to `h`, every other empty cell of the line holds B. At
-    /// least one group is not the two ends of an `x`: such pairs alone are
-    /// counted by [`Technique::CrossPairCount`].
+    /// each: the two ends of an `x`; two cells that make three in a row
+    /// together with a placed B before them, behind them or between them; and
+    /// three cells in a row. When the groups and the placed A add up to `h`,
+    /// every other empty cell of the line holds B. At least one group is not
+    /// the two ends of an `x`: such pairs alone are counted by
+    /// [`Technique::CrossPairCount`].
     GroupCount,
     /// An `=` with two empty ends whose two neighbours in the line are empty
     /// as well spans a block of four cells that hold two A and two B. When
