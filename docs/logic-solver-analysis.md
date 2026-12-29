@@ -2848,11 +2848,27 @@ there 88.6 % of the games stay on the way. On the master puzzles without signs 4
 the 5,000 games on master puzzles show a `what-if-long`, which none of these puzzles needs.
 
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
-of them the player has. That has one cost. When a hint shows a chain beyond `long_chain`, for lack
-of a shorter one, its elimination is on no way of the solver. A later hint takes it for known only
-if the solver comes to the same step again. Otherwise the note on it is not read, and the hint can
-be harder than the step that the note would allow. Such a hint was seen on puzzles without a rating
-and, very rarely, on rated master puzzles that the generator does not make.
+of them the player has. So a note is read in two places and nowhere else: where a step of the
+solver's way from the givens makes its elimination, and where the next step of the solver on the
+board of the hint makes it and does nothing that the notes do not show. On a puzzle with a rating,
+in a game with hints alone, that is every note that a hint has asked for, because the hints are the
+steps of that way. It is not so after an entry of the player, nor on a puzzle without a rating once
+the way has ended. A hint is then found on a board that the way does not pass, and it can rule a
+hand out that no step of the way rules out. When the solver finds another step first on a later
+board, the note of that elimination is not read, and the hint can be harder than the notes would
+allow.
+
+A run outside the repository counted that in the games of the second table on [hints](#hints),
+which are games on rated puzzles with entries of the player. About one game in seven had a hint that
+left a note of an earlier hint unread. In about one game in twenty-three a hint was then harder than
+the hint that the same notes in force would have given, on a later rung of the ladder or a longer
+what-if: three games in a thousand on the line with the fewest, and one in eight on the line with
+the most. Most often it was a `linked-last-hand` where the notes allow a `last-hand`. About a
+hundred of the ten million hints were a what-if where the notes allow an easy step. No hint was of a
+higher tier than the rating of its puzzle for that reason, and of the games that the table counts
+under *Above*, one is there for an unread note alone. With hints alone, no note was left unread. No
+hint of these games had a chain beyond `long_chain`. Such a hint was seen on puzzles without a
+rating and, very rarely, on rated master puzzles that the generator does not make.
 
 ## The three-hand game: what was tried and not adopted
 
@@ -2926,10 +2942,16 @@ day. The others are these:
   itself, and then the chain of a hint can even be longer than `long_chain`. In a run outside the
   repository, on minimal puzzles of 6x6 that need a what-if of nearly that length, a few right
   entries led to such a hint on fewer than two boards of a thousand.
+- **A hint does not read every note.** It reads a note where the solver comes to its elimination
+  itself, as told [above](#why-a-hint-reads-the-notes). After an entry of the player, a note of an
+  earlier hint can stay unread, and now and then a hint is harder than the notes would allow: in
+  about one game in twenty-three of the second table on hints, counted in a run outside the
+  repository. No table here shows it, and it was not repaired.
 - **One board without a hint is known on a puzzle of the generator.** One game of 10,000, on a
   master puzzle of 9x9 with many signs and with entries on 5 % of the turns, came to a board on
   which the solver finds nothing: no technique applies, and no what-if of any length ends in a
-  contradiction. That was after many hints and a few right entries, with the notes that they left.
+  contradiction. That was after many hints and a single right entry, with the notes that they left,
+  and every one of these notes was read.
   The solver of before is stuck on the same board, so the new tiers did not bring it. It was not
   repaired. The board is not on the way of the solver, where nothing is promised, and `Hint::Stuck`
   is the answer for it. A game can then offer to show the hand of a cell. Rated puzzles that the

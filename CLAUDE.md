@@ -290,7 +290,9 @@ caller comes in as a callback, so the crate needs no random number generator.
   it does not hold. The eliminations of the rating that the notes show are marks from the start,
   and a step whose actions are all shown is applied and not returned. This keeps the hints of a
   game with hints alone equal to the steps of the rating, which a page relies on; the module
-  documentation tells why the filled cells alone would not do.
+  documentation tells why the filled cells alone would not do. A note is read at these two points
+  alone, so after an entry of the player a note of an earlier hint can stay unread; the record says
+  what that costs.
 - `logic/three/techniques/*.rs`: `sign`, the two families `last_hand` and `last_place`, and the
   techniques of a whole line. `units.rs` has the units of a line with the states that are left
   for them and the rule that turns refuted states into actions, which `line_count.rs` and

@@ -1391,8 +1391,8 @@ fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
     assert!(lines.all(|(above, games)| 100 * above < *games));
     check_told(
         &document("techniques.md"),
-        "And one single board is known, in a master puzzle of 9x9, on which the solver finds no \
-         step at all.",
+        "And in the puzzles that the game makes, one single board is known, in a master puzzle of \
+         9x9, on which the solver finds no step at all.",
     );
     assert_eq!(hints.counts("Stuck", &[]).iter().sum::<u32>(), 1);
     assert_eq!(

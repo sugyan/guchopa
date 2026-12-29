@@ -1509,6 +1509,13 @@ solver takes. If you follow the hints from the start and write down what they ru
 way, and no hint is harder than the difficulty. When you fill in cells of your own in another order,
 you can come to a board that is not on this way. In a puzzle from easy to expert, no hint that is
 harder than the difficulty is known there either. In a master puzzle, a hint can then be a *what if?
-with a long chain*, although the way of the solver has short ones only. That is rare. It is still
-the shortest chain on your board. And one single board is known, in a master puzzle of 9x9, on which
-the solver finds no step at all. There is no hint for it.
+with a long chain*, although the way of the solver has short ones only. That is rare. It is the
+shortest chain that the solver finds on your board. And in the puzzles that the game makes, one
+single board is known, in a master puzzle of 9x9, on which the solver finds no step at all. There is
+no hint for it.
+
+**Does a hint use all my notes?** Not always. It uses a note when the solver comes to the same step
+itself, and that is always so when you go by the hints alone. After cells of your own, a hint can
+pass over a note that an earlier hint asked for. Now and then it is then a harder step than your
+notes would need: most often a *last hand through a sign* where a *last hand* would do. It is never
+a wrong step.

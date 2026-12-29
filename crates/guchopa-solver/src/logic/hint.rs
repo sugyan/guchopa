@@ -209,6 +209,14 @@ impl LogicSolver {
     /// than the rating. An empty note, or one that would become empty, then
     /// has to be set to the two other hands.
     ///
+    /// A note is read in these two places and nowhere else. After an entry of
+    /// the player, and on a puzzle without a rating once the way from the
+    /// givens has ended, a hint is found on a board that this way does not
+    /// pass, and it can rule a hand out that no step of the way rules out.
+    /// When the solver finds another step first on a later board, the note
+    /// of that elimination is not read, and the hint can be harder than the
+    /// notes would allow.
+    ///
     /// # Errors
     ///
     /// Returns [`HintError::InvalidBoard`] for a board of another size or

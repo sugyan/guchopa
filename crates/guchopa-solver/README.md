@@ -471,7 +471,7 @@ without a hint, so a hint ignores it where nothing else is left.
 
 A puzzle with a rating can also come to a board with the answer `Hint::Stuck`, because a what-if
 can stop leading to a contradiction as well. One such board of a generated puzzle is known, in the
-three-hand game: a game on a master puzzle came to it after many hints and a few right entries. No
+three-hand game: a game on a master puzzle came to it after many hints and a single right entry. No
 such board is known with two hands, but nothing rules one out. A caller should keep an answer for
 it, such as revealing a cell.
 
@@ -487,8 +487,9 @@ is no promise about the hints, in either game:
   puzzle can be a what-if with a longer chain than any step on the way of the solver. For example,
   `guchopa-generator` only makes master puzzles that the solver finishes with a few steps of
   `what-if-short` and none of `what-if-long`, and in a few games of a thousand with such entries a
-  hint on one of them is a `what-if-long` all the same. A chain beyond `long_chain`, the case of
-  item 5, has been seen only on rated puzzles that this generator does not make.
+  hint on one of them is a `what-if-long` all the same. On a puzzle with a rating, a chain beyond
+  `long_chain`, the case of item 5, has been seen only where this generator does not make the
+  puzzle.
 
 The notes of the board tell what the player thinks, and nothing is concluded from them. In the
 two-hand game they are not read at all; what they do with three hands is described
@@ -652,11 +653,18 @@ eliminations itself, and the notes only decide which of them the player has:
    show, it is applied and not returned, and the solver looks again. Every other step is the
    hint, also when the notes show a part of it.
 
-A what-if with a chain beyond `long_chain`, which only a hint shows, is on no way of the solver.
-When such a hint has ruled a hand out, a later hint reads the note of the player on it only if the
-solver comes to that same step once more. Otherwise the elimination is not in force, and the hint
-can be a what-if where the notes would allow a simpler step. This has been seen on puzzles without a
-rating and, very rarely, on rated master puzzles that the generator does not make.
+So a note is read where the solver comes to its elimination itself: at a step of its way from the
+givens, or with its next step on the board of the hint. On a rated puzzle, in a game with hints
+alone, that is every note that a hint has asked for. It is not so after an entry of the player, nor
+on a puzzle without a rating once the way has ended: a hint is then found on a board that the way
+does not pass. It can rule a hand out that no step of the way rules out, and when the solver finds
+another step first on a later board, that elimination is not in force. The hint can then be harder
+than the notes would allow: most often a `linked-last-hand` where they allow a `last-hand`, and
+rarely a what-if where they allow an easy step. The
+[record](../../docs/logic-solver-analysis.md#why-a-hint-reads-the-notes) says how often that was
+seen. A what-if with a chain beyond `long_chain`, which only a hint shows, is never a step of that
+way. It has been seen on puzzles without a rating and, very rarely, on rated master puzzles that the
+generator does not make.
 
 ```rust
 use guchopa_core::{Board, Cell, Hand, HandSet, Puzzle};

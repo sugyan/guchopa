@@ -92,10 +92,10 @@ any number of entries. The answer is one of
   (`eliminate`);
 - `{ "kind": "solved" }`;
 - `{ "kind": "stuck" }`: no technique applies, and no what-if of any length. This is an answer for
-  puzzles that the solver does not rate, but one board of a puzzle that `generate` made has it as
-  well: a game on a master puzzle with three hands came to it after a few right entries of the
-  player. No such board is known with two hands, and nothing rules one out. So a caller needs an
-  answer for it, such as revealing a cell.
+  puzzles that the solver does not rate. With three hands a rated puzzle can come to it as well,
+  after right entries of the player: a game on a master puzzle that `generate` made did, and so did
+  rated puzzles from elsewhere. No such board is known with two hands, and nothing rules one out. So
+  a caller needs an answer for it, such as revealing a cell.
 
 The length of a chain is the number of its deductions: the runs of moves with the same round and the
 same reason, which stand together in the chain. With three hands, a cell that is left without a hand
@@ -125,10 +125,13 @@ So a page writes down what an accepted hint rules out: the note of the cell lose
 note that was empty, or would become empty, becomes the two other hands. In a game that is played
 by hints alone the hints are then the steps by which the puzzle is rated, one by one.
 
-What a hint with a chain of 13 deductions or more rules out is on no way of the solver. A later hint
-takes it as known only if the solver comes to the same step again; otherwise the hint can be a
-what-if where the notes would allow a simpler step. This has been seen on puzzles that the solver
-does not rate and, very rarely, on master puzzles that the generator does not make.
+The engine reads a note in these two places and nowhere else. After an entry of the player, and on a
+puzzle that the solver does not rate, a hint can rule a hand out that neither of them brings back on
+a later board. The note of it is then not taken as known, and the hint can be harder than the notes
+would allow: most often a `linked-last-hand` where they allow a `last-hand`, and rarely a what-if
+where they allow an easy step. The
+[record](../../docs/logic-solver-analysis.md#why-a-hint-reads-the-notes) says how often that was
+seen in games with such entries. The answer does not tell that a note was not read.
 
 ### `info`
 

@@ -509,14 +509,14 @@ and the token.
 
 Nothing is concluded from a note, and a note is never counted as a mistake. It only tells which of
 the solver's own steps the player has made. A step that does nothing but rule hands out is not given
-again when the notes show all of it, and later hints can rest on it. One kind of step is an
-exception to the latter: a what-if with a chain of more than 12 deductions, which only a hint shows.
-The note of it is read when the solver comes to the same step again, and not otherwise. Every other
-step is told as a whole: where the notes show only a part of it, the hint can rule out the hands of
-that part once more. Somebody who starts at the givens, makes every step and writes down what the
-hints say goes the way that `guchopa rate --steps` lists. In the two-hand game a hand that is ruled
-out fills the cell with the other one. The option is accepted there as well, but the file is not
-read.
+again when the notes show all of it, and later hints can rest on it. Every other step is told as a
+whole: where the notes show only a part of it, the hint can rule out the hands of that part once
+more. Somebody who starts at the givens, makes every step and writes down what the hints say goes
+the way that `guchopa rate --steps` lists. With entries of one's own in between it can be otherwise:
+a hint can then rule a hand out by a step that the solver does not come to again on a later board.
+The note of it is not read then, and a later hint can be harder than the notes would allow. In the
+two-hand game a hand that is ruled out fills the cell with the other one. The option is accepted
+there as well, but the file is not read.
 
 ### Other hints
 
@@ -526,7 +526,7 @@ There are three other hints, each one line:
 |---|---|---|
 | mistakes | `2 entries are wrong: row 1, column 2; row 6, column 1.` | Entries of the board differ from the solution. They are listed and no step is looked for. |
 | solved | `The board is solved.` | The board is full and right. |
-| stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does. This can come up on an unrated puzzle. With three hands, one such board of a puzzle that `generate` makes is known as well. |
+| stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does. This can come up on an unrated puzzle. With three hands it can also come up on a rated puzzle after right entries of the player: one such board is known on a puzzle that `generate` makes, and rated puzzles from elsewhere come to such boards as well. |
 
 All of them are answers, and the command succeeds. It fails for a puzzle without exactly one
 solution, for a board that does not belong to the puzzle, which is one of another size or one that
