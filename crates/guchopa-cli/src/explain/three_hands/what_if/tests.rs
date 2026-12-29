@@ -625,9 +625,9 @@ fn a_hand_that_breaks_a_rule_by_itself_needs_no_deduction() {
 }
 
 #[test]
-fn a_chain_beyond_the_limit_of_the_solver_is_told_to_its_end() {
-    // A right entry of the player leaves only what-ifs that are longer than
-    // those of a rating, and the hint shows the shortest of them.
+fn a_chain_of_many_deductions_is_told_to_its_end() {
+    // After a right entry of the player nothing but a what-if helps on this
+    // board, and this one is the shortest.
     let puzzle = puzzle(
         "hands=3
         +-------------+

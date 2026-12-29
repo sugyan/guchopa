@@ -195,23 +195,23 @@ const NO_NOTES: &str = "\
 const THREE_HANDS_UNRATED: &str = "\
 hands=3
 +-------------+
-| . . .>. .>. |
+| .<. . . . . |
+|   ^         |
+| . . . . . . |
+|     ^       |
+| .<. . . R . |
+|   ^   v   ^ |
+| . . .>.<. . |
+| ^     =     |
+| . . . . .>. |
 | ^           |
-| . . . .=. . |
-|             |
-| . . . .>.<. |
-|   v         |
-| P . . . . . |
-|           ^ |
-| .=. . R=R . |
-|   v         |
-| . . P .>. . |
+| . . .=. . . |
 +-------------+
 ";
 
-/// A puzzle with one solution that is beyond the techniques: the logic
-/// solver finds one step on it and then no other.
-const UNRATED: &str = "\
+/// A puzzle with one solution, rated master: its first two steps are what-ifs
+/// with long chains.
+const LONG_WHAT_IFS: &str = "\
 +-------------+
 | . . . .=. . |
 |             |
@@ -224,6 +224,24 @@ const UNRATED: &str = "\
 | . . . . . . |
 | =           |
 | . . . . . . |
++-------------+
+";
+
+/// A puzzle with one solution that is beyond the techniques: the logic
+/// solver finds one step on it and then no other.
+const UNRATED: &str = "\
++-------------+
+| .x. . . . . |
+|         x = |
+| . . . . . . |
+| x           |
+| . . . . P . |
+|   =         |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| .=. .=. . . |
 +-------------+
 ";
 
@@ -250,14 +268,14 @@ hands=3
 +-------------+
 | . .<. .>.<. |
 |   =     ^   |
-| . . . . . . |
+| . . . P . . |
 |             |
 | . S .<. . . |
-| v           |
+|             |
 | R . .<. . . |
 |   =         |
 | . . . . P . |
-|         ^   |
+|         ^ = |
 | P . . . . . |
 +-------------+
 ";
@@ -554,7 +572,7 @@ fn generate_makes_puzzles_of_the_game_that_is_asked_for() {
     let three = [&base[..], &["--hands", "3"]].concat();
     assert_eq!(
         generated(&three),
-        (THREE_HAND_SEED_1.to_owned(), String::from("hard"))
+        (THREE_HAND_SEED_1.to_owned(), String::from("master"))
     );
 
     // In JSON the rules name the game, and 2 stands for scissors.
@@ -570,7 +588,7 @@ fn generate_makes_puzzles_of_the_game_that_is_asked_for() {
         output(&["solve"], THREE_HAND_SEED_1),
         format!("{solution}\n")
     );
-    assert_eq!(value["difficulty"], json!("hard"));
+    assert_eq!(value["difficulty"], json!("master"));
     assert_eq!(value["generatorVersion"], json!(GENERATOR_VERSION));
 }
 
@@ -942,8 +960,36 @@ fn a_generated_puzzle_can_be_piped_into_rate() {
 }
 
 #[test]
+fn rate_follows_a_what_if_of_any_length() {
+    let report = output(&["rate", "--steps"], LONG_WHAT_IFS);
+    let (rating, steps) = report.split_once("\n\n").expect("an empty line");
+    assert_eq!(
+        rating,
+        "\
+difficulty: master
+steps: 30
+  pair               14
+  sandwich            2
+  sign                3
+  quota-full          7
+  equal-pair-capped   2
+  what-if-long        2"
+    );
+    let steps: Vec<&str> = steps.lines().collect();
+    assert_eq!(
+        steps[..3],
+        [
+            "  1  what-if-long      r4c5=P  (chain of 6)",
+            "  2  what-if-long      r2c3=P  (chain of 15)",
+            "  3  equal-pair-capped r3c3=R r4c3=R",
+        ]
+    );
+}
+
+#[test]
 fn rate_calls_a_puzzle_beyond_the_techniques_unrated() {
-    // The puzzle has one solution, so this is no failure.
+    // The puzzle has one solution, so this is no failure. The solver stops
+    // after one step, because no what-if of any length is left.
     assert_eq!(output(&["solve", "--count", "2"], UNRATED), "1\n");
     assert_eq!(
         output(&["rate", "--steps"], UNRATED),
@@ -952,7 +998,7 @@ difficulty: unrated
 steps: 1 (34 cells left empty)
   what-if-long        1
 
-  1  what-if-long      r4c5=P  (chain of 6)
+  1  what-if-long      r4c5=R  (chain of 15)
 "
     );
     // Without a step there is no list.
@@ -1084,17 +1130,15 @@ fn rate_writes_a_hand_that_is_ruled_out_in_a_form_of_its_own() {
         output(&["rate", "--steps"], THREE_HANDS_UNRATED),
         "\
 difficulty: unrated
-steps: 7 (32 cells left empty)
-  what-if-short        2
-  what-if-long         5
+steps: 5 (35 cells left empty)
+  what-if-short        1
+  what-if-long         4
 
-  1  what-if-short      r6c1!=P  (chain of 1)
-  2  what-if-short      r4c3!=P  (chain of 3)
-  3  what-if-long       r2c4!=R  (chain of 5)
-  4  what-if-long       r2c3!=P  (chain of 11)
-  5  what-if-long       r6c5!=R  (chain of 11)
-  6  what-if-long       r1c4!=R  (chain of 10)
-  7  what-if-long       r6c6!=P  (chain of 12)
+  1  what-if-short      r4c3!=R  (chain of 4)
+  2  what-if-long       r6c3!=P  (chain of 10)
+  3  what-if-long       r6c2!=S  (chain of 12)
+  4  what-if-long       r1c4!=R  (chain of 18)
+  5  what-if-long       r6c5!=S  (chain of 20)
 "
     );
 }
@@ -1281,7 +1325,7 @@ So row 6, column 2 is scissors.
     assert_eq!(json["kind"], "step");
     assert_eq!(
         json["step"]["actions"],
-        json!([{ "kind": "eliminate", "cell": { "row": 5, "col": 0 }, "hand": 1 }])
+        json!([{ "kind": "eliminate", "cell": { "row": 3, "col": 2 }, "hand": 0 }])
     );
     assert_eq!(json["step"]["reason"]["contradiction"]["kind"], "no-hand");
 }
@@ -1496,10 +1540,26 @@ fn hint_says_when_no_technique_finds_a_step() {
         output(&["hint", "--format", "json"], STUCK),
         "{\"kind\":\"stuck\"}\n"
     );
-    // The one step of the other puzzle is a what-if, told deduction by
-    // deduction: the first of them fills three cells, and the last two
-    // disagree about a cell.
+    // The other puzzle has one step, and nothing helps after it.
     let hint = output(&["hint"], UNRATED);
+    assert_eq!(
+        hint.lines().last(),
+        Some("So row 4, column 5 cannot hold paper: it is rock.")
+    );
+    let path = file("unrated.txt", UNRATED);
+    let path = path.to_str().expect("the path is text");
+    let entered = enter(UNRATED, ["r4c5=R"].into_iter());
+    assert_eq!(
+        output(&["hint", path, "--board", "-"], &entered),
+        "No technique finds a step on this board.\n"
+    );
+}
+
+#[test]
+fn hint_tells_a_what_if_of_any_length() {
+    // The what-if is told deduction by deduction: the first of them fills
+    // three cells, and the last two disagree about a cell.
+    let hint = output(&["hint"], LONG_WHAT_IFS);
     let lines: Vec<&str> = hint.lines().collect();
     assert_eq!(lines.len(), 11, "{hint}");
     assert_eq!(lines[0], "what-if-long (master), a chain of 6 deductions");
@@ -1517,14 +1577,11 @@ fn hint_says_when_no_technique_finds_a_step() {
             "So row 4, column 5 cannot hold rock: it is paper.",
         ]
     );
-    let entered = enter(UNRATED, ["r4c5=P"].into_iter());
-    let args = ["hint", "--board", "-"];
-    let path = file("unrated.txt", UNRATED);
+    // After that step the shortest what-if of the board has fifteen.
+    let path = file("long-what-ifs.txt", LONG_WHAT_IFS);
     let path = path.to_str().expect("the path is text");
-    // The solver stops after that step, because every what-if of the board
-    // has a longer chain than it follows. A hint shows the shortest of
-    // them all the same.
-    let hint = output(&[args[0], path, args[1], args[2]], &entered);
+    let entered = enter(LONG_WHAT_IFS, ["r4c5=P"].into_iter());
+    let hint = output(&["hint", path, "--board", "-"], &entered);
     let lines: Vec<&str> = hint.lines().collect();
     assert_eq!(lines[0], "what-if-long (master), a chain of 15 deductions");
     assert_eq!(lines[1], "Suppose row 2, column 3 holds rock. That forces:");
