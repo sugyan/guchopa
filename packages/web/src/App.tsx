@@ -73,7 +73,6 @@ export function App() {
           onCleared={() => {
             putInUrl(null);
           }}
-          hintPlacement="beside"
         />
       </main>
     </div>

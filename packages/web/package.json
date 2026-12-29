@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "guchopa-wasm": "file:../../crates/guchopa-wasm/pkg",
-    "puzzle-players": "github:sugyan/rizume#players-2f1c6916",
+    "puzzle-players": "github:sugyan/rizume#players-22a6aceb",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
