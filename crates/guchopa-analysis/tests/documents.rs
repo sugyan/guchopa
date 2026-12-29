@@ -574,15 +574,19 @@ fn a_rectangle_makes_the_list_of_its_row_short() {
     }
     assert!(before.iter().any(|ways| *ways > 3), "{before:?}");
 
-    // What the limit of three is a limit of: the ways that fit the rectangle.
+    // When a rectangle is needed, and what the limit of three is a limit of:
+    // all the ways of the row of a side, but only the ways that fit the
+    // rectangle for the row that is filled.
     for sentence in [
         "Go through the ways that respect it, as in [all \
          completions](#12-all-completions-line-enumeration). A cell that is the same in all of \
          them is certain. The solver does this only when there are at most three of them.",
         "You need it when the row has too many ways to list without the sign, or when it has few \
          and they agree on no empty cell.",
-        "For the row that it fills, the list has only the ways that fit the rectangle. How many \
-         ways this row has without the rectangle makes no difference.",
+        "It never goes around more than four cells, and it never uses a list of more than three \
+         ways. For a side that it knows from all completions, the list has all the ways of the row \
+         of this side. For the row that it fills, the list has only the ways that fit the \
+         rectangle. How many ways this row has without the rectangle makes no difference.",
     ] {
         check_told(section, sentence);
     }
@@ -1087,13 +1091,20 @@ fn is_comfortable(puzzle: &Puzzle, solver: &LogicSolver, places: fn(&[Step]) -> 
 /// cells are one place.
 #[test]
 fn comfortable_means_what_the_rules_say() {
+    // The two points of the definition, which `is_comfortable` follows.
+    let page = document("rules.md");
     check_told(
-        &document("rules.md"),
-        "A place is the cell, or the cells, that one step fills. Two steps that fill the same \
-         cells are one place, whatever their techniques are. The program that checks the puzzles \
-         keeps a list of all the steps that a technique of this difficulty, or an easier one, can \
-         take. One of the two orders always takes the first step on that list, and the other one \
-         always takes the last.",
+        &page,
+        "At the start there are at least three cells that you can work out.",
+    );
+    check_told(
+        &page,
+        "There are two orders of play on which you never come to a board with only one place to \
+         look, as long as two or more cells are empty. A place is the cell, or the cells, that one \
+         step fills. Two steps that fill the same cells are one place, whatever their techniques \
+         are. The program that checks the puzzles keeps a list of all the steps that a technique \
+         of this difficulty, or an easier one, can take. One of the two orders always takes the \
+         first step on that list, and the other one always takes the last.",
     );
     let of_equal_cells = |steps: &[Step]| {
         let mut places: Vec<String> = steps.iter().map(|step| cells(&step.actions)).collect();
@@ -2270,6 +2281,17 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
 fn the_record_of_the_calibration_is_that_of_this_engine() {
     let version = format!("with version {GENERATOR_VERSION} of the generator");
     let record = record();
+    // The text names the version twice by hand, once with the one before it.
+    let before = GENERATOR_VERSION - 1;
+    for sentence in [
+        format!("| that of version {GENERATOR_VERSION} of the generator | `GENERATOR_VERSION` in"),
+        format!(
+            "It is {GENERATOR_VERSION} since the tiers were set as this record describes them. \
+             Not every request gives another puzzle than in version {before}:"
+        ),
+    ] {
+        check_told(&record.written[0], &sentence);
+    }
     check_told(
         &record.shared,
         "Make the tables of both games again, also when only one has changed, because both parts \
@@ -2295,11 +2317,13 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
 }
 
 /// The tables of the decisions name the files in which each one is set, and
-/// often what to look for there. What can be checked here is little: that
-/// each of these files is there, and that each name of the row still stands
-/// in one of them, be it in a comment or where it is used. In which of the
-/// files a name is defined, and whether the decision is made there, a reader
-/// of the code has to see.
+/// often what to look for there. Three things are checked here: that each of
+/// these files is there in some crate, whichever one the cell names; that
+/// each name in the columns *Decision* and *Set in*, of `A::b` only the `b`,
+/// stands in one of the files of its row; and that a name which is no
+/// technique is defined in one of them, as a constant or as a function. In
+/// which of the files that is, and whether the decision is made there, a
+/// reader of the code has to see.
 #[test]
 fn the_places_that_the_decisions_name_are_there() {
     let entries = fs::read_dir(root().join("crates")).expect("the directory is there");
@@ -2345,6 +2369,12 @@ fn the_places_that_the_decisions_name_are_there() {
                 });
                 let is_there = words.any(|word| word == name || word == constant);
                 assert!(is_there, "no {name}: {line}");
+                let is_technique = Technique::ALL.iter().any(|one| one.to_string() == name);
+                let is_defined = sources.iter().any(|source| {
+                    let constant = format!("const {constant}:");
+                    source.contains(&constant) || source.contains(&format!("fn {name}("))
+                });
+                assert!(is_technique || is_defined, "not defined: {name}: {line}");
             }
         }
     }
