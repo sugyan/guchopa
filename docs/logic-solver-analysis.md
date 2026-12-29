@@ -1825,12 +1825,12 @@ signs 52.0 %. Without a limit on its list it would be 39.5 % and 71.5 %.
 
 **An expert step lists at most 6 completions.** The value was set by argument: six rows were taken
 for the longest list that somebody still checks row by row, and it is twice as long as that of a
-hard step. The last table on [attempts for expert puzzles](#ratings-under-other-limits-1) shows what
-it moves. At 9x9 with mixed clues 21.0 % of the attempts give one. With 4 it would be 12.1 % and
-with 5 17.4 %, with 7 it would be 22.5 % and without a limit 24.1 %. With many signs it is 44.2 %,
-and between 27.7 % with 4 and 49.1 % without a limit. So behind 6 there is little left to gain, and
-every one of these values passes the 5 % of the capability table. A shorter list would make the
-steps of the tier easier and its puzzles rarer.
+hard step. Among the tables on [other limits](#ratings-under-other-limits-1), the one about attempts
+for expert puzzles shows what it moves. At 9x9 with mixed clues 21.0 % of the attempts give one.
+With 4 it would be 12.1 % and with 5 17.4 %, with 7 it would be 22.5 % and without a limit 24.1 %.
+With many signs it is 44.2 %, and between 27.7 % with 4 and 49.1 % without a limit. So behind 6
+there is little left to gain, and every one of these values passes the 5 % of the capability table.
+A shorter list would make the steps of the tier easier and its puzzles rarer.
 
 **What is too long for a list is left to the what-if.** At 9x9 a row with more ways can still agree
 on something, and then a what-if stands where a single row or column tells more. In the master
