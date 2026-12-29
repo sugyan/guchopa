@@ -12,16 +12,24 @@ use crate::samples::{Generated, Samples};
 /// Makes the part of the report.
 pub fn part(samples: &Samples<'_>) -> String {
     let scope = samples.scope;
+    let sizes = scope.sizes.iter();
+    let mut all = sizes.flat_map(|&size| groups(samples.generated(), size));
+    let of_one_style = if all.any(|group| group.style().is_some_and(has_signs)) {
+        "; a difficulty that only one of the two has at a size stands in a column with the name of \
+         that style"
+    } else {
+        ""
+    };
     let mut part = format!(
         "### Use of the techniques\n\n{}",
         wrapped(&format!(
             "The steps of the solver on the puzzles of `generate`: for every technique the \
              average number of its steps in a puzzle and, in brackets, the share of the puzzles \
              in which it makes a step at all. The styles `mixed` and `sign-heavy` share the \
-             columns that name a difficulty alone, with the same number of puzzles. Without \
-             signs, the techniques that rest on one never apply, so the style `classic` has \
-             columns of its own. The sample has {} for every style and difficulty that is \
-             offered. {}",
+             columns that name a difficulty alone, with the same number of puzzles\
+             {of_one_style}. Without signs, the techniques that rest on one never apply, so the \
+             style `classic` has columns of its own. The sample has {} for every style and \
+             difficulty that is offered. {}",
             scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
             first_seed(scope),
         ))
@@ -53,21 +61,32 @@ pub fn part(samples: &Samples<'_>) -> String {
     part
 }
 
+/// Whether the puzzles of a style can have signs.
+fn has_signs(style: Style) -> bool {
+    style != Style::Classic
+}
+
 /// The puzzles behind a column of a table.
 struct Group<'a> {
     difficulty: Difficulty,
-    with_signs: bool,
     /// The puzzles of the styles that offer the difficulty.
     made: Vec<&'a Generated>,
 }
 
 impl Group<'_> {
-    /// The head of the column.
+    /// The style of the puzzles, or `None` when they are of two.
+    fn style(&self) -> Option<Style> {
+        match self.made[..] {
+            [made] => Some(made.request.style),
+            _ => None,
+        }
+    }
+
+    /// The head of the column, which names the style when it is only one.
     fn name(&self) -> String {
-        if self.with_signs {
-            self.difficulty.to_string()
-        } else {
-            format!("{} {}", Style::Classic, self.difficulty)
+        match self.style() {
+            Some(style) => format!("{style} {}", self.difficulty),
+            None => self.difficulty.to_string(),
         }
     }
 
@@ -98,15 +117,11 @@ fn groups(all: &[Generated], size: u8) -> Vec<Group<'_>> {
                     let request = made.request;
                     request.size == size
                         && request.difficulty == Some(difficulty)
-                        && (request.style != Style::Classic) == with_signs
+                        && has_signs(request.style) == with_signs
                 })
                 .collect();
             if !made.is_empty() {
-                groups.push(Group {
-                    difficulty,
-                    with_signs,
-                    made,
-                });
+                groups.push(Group { difficulty, made });
             }
         }
     }

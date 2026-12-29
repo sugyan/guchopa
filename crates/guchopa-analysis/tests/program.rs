@@ -297,6 +297,32 @@ fn the_quick_report_on_three_hands_has_every_table() {
 }
 
 #[test]
+fn a_column_on_the_techniques_names_the_style_when_only_one_has_the_difficulty() {
+    let columns = |arguments: &str| {
+        let arguments = format!("report techniques --puzzles 1 {arguments}");
+        let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+        let told = report.contains("only one of the two has");
+        let sections = sections(&report);
+        (sections[0].tables[0][0][2..].to_vec(), told)
+    };
+    // With many signs a puzzle of 4x4 can need a what-if, and with mixed
+    // clues hardly any does.
+    let (names, told) = columns("--sizes 4");
+    let of_4x4 = [
+        "easy",
+        "medium",
+        "expert",
+        "sign-heavy master",
+        "classic easy",
+    ];
+    assert_eq!(names, of_4x4);
+    assert!(told);
+    let (names, told) = columns("--sizes 6 --hands 3");
+    assert_eq!(names, ["easy", "medium", "hard", "master", "classic easy"]);
+    assert!(!told);
+}
+
+#[test]
 fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
     let arguments = "report yield techniques what-if comfort texture hints --hands 3 --sizes 12 \
                      --styles classic --attempts 1";
