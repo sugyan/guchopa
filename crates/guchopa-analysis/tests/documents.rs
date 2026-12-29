@@ -923,8 +923,8 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     let [two, three] = record.generated.each_ref().map(String::as_str);
 
     // The shares of the examples with their standard errors.
-    let others = ["10 %", "0.4", "0.5", "35 %", "1.5"];
-    assert!(check_numbers(&record.written[0], &[two], &others) > 140);
+    let others = ["10 %", "0.4", "0.5", "0.7", "35 %", "1.5"];
+    assert!(check_numbers(&record.written[0], &[two], &others) > 220);
     // The text on three hands compares some of its numbers with those of the
     // other game.
     let of_two_hands = ["11.4 %", "14.7 %", "3.17", "5.54", "9.32"];
@@ -1021,27 +1021,19 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     let record = record();
     let (text, tables) = (&record.written[0], &record.generated[0]);
 
-    // The cells that a chain fills: the least and the most, as in `(4–8)`.
-    let chains = Table::find(tables, &["Deductions", "4x4"]);
-    let range = |size: &str, length: &str| -> [u32; 2] {
-        let cell = chains.cell(size, &[length]);
-        let (_, range) = cell.split_once(" (").expect("the range is there");
-        let range = range.trim_end_matches(')').split_once('–');
-        let (least, most) = range.expect("a range has two ends");
-        [least, most].map(|end| end.parse().expect("a count"))
-    };
-    let ([least_4, most_4], [least_6, most_6]) = (range("6x6", "4"), range("6x6", "6"));
+    // The lengths of the chains that no limit has shaped.
+    let lengths = Table::find(tables, &["Above 4", "Longest"]);
+    let [
+        [mixed_4, mixed_5, mixed_6, mixed_7],
+        [many_4, many_5, many_6, many_7],
+    ] = ["mixed", "sign-heavy"]
+        .map(|style| ["4", "5", "6", "7"].map(|name| lengths.cell(name, &["6x6", style])));
     let sentence = format!(
-        "A chain of 4 deductions fills between {least_4} and {most_4} cells at 6x6, and one of 6 \
-         deductions between {least_6} and {most_6}."
+        "At 6x6 with mixed clues, {mixed_4} steps have chains of 4 deductions, and {mixed_5}, \
+         {mixed_6} and {mixed_7} have chains of 5, 6 and 7. With many signs it is {many_4}, and \
+         then {many_5}, {many_6} and {many_7}."
     );
     check_told(text, &sentence);
-    let (small, large) = (range("6x6", "12"), range("8x8", "12"));
-    let (least, most) = (small[0].min(large[0]), small[1].max(large[1]));
-    let sentence = format!("A chain of 12 deductions fills {least} to {most} cells");
-    check_told(text, &sentence);
-
-    let lengths = Table::find(tables, &["Above 4", "Longest"]);
     let [steps, more, longest] =
         ["Steps", "More", "Longest"].map(|name| lengths.cell(name, &["8x8", "sign-heavy"]));
     let sentence = format!(
@@ -1050,48 +1042,175 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     );
     check_told(text, &sentence);
 
-    // The what-ifs in an expert puzzle of the largest board.
-    let puzzles = Table::find(tables, &["Mean", "Most", "None"]);
-    let [mean, most] =
-        ["Mean", "Most"].map(|name| puzzles.cell(name, &["12x12", "mixed", "expert"]));
-    let sentence = format!("{mean} at 12x12, where one of the sample needs {most}.");
+    // The cells that a chain fills: the least and the most, as in `(4–8)`.
+    let chains = Table::find(tables, &["Deductions", "4x4"]);
+    let range = |size: &str| {
+        let (_, range) = chains
+            .cell(size, &["4"])
+            .split_once(" (")
+            .expect("the range is there");
+        let range = range.trim_end_matches(')').split_once('–');
+        range.expect("a range has two ends")
+    };
+    let ((least_6, most_6), (least_12, most_12)) = (range("6x6"), range("12x12"));
+    let sentence = format!(
+        "A chain of 4 deductions fills between {least_6} and {most_6} cells at 6x6 and between \
+         {least_12} and {most_12} at 12x12."
+    );
     check_told(text, &sentence);
+
+    // The shortest chains in the puzzles that are made.
+    let made = Table::find(tables, &["Difficulty", "Steps", "1", "4"]);
+    for size in ["4x4", "6x6"] {
+        let short = ["1", "2"].map(|length| made.counts(length, &[size]));
+        assert!(short.concat().iter().all(|&count| count == 0), "{size}");
+    }
+    for size in ["8x8", "10x10", "12x12"] {
+        let short = made.counts("2", &[size, "master"]);
+        assert!(short.iter().any(|&count| count > 0), "{size}");
+        let single = made.counts("1", &[size, "mixed", "master"]);
+        assert_eq!(single, [u32::from(size == "10x10")], "{size}");
+    }
+    let sentence = "The tables have chains of two deductions from 8x8 on and at no smaller size, \
+                    and at 10x10 even a chain of one.";
+    check_told(text, sentence);
+
+    // The what-ifs of a master puzzle that nothing bounds.
+    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
+    let free = |size: &str, style: &str| {
+        let labels = [size, style, "any number of any length"];
+        ["Mean", "Most"].map(|name| limits.cell(name, &labels))
+    };
+    let [[mixed, most_mixed], [many, most_many]] =
+        ["mixed", "sign-heavy"].map(|style| free("12x12", style));
+    let sentence = format!(
+        "At 12x12 such a puzzle needs {mixed} what-ifs on average with mixed clues and {many} \
+         with many signs, and up to {most_mixed} and {most_many}."
+    );
+    check_told(text, &sentence);
+    let [mean, most] = free("6x6", "mixed");
+    let sentence =
+        format!("At 6x6 with mixed clues the average is {mean} and the most in the sample {most}.");
+    check_told(text, &sentence);
+    let puzzles = Table::find(tables, &["Mean", "Most", "None"]);
+    assert_eq!(puzzles.cell("Most", &["4x4", "sign-heavy", "master"]), "1");
+    check_told(text, "A master puzzle of 4x4 never had more than one.");
+
+    // A rating that comes up although the list of the boards lacks it.
+    let yields = Table::find(tables, &["Reached", "5 % or more"]);
+    let labels = ["12x12", "classic", "master"];
+    let expert = yields.cell("expert", &labels);
+    let sentence = format!(
+        "At 12x12 without signs, {expert} of the 3,000 attempts under the cap master are expert \
+         puzzles."
+    );
+    check_told(text, &sentence);
+    assert_eq!(attempts_of(&yields, &labels), 3_000);
 }
 
-/// The text on the limit of a short chain names the boards that give the
-/// fewest master puzzles of those for which they are offered. A share of any
-/// line is in the tables, so nothing else tells whether it is this one.
+/// The number of the attempts in a line of the table on the yield.
+fn attempts_of(yields: &Table<'_>, labels: &[&str]) -> u32 {
+    let ratings = ["easy", "medium", "hard", "expert", "master"];
+    let counts = ratings.map(|rating| yields.counts(rating, labels));
+    counts.concat().iter().sum()
+}
+
+/// The share in a cell like `5.8 %`.
+fn percent(share: &str) -> f64 {
+    let share = share.strip_suffix(" %").expect("a share");
+    share.parse().expect("a number")
+}
+
+/// The text on the rule names the lines of the capability table that come
+/// close to its limit, and the text on the limits what would push them below
+/// it. A share of any line is in the tables, so nothing else tells whether it
+/// is one of these.
 #[test]
 fn the_fewest_master_puzzles_are_where_the_text_says() {
     let record = record();
     let (text, tables) = (&record.written[0], &record.generated[0]);
+    // The two lines, as the tables label them.
+    let few = [
+        ["4x4", "sign-heavy", "master"],
+        ["8x8", "classic", "master"],
+    ];
 
     let yields = Table::find(tables, &["Reached", "5 % or more"]);
-    let [sizes, styles, shares, listed] =
-        ["Size", "Style", "Reached", "Listed"].map(|name| yields.column(name, &["master"]));
-    let percent = |line: usize| -> f64 {
-        let share = shares[line].strip_suffix(" %").expect("a share");
-        share.parse().expect("a number")
-    };
-    let offered = (0..listed.len()).filter(|&line| listed[line] == "yes");
-    let fewest = offered.min_by(|&a, &b| percent(a).total_cmp(&percent(b)));
-    let fewest = fewest.expect("master puzzles are offered");
-    let (size, style) = (sizes[fewest], styles[fewest]);
+    let close: Vec<_> = yields
+        .lines
+        .iter()
+        .filter(|line| line.contains(&"yes") && percent(line[3]) < 10.0)
+        .map(|line| [line[0], line[1], line[2]])
+        .collect();
     assert_eq!(
-        style, "classic",
-        "the text calls these boards those without signs"
+        yields.columns[..4],
+        ["Size", "Style", "Difficulty", "Reached"]
     );
-
-    let limits = Table::find(tables, &["`short_chain` 4", "`short_chain` 6"]);
-    let [now, five, six] = ["`short_chain` 4", "`short_chain` 5", "`short_chain` 6"]
-        .map(|name| limits.cell(name, &[size, style]));
-    assert_eq!(now, shares[fewest]);
+    assert_eq!(close, few);
+    let shares = few.map(|labels| yields.cell("Reached", &labels));
+    assert_eq!(shares[0], shares[1], "the text gives both the same share");
     let sentence = format!(
-        "Of the boards for which master puzzles are offered, those of {size} without signs give \
-         the fewest: {now} of the attempts are master puzzles now. A limit of 5 would leave \
-         {five}, and a limit of 6 only {six},"
+        "Two listed lines are close to the 5 %**, both with {}.",
+        shares[0]
     );
     check_told(text, &sentence);
+    assert_eq!(
+        few.map(|labels| attempts_of(&yields, &labels)),
+        [5_000, 1_000]
+    );
+    let [first, second] = few.map(|labels| yields.cell("master", &labels));
+    let sentence = format!(
+        "For the master puzzles of 4x4 with many signs that is {first} of 5,000 attempts, enough \
+         for the rule. For those of 8x8 without signs it is {second} of 1,000,"
+    );
+    check_told(text, &sentence);
+    let [[mean_4, most_4], [mean_8, most_8]] =
+        few.map(|labels| ["Attempts", "Most"].map(|name| yields.cell(name, &labels)));
+    let sentence = format!(
+        "They are also the lines with the most attempts for a puzzle, {mean_4} and {mean_8} on \
+         average, and {most_4} and {most_8} at most in the sample."
+    );
+    check_told(text, &sentence);
+    for (name, fewest) in [("Attempts", [mean_4, mean_8]), ("Most", [most_4, most_8])] {
+        let number = |cell: &str| cell.parse::<f64>().expect("a number");
+        let [first, second] = fewest.map(number);
+        let listed = yields.column(name, &["yes"]);
+        let more = |cell: &&&str| number(cell) >= first.min(second);
+        assert_eq!(listed.iter().filter(more).count(), 2, "{name}");
+    }
+
+    // A shorter limit on the chains would take both below the 5 %, and no
+    // other line; every other value keeps all of them.
+    let limits = Table::find(tables, &["Up to 3", "Up to 6"]);
+    let below = |table: &Table<'_>, name: &str, labels: &[&str]| -> Vec<usize> {
+        let shares = table.column(name, labels);
+        let below = |&line: &usize| percent(shares[line]) < 5.0;
+        (0..shares.len()).filter(below).collect()
+    };
+    let shares = few.map(|[size, style, _]| limits.cell("Up to 3", &[size, style]));
+    let sentence = format!(
+        "With a limit of 3, {} of them would give a master puzzle at 4x4 with many signs and {} \
+         at 8x8 without signs. Both are below the 5 %",
+        shares[0], shares[1]
+    );
+    check_told(text, &sentence);
+    assert_eq!(below(&limits, "Up to 3", &[]).len(), 2);
+    for name in ["Up to 4", "Up to 5", "Up to 6"] {
+        assert_eq!(below(&limits, name, &[]), [0; 0], "{name}");
+    }
+
+    // A single what-if would do the same to the second one.
+    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
+    let shares = ["at most 2", "at most 1"]
+        .map(|number| limits.cell("Reached", &["8x8", "classic", number]));
+    let sentence = format!(
+        "although closely at 8x8 without signs, with {} of 300 attempts. A limit of one would \
+         not: that line would have {}.",
+        shares[0], shares[1]
+    );
+    check_told(text, &sentence);
+    assert_eq!(below(&limits, "Reached", &["at most 1"]).len(), 1);
+    assert_eq!(below(&limits, "Reached", &["at most 2"]), [0; 0]);
 }
 
 /// The same for the text on the three-hand game, and the table that is
