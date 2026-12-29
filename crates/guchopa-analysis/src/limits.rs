@@ -6,6 +6,11 @@ use guchopa_solver::logic::LogicConfig;
 
 use crate::making::Demands;
 
+/// The bound on the what-ifs of a master puzzle that the tables start from:
+/// the generator had it up to its version 4, and none of them could be longer
+/// than a short one.
+pub const MAX_WHAT_IF_STEPS: u32 = 3;
+
 /// A limit with a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Limit {
@@ -37,9 +42,13 @@ impl Limit {
             Limit::MaxCompletions(limit) => config.max_completions = limit,
             Limit::MaxLongCompletions(limit) => config.max_long_completions = limit,
             Limit::MaxFits(limit) => config.max_fits = limit,
-            Limit::WhatIfs(limit) => demands.what_ifs = limit,
+            Limit::WhatIfs(limit) => {
+                config.long_chain = Some(config.short_chain);
+                demands.what_ifs = limit;
+            }
             Limit::WhatIfsUpTo(limit) => {
                 (config.short_chain, config.long_chain) = (limit, Some(limit));
+                demands.what_ifs = Some(MAX_WHAT_IF_STEPS);
             }
             Limit::AnyWhatIfs => {
                 demands.what_ifs = None;

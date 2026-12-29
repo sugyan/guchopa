@@ -6,8 +6,8 @@
 use guchopa_core::Hands;
 use guchopa_core::{Cell, Edge, Puzzle, Rules, Solution};
 use guchopa_generator::{
-    Draw, GameRng, GeneratorParams, MAX_ATTEMPTS, MAX_WHAT_IF_STEPS, Style, generate_seeded,
-    reduce, reduce_within, sample_solution,
+    Draw, GameRng, GeneratorParams, MAX_ATTEMPTS, Style, generate_seeded, reduce, reduce_within,
+    sample_solution,
 };
 use guchopa_solver::ExactSolver;
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, Technique};
@@ -104,14 +104,12 @@ pub struct Demands {
 impl Demands {
     /// What `reduce_within` asks for under the cap `cap`, in either game.
     pub fn of_the_generator(cap: Difficulty) -> Demands {
-        let limits = LogicConfig::default();
         Demands {
             config: LogicConfig {
                 max_tier: cap,
-                long_chain: Some(limits.short_chain),
-                ..limits
+                ..LogicConfig::default()
             },
-            what_ifs: (cap == Difficulty::Master).then_some(MAX_WHAT_IF_STEPS),
+            what_ifs: None,
             comfort: cap <= Difficulty::Medium,
         }
     }
@@ -248,7 +246,7 @@ fn reduce_while(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::limits::Limit;
+    use crate::limits::{Limit, MAX_WHAT_IF_STEPS};
     use crate::profile::chain_lengths;
 
     /// The rating by the solver with its default limits.
@@ -332,18 +330,23 @@ mod tests {
         let short = LogicConfig::default().short_chain;
         for rules in [TWO, THREE] {
             let (mut most, mut longest) = (0, 0);
-            for seed in 0..12 {
+            for seed in 0..24 {
                 let of_the_generator = Demands::of_the_generator(Difficulty::Master);
-                assert_eq!(of_the_generator.what_ifs, Some(MAX_WHAT_IF_STEPS));
+                assert_eq!(of_the_generator.what_ifs, None);
                 let puzzle = attempt_with(seed, rules, 6, Style::SignHeavy, &of_the_generator);
                 let same = attempt(seed, rules, 6, Style::SignHeavy, Difficulty::Master);
                 assert_eq!(puzzle, same, "seed {seed}");
                 for (limit, number, length) in [
+                    (
+                        Limit::WhatIfs(Some(MAX_WHAT_IF_STEPS)),
+                        MAX_WHAT_IF_STEPS,
+                        short,
+                    ),
                     (Limit::WhatIfs(Some(1)), 1, short),
                     (Limit::WhatIfs(None), u32::MAX, short),
                     (Limit::WhatIfsUpTo(3), MAX_WHAT_IF_STEPS, 3),
                     (Limit::WhatIfsUpTo(6), MAX_WHAT_IF_STEPS, 6),
-                    (Limit::AnyWhatIfs, u32::MAX, 12),
+                    (Limit::AnyWhatIfs, u32::MAX, u8::MAX),
                 ] {
                     let mut demands = of_the_generator;
                     limit.set(&mut demands);

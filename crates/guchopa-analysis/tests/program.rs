@@ -8,8 +8,8 @@ use std::process::{Command, Output, Stdio};
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::{
-    GameRng, GeneratorParams, MAX_WHAT_IF_STEPS, Style, capabilities, generate_seeded, reduce,
-    sample_solution, supported_sizes,
+    GameRng, GeneratorParams, Style, capabilities, generate_seeded, reduce, sample_solution,
+    supported_sizes,
 };
 use guchopa_solver::logic::{
     Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length, deductions,
@@ -189,12 +189,12 @@ fn check_the_limits_of_today(
         let as_they_are = column(table, "Reached", |row| row[2] == "as they are");
         assert_eq!(as_they_are, reached(difficulty), "{difficulty}");
     }
-    let today = format!("at most {MAX_WHAT_IF_STEPS}");
-    let few = column(few, "Reached", |row| row[2] == today);
-    assert_eq!(few, reached(Difficulty::Master));
+    let of = |what_ifs: &str| column(few, "Reached", |row| row[2] == what_ifs);
+    assert_eq!(of("any number of any length"), reached(Difficulty::Master));
+    // The two tables on what-ifs have one limit in common.
     let up_to = format!("Up to {}", LogicConfig::default().short_chain);
     let short = column(short, &up_to, |_| true);
-    assert_eq!(short, reached(Difficulty::Master));
+    assert_eq!(short, of("at most 3"));
 }
 
 #[test]

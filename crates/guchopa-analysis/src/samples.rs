@@ -13,7 +13,7 @@ use guchopa_generator::{GeneratorParams, Style};
 use guchopa_solver::logic::{Difficulty, LogicConfig, LogicSolver, StepCounts};
 
 use crate::games::{ENTRIES, Followed, Start, follow, follow_with_entries};
-use crate::limits::{Limit, limits};
+use crate::limits::{Limit, MAX_WHAT_IF_STEPS, limits};
 use crate::making::{Demands, attempt, attempt_with, generated, generated_with, minimal, rating};
 use crate::orders::Orders;
 use crate::parallel::per_seed;
@@ -166,9 +166,9 @@ const ON_LONG_LISTS: [Option<Limit>; 6] = [
 /// The limits under which the attempts for master puzzles are made: those on
 /// the number and on the length of the what-ifs.
 const ON_WHAT_IFS: [Option<Limit>; 8] = [
-    Some(Limit::AnyWhatIfs),
-    Some(Limit::WhatIfs(None)),
     None,
+    Some(Limit::WhatIfs(None)),
+    Some(Limit::WhatIfs(Some(MAX_WHAT_IF_STEPS))),
     Some(Limit::WhatIfs(Some(2))),
     Some(Limit::WhatIfs(Some(1))),
     Some(Limit::WhatIfsUpTo(3)),

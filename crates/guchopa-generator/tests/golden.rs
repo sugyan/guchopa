@@ -6,10 +6,9 @@
 //! the full boards, to the removal, to the attempts at a difficulty,
 //! to an answer of the exact solver to the question whether a puzzle has
 //! one solution, or to an answer of the logic solver to the questions
-//! whether it solves a puzzle within a tier, with how many what-ifs it does,
-//! whether the puzzle is comfortable and how it rates it. A change that is
-//! meant to give other puzzles raises `GENERATOR_VERSION` and replaces the
-//! texts below.
+//! whether it solves a puzzle within a tier, whether the puzzle is
+//! comfortable and how it rates it. A change that is meant to give other
+//! puzzles raises `GENERATOR_VERSION` and replaces the texts below.
 //!
 //! # Two hands
 //!
@@ -202,10 +201,10 @@ const CASES: [Case; 17] = [
         text: "\
 +-------------+
 | .=. . . . . |
+|     x       |
+| . . . . . . |
 |             |
-| . . . . P . |
-|             |
-| P . . . P . |
+| P . . . . R |
 |           x |
 | . .x. . . . |
 |             |
@@ -214,7 +213,7 @@ const CASES: [Case; 17] = [
 | . .=. . . . |
 +-------------+",
         rating: Master,
-        clues: (4, 5),
+        clues: (3, 6),
         attempts: 5,
     },
     Case {
@@ -279,19 +278,19 @@ const CASES: [Case; 17] = [
         seed: u64::MAX,
         text: "\
 +-----------------+
-| .x. R . . . . . |
+| . . R . .x. . . |
 |     x           |
-| .=. . . .=. . . |
+| . . . . .=. . . |
 |   =         x = |
-| . . . . . . . . |
+| . . . . .=. . . |
 |                 |
-| .x. . . . . . . |
+| . . . . . . . . |
 |         =       |
 | . . . . . . . . |
-|     x           |
+|   = x       x   |
 | . .x. . . .=. . |
 |                 |
-| . .=. . . . . . |
+| . . . . . . . . |
 |                 |
 | . . . . . . . . |
 +-----------------+",
@@ -341,12 +340,12 @@ const CASES: [Case; 17] = [
 |   x               x |
 | . . . . . .=. . . . |
 |       x             |
-| . . . P . .x. .x. . |
+| . . . P . .x. . . . |
 | =                   |
 | . . . . . . . . . . |
 |                     |
 | . R . . R . P . . R |
-| x               =   |
+| x                   |
 | . R . . . P . R . R |
 |                     |
 | . . . . . . . . . . |
@@ -354,7 +353,7 @@ const CASES: [Case; 17] = [
 | . . . . R . . . . . |
 +---------------------+",
         rating: Master,
-        clues: (14, 12),
+        clues: (14, 10),
         attempts: 1,
     },
     Case {
@@ -395,29 +394,29 @@ const CASES: [Case; 17] = [
         seed: 2,
         text: "\
 +---------------------+
-| . . R . . P . . R . |
+| P R . . P . . . . . |
 |                     |
-| . . . . P . . R P . |
+| . . . R . . R R . . |
 |                     |
-| . . P R . . . . . R |
+| R R . . . . R R . . |
+|                     |
+| . R . . . . . . . . |
 |                     |
 | . . . . . . . . . . |
 |                     |
-| R . . . . R R . . R |
+| R . . . . R . R . . |
 |                     |
-| . P . R . . . . P . |
+| . . . P P . R . . R |
 |                     |
-| . . . P . . . . . . |
+| . P . . . . . . P . |
 |                     |
-| . . . . P . P . . R |
+| . . . . R . . . . . |
 |                     |
-| P P . . P . P . P . |
-|                     |
-| . . . . . . . . R . |
+| . . P . . . R . . . |
 +---------------------+",
         rating: Master,
-        clues: (26, 0),
-        attempts: 5,
+        clues: (23, 0),
+        attempts: 4,
     },
     Case {
         size: 12,
@@ -463,30 +462,30 @@ const CASES: [Case; 17] = [
 +-------------------------+
 | .x. . . . . . . . . .x. |
 | =                       |
-| . . . . . . . .x. . . . |
+| . . . . .x. . .x. . . . |
 |         =   =   x       |
 | .=. . . . . . . . . . . |
 |                 x       |
 | . . . . . . . . . . .=. |
 | x     x                 |
-| . . . . . . . . . . . R |
-|         x x =       x   |
+| . .x. . . . . . . . . R |
+|         x   =       x   |
 | . . .=. . . . .=. .=. . |
-|   =               =     |
-| . . . . . .x. . . . .x. |
+|                   =     |
+| . . . . . . . . . . . . |
 | x     =                 |
 | .=. . . . .=. . . . . . |
 |                         |
-| . . . . . . . . . . . . |
+| . . . . . . . . .x. . . |
 |     =               =   |
+| .x. . . .x. . . . . . . |
+|         x =             |
 | . . . . . . . . . . . . |
-|         x               |
-| . . . . . .x. . . . . . |
 |                         |
-| .x. . . . . .x. . .=. . |
+| . . . . . . . . . .=. . |
 +-------------------------+",
         rating: Master,
-        clues: (1, 34),
+        clues: (1, 33),
         attempts: 1,
     },
     Case {
@@ -506,22 +505,22 @@ const CASES: [Case; 17] = [
 |                         |
 | . . . . . . . . . R . . |
 |                         |
-| R . . . R . . . . . . . |
+| R . . . . . . . . . . . |
 |                         |
-| R . R . . . P . . R . . |
+| R . R . P . P . . R . . |
 |                         |
-| . . . P . . . . . . P . |
+| . . . . . . . . . . P . |
 |                         |
 | . R . . . R . . P . . R |
 |                         |
-| . P . P . . . . . R . . |
+| . . . . . . . . . R . . |
 |                         |
 | P . . . . . . P . . P . |
 |                         |
 | P . P . P . . P . R . . |
 +-------------------------+",
         rating: Master,
-        clues: (34, 0),
+        clues: (31, 0),
         attempts: 2,
     },
 ];
@@ -529,7 +528,7 @@ const CASES: [Case; 17] = [
 #[test]
 fn the_puzzles_of_the_pinned_seeds_did_not_change() {
     assert_eq!(
-        GENERATOR_VERSION, 4,
+        GENERATOR_VERSION, 5,
         "new puzzles for the seeds need new texts in this test"
     );
     let rules = Rules { hands: Hands::Two };
@@ -726,7 +725,7 @@ hands=3
         text: "\
 hands=3
 +-------------+
-| .=. .<. .<. |
+| .=. . . .<. |
 |             |
 | . . . . . . |
 |             |
@@ -734,12 +733,12 @@ hands=3
 |         = ^ |
 | . . . . . . |
 |   = ^       |
-| .>P<.<. . . |
+| . P<.<. . . |
 | v       ^   |
 | . . . . . . |
 +-------------+",
         rating: Master,
-        clues: (1, 14),
+        clues: (1, 12),
         attempts: 1,
     },
     Case {
@@ -822,21 +821,21 @@ hands=3
         text: "\
 hands=3
 +-------------+
-| . . . . .>. |
-|       ^     |
+| . . .<.=. . |
+| ^       ^   |
 | . . . . . . |
-| v         v |
-| . . . . .>. |
-|       v     |
-| . . .>. . . |
+|         ^   |
+| . . .<. . . |
+| ^     v     |
+| . . . . . . |
+|       ^   = |
+| . .<. . P=. |
 |             |
-| . P>. . . . |
-| =       = v |
-| .<. . .=.>. |
+| . . . .=. . |
 +-------------+",
         rating: Master,
-        clues: (1, 14),
-        attempts: 2,
+        clues: (1, 13),
+        attempts: 1,
     },
     Case {
         size: 6,
@@ -894,15 +893,15 @@ hands=3
         text: "\
 hands=3
 +-------------------+
-| . P . .>. . . . . |
+| . P . . . .=. . . |
 |         ^   =   v |
-| . . .<. . .=P . . |
+| . . .<. . .=. . . |
 |     = ^           |
 | . .<R . . S . . . |
 | ^ v               |
-| . . . P . . . . . |
+| . . . P S . . . . |
 |                   |
-| . . P=.>. .>. .>. |
+| S . P=. . .>. .>. |
 |                   |
 | . S .<. . . S P . |
 |                   |
@@ -912,8 +911,8 @@ hands=3
 | ^     v           |
 | . . . . . S . P . |
 +-------------------+",
-        rating: Hard,
-        clues: (13, 20),
+        rating: Master,
+        clues: (14, 19),
         attempts: 1,
     },
     Case {
@@ -1044,27 +1043,27 @@ hands=3
         text: "\
 hands=3
 +-------------------+
-| . . . . .>. S . . |
-|     ^           ^ |
-| .>. . . . . . R . |
-|     =             |
-| . . . . .>P . . . |
-|           =       |
-| . . . . S .=. .>. |
-|   =               |
-| . .=.>.>. . . . . |
-|   ^       = ^     |
-| . . . .=. . . . . |
-|       =     v     |
-| . . .<. . . . S . |
-| =                 |
-| . . . . S=. . . . |
-|     = ^ v         |
-| . . . S . .>. . R |
+| .<. .>. S . .=R S |
+|                   |
+| . . .<P . R . . . |
+|                 v |
+| . . . . . . P . . |
+|     ^             |
+| . .=. . .<. .>. . |
+|         ^         |
+| . . . . . . . . . |
+|     = v       ^   |
+| . . .>. . .=. . . |
+|         v     ^   |
+| . .<. .=. . . . P |
+|       =   =       |
+| S .>. . .<. S . . |
+|               ^ ^ |
+| . . . . . . . . S |
 +-------------------+",
         rating: Master,
-        clues: (8, 26),
-        attempts: 2,
+        clues: (10, 25),
+        attempts: 1,
     },
     Case {
         size: 9,
@@ -1077,23 +1076,23 @@ hands=3
 | .<. . . . . . . . |
 |             ^     |
 | . . . .<. . . . . |
-| ^ =       ^     ^ |
-| . .=. . . . . .=. |
-|     v = v =     ^ |
+| ^ =   ^         ^ |
+| . .=. . . . .<.=. |
+|     v =   =     ^ |
 | . . . . . . . . . |
 |     =   =   ^     |
-| . . . . . .<. .<. |
+| . . . . . . . . . |
 |                   |
 | .=. . . . . . . . |
 |                   |
 | .<.=. . . . . R=. |
-|   =     = ^       |
+|   =     =         |
 | . .<.>. .<. . . . |
-|       v v       v |
-| . . .<.>. .>. . . |
+|       v         v |
+| . . .<.>. . . . . |
 +-------------------+",
         rating: Master,
-        clues: (1, 35),
+        clues: (1, 30),
         attempts: 1,
     },
     Case {
@@ -1224,23 +1223,23 @@ hands=3
         text: "\
 hands=3
 +-------------------+
-| . . . . . . .=. . |
+| . . . . . . .=.>. |
 |   =   ^     =     |
 | . . . . . . .<.<. |
 |     ^   ^   ^   v |
 | . . . .<. .>. .>. |
 |                   |
 | . . .>. . .<. . . |
-| ^     ^   ^   ^ ^ |
+| ^     ^       ^ ^ |
 | . . . . . . . . . |
-| ^         ^       |
+| ^                 |
 | . . . . .>. . . . |
 | ^   ^   ^     =   |
 | . . . .=. . . . . |
 |         =         |
 | .<.=. .<. .>.<. . |
 |   v       ^ v   v |
-| . .<. . . . . . R |
+| .<.<. . . . . . R |
 +-------------------+",
         rating: Master,
         clues: (1, 39),
@@ -1370,7 +1369,7 @@ hands=3
 
 #[test]
 fn the_puzzles_of_three_hands_did_not_change() {
-    assert_eq!(GENERATOR_VERSION, 4, "new puzzles need new texts here");
+    assert_eq!(GENERATOR_VERSION, 5, "new puzzles need new texts here");
     let rules = Rules {
         hands: Hands::Three,
     };

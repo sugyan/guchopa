@@ -3,12 +3,11 @@
 //! the number and on the length of the what-ifs.
 
 use guchopa_core::Hands;
-use guchopa_generator::MAX_WHAT_IF_STEPS;
 use guchopa_solver::logic::{LogicConfig, StepCounts, Technique};
 
 use super::minimal::name_of;
 use super::shown;
-use crate::limits::Limit;
+use crate::limits::{Limit, MAX_WHAT_IF_STEPS};
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
 use crate::samples::{Changed, Samples};
 
@@ -140,7 +139,7 @@ fn number_of_what_ifs(samples: &Samples<'_>, all: &[Changed]) -> String {
     let what_ifs = |counts: &StepCounts| counts.of(Technique::WhatIfShort) + long(counts);
     for changed in all {
         let limit = match changed.limit {
-            None => Limit::WhatIfs(Some(MAX_WHAT_IF_STEPS)),
+            None => Limit::AnyWhatIfs,
             Some(limit @ (Limit::WhatIfs(_) | Limit::AnyWhatIfs)) => limit,
             Some(_) => continue,
         };
@@ -165,14 +164,13 @@ fn number_of_what_ifs(samples: &Samples<'_>, all: &[Changed]) -> String {
     let short_chain = LogicConfig::default().short_chain;
     let scope = samples.scope;
     let text = wrapped(&format!(
-        "The generator allows at most {MAX_WHAT_IF_STEPS} what-ifs on the way of the solver \
-         through a master puzzle, none of them longer than {short_chain}. This table shows \
-         attempts under the cap master, for the first {}, with other limits on that number and \
-         with none, and in the lines *{}* without the limit on the length as well, so that a \
-         what-if can have any length: the share that is rated master, and for these \
-         puzzles the average and the largest number of what-ifs, the shares of the puzzles with \
-         one to {COUNTED} and with more, and the share of those with one that is longer than \
-         {short_chain}.",
+        "The generator limits neither the number of the what-ifs on the way of the solver \
+         through a master puzzle nor their length. This table shows attempts under the cap \
+         master, for the first {}, in the lines *{}* as the generator makes them, and in the \
+         other lines with no what-if longer than {short_chain} and with a limit on their number \
+         or with none: the share that is rated master, and for these puzzles the average and the \
+         largest number of what-ifs, the shares of the puzzles with one to {COUNTED} and with \
+         more, and the share of those with one that is longer than {short_chain}.",
         scope.amounts.puzzles.describe(&scope.sizes, "seeds"),
         name_of(Limit::AnyWhatIfs),
     ));
@@ -184,9 +182,9 @@ fn number_of_what_ifs(samples: &Samples<'_>, all: &[Changed]) -> String {
 fn length_of_what_ifs(all: &[Changed]) -> String {
     let default = LogicConfig::default().short_chain;
     let limit_of = |changed: &Changed| match changed.limit {
-        None => Some(default),
+        Some(Limit::WhatIfs(Some(MAX_WHAT_IF_STEPS))) => Some(default),
         Some(Limit::WhatIfsUpTo(limit)) => Some(limit),
-        Some(_) => None,
+        _ => None,
     };
     let mut limits: Vec<u8> = all.iter().filter_map(limit_of).collect();
     limits.sort_unstable();
@@ -207,10 +205,9 @@ fn length_of_what_ifs(all: &[Changed]) -> String {
         table.row(row);
     }
     let text = wrapped(&format!(
-        "The limit `short_chain`, which is {default} now, also says how long a what-if of a \
-         master puzzle can be. This table shows the share of the same attempts under the cap \
-         master that are rated master when the removal allows what-ifs up to another length, with \
-         at most {MAX_WHAT_IF_STEPS} of them as before."
+        "This table shows the share of the same attempts under the cap master that are rated \
+         master when the removal allows at most {MAX_WHAT_IF_STEPS} what-ifs up to a length, of \
+         which {default} is that of a short one."
     ));
     format!("{text}\n{}", shown(&table))
 }

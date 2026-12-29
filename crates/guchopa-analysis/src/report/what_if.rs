@@ -2,17 +2,18 @@
 //! the deductions of a chain are.
 
 use guchopa_core::Hands;
-use guchopa_generator::{GeneratorParams, MAX_WHAT_IF_STEPS};
-use guchopa_solver::logic::{Difficulty, LogicConfig, Technique};
+use guchopa_generator::GeneratorParams;
+use guchopa_solver::logic::{Difficulty, LogicConfig};
 
 use super::{first_seed, request_cells, shown};
+use crate::limits::MAX_WHAT_IF_STEPS;
 use crate::markdown::{Align, NOTHING, Table, board, mean, percent, wrapped};
 use crate::profile::{Chain, End, ladder};
 use crate::samples::{Generated, Samples};
 use crate::scope::Scope;
 
-/// The largest length of a what-if in a puzzle of the generator, whose removal
-/// follows short ones alone.
+/// The largest length of a what-if that has a column of its own: that of the
+/// longest short one.
 fn longest() -> u64 {
     u64::from(LogicConfig::default().short_chain)
 }
@@ -62,27 +63,21 @@ pub fn part(samples: &Samples<'_>) -> String {
 
 /// What the first table shows.
 fn about_lengths(scope: &Scope) -> String {
-    let (by, longest_one, cap) = match scope.rules.hands {
-        Hands::Two => (
-            "the number of deductions in their chains",
-            format!("no chain here has more than {} deductions", longest()),
-            "the cap master",
-        ),
+    let (by, cap) = match scope.rules.hands {
+        Hands::Two => ("the number of deductions in their chains", "the cap master"),
         Hands::Three => (
             "their length",
-            format!("no what-if here is longer than {}", longest()),
             "the last difficulty of its line in the capability table as the cap, and is shown \
              where that is master",
         ),
     };
     format!(
         "The what-if steps of the solver on the puzzles of `generate`, by {by}. Only a puzzle that \
-         is made under the cap master can need one. The removal allows it at most \
-         {MAX_WHAT_IF_STEPS} of them and none that is a `{}`, so {longest_one}. The lengths that \
-         no limit has shaped are those of the minimal puzzles. The lines for *any* difficulty are \
-         about puzzles that were made without one: such a puzzle is made under {cap}. The sample \
-         has {} for every line. {}",
-        Technique::WhatIfLong,
+         is made under the cap master can need one, and nothing limits their number or their \
+         length: *Steps* counts all of them, and those with a column of their own are the short \
+         ones, up to {}. The lines for *any* difficulty are about puzzles that were made without \
+         one: such a puzzle is made under {cap}. The sample has {} for every line. {}",
+        longest(),
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
     )
