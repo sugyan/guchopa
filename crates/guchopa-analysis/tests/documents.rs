@@ -2250,7 +2250,7 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     check_told(
         &record.written[0],
         "**With two hands, no board without a hint is known on a puzzle with a rating.** With \
-         three hands [there is one]",
+         three hands [one is known on a puzzle of the generator]",
     );
 
     // The rare steps of the easy tier.

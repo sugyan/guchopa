@@ -127,8 +127,8 @@ by hints alone the hints are then the steps by which the puzzle is rated, one by
 
 What a hint with a chain of 13 deductions or more rules out is on no way of the solver. A later hint
 takes it as known only if the solver comes to the same step again; otherwise the hint can be a
-what-if where the notes would allow a simpler step. This has been seen only on puzzles that the
-solver does not rate.
+what-if where the notes would allow a simpler step. This has been seen on puzzles that the solver
+does not rate and, very rarely, on master puzzles that the generator does not make.
 
 ### `info`
 

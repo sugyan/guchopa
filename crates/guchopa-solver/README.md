@@ -655,8 +655,8 @@ eliminations itself, and the notes only decide which of them the player has:
 A what-if with a chain beyond `long_chain`, which only a hint shows, is on no way of the solver.
 When such a hint has ruled a hand out, a later hint reads the note of the player on it only if the
 solver comes to that same step once more. Otherwise the elimination is not in force, and the hint
-can be a what-if where the notes would allow a simpler step. This has been seen only on puzzles
-without a rating.
+can be a what-if where the notes would allow a simpler step. This has been seen on puzzles without a
+rating and, very rarely, on rated master puzzles that the generator does not make.
 
 ```rust
 use guchopa_core::{Board, Cell, Hand, HandSet, Puzzle};

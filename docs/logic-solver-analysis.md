@@ -1598,7 +1598,8 @@ lead to boards that are not on it, and there a rating promises nothing. This is 
   hint shows the shortest chain of its board, whatever its length. That is very rare, also on
   puzzles that need chains of nearly this length, and on a puzzle of the generator it was not seen.
 - **With two hands, no board without a hint is known on a puzzle with a rating.** With three hands
-  [there is one](#the-three-hand-game-the-limits-of-the-method).
+  [one is known on a puzzle of the generator](#the-three-hand-game-the-limits-of-the-method), and
+  rated puzzles from elsewhere come to such boards as well.
 
 No table here is about this for two hands. The tests in `tests/logic/hints.rs` of the solver hold
 it: they play puzzles of every size from boards with right entries, ask that no hint is of a higher
@@ -2850,7 +2851,7 @@ of them the player has. That has one cost. When a hint shows a chain beyond `lon
 of a shorter one, its elimination is on no way of the solver. A later hint takes it for known only
 if the solver comes to the same step again. Otherwise the note on it is not read, and the hint can
 be harder than the step that the note would allow. Such a hint was seen on puzzles without a rating
-only.
+and, very rarely, on rated master puzzles that the generator does not make.
 
 ## The three-hand game: what was tried and not adopted
 
@@ -2924,13 +2925,15 @@ day. The others are these:
   itself, and then the chain of a hint can even be longer than `long_chain`. In a run outside the
   repository, on minimal puzzles of 6x6 that need a what-if of nearly that length, a few right
   entries led to such a hint on fewer than two boards of a thousand.
-- **One board without a hint is known.** One game of 10,000, on a master puzzle of 9x9 with many
-  signs and with entries on 5 % of the turns, came to a board on which the solver finds nothing: no
-  technique applies, and no what-if of any length ends in a contradiction. That was after many hints
-  and a few right entries, with the notes that they left. The solver of before is stuck on the same
-  board, so the new tiers did not bring it. It was not repaired. The board is not on the way of the
-  solver, where nothing is promised, and `Hint::Stuck` is the answer for it. A game can then offer
-  to show the hand of a cell.
+- **One board without a hint is known on a puzzle of the generator.** One game of 10,000, on a
+  master puzzle of 9x9 with many signs and with entries on 5 % of the turns, came to a board on
+  which the solver finds nothing: no technique applies, and no what-if of any length ends in a
+  contradiction. That was after many hints and a few right entries, with the notes that they left.
+  The solver of before is stuck on the same board, so the new tiers did not bring it. It was not
+  repaired. The board is not on the way of the solver, where nothing is promised, and `Hint::Stuck`
+  is the answer for it. A game can then offer to show the hand of a cell. Rated puzzles that the
+  generator does not make come to such boards as well: a run outside the repository found one on a
+  master puzzle of 6x6, after a single right entry and six hints.
 - **The games with entries play in one way.** An empty cell is drawn at random on a fixed share of
   the turns and gets its right hand. A player who fills whole rows, or who writes notes of their
   own, comes to other boards.
