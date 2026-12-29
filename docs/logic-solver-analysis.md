@@ -1624,8 +1624,8 @@ tiers were set as this record describes them. Not every request gives another pu
 - Expert puzzles can be others, and the larger the board, the more often they are. With two hands
   the puzzle stayed for most of the seeds at 4x4, for fewer than half of them at 6x6 and for hardly
   one at 12x12. With three hands nearly all those of 9x9 are others.
-- Nearly all master puzzles are others, at every size that had them before. With three hands they are
-  new.
+- Nearly all master puzzles are others, at every size for which the generator made them before. With
+  three hands it made none.
 - Puzzles that are made without a difficulty stay when the removal meets no bound of a master puzzle
   and no step that the solver did not know before, because then the same clues go. With two hands
   nearly all of them stayed at 4x4. At 6x6 about nine in ten did with mixed clues, but only about
