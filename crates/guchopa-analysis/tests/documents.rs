@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Puzzle, Rules, violations};
+use guchopa_core::{
+    Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Rules, violations,
+};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
@@ -431,6 +433,102 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
     // One of them needs what an earlier step has ruled out.
     let noted = |step: &Step| format!("{:?}", step.reason).contains("Noted");
     assert!(steps.iter().any(noted));
+}
+
+/// The number of ways to fill the empty cells of a line without breaking a
+/// rule, found by trying every hand. No other line counts.
+fn ways_of_line(puzzle: &Puzzle, placed: &Grid, line: Line) -> usize {
+    fn count(puzzle: &Puzzle, cells: &mut Grid, line: Line) -> usize {
+        if !violations(puzzle, cells).is_empty() {
+            return 0;
+        }
+        let mut of_the_line = line.cells(puzzle.size());
+        let Some(empty) = of_the_line.find(|cell| cells.get(*cell).is_none()) else {
+            return 1;
+        };
+        let mut found = 0;
+        for hand in puzzle.rules().hands {
+            cells.set(empty, Some(hand));
+            found += count(puzzle, cells, line);
+        }
+        cells.set(empty, None);
+        found
+    }
+    let mut cells = Grid::new(puzzle.size());
+    for cell in line.cells(puzzle.size()) {
+        cells.set(cell, placed.get(cell));
+    }
+    count(puzzle, &mut cells, line)
+}
+
+/// For every rectangle among the steps of an expert puzzle, the number of
+/// ways that its row has without it.
+fn ways_without_the_rectangles(size: u8, style: Style, seed: u64) -> Vec<usize> {
+    let params = GeneratorParams {
+        style,
+        difficulty: Some(Difficulty::Expert),
+        ..GeneratorParams::new(TWO, size)
+    };
+    let made = generate_seeded(seed, &params).expect("the request is offered");
+    let solved = LogicSolver::default().solve_with_difficulty(&made.puzzle);
+    let mut placed = made.puzzle.givens().clone();
+    let mut ways = Vec::new();
+    for step in solved.expect("the solver knows the game").steps {
+        if let Reason::Rectangle { line, total, .. } = step.reason {
+            assert!(total <= LogicConfig::default().max_completions.into());
+            ways.push(ways_of_line(&made.puzzle, &placed, line));
+        }
+        for action in step.actions {
+            placed.set(action.cell(), Some(action.hand()));
+        }
+    }
+    ways
+}
+
+/// The list of ways that ends a rectangle is short, but the row can have many
+/// more ways without it. The page says how many they are on each of its
+/// boards, and that a long list is the usual case from 6x6 on.
+#[test]
+fn a_rectangle_makes_the_list_of_its_row_short() {
+    let page = document("techniques.md");
+    let section = between(&page, "\n### 13. Rectangle (`rectangle`)\n", "\n## ");
+    let mut before = Vec::new();
+    for part in section.split("\n```text\n").skip(1) {
+        let (block, below) = part.split_once("\n```\n").expect("a fence ends the block");
+        let (puzzle, _) = board_and_lines(&block.lines().collect::<Vec<&str>>());
+        let [step] = &first_steps(&puzzle, 1)[..] else {
+            panic!("the board has a step");
+        };
+        let Reason::Rectangle { line, total, .. } = step.reason else {
+            panic!("the step is a rectangle");
+        };
+        let ways = ways_of_line(&puzzle, puzzle.givens(), line);
+        assert!(ways > total.into(), "{puzzle}");
+        let named = ["no", "one", "two", "three", "four", "five", "six", "seven"][ways];
+        check_told(below, &format!("can be completed in {named} ways"));
+        before.push(ways);
+    }
+    assert!(before.iter().any(|ways| *ways > 3), "{before:?}");
+
+    check_told(
+        section,
+        "This row had three ways from the start: a row of four that holds a hand never has more. \
+         On a board of 6x6 or larger, the row usually has more than three,",
+    );
+    // The seeds are few, and at 8x8 not the first ones, for the sake of time.
+    for (size, seeds) in [(4, 0..20), (6, 0..20), (8, 3..9), (10, 0..3)] {
+        let mut ways = Vec::new();
+        for style in [Style::Mixed, Style::SignHeavy] {
+            let of_a_puzzle = |seed| ways_without_the_rectangles(size, style, seed);
+            ways.extend(seeds.clone().flat_map(of_a_puzzle));
+        }
+        let long = ways.iter().filter(|ways| **ways > 3).count();
+        if size == 4 {
+            assert_eq!(long, 0, "{ways:?}");
+        } else {
+            assert!(2 * long > ways.len(), "{size}: {ways:?}");
+        }
+    }
 }
 
 /// What `docs/techniques.md` calls a reason why a cell cannot hold a hand.

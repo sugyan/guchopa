@@ -386,7 +386,8 @@ does. That is rare.
 - **Expert.** At least once, none of these ideas gets you any further. Then you look at two rows or
   two columns together, at four empty cells in the corners of a rectangle. When you know for three
   of its sides whether their two cells are equal or different, you know it for the fourth side as
-  well. That is what its row was missing. You still do not suppose anything.
+  well. That is what its row was missing: now there are only a few ways to complete it. You still do
+  not suppose anything.
 - **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
   suppose a hand in one cell and follow what it forces, until something breaks. So the cell holds
   the other hand. That is a proof and no guess. There is a way through every master puzzle on which
