@@ -731,13 +731,18 @@ from the report, and a new claim needs one of the two.
 out of the Markdown files and compares them with the solver and the generator. It solves every board
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
 against the solver and what a step concludes against the solutions of its board, asks that no clue
-of an example is spare, and holds the worked examples to the seeds that the page names. It refuses
-the record when the tables of a game were made with another `GENERATOR_VERSION` or another ladder.
-Of the text on a game it takes every percentage, every number with a decimal point and every whole
-number from 100 on, and asks that it stands somewhere in the tables of that game; it does not know
-in which cell, and a wrong percentage is often in there as well. The smaller counts that were
-measured are looked up in their cells, each with its sentence, so such a sentence needs an entry in
-the test. It also follows every relative link of the documents and the READMEs.
+of an example is spare, and holds the worked examples to the seeds that the page names. A few
+passages of the two pages have a test of their own: in how many ways the row of a rectangle can be
+completed without it, below each of its boards, and that from 6x6 on these are usually more than
+three; that three techniques of the two-hand game count the hands of their row alone; and what
+`rules.md` calls comfortable. It refuses the record when the tables of a game were made with another
+`GENERATOR_VERSION` or another ladder. Of the text on a game it takes every percentage, every number
+with a decimal point and every whole number from 100 on, and asks that it stands somewhere in the
+tables of that game; it does not know in which cell, and a wrong percentage is often in there as
+well. The smaller counts that were measured are looked up in their cells, each with its sentence, so
+such a sentence needs an entry in the test. Of the two tables of decisions it asks that every file
+in the column *Set in* is there and has in it what the cell names; it cannot tell whether the
+decision is made there. It also follows every relative link of the documents and the READMEs.
 
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
@@ -754,11 +759,11 @@ often a later pass of the removal takes a clue, what a style leaves of the clues
 that of the module the ratings that a list lacks, and *Time*. Not all of them are in the tables: the
 times of the module, for one, were measured with Node.js.
 
-What the prose says about a board is not read by any test, and no test here holds the names of the
-techniques to those that the player shows. No test notices tables that were made with an older
-engine of the same version and with the same ladder either. So a change that raises
-`GENERATOR_VERSION`, or one to the engine before that version is published, also makes the tables of
-the record anew, and the text around them has to be read again.
+Apart from the passages named above, what the prose says about a board is not read by any test, and
+no test here holds the names of the techniques to those that the player shows. No test notices
+tables that were made with an older engine of the same version and with the same ladder either. So a
+change that raises `GENERATOR_VERSION`, or one to the engine before that version is published, also
+makes the tables of the record anew, and the text around them has to be read again.
 
 ### Demo page (`packages/web`)
 
@@ -936,7 +941,7 @@ the command.
     - `docs/rules.md`: what the difficulties mean, the table of what is offered with the reasons for
       what is not, and the version. Measured counts of both pages have their entries in
       `tests/documents.rs` too, but not those of *What comfortable means*, which are checked by
-      hand.
+      hand; a test holds only what the word means there.
     - The top README: the sizes and the difficulties of each game, and what only a master puzzle
       asks for.
     - The README of the solver: the definition of every technique and of every JSON shape.
