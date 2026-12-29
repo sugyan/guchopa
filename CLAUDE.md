@@ -846,10 +846,16 @@ of today, 12x12 with cells of that size: the least value of `--guchopa-board-max
 the page, which leaves such a board just the room that it needs in a window of 360 pixels. A larger
 board needs a larger least value; on a phone it scrolls.
 
-The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module and
-of the player and publishes the page on GitHub Pages; where the repository has no site that is built
-by a workflow, or where `main` has gone on since the commit of the run, it ends with a notice and is no
-failure.
+The hands of the player are under the Apache License 2.0, so the page passes on the file
+`third-party-notices.txt` of its package. `src/App.tsx` imports the address of that file from the
+installed package and links to it, and the build puts the file beside the script of the page. There is
+no copy in git, so it follows the player. `npm run test:build` (`tests/built-page.mjs`) fails when the
+built page lacks the file or the link.
+
+The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module, of
+the player and of the built page and publishes the page on GitHub Pages; where the repository has no
+site that is built by a workflow, or where `main` has gone on since the commit of the run, it ends
+with a notice and is no failure.
 
 ## Development
 
@@ -880,8 +886,9 @@ WebAssembly module has to be built before `npm ci`:
 npm ci
 npm run lint
 npm run format:check
-npm test        # the player with the contract file of the engine
-npm run build   # the types, then the page
+npm test             # the player with the contract file of the engine
+npm run build        # the types, then the page
+npm run test:build   # the notices of the player in that build
 ```
 
 Run `scripts/check-hygiene.sh` before publishing commits.

@@ -20,6 +20,10 @@ The address holds what the puzzle was asked for with, so a link leads to the sam
 without `style` its clues are mixed, and without `hands` it is one with two hands. An address with a
 parameter that is repeated or has a value that cannot be right leads to the form for a new puzzle.
 
+The hands in the player are drawn after Noto Emoji and are under the Apache License 2.0. Whoever
+passes them on has to pass on the license and the notices as well, so the build copies the file
+`third-party-notices.txt` from the installed player, and the page links to it at its foot.
+
 ## Development
 
 Build the WebAssembly before `npm ci`, which installs it:
@@ -32,6 +36,7 @@ npm ci
 npm run dev            # start the development server
 npm test               # hold the player to the contract file of the engine
 npm run build          # check the types and build the page
+npm run test:build     # look for the notices of the player in that build
 npm run preview        # serve that build
 npm run lint           # ESLint
 npm run format:check   # Prettier

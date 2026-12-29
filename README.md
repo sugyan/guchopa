@@ -165,8 +165,9 @@ cd packages/web
 npm ci
 npm run lint
 npm run format:check
-npm test        # the player with the contract file of the engine
-npm run build   # the types, then the page in packages/web/dist
+npm test             # the player with the contract file of the engine
+npm run build        # the types, then the page in packages/web/dist
+npm run test:build   # the notices of the player in that build
 ```
 
 The workflows `rust` and `web` in `.github/workflows/` run these checks for every push to `main`

@@ -1,6 +1,8 @@
 import init, { generate, hint, info } from "guchopa-wasm";
 import { PuzzleApp, wasmEngine, type GenerateRequest } from "puzzle-players/guchopa";
 import "puzzle-players/guchopa/styles.css";
+// By its path, because the package does not list the file among its exports.
+import notices from "../node_modules/puzzle-players/third-party-notices.txt?url";
 import "./app.css";
 import { parseRequest } from "./url.ts";
 
@@ -75,6 +77,13 @@ export function App() {
           }}
         />
       </main>
+      <footer className="app-footer">
+        {/* In a tab of its own, because the entries of a game are lost with the page. */}
+        <a href={notices} target="_blank">
+          The parts that come from others
+        </a>{" "}
+        are under licenses of their own.
+      </footer>
     </div>
   );
 }

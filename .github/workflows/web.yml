@@ -1,7 +1,8 @@
 # Checks the WebAssembly module and the demo page. The module is built first and
 # has to give the answers of the contract file; then come the lint, the
 # formatting, the player, which has to understand the calls of that file, the
-# types and the production build of the page, which needs the module.
+# types and the production build of the page, which needs the module, and the
+# notices that this page has to pass on.
 #
 # The workflow runs for changes to the Rust crates as well, because the module
 # is compiled from them.
@@ -86,3 +87,8 @@ jobs:
       - name: Check the types and build the page
         working-directory: packages/web
         run: npm run build
+
+      # The hands of the player are under a license whose notices go with them.
+      - name: Check that the page passes on the notices of the player
+        working-directory: packages/web
+        run: npm run test:build

@@ -64,6 +64,17 @@ body {
   font-size: 0.875rem;
 }
 
+.app-footer {
+  margin-top: 1rem;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.app-footer a {
+  color: inherit;
+}
+
 /*
  * A board is as wide as the page and at most 35rem, whatever the height of the
  * window. That suits a phone. In a wider window it could be higher than the

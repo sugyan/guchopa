@@ -168,6 +168,11 @@ jobs:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
         run: npm run build
 
+      # The hands of the player are under a license whose notices go with them.
+      - name: Check that the page passes on the notices of the player
+        working-directory: packages/web
+        run: npm run test:build
+
       - name: Hand the page over
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
