@@ -141,7 +141,7 @@ it as well.
 
 The table says what can be asked for, not what a rating can be. A puzzle that is made without
 a difficulty is the first attempt whatever its rating, so now and then it has a rating that its
-list lacks: about 3 in a hundred mixed puzzles of size 4, about 4 in a hundred classic puzzles of
+list lacks: about 3 in a hundred mixed puzzles of size 4, 3 or 4 in a hundred classic puzzles of
 size 8, and 1 or 2 in a hundred classic puzzles of the other sizes above 4. A program that shows the
 rating of a puzzle must not look it up in the list.
 
@@ -222,25 +222,22 @@ tests. The repeated passes are what guarantees this. For the first test one pass
 a clue that a puzzle needs for its single solution stays needed when even more clues are gone. The
 tests that ask the solver are different: a clue more nearly always makes a puzzle easier, but not
 always. A what-if counts the deductions up to the first contradiction, and one more sign can bring
-an earlier contradiction, or let a cheaper technique make a move of the chain from more cells, so
-that the chain has more deductions than the solver follows. With one more clue the solver can also
-take another way, on which it needs a what-if more. And one more sign can change the pairs that a
-`rectangle` counts with, and so take away what one of its sides rests on. So a clue that could not
-go at first can sometimes go later. Under the caps above `medium` this is rare: among 3,000
-attempts of the two-hand game at size 6, a later pass took another clue in 13 under the cap
-`master` with many signs and in two in the mixed style, and in two under the cap `expert` with many
-signs. It is less rare with three hands, where it was 118 and 46 under the cap `master` and none
-under `expert`. The condition of comfort makes it common: a clue more can take a place to look
-away, by giving a cell that was one. Under the cap `easy`, a later pass took a clue in 29 of a
-hundred mixed attempts of the two-hand game at size 6 and in 46 of a hundred with many signs, and
-under `medium` in 8 and in 10.
+an earlier contradiction that rests on more deductions than the solver follows. With one more clue
+the solver can also take another way, on which it needs a what-if more. And one more sign can change
+the pairs that a `rectangle` counts with, and so take away what one of its sides rests on. So a clue
+that could not go at first can sometimes go later. Under the caps above `medium` this is rare. A
+later pass takes another clue in fewer than one attempt in a hundred with two hands at size 6, and
+in a few of a hundred under the cap `master` with three. The condition of comfort makes it common: a
+clue more can take a place to look away, by giving a cell that was one. Under the caps `easy` and
+`medium` a later pass takes a clue in one attempt in ten up to two in three with signs, by the size
+and the style.
 
 ### Comfort
 
 This section is about the puzzles that are asked for as easy or medium. A two-hand puzzle that is
 made without a difficulty is made under the cap `master` and is not held to the condition, whatever
-its rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
-medium, and 91.7 % and 83.0 % of these are not comfortable.
+its rating: of 1,000 mixed puzzles of size 6 that were made this way, 74 were rated easy and 604
+medium, and 91.9 % and 83.9 % of these are not comfortable.
 
 This and the numbers below are about the two-hand game. The condition is the same with three hands,
 and there it also holds for a request without a difficulty where the list of the table ends at
@@ -298,46 +295,47 @@ The `Style` sets the order of the removal:
 | Style | Name | Order | Clues left at 6x6 |
 |---|---|---|---|
 | `Style::Mixed` | `mixed` | hands and signs in one random order | about 4 hands and 6 signs |
-| `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 9 signs |
+| `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 10 signs |
 | `Style::Classic` | `classic` | the signs are all removed, then the hands are tried | about 9 hands |
 
-The numbers are those of a two-hand request without a difficulty. An easy puzzle keeps the most clues,
-as the section on comfort tells, and a master puzzle the fewest: about 3 hands and 7 signs in
-the mixed style at 6x6.
+The numbers are those of a two-hand request without a difficulty. An easy puzzle keeps the most
+clues, as the section on comfort tells, and a medium one keeps fewer. Above that the difficulty says
+little about their number: a hard, an expert and a master puzzle of the mixed style at 6x6 all have
+about 4 hands and 6 or 7 signs.
 
 A style is an order, not a promise about the clues. A mixed puzzle usually keeps hands and
 signs, but on a small board the signs can all turn out to be spare: about 2 in a hundred mixed
 puzzles of size 4 that are made without a difficulty show hands only, and about 9 in a hundred
-of the easy ones. No puzzle of size 6 or 8 did in a sample of 3,000 and of 600 under any cap.
+of the easy ones. No mixed puzzle of a larger board did in the samples of the record.
 And a sign-heavy puzzle nearly always keeps a single hand, but an easy one now and then keeps
 two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 
 ### Time
 
 Nothing in an attempt is approximated or cut short to save time: every removal is tested as
-described, and the measured times leave room. For the two-hand game, the
-[table of times](../../docs/logic-solver-analysis.md#times) in the record of the calibration was
-made on a machine that other programs used as well. An attempt took less than 3 milliseconds on
-average there at 4x4 and 6x6. At 8x8 it took 7 to 17 milliseconds, of which 6 went into drawing the
-full board, at 10x10 it took 5 to 58 and at 12x12 12 to 146. The attempts under the cap `master` with
-many signs take longest: the solver is asked after every removal whether it still gets through, and
-where that takes a what-if, the answer takes it many times as long as elsewhere.
+described, and the measured times leave room. The record of the calibration has a [table of
+times](../../docs/logic-solver-analysis.md#times) for the two-hand game, taken on one thread of one
+machine. An attempt took less than 2 milliseconds on average there at 4x4 and 6x6. At 8x8 it took 8
+to 13 milliseconds, of which about 7 went into drawing the full board, at 10x10 it took 6 to 27 and
+at 12x12 14 to 74. On these two largest boards the attempts under the cap `master` with many signs
+take longest: the solver is asked after every removal whether it still gets through, and where that
+takes a what-if, the answer takes it many times as long as elsewhere. Next come the attempts for a
+medium puzzle with many signs, which are asked for comfort as well.
 
-A whole call of `generate` took 0.15 seconds or less on average for every request. The slowest are
-those for a puzzle of 12x12 with many signs that is a master puzzle or may have any difficulty. Such
-a call is nearly always one attempt. The next slowest is the one for an expert puzzle of 8x8 without
-signs, which takes thirteen attempts and 0.10 seconds. The longest attempt of the sample took 0.36
-seconds, and the longest calls 0.34, one for an expert puzzle of 8x8 without signs and one for a
-master puzzle of 10x10 with many. A seed can take longer still: in another sample, a master puzzle
-of 12x12 with many signs took 0.92 seconds.
+A whole call of `generate` took some 130 milliseconds or less on average for every request. The
+slowest is the one for a master puzzle of 8x8 without signs, which takes about fourteen attempts.
+The next slowest is the one for a master puzzle of 12x12 with many signs, which is nearly always one
+attempt and takes some 80 milliseconds. The longest attempt of the sample took a quarter of a
+second. The longest calls took 557 milliseconds, for a master puzzle of 8x8 without signs, and 363,
+for an expert puzzle of 12x12 in the mixed style. A seed can take longer still.
 
-With three hands, the [table of times](../../docs/logic-solver-analysis.md#times-1) of that game was
-made on a machine that was as busy. An attempt under a cap that is offered took 2 to 5 milliseconds
-on average at 6x6 and 2 to 25 at 9x9. The slowest request is the one for an expert puzzle of 9x9
-with many signs, for which a whole call of `generate` took 27 milliseconds on average. The longest
-call of the sample took 0.08 seconds, for an expert puzzle of 9x9 without signs, which takes between
-seven and eight attempts on average. The first board of 9x9 that a process draws takes about 0.08
-seconds more, once: the squares of that size are counted then.
+The [table of times](../../docs/logic-solver-analysis.md#times-1) of the three-hand game was made in
+the same way. An attempt under a cap that is offered took 2 to 6 milliseconds on average at 6x6 and
+2 to 31 at 9x9. The slowest requests are those for a master puzzle of 9x9 with many signs and for an
+expert puzzle of 9x9 in the mixed style. A whole call of `generate` took some 30 to 35 milliseconds
+on average for either, with hardly more than one attempt for the former and about five for the
+latter, which also had the longest call of the sample with 114 milliseconds. The first board of 9x9
+that a process draws takes about 0.08 seconds more, once: the squares of that size are counted then.
 
 ## Full boards
 
@@ -727,11 +725,11 @@ number of puzzles in a row. `generate_seeded` starts a new `GameRng` for one puz
 
 The program `guchopa-analysis` measures what the generator makes: how often an attempt reaches each
 difficulty and the time per puzzle, which are the two numbers of the rule behind the capability
-table, the numbers of clues and the attempts of every request, and what the comfort condition does.
-With `--hands 3` it does so for the three-hand game, and also shows what the generator would make
-with other limits. Run it after a change to the removal, to the ladder of the logic solver or to one
-of its limits. A line on which the rule and the table disagree is something to report and to
-decide, not something to fix in the table on the spot:
+table, the numbers of clues and the attempts of every request, what the comfort condition does, and
+what the generator would make with other limits. With `--hands 3` it does so for the three-hand
+game. Run it after a change to the removal, to the ladder of the logic solver or to one of its
+limits. A line on which the rule and the table disagree is something to report and to decide, not
+something to fix in the table on the spot:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times
