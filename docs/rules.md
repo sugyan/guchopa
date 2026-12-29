@@ -386,7 +386,8 @@ does. That is rare.
 - **Expert.** At least once, none of these ideas gets you any further. Then you look at two rows or
   two columns together, at four empty cells in the corners of a rectangle. When you know for three
   of its sides whether their two cells are equal or different, you know it for the fourth side as
-  well. That is what its row was missing. You still do not suppose anything.
+  well. That is what its row was missing: now there are only a few ways to complete it. You still do
+  not suppose anything.
 - **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
   suppose a hand in one cell and follow what it forces, until something breaks. So the cell holds
   the other hand. That is a proof and no guess. There is a way through every master puzzle on which
@@ -424,9 +425,11 @@ games. This is what it means, exactly:
 
 - At the start there are at least three cells that you can work out.
 - There are two orders of play on which you never come to a board with only one place to look, as
-  long as two or more cells are empty. The program that checks the puzzles keeps a list of all the
-  places where a technique of this difficulty, or an easier one, works. One of the two orders
-  always takes the first place on that list, and the other one always takes the last.
+  long as two or more cells are empty. A place is the cell, or the cells, that one step fills. Two
+  steps that fill the same cells are one place, whatever their techniques are. The program that
+  checks the puzzles keeps a list of all the steps that a technique of this difficulty, or an easier
+  one, can take. One of the two orders always takes the first step on that list, and the other one
+  always takes the last.
 
 It does not mean more than that. If you go another way, you can still come to a board where only one
 place helps you on. That is not rare. When easy puzzles of 6x6 with two hands and mixed clues are
@@ -490,8 +493,9 @@ With three hands:
 The app starts with easy puzzles until you choose something else. You can also ask for any
 difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
 when it is there. Now and then it is one that the table does not have for its board and its clues.
-On the largest boards with signs it is a master puzzle more often than not: at 10x10 and 12x12 with
-two hands, and at 9x9 with three. When you want an easy or a medium puzzle that is
+On some boards it is a master puzzle more often than not. With mixed clues that is so at 10x10 and
+12x12 with two hands, and at 9x9 with three. With mostly signs it is so from 8x8 on with two hands,
+and at both 6x6 and 9x9 with three. When you want an easy or a medium puzzle that is
 [comfortable](#what-comfortable-means), ask for it by its difficulty.
 
 A board of 12x12 is wider than most phones. The app then shows a part of it, and you swipe sideways

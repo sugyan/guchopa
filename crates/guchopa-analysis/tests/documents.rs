@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Puzzle, Rules, violations};
+use guchopa_core::{
+    Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Rules, violations,
+};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
@@ -337,14 +339,20 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
 
     // Every clue has a part in the example: without it the solver takes
     // other steps or has other reasons for them, or the board has several
-    // solutions where it has to have one. Only the row of the `last-pair`
-    // has a hand more: a paper in a cell that would be paper anyway if the
-    // pair were rock.
+    // solutions where it has to have one. Of the puzzles with two hands the
+    // page says that the solution alone needs every clue. Only the row of
+    // the `last-pair` has a hand more: a paper in a cell that would be paper
+    // anyway if the pair were rock.
     for fewer in with_a_clue_less(&puzzle) {
-        let is_spare = first.technique != Technique::LastPair
-            && first_steps(&fewer, below.len()) == steps
-            && (!is_puzzle || ExactSolver::new().count(&fewer, 2) == 1);
-        assert!(!is_spare, "{heading}: the board can do with less:\n{fewer}");
+        let is_needed = is_puzzle && ExactSolver::new().count(&fewer, 2) > 1;
+        let is_spare = !is_needed && first_steps(&fewer, below.len()) == steps;
+        assert!(
+            !is_spare || first.technique == Technique::LastPair,
+            "{heading}: the board can do with less:\n{fewer}"
+        );
+        if is_puzzle && puzzle.rules() == TWO {
+            assert!(is_needed, "{heading}: one solution is left:\n{fewer}");
+        }
     }
     steps
 }
@@ -407,6 +415,23 @@ fn check_techniques(game: &str, ladder: &[Technique]) -> Vec<Step> {
 
 #[test]
 fn every_example_of_the_techniques_is_the_step_of_the_solver() {
+    let page = document("techniques.md");
+    let [two, three] = ["Two hands", "Three hands"].map(|game| {
+        let heading = format!("\n## {game}: how to read this part\n");
+        between(&page, &heading, "\n## ")
+    });
+    check_told(
+        two,
+        "When a clue on one of them plays no part in the step, the puzzle would have more than \
+         one solution without it.",
+    );
+    check_told(
+        three,
+        "When a clue on one of them plays no part in the step, the puzzle needs it all the same. \
+         Without it, there would be more than one solution, or the solver would take another \
+         step first.",
+    );
+
     let steps = check_techniques("Two hands: ", &Technique::LADDER);
     // The rectangles have a side of every kind that the page tells about, and
     // one of them leaves more than one way.
@@ -431,6 +456,143 @@ fn every_example_of_the_techniques_is_the_step_of_the_solver() {
     // One of them needs what an earlier step has ruled out.
     let noted = |step: &Step| format!("{:?}", step.reason).contains("Noted");
     assert!(steps.iter().any(noted));
+}
+
+/// Three techniques count the hands that a row holds already. The example of
+/// each is still a step when a hand more stands in any other row.
+#[test]
+fn a_count_takes_the_hands_of_its_row_alone() {
+    let page = document("techniques.md");
+    let solver = LogicSolver::default();
+    for (heading, sentence) in [
+        (
+            "\n### 7. Counting x pairs (`cross-pair-count`)\n",
+            "When the rocks that the row holds already and the pairs together are all the rocks \
+             that it may hold,",
+        ),
+        (
+            "\n### 10. Counting groups (`group-count`)\n",
+            "When the papers that the row holds already and the groups together make as many \
+             papers as it may hold,",
+        ),
+        (
+            "\n### 11. Balanced block (`balanced-block`)\n",
+            "When the rocks that the row holds already, two for every block and one for every `x` \
+             pair beside it are all that it may hold,",
+        ),
+    ] {
+        let section = between(&page, heading, "\n##");
+        check_told(section, sentence);
+        for block in blocks(section) {
+            let (puzzle, _) = board_and_lines(&block);
+            let step = first_steps(&puzzle, 1).remove(0);
+            // The step is about the first row.
+            for cell in Cell::all(puzzle.size()).filter(|cell| cell.row > 0) {
+                for hand in TWO.hands {
+                    let more = with(&puzzle, cell, hand);
+                    let steps = solver.instances(&more, more.givens());
+                    let steps = steps.expect("the solver knows the game");
+                    assert!(steps.contains(&step), "{heading}:\n{more}");
+                }
+            }
+        }
+    }
+}
+
+/// The number of ways to fill the empty cells of a line without breaking a
+/// rule, found by trying every hand. No other line counts.
+fn ways_of_line(puzzle: &Puzzle, placed: &Grid, line: Line) -> usize {
+    fn count(puzzle: &Puzzle, cells: &mut Grid, line: Line) -> usize {
+        if !violations(puzzle, cells).is_empty() {
+            return 0;
+        }
+        let mut of_the_line = line.cells(puzzle.size());
+        let Some(empty) = of_the_line.find(|cell| cells.get(*cell).is_none()) else {
+            return 1;
+        };
+        let mut found = 0;
+        for hand in puzzle.rules().hands {
+            cells.set(empty, Some(hand));
+            found += count(puzzle, cells, line);
+        }
+        cells.set(empty, None);
+        found
+    }
+    let mut cells = Grid::new(puzzle.size());
+    for cell in line.cells(puzzle.size()) {
+        cells.set(cell, placed.get(cell));
+    }
+    count(puzzle, &mut cells, line)
+}
+
+/// For every rectangle among the steps of an expert puzzle, the number of
+/// ways that its row has without it.
+fn ways_without_the_rectangles(size: u8, style: Style, seed: u64) -> Vec<usize> {
+    let params = GeneratorParams {
+        style,
+        difficulty: Some(Difficulty::Expert),
+        ..GeneratorParams::new(TWO, size)
+    };
+    let made = generate_seeded(seed, &params).expect("the request is offered");
+    let solved = LogicSolver::default().solve_with_difficulty(&made.puzzle);
+    let mut placed = made.puzzle.givens().clone();
+    let mut ways = Vec::new();
+    for step in solved.expect("the solver knows the game").steps {
+        if let Reason::Rectangle { line, total, .. } = step.reason {
+            assert!(total <= LogicConfig::default().max_completions.into());
+            ways.push(ways_of_line(&made.puzzle, &placed, line));
+        }
+        for action in step.actions {
+            placed.set(action.cell(), Some(action.hand()));
+        }
+    }
+    ways
+}
+
+/// The list of ways that ends a rectangle is short, but the row can have many
+/// more ways without it. The page says how many they are on each of its
+/// boards, and that a long list is the usual case from 6x6 on.
+#[test]
+fn a_rectangle_makes_the_list_of_its_row_short() {
+    let page = document("techniques.md");
+    let section = between(&page, "\n### 13. Rectangle (`rectangle`)\n", "\n## ");
+    let mut before = Vec::new();
+    for part in section.split("\n```text\n").skip(1) {
+        let (block, below) = part.split_once("\n```\n").expect("a fence ends the block");
+        let (puzzle, _) = board_and_lines(&block.lines().collect::<Vec<&str>>());
+        let [step] = &first_steps(&puzzle, 1)[..] else {
+            panic!("the board has a step");
+        };
+        let Reason::Rectangle { line, total, .. } = step.reason else {
+            panic!("the step is a rectangle");
+        };
+        let ways = ways_of_line(&puzzle, puzzle.givens(), line);
+        assert!(ways > total.into(), "{puzzle}");
+        let named = ["no", "one", "two", "three", "four", "five", "six", "seven"][ways];
+        check_told(below, &format!("can be completed in {named} ways"));
+        before.push(ways);
+    }
+    assert!(before.iter().any(|ways| *ways > 3), "{before:?}");
+
+    check_told(
+        section,
+        "This row had three ways from the start: a row of four that holds a hand never has more. \
+         On a board of 6x6 or larger, the row usually has more than three,",
+    );
+    // The seeds are few, and at 8x8 not the first ones, for the sake of time.
+    for (size, seeds) in [(4, 0..20), (6, 0..20), (8, 3..9), (10, 0..3)] {
+        let mut ways = Vec::new();
+        for style in [Style::Mixed, Style::SignHeavy] {
+            let of_a_puzzle = |seed| ways_without_the_rectangles(size, style, seed);
+            ways.extend(seeds.clone().flat_map(of_a_puzzle));
+        }
+        let long = ways.iter().filter(|ways| **ways > 3).count();
+        if size == 4 {
+            assert_eq!(long, 0, "{ways:?}");
+        } else {
+            assert!(2 * long > ways.len(), "{size}: {ways:?}");
+        }
+    }
 }
 
 /// What `docs/techniques.md` calls a reason why a cell cannot hold a hand.
@@ -867,6 +1029,100 @@ fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
     }
 }
 
+/// Whether a puzzle is comfortable in the words of `docs/rules.md`, where
+/// `places` counts the places to look that the steps on a board make.
+fn is_comfortable(puzzle: &Puzzle, solver: &LogicSolver, places: fn(&[Step]) -> usize) -> bool {
+    let steps_on = |placed: &Grid| {
+        let steps = solver.instances(puzzle, placed);
+        steps.expect("the solver knows the game")
+    };
+    let steps = steps_on(puzzle.givens());
+    let is_open = |cell: &Cell| {
+        let mut actions = steps.iter().flat_map(|step| &step.actions);
+        actions.any(|action| action.cell() == *cell)
+    };
+    if Cell::all(puzzle.size()).filter(is_open).count() < 3 {
+        return false;
+    }
+    // The one order takes the first step of every list, the other the last.
+    [true, false].into_iter().all(|is_first| {
+        let mut placed = puzzle.givens().clone();
+        while !placed.is_full() {
+            let steps = steps_on(&placed);
+            let empty = Cell::count(puzzle.size()) - placed.count();
+            let taken = if is_first {
+                steps.first()
+            } else {
+                steps.last()
+            };
+            let Some(step) = taken else {
+                return false;
+            };
+            if empty > 1 && places(&steps) == 1 {
+                return false;
+            }
+            for action in &step.actions {
+                placed.set(action.cell(), Some(action.hand()));
+            }
+        }
+        true
+    })
+}
+
+/// The page tells exactly what comfortable means, and the solver means the
+/// same. Many of the puzzles here have lost a clue, so not all of them are
+/// comfortable; some fail for the sole reason that steps which fill the same
+/// cells are one place.
+#[test]
+fn comfortable_means_what_the_rules_say() {
+    check_told(
+        &document("rules.md"),
+        "A place is the cell, or the cells, that one step fills. Two steps that fill the same \
+         cells are one place, whatever their techniques are. The program that checks the puzzles \
+         keeps a list of all the steps that a technique of this difficulty, or an easier one, can \
+         take. One of the two orders always takes the first step on that list, and the other one \
+         always takes the last.",
+    );
+    let of_equal_cells = |steps: &[Step]| {
+        let mut places: Vec<String> = steps.iter().map(|step| cells(&step.actions)).collect();
+        places.sort();
+        places.dedup();
+        places.len()
+    };
+    for rules in [TWO, THREE] {
+        let (mut comfortable, mut others, mut by_equal_cells) = (0, 0, 0);
+        for asked in [Difficulty::Easy, Difficulty::Medium] {
+            let solver = LogicSolver::new(LogicConfig {
+                max_tier: asked,
+                ..LogicConfig::default()
+            });
+            let params = GeneratorParams {
+                difficulty: Some(asked),
+                ..GeneratorParams::new(rules, 6)
+            };
+            for seed in 0..16 {
+                let made = generate_seeded(seed, &params).expect("the request is offered");
+                let mut puzzles = with_a_clue_less(&made.puzzle);
+                puzzles.push(made.puzzle);
+                for puzzle in puzzles {
+                    let found = solver.comfortable(&puzzle) == Ok(true);
+                    assert_eq!(
+                        is_comfortable(&puzzle, &solver, of_equal_cells),
+                        found,
+                        "{asked}:\n{puzzle}"
+                    );
+                    comfortable += usize::from(found);
+                    others += usize::from(!found);
+                    let is_so = is_comfortable(&puzzle, &solver, <[Step]>::len);
+                    by_equal_cells += usize::from(is_so != found);
+                }
+            }
+        }
+        let counts = [comfortable, others, by_equal_cells];
+        assert!(!counts.contains(&0), "{rules:?}: {counts:?}");
+    }
+}
+
 #[test]
 fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
     let words = document("rules.md");
@@ -1015,16 +1271,26 @@ fn the_reasons_for_the_missing_puzzles_are_in_the_record() {
     assert_eq!(sum(&three, &harder, &line), 0);
     assert!(sum(&three, &["easy"], &line) > 2_000);
 
-    // A request without a difficulty has the cap master on these boards.
+    // A request without a difficulty has the cap master, on every board that
+    // can have a master puzzle. The page names all boards where most of these
+    // attempts reach it.
     check_told(
         &page,
-        "On the largest boards with signs it is a master puzzle more often than not: at 10x10 and \
-         12x12 with two hands, and at 9x9 with three.",
+        "On some boards it is a master puzzle more often than not. With mixed clues that is so at \
+         10x10 and 12x12 with two hands, and at 9x9 with three. With mostly signs it is so from \
+         8x8 on with two hands, and at both 6x6 and 9x9 with three.",
     );
-    for (table, size) in [(&two, "10x10"), (&two, "12x12"), (&three, "9x9")] {
-        for style in ["mixed", "sign-heavy"] {
-            assert!(share(table, &[size, style, "master"]) > 50.0, "{size}");
-        }
+    for (table, style, named) in [
+        (&two, "mixed", &["10x10", "12x12"][..]),
+        (&three, "mixed", &["9x9"]),
+        (&two, "sign-heavy", &["8x8", "10x10", "12x12"]),
+        (&three, "sign-heavy", &["6x6", "9x9"]),
+        (&two, "classic", &[]),
+        (&three, "classic", &[]),
+    ] {
+        let mut sizes = table.column("Size", &[style, "master"]);
+        sizes.retain(|size| share(table, &[*size, style, "master"]) > 50.0);
+        assert_eq!(sizes, named, "{style}");
     }
 }
 

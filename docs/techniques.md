@@ -196,9 +196,9 @@ would make three in the row. Both cells are paper.
 ### 7. Counting x pairs (`cross-pair-count`)
 
 An `x` joins two empty cells. You do not know which is which, but exactly one of them is a rock.
-So you can count the pair as one rock. When the rocks on the board and the pairs together are all
-the rocks that the row may hold, every other empty cell is paper. Two pairs that you count must
-not share a cell.
+So you can count the pair as one rock. When the rocks that the row holds already and the pairs
+together are all the rocks that it may hold, every other empty cell is paper. Two pairs that you
+count must not share a cell.
 
 ```text
 +-------------+
@@ -295,9 +295,9 @@ at least one paper. There are three kinds:
   them, behind them or between them;
 - three empty cells in a row: they cannot all be rocks.
 
-Find groups that share no cell. Any such groups will do. When the papers on the board and the groups
-together make as many papers as the row may hold, every group holds exactly one, and no paper is
-left for the other empty cells. They are rocks.
+Find groups that share no cell. Any such groups will do. When the papers that the row holds already
+and the groups together make as many papers as it may hold, every group holds exactly one, and no
+paper is left for the other empty cells. They are rocks.
 
 ```text
 +-----------------+
@@ -360,8 +360,9 @@ You need this one on boards of 8x8 and larger. On smaller boards *last one* find
 An `=` joins two empty cells, and the cells on both sides of them are empty as well. That is a
 block of four cells. Whatever the middle two are, the outer two are the other hand, because the
 middle two would otherwise be part of three in a row. So the block holds two rocks and two papers.
-You do not know where, but you can count it. When the rocks on the board, two for every block and
-one for every `x` pair beside it are all that the row may hold, every other empty cell is paper.
+You do not know where, but you can count it. When the rocks that the row holds already, two for
+every block and one for every `x` pair beside it are all that it may hold, every other empty cell is
+paper.
 
 ```text
 +-------------+
@@ -432,13 +433,15 @@ for the fourth.** Count the sides that say "different". If there are none or two
 fourth side are equal. If there is one, or if there are three, they are different.
 
 You suppose nothing for this. You still do not know which hand any of the four cells holds. You
-know how two of them belong together, and that is true of the board as it is. It is like a sign
-that nobody printed.
+know how two of them belong together, and that is true of the board as it is. It works like a sign
+between the two cells that nobody printed.
 
-Now go through the ways to complete the row of the fourth side, as in
-[all completions](#12-all-completions-line-enumeration), and leave out every way in which its two
-cells do not fit what you have found. A cell that is the same in all the ways that are left is
-certain.
+**Now complete the row of the fourth side with this sign.** Go through the ways that respect it, as
+in [all completions](#12-all-completions-line-enumeration). A cell that is the same in all of them
+is certain. The solver does this only when there are at most three of them.
+
+Without this sign the row can have many more ways than three. You do not have to list those. That is
+the point of the technique: the list was too long, and the sign that nobody printed makes it short.
 
 ```text
 +---------+
@@ -463,6 +466,44 @@ are all empty. Start in row 1, column 1, and go around:
 
 No side says "different", so the cells in columns 1 and 2 of row 1 are equal as well. Only
 `P P R R` has two equal hands there. It fills the whole row.
+
+This row had three ways from the start: a row of four that holds a hand never has more. On a board
+of 6x6 or larger, the row usually has more than three, and it is the rectangle that makes the list
+short.
+
+```text
++-------------+
+| . . . P . . |
+|   x =       |
+| P .x. . . . |
+|             |
+| . . . . .=. |
+|             |
+| . . . . . . |
+|             |
+| . . . . . P |
+|             |
+| .=. . . . . |
++-------------+
+rectangle: r1c1=P r1c2=R r1c3=R
+```
+
+Row 1 has only a paper, in column 4. It can be completed in seven ways, and you do not write them
+down. Look at the cells in rows 1 and 2 of columns 2 and 3. They are all empty. Go around from
+row 1, column 2:
+
+- down column 2, across an `x`: the other hand;
+- along row 2, across an `x`: the other hand again;
+- up column 3, across an `=`: the same hand.
+
+Two sides say "different", so the cells in columns 2 and 3 of row 1 are equal. If they were papers,
+columns 2 to 4 would be three in a row. So they are rocks, and the cell in column 1 is a paper, or
+there would be three rocks in a row. The last rock and the last paper go to columns 5 and 6, in
+either order. So two of the seven ways are left, `P R R P R P` and `P R R P P R`, and columns 1, 2
+and 3 are the same in both.
+
+If an `=` stood between columns 2 and 3, you would see the two rocks at once (*blocked = pair*). The
+rectangle gives you this `=`.
 
 **How you know a side.** There are four ways to see that two empty cells of a row are equal or
 different. The solver tries them in this order.
@@ -508,7 +549,8 @@ column 1:
 Two sides say "different", so the cells in rows 3 and 4 of column 1 are equal. Only `R R P P` has
 two equal hands there.
 
-The last example has a side that you know from all completions, and two ways are left at the end.
+The last example has a side that you know from all completions, and again two ways are left at the
+end.
 
 ```text
 +---------+
@@ -538,11 +580,14 @@ yet which of columns 1 and 2 is the paper.
 
 The solver goes through the rows from the top and then through the columns from the left, and it
 takes the first rectangle that settles a cell. It never goes around more than four cells, and it
-never uses a list of more than three ways, neither for a side nor for the row that it fills.
+never uses a list of more than three ways. For a side that it knows from all completions, the list
+has all the ways of the row of this side. For the row that it fills, the list has only the ways that
+fit the rectangle. How many ways this row has without the rectangle makes no difference.
 
-On a board of 8x8 or larger you may still find a single row that gives something away here: it has
-more than three completions, and all of them agree on a cell. Nobody asks you to list that many. If
-you do it all the same, you need no rectangle at this point.
+There is one case in which a long list helps you without a rectangle. On a board of 8x8 or larger, a
+single row may have more than three ways that all agree on a cell, and none of the twelve techniques
+above finds it. You do not have to look for such a row. If you list all its ways anyway, you need no
+rectangle at this point.
 
 ## Two hands: master
 
@@ -553,8 +598,8 @@ paper? You follow what that forces, step by step, until something breaks. Then t
 paper. It is a rock. This is no guess. You do not hope that you were right; you prove that you
 would be wrong.
 
-Here too, a long list of completions can still give something away on a board of 8x8 or larger. If
-you write it down all the same, you need no "what if?" at this point.
+Here too, a single row of a board of 8x8 or larger may have more than three ways that all agree on a
+cell. If you list them anyway, you need no "what if?" at this point.
 
 ```text
 +---------+
@@ -685,8 +730,9 @@ name in brackets behind each title is the one that the command-line tool prints.
 
 A hint, from the tool or in the app, needs a puzzle with exactly one solution. Of these boards only
 the three under [master](#three-hands-master) are such puzzles, so the tool gives a hint for them
-and refuses the others. When a clue on one of them plays no part in the step, the puzzle would have
-more than one solution without it.
+and refuses the others. When a clue on one of them plays no part in the step, the puzzle needs it
+all the same. Without it, there would be more than one solution, or the solver would take another
+step first.
 
 The solver always takes the first technique of this list that works anywhere on the board. You can
 use them in any order.
