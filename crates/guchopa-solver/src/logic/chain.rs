@@ -483,7 +483,7 @@ impl<'a> Search<'a> {
         // instances applied in that round, which would have changed it.
         let mut changed = busy | lines_of(cell, n);
         // Every round but the last fills a cell, so the rounds end long
-        // before the limit of the definition.
+        // before there are as many as this.
         let last = 2 * u16::from(n) * u16::from(n);
         let last = u16::try_from(rounds).map_or(last, |rounds| rounds.min(last));
         for round in 1..=last {

@@ -14,8 +14,8 @@ use guchopa_core::{Board, Cell, Hand, HandSet, Hands, Line, Puzzle, Solution};
 use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
 use guchopa_solver::logic::verify::verify_step_with_marks;
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, HintError, InvalidBoard, LogicConfig, LogicSolver, Marks, Step,
-    Technique,
+    Action, Difficulty, Hint, HintError, InvalidBoard, LogicConfig, LogicSolver, Marks, Reason,
+    Step, Technique, chain_length,
 };
 use guchopa_solver::{ExactSolver, Solver};
 use serde_json::{Value, json};
@@ -105,6 +105,22 @@ fn every_request_has_the_answer_that_is_written_down_for_it() {
         seen += 1;
     }
     assert_eq!(seen, 24);
+}
+
+#[test]
+fn a_limit_on_the_length_of_a_what_if_holds_for_a_hint_as_well() {
+    let long = requests().find(|request| request.name == "a what-if of the length thirteen");
+    let request = long.expect("one of the requests has this name");
+    let limited = |limit| {
+        let solver = LogicSolver::new(LogicConfig {
+            long_chain: Some(limit),
+            ..LogicConfig::default()
+        });
+        answer(&solver, &request.puzzle, document(&request))
+    };
+    assert_eq!(limited(13), request.answer);
+    // The board has no shorter one, so there is nothing to show.
+    assert_eq!(limited(12), r#"{"kind":"stuck"}"#);
 }
 
 #[test]
@@ -220,8 +236,8 @@ struct Seen {
     rated: [usize; 5],
     /// The hints with a step, by the technique in the order of the ladder.
     steps: [usize; super::TECHNIQUES],
-    /// The hints with a what-if that is longer than the solver takes.
-    beyond: usize,
+    /// The hints with a what-if of a length of more than twelve.
+    very_long: usize,
     /// The hints of a higher tier than the rating of the puzzle, in the games
     /// with entries of the player. Only the tiers are compared, so a master
     /// puzzle never has one, however long the chain of a what-if is.
@@ -234,10 +250,7 @@ struct Seen {
 fn check(puzzle: &Puzzle, solution: &Solution, board: &Board, step: &Step, seen: &mut Seen) {
     let context = || format!("{step:#?}\non {board:?}\nof\n{puzzle}");
     let marks = shown(board);
-    let config = LogicConfig {
-        long_chain: u8::MAX,
-        ..LogicConfig::default()
-    };
+    let config = LogicConfig::default();
     if let Err(error) = verify_step_with_marks(puzzle, board.cells(), &marks, step, &config) {
         panic!("the reader refuses a hint: {error}\n{}", context());
     }
@@ -260,11 +273,19 @@ fn check(puzzle: &Puzzle, solution: &Solution, board: &Board, step: &Step, seen:
     let mut ladder = Technique::THREE_HAND_LADDER.into_iter();
     let rung = ladder.position(|technique| technique == step.technique);
     seen.steps[rung.expect("a technique of the ladder")] += 1;
+    if let Reason::WhatIf {
+        chain,
+        contradiction,
+        ..
+    } = &step.reason
+    {
+        seen.very_long += usize::from(chain_length(chain, contradiction) > 12);
+    }
 }
 
 /// Plays `puzzle` with hints alone, on a page with automatic candidates or
 /// without. The hints are the steps of the solver one by one, and where
-/// these end without a solution, further what-ifs or none.
+/// these end without a solution, there is no further hint.
 fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, seen: &mut Seen) {
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(puzzle).unwrap();
@@ -281,18 +302,10 @@ fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, 
             .expect("the puzzle has one solution")
         {
             Hint::Step(step) => {
-                match path.next() {
-                    Some(expected) => {
-                        assert_eq!(&step, expected, "{sent:?}\nof\n{puzzle}");
-                        let text = |step: &Step| serde_json::to_string(step).unwrap();
-                        assert_eq!(text(&step), text(expected));
-                    }
-                    None => {
-                        // The path ended because a what-if was too long.
-                        assert_eq!(result.difficulty, None, "{puzzle}");
-                        seen.beyond += usize::from(step.technique == Technique::WhatIfLong);
-                    }
-                }
+                let expected = path.next();
+                assert_eq!(Some(&step), expected, "{sent:?}\nof\n{puzzle}");
+                let text = |step: &Step| serde_json::to_string(step).unwrap();
+                assert_eq!(Some(text(&step)), expected.map(text));
                 check(puzzle, solution, &sent, &step, seen);
                 accept(&mut board, &step);
             }
@@ -302,12 +315,7 @@ fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, 
             }
             Hint::Stuck => {
                 assert_eq!(result.difficulty, None, "{puzzle}");
-                // Not even a what-if without a limit is left.
-                let patient = LogicSolver::new(LogicConfig {
-                    long_chain: u8::MAX,
-                    ..LogicConfig::default()
-                });
-                let step = patient.next_step_with_marks(puzzle, board.cells(), &shown(&board));
+                let step = solver.next_step_with_marks(puzzle, board.cells(), &shown(&board));
                 assert_eq!(step, Ok(None), "{board:?}\nof\n{puzzle}");
                 seen.stuck += 1;
                 break;
@@ -372,7 +380,7 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
         let least = if tier == Difficulty::Expert { 10 } else { 100 };
         assert!(count > least, "{tier}: {seen:?}");
     }
-    assert!(seen.stuck > 0 && seen.beyond > 0, "{seen:?}");
+    assert!(seen.stuck > 0 && seen.very_long > 0, "{seen:?}");
 }
 
 /// Plays the puzzles that `generate` makes with hints alone: for every size,
@@ -402,7 +410,7 @@ fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
             }
         }
     }
-    assert_eq!((seen.stuck, seen.beyond), (0, 0), "{seen:?}");
+    assert_eq!(seen.stuck, 0, "{seen:?}");
     seen
 }
 
@@ -564,8 +572,7 @@ fn a_wrong_entry_is_named_before_anything_is_looked_for() {
 #[test]
 fn a_solver_of_a_lower_tier_gives_the_hints_that_it_has() {
     let mut rng = Lcg::new(100);
-    // The expert solver follows no what-if, not even a longer one than the
-    // rating asks for.
+    // The expert solver follows no what-if.
     for (max_tier, cap) in [
         (Difficulty::Easy, Difficulty::Hard),
         (Difficulty::Expert, Difficulty::Master),

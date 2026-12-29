@@ -97,14 +97,14 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
     )
 }
 
+/// The length up to which the table of the chains has a column for each.
+const COUNTED_LENGTHS: usize = 12;
+
 /// The lengths of the chains in the minimal puzzles when no limit ends
 /// them.
 fn chains(all: &[Minimal], hands: Hands) -> String {
-    let limits = LogicConfig::default();
-    let (short, long) = (
-        usize::from(limits.short_chain),
-        usize::from(limits.long_chain),
-    );
+    let short = usize::from(LogicConfig::default().short_chain);
+    let long = COUNTED_LENGTHS;
     let mut table = Table::new(
         [
             (String::from("Size"), Align::Left),

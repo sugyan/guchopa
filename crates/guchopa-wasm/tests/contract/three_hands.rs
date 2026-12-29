@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use guchopa_core::{Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Puzzle, Sign, Signs};
 use guchopa_generator::{GameRng, Style, capabilities, reduce_within, sample_solution};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Technique, chain_length,
+    Action, Difficulty, Hint, LogicSolver, Reason, Technique, chain_length,
 };
 use guchopa_wasm::api::{ErrorCode, GenerateResult};
 use serde_json::{Value, json};
@@ -405,9 +405,8 @@ pub(crate) fn hint_calls() -> Vec<Call> {
     else {
         panic!("the hint is a what-if: {step:?}");
     };
-    let limit = usize::from(LogicConfig::default().long_chain);
     let length = chain_length(chain, contradiction);
-    assert!(length > limit, "{length}");
+    assert!(length > 12, "{length}");
     assert_eq!(step.technique, Technique::WhatIfLong);
     add("what-if-beyond-the-limit-of-the-solver", &puzzle, &board);
 

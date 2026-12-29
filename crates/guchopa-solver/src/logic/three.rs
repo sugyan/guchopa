@@ -191,19 +191,6 @@ impl<'a> Driver<'a> {
         self.search.shortest(sheet, limit).map(Found::WhatIf)
     }
 
-    /// What a hint shows on the board: what the solver does first there, or,
-    /// where that is nothing, the shortest what-if however long it is, if the
-    /// configuration allows [`Technique::WhatIfLong`].
-    fn first_for_a_hint(&mut self, sheet: &mut Sheet) -> Option<Found> {
-        let found = self.first(sheet);
-        if found.is_some() || !self.config.allows(Technique::WhatIfLong) {
-            return found;
-        }
-        // Longer than every what-if that `first` looked for, so the step is a
-        // long one.
-        self.search.shortest(sheet, usize::MAX).map(Found::WhatIf)
-    }
-
     /// The technique of the step that `found` makes.
     pub(super) fn technique(&self, found: &Found) -> Technique {
         match found {

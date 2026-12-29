@@ -108,7 +108,7 @@ impl Demands {
         Demands {
             config: LogicConfig {
                 max_tier: cap,
-                long_chain: limits.short_chain,
+                long_chain: Some(limits.short_chain),
                 ..limits
             },
             what_ifs: (cap == Difficulty::Master).then_some(MAX_WHAT_IF_STEPS),

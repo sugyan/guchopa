@@ -31,7 +31,7 @@ use std::{env, fs};
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
+    Action, Difficulty, Hint, LogicSolver, Reason, Step, Technique, deductions,
 };
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
@@ -580,9 +580,8 @@ fn hint_calls() -> Vec<Call> {
     let Reason::WhatIf { chain, .. } = &step.reason else {
         panic!("the hint is a what-if: {step:?}");
     };
-    let limit = usize::from(LogicConfig::default().long_chain);
     let length = deductions(chain).count();
-    assert!(length > limit, "{length}");
+    assert!(length > 12, "{length}");
     assert_eq!(step.technique, Technique::WhatIfLong);
     calls.push(Call::new(
         "hint-what-if-beyond-the-limit-of-the-solver",

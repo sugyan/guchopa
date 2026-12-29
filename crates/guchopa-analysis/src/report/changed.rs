@@ -162,18 +162,14 @@ fn number_of_what_ifs(samples: &Samples<'_>, all: &[Changed]) -> String {
         row.push(percent(with_long.count() as u64, puzzles));
         table.row(row);
     }
-    let LogicConfig {
-        short_chain,
-        long_chain,
-        ..
-    } = LogicConfig::default();
+    let short_chain = LogicConfig::default().short_chain;
     let scope = samples.scope;
     let text = wrapped(&format!(
         "The generator allows at most {MAX_WHAT_IF_STEPS} what-ifs on the way of the solver \
          through a master puzzle, none of them longer than {short_chain}. This table shows \
          attempts under the cap master, for the first {}, with other limits on that number and \
          with none, and in the lines *{}* without the limit on the length as well, so that a \
-         what-if can be as long as {long_chain}: the share that is rated master, and for these \
+         what-if can have any length: the share that is rated master, and for these \
          puzzles the average and the largest number of what-ifs, the shares of the puzzles with \
          one to {COUNTED} and with more, and the share of those with one that is longer than \
          {short_chain}.",

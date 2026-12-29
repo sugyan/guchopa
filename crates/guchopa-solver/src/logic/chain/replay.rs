@@ -19,7 +19,7 @@ use guchopa_core::{Cell, Edge, Grid, Hand, Line, Puzzle, Sign, Violation, violat
 use crate::logic::state::{LineView, other};
 use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique, Witness};
 use crate::logic::techniques::{IN_CHAIN, scan_line};
-use crate::logic::{Difficulty, LogicConfig, LogicSolver};
+use crate::logic::{LogicConfig, LogicSolver};
 use crate::testing::{Lcg, full_board, minimal_puzzle};
 
 /// What the reason of a move states about its line.
@@ -291,7 +291,8 @@ fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> 
     let technique = if length <= usize::from(config.short_chain) {
         Technique::WhatIfShort
     } else {
-        assert!(length <= usize::from(config.long_chain));
+        let within = |limit: u8| length <= usize::from(limit);
+        assert!(config.long_chain.is_none_or(within), "{}", context());
         Technique::WhatIfLong
     };
     assert_eq!(step.technique, technique, "{}", context());
@@ -409,7 +410,7 @@ fn replay(puzzle: &Puzzle, placed: &Grid, step: &Step, config: &LogicConfig) -> 
 /// every length of the chain, in deductions.
 fn replay_all(rng: &mut Lcg, n: u8, puzzles: usize, config: LogicConfig) -> Vec<usize> {
     let solver = LogicSolver::new(config);
-    let mut lengths = vec![0; usize::from(config.long_chain) + 1];
+    let mut lengths = Vec::new();
     for _ in 0..puzzles {
         let solution = full_board(rng, n);
         let puzzle = minimal_puzzle(rng, &solution);
@@ -417,7 +418,9 @@ fn replay_all(rng: &mut Lcg, n: u8, puzzles: usize, config: LogicConfig) -> Vec<
         let mut placed = puzzle.givens().clone();
         for step in &result.steps {
             if matches!(step.reason, Reason::WhatIf { .. }) {
-                lengths[replay(&puzzle, &placed, step, &config)] += 1;
+                let length = replay(&puzzle, &placed, step, &config);
+                lengths.resize(lengths.len().max(length + 1), 0);
+                lengths[length] += 1;
             }
             for action in &step.actions {
                 assert_eq!(placed.get(action.cell()), None);
@@ -441,6 +444,8 @@ fn every_what_if_of_the_solver_replays() {
             lengths[short + 1..].iter().sum::<usize>() > 10,
             "{lengths:?}"
         );
+        // A chain can have more than twelve deductions.
+        assert!(lengths.len() > 13, "{lengths:?}");
     }
 }
 
@@ -448,12 +453,9 @@ fn every_what_if_of_the_solver_replays() {
 fn every_what_if_replays_without_the_techniques_of_whole_lines() {
     // Without line-enumeration a what-if takes over where the completions
     // of one line gave the step, also with a chain of one deduction or of
-    // two, and a longer limit lets long chains through.
+    // two.
     let mut rng = Lcg(32);
     let config = LogicConfig {
-        max_tier: Difficulty::Master,
-        short_chain: 4,
-        long_chain: 40,
         max_completions: 0,
         ..LogicConfig::default()
     };

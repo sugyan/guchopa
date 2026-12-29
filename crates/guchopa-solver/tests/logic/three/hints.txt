@@ -435,7 +435,7 @@ board: RR..../.S..../....../....../..S.../......
 notes: 4,4:PS;5,1:RP;5,2:PS;5,4:RS
 {"kind":"step","step":{"technique":"line-count","actions":[{"kind":"place","cell":{"row":1,"col":2},"hand":0},{"kind":"eliminate","cell":{"row":2,"col":2},"hand":2},{"kind":"eliminate","cell":{"row":3,"col":2},"hand":1}],"reason":{"kind":"line-count","line":{"col":2},"hand":0,"need":2,"cells":[],"units":[{"cells":[{"row":0,"col":2}],"states":[{"hands":[0],"count":1,"status":"dead","dead":{"cell":{"row":0,"col":2},"hand":0,"why":{"kind":"quota","line":{"row":0},"cells":[{"row":0,"col":0},{"row":0,"col":1}]}}},{"hands":[1],"count":0,"status":"kept"},{"hands":[2],"count":0,"status":"kept"}]},{"cells":[{"row":1,"col":2}],"states":[{"hands":[0],"count":1,"status":"kept"},{"hands":[1],"count":0,"status":"refuted"},{"hands":[2],"count":0,"status":"refuted"}]},{"cells":[{"row":2,"col":2},{"row":3,"col":2}],"states":[{"hands":[0,2],"count":1,"status":"kept"},{"hands":[1,0],"count":1,"status":"kept"},{"hands":[2,1],"count":0,"status":"refuted"}]},{"cells":[{"row":5,"col":2}],"states":[{"hands":[0],"count":1,"status":"dead","dead":{"cell":{"row":5,"col":2},"hand":0,"why":{"kind":"noted"}}},{"hands":[1],"count":0,"status":"kept"},{"hands":[2],"count":0,"status":"kept"}]}]}}}
 
-# where the rating gives up, a what-if of any length
+# a what-if of the length thirteen
 hands=3
 +-------------+
 | . . . . .>. |

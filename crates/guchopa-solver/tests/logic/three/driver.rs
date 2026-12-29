@@ -167,14 +167,23 @@ fn the_limits_on_the_length_decide_which_what_if_is_a_step() {
     };
     use Difficulty::{Expert, Master};
     use Technique::{WhatIfLong as Long, WhatIfShort as Short};
-    assert_eq!(techniques(limited(Master, 2, 12)), [Short; 4]);
-    assert_eq!(techniques(limited(Master, 1, 2)), [Long, Long, Short, Long]);
-    assert_eq!(techniques(limited(Master, 0, 2)), [Long; 4]);
+    assert_eq!(techniques(limited(Master, 2, Some(12))), [Short; 4]);
+    assert_eq!(
+        techniques(limited(Master, 1, Some(2))),
+        [Long, Long, Short, Long]
+    );
+    assert_eq!(techniques(limited(Master, 0, Some(2))), [Long; 4]);
     // The larger limit counts, whichever it is.
-    assert_eq!(techniques(limited(Master, 2, 0)), [Short; 4]);
+    assert_eq!(techniques(limited(Master, 2, Some(0))), [Short; 4]);
     // The first what-if is already too long.
-    assert_eq!(techniques(limited(Master, 1, 1)), []);
+    assert_eq!(techniques(limited(Master, 1, Some(1))), []);
+    // Without a limit the long ones are not too long.
+    assert_eq!(
+        techniques(limited(Master, 1, None)),
+        [Long, Long, Short, Long]
+    );
     // Below master there is none, whatever the limits are.
-    assert_eq!(techniques(limited(Expert, 2, 12)), []);
-    assert_eq!(techniques(limited(Expert, 2, 0)), []);
+    assert_eq!(techniques(limited(Expert, 2, Some(12))), []);
+    assert_eq!(techniques(limited(Expert, 2, Some(0))), []);
+    assert_eq!(techniques(limited(Expert, 2, None)), []);
 }

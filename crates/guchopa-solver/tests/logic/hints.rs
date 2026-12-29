@@ -8,16 +8,15 @@
 //! next hint has to name, all of them and nothing else, and scribbles
 //! notes, which must not change a hint.
 //!
-//! A hint goes one step further than the solver: on a board where the
-//! solver finds nothing within its limits, the hint is the what-if with
-//! the shortest chain of any length. The tests hold such a step to the
-//! definition of the solver without the limit on the chain.
+//! A step of a hint is the one that the solver takes first on the board. A
+//! what-if can have a chain of any length there. The tests hold one with a
+//! long chain to the definition of the solver as well.
 
 use guchopa_core::{
     Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Sign, Solution,
 };
 use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
-use guchopa_solver::logic::verify::{first_step, verify_reason, verify_step};
+use guchopa_solver::logic::verify::{first_step, verify_step};
 use guchopa_solver::logic::{
     Action, CappedPair, Difficulty, Hint, HintError, LogicConfig, LogicSolver, Reason, Step,
     Technique, deductions,
@@ -25,6 +24,10 @@ use guchopa_solver::logic::{
 use guchopa_solver::{ExactSolver, Uniqueness};
 
 use crate::common::{Lcg, TWO, styled_puzzle};
+
+/// The number of deductions from which on the tests call a chain a very long
+/// one. Few puzzles have a what-if with such a chain.
+const VERY_LONG: usize = 13;
 
 /// What a number of games have shown.
 #[derive(Debug, Default)]
@@ -34,11 +37,8 @@ struct Seen {
     unaided: usize,
     /// The hints with a step, by the technique in the order of the ladder.
     steps: [usize; 15],
-    /// Those of them that the solver does not take: a what-if with a
-    /// chain beyond its limit.
-    beyond: usize,
-    /// The games with such a step.
-    extended: usize,
+    /// Those of them that are a what-if with a very long chain.
+    very_long: usize,
     /// The hints of a higher tier than the rating of the puzzle. Only the
     /// tiers are compared, so a master puzzle never has one: a what-if with a
     /// longer chain than any on the way of the rating is not seen here.
@@ -111,61 +111,42 @@ fn check_mistakes(
     );
 }
 
+/// The number of deductions of `step`, if it is a what-if.
+fn chain_of(step: &Step) -> Option<usize> {
+    match &step.reason {
+        Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+        _ => None,
+    }
+}
+
 /// Checks the step of a hint of `solver` on the board `placed`, which
-/// holds no mistake. Returns whether the step is beyond the solver: a
-/// what-if with a chain that is longer than its limit.
-///
-/// A step within the limits is the step of the solver and passes the
-/// reader as one. A step beyond them is shown only where the solver has
-/// none, and it is the step that the definition puts first once the limit
-/// on the chain is out of the way.
+/// holds no mistake: it is the step of the solver and passes the reader as
+/// one. A what-if with a very long chain is also the step that the
+/// definition puts first. Returns whether the step is one of these.
 fn check_step(solver: &LogicSolver, puzzle: &Puzzle, placed: &Grid, step: &Step) -> bool {
     let config = solver.config();
     let context = || format!("{step:#?}\non {placed:?}\nof\n{puzzle}");
     let own = solver.next_step(puzzle, placed).expect("two hands");
-    let limit = usize::from(config.short_chain.max(config.long_chain));
-    let beyond = matches!(
-        &step.reason,
-        Reason::WhatIf { chain, .. } if deductions(chain).count() > limit
-    );
-    if !beyond {
-        assert_eq!(own.as_ref(), Some(step), "{}", context());
-        if let Err(error) = verify_step(puzzle, placed, step, &config) {
-            panic!(
-                "the reader refuses the step of a hint: {error}\n{}",
-                context()
-            );
-        }
-        return false;
-    }
-    assert_eq!(own, None, "{}", context());
-    assert_eq!(config.max_tier, Difficulty::Master, "{}", context());
-    assert_eq!(step.technique, Technique::WhatIfLong, "{}", context());
-    if let Err(error) = verify_reason(puzzle, placed, &step.actions, &step.reason) {
+    assert_eq!(own.as_ref(), Some(step), "{}", context());
+    if let Err(error) = verify_step(puzzle, placed, step, &config) {
         panic!(
-            "the reader refuses the reason of a hint: {error}\n{}",
+            "the reader refuses the step of a hint: {error}\n{}",
             context()
         );
     }
-    // A chain has at most one deduction for every cell, so on a board of
-    // these sizes none is longer than the largest limit that a configuration
-    // can hold.
-    assert!(puzzle.size() <= 14, "{}", context());
-    let patient = LogicConfig {
-        long_chain: u8::MAX,
-        ..config
-    };
-    let defined = first_step(puzzle, placed, &patient);
-    assert_eq!(defined.as_ref(), Some(step), "{}", context());
-    true
+    let very_long = chain_of(step).is_some_and(|length| length >= VERY_LONG);
+    if very_long {
+        let defined = first_step(puzzle, placed, &config);
+        assert_eq!(defined.as_ref(), Some(step), "{}", context());
+    }
+    very_long
 }
 
 /// Plays `puzzle` from the board `board`, which holds no mistake, to the
 /// end by following the hints of `solver`. Where a hint finds no step, the
 /// player looks the first empty cell up in the solution. Returns the steps
-/// of the hints, each with the number of times that the player got more
-/// than the solver gives up to and including it: the cells that were
-/// looked up and the steps beyond the solver.
+/// of the hints, each with the number of cells that the player had looked up
+/// before it.
 fn play(
     solver: &LogicSolver,
     puzzle: &Puzzle,
@@ -177,7 +158,6 @@ fn play(
     let n = puzzle.size();
     let mut steps: Vec<(usize, Step)> = Vec::new();
     let mut helped = 0;
-    let beyond_before = seen.beyond;
     // Every hint but the last one fills a cell.
     for _ in 0..=usize::from(n) * usize::from(n) {
         scribble(rng, &mut board);
@@ -188,10 +168,8 @@ fn play(
         let context = || format!("{hint:#?}\non {:?}\nof\n{puzzle}", board.cells());
         match &hint {
             Hint::Step(step) => {
-                if check_step(solver, puzzle, board.cells(), step) {
-                    seen.beyond += 1;
-                    helped += 1;
-                }
+                let very_long = check_step(solver, puzzle, board.cells(), step);
+                seen.very_long += usize::from(very_long);
                 assert!(!step.actions.is_empty(), "{}", context());
                 for action in &step.actions {
                     let Action::Place { cell, hand } = *action else {
@@ -218,7 +196,6 @@ fn play(
                 assert_eq!(board.cells(), &solution.to_grid(), "{}", context());
                 seen.games += 1;
                 seen.unaided += usize::from(helped == 0);
-                seen.extended += usize::from(seen.beyond > beyond_before);
                 return steps;
             }
             Hint::Mistakes { .. } => panic!("the player made no mistake\n{}", context()),
@@ -307,10 +284,9 @@ fn hints_lead_to_the_solution_of_a_large_sample() {
     assert_eq!(seen.games, 1_350);
     assert!(seen.steps.iter().all(|&count| count > 0), "{seen:?}");
     // Some of these puzzles are beyond the techniques: on some boards a
-    // hint finds a chain that is too long for the solver, and on others
-    // nothing at all.
+    // hint finds nothing at all.
     assert!(seen.stuck > 0 && seen.unaided < seen.games, "{seen:?}");
-    assert!(seen.beyond > 0, "{seen:?}");
+    assert!(seen.very_long > 0, "{seen:?}");
 }
 
 /// The requests of the two-hand game at a size whose puzzles
@@ -364,10 +340,10 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
 ///
 /// Such entries are what the solver does not do in its own order, and a
 /// what-if can get longer when more cells are known. So the hints of
-/// these games are not the steps of the rating, and some go beyond the
-/// limit of the solver; but none of them may leave the player alone. Those
-/// of a higher tier than the rating are counted. On a master puzzle a hint can
-/// ask for a longer chain than the rating does, and that is not counted.
+/// these games are not the steps of the rating; but none of them may leave
+/// the player alone. Those of a higher tier than the rating are counted. On a
+/// master puzzle a hint can ask for a longer chain than the rating does, and
+/// that is not counted.
 fn play_after_entries(
     puzzle: &Puzzle,
     solution: &Solution,
@@ -543,8 +519,7 @@ fn an_entry_between_two_empty_cells_leaves_them_a_group_of_the_count() {
 
 #[test]
 fn an_entry_can_leave_a_longer_what_if_than_any_of_the_rating() {
-    // A master puzzle as the generator makes them: the solver needs few what-ifs,
-    // here one, and all of them are short.
+    // A master puzzle for which the solver needs one what-if, a short one.
     let text = "
         +-------------+
         | . . . . R . |
@@ -571,12 +546,9 @@ fn an_entry_can_leave_a_longer_what_if_than_any_of_the_rating() {
         let Ok(Hint::Step(step)) = solver.hint(&puzzle, board) else {
             panic!("no step on {:?}", board.cells());
         };
-        // The solver takes the step as well: its chain is within the limit.
-        assert!(!check_step(&solver, &puzzle, board.cells(), &step));
-        let Reason::WhatIf { chain, .. } = &step.reason else {
-            panic!("another step: {step:#?}");
-        };
-        (step.technique, deductions(chain).count())
+        check_step(&solver, &puzzle, board.cells(), &step);
+        let length = chain_of(&step).unwrap_or_else(|| panic!("another step: {step:#?}"));
+        (step.technique, length)
     };
     let mut board = Board::new(puzzle.givens().clone());
     assert_eq!(what_if(&board), (Technique::WhatIfShort, 4));
@@ -601,7 +573,7 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     let seen = games_after_entries(&sizes, 3);
     assert_eq!(seen.games, games_of(&sizes, 3));
     assert_eq!(seen.stuck, 0, "{seen:?}");
-    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
+    assert_eq!(seen.unaided, seen.games, "{seen:?}");
     // No puzzle of the generator needs a long what-if. Only the entries of the
     // player can bring one up, and the large sample has some.
     let [.., rectangle, short, _] = seen.steps;
@@ -622,7 +594,7 @@ fn hints_never_leave_a_player_of_a_large_board_alone() {
     println!("{seen:#?}");
     assert_eq!(seen.games, games_of(&sizes, 5));
     assert_eq!(seen.stuck, 0, "{seen:?}");
-    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
+    assert_eq!(seen.unaided, seen.games, "{seen:?}");
     assert_eq!(seen.above, 0, "{seen:?}");
 }
 
@@ -634,23 +606,19 @@ fn hints_never_leave_a_player_alone_on_a_large_sample() {
     println!("{seen:#?}");
     assert_eq!(seen.games, games_of(&sizes, 10));
     assert_eq!(seen.stuck, 0, "{seen:?}");
-    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
+    assert_eq!(seen.unaided, seen.games, "{seen:?}");
     assert!(seen.steps[14] > 0, "{seen:?}");
     assert_eq!(seen.above, 0, "{seen:?}");
 }
 
-/// The same with puzzles that the generator does not make: the techniques
-/// solve them, and they need a what-if with a chain that is nearly as long as
-/// the solver follows, or just as long.
+/// The same with puzzles that the solver was not asked about when they were
+/// made and that have a what-if with a chain of eleven deductions or more on
+/// its way.
 #[test]
 #[ignore = "plays the hardest of 6,000 puzzles from 30 boards each; run it in release mode"]
 fn hints_never_leave_a_player_of_a_harder_puzzle_alone() {
     let solver = LogicSolver::default();
-    let long = usize::from(solver.config().long_chain) - 1;
-    let is_long = |step: &Step| match &step.reason {
-        Reason::WhatIf { chain, .. } => deductions(chain).count() >= long,
-        _ => false,
-    };
+    let is_long = |step: &Step| chain_of(step).is_some_and(|length| length >= 11);
     let mut rng = Lcg::new(13);
     let mut seen = Seen::default();
     for (number, style) in (0..).zip(Style::ALL) {
@@ -669,9 +637,8 @@ fn hints_never_leave_a_player_of_a_harder_puzzle_alone() {
     }
     println!("{seen:#?}");
     assert_eq!(seen.stuck, 0, "{seen:?}");
-    // Some of the boards are beyond the limit of the solver.
-    assert!(seen.beyond > 0, "{seen:?}");
-    assert_eq!(seen.unaided + seen.extended, seen.games, "{seen:?}");
+    assert!(seen.very_long > 0, "{seen:?}");
+    assert_eq!(seen.unaided, seen.games, "{seen:?}");
 }
 
 /// The puzzle with the cells of `givens` and the signs of `puzzle`.

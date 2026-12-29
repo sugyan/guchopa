@@ -232,7 +232,7 @@ fn solver_of(cap: Difficulty) -> LogicSolver {
     let limits = LogicConfig::default();
     LogicSolver::new(LogicConfig {
         max_tier: cap,
-        long_chain: limits.short_chain,
+        long_chain: Some(limits.short_chain),
         ..limits
     })
 }

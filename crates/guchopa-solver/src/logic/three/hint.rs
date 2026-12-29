@@ -13,11 +13,10 @@
 //! 1. The solver goes through the puzzle from its givens, as for a rating.
 //!    An elimination of one of these steps that the notes show is a mark from
 //!    the start, if its cell is empty on the board.
-//! 2. On the board with these marks the solver looks for its first step, or
-//!    failing that for the shortest what-if of any length. When all actions
-//!    of the step are eliminations that the notes show, the player has the
-//!    step already: it is applied, its eliminations become marks, and the
-//!    solver looks again. Any other step is the hint, as a whole.
+//! 2. On the board with these marks the solver looks for its first step. When
+//!    all actions of the step are eliminations that the notes show, the player
+//!    has the step already: it is applied, its eliminations become marks, and
+//!    the solver looks again. Any other step is the hint, as a whole.
 //!
 //! So every mark of the board on which a hint is found is one that the notes
 //! show, and a reader of the hint can check a certificate
@@ -72,7 +71,7 @@ pub(crate) fn step(puzzle: &Puzzle, board: &Board, config: &LogicConfig) -> Opti
     }
     let mut sheet = Sheet::new(puzzle, board.cells(), &marks);
     loop {
-        let found = driver.first_for_a_hint(&mut sheet)?;
+        let found = driver.first(&mut sheet)?;
         if !found.actions().all(is_shown) {
             return Some(driver.step(&sheet, &found));
         }

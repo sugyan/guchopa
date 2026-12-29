@@ -1,6 +1,7 @@
 //! The example puzzles of the documentation.
 
 use guchopa_core::{Cell, Grid, Hand, Hands, Puzzle};
+use guchopa_solver::logic::verify::first_step;
 use guchopa_solver::logic::{
     Difficulty, LogicConfig, LogicSolver, Reason, SolveResult, Technique, deductions,
 };
@@ -155,8 +156,9 @@ const LONG_WHAT_IF: &str = "
 const LONG_WHAT_IF_SOLUTION: [&str; 6] =
     ["PRPRRP", "PRPRPR", "RPRPPR", "PRRPRP", "RPPRPR", "RPRPRP"];
 
-/// A minimal puzzle on which the solver finds no step at all.
-const UNRATED: &str = "
+/// A minimal puzzle on which nothing but a what-if helps from the start, and
+/// the shortest one has a chain of thirteen deductions.
+const VERY_LONG_WHAT_IF: &str = "
     +-------------+
     | . . . . R . |
     |             |
@@ -171,8 +173,25 @@ const UNRATED: &str = "
     | . .=. . . . |
     +-------------+";
 
-/// The rows of the solution of [`UNRATED`].
-const UNRATED_SOLUTION: [&str; 6] = ["RRPPRP", "RPRRPP", "PRPPRR", "RPPRRP", "PPRRPR", "PRRPPR"];
+/// The rows of the solution of [`VERY_LONG_WHAT_IF`].
+const VERY_LONG_WHAT_IF_SOLUTION: [&str; 6] =
+    ["RRPPRP", "RPRRPP", "PRPPRR", "RPPRRP", "PPRRPR", "PRRPPR"];
+
+/// A minimal puzzle on which the solver takes six steps and finds no other.
+const UNRATED: &str = "
+    +-------------+
+    | . . .=. . . |
+    |             |
+    | . .x. . .x. |
+    |       x     |
+    | . .=. .=. . |
+    |             |
+    | . . . . . . |
+    |       x     |
+    | . . . . .=P |
+    |             |
+    | . . .=. . . |
+    +-------------+";
 
 /// The solver that uses the techniques up to the tier `max_tier`.
 fn up_to(max_tier: Difficulty) -> LogicSolver {
@@ -187,7 +206,7 @@ fn up_to(max_tier: Difficulty) -> LogicSolver {
 fn within(short_chain: u8, long_chain: u8) -> LogicSolver {
     LogicSolver::new(LogicConfig {
         short_chain,
-        long_chain,
+        long_chain: Some(long_chain),
         ..LogicConfig::default()
     })
 }
@@ -306,20 +325,52 @@ fn a_puzzle_that_needs_a_long_what_if_is_master() {
 }
 
 #[test]
-fn a_puzzle_beyond_the_techniques_is_unrated() {
-    let puzzle: Puzzle = UNRATED.parse().unwrap();
-    // The puzzle has one solution, but no technique finds a first step.
-    let Uniqueness::Unique(solution) = ExactSolver::new().uniqueness(&puzzle) else {
-        panic!("the puzzle has one solution");
-    };
-    assert_eq!(solution.to_grid(), board(&UNRATED_SOLUTION));
+fn a_what_if_of_any_length_makes_a_puzzle_master() {
+    let puzzle: Puzzle = VERY_LONG_WHAT_IF.parse().unwrap();
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(&puzzle).unwrap();
 
-    assert_eq!((result.solution, result.difficulty), (None, None));
-    assert_eq!(result.steps, []);
+    let solution = result.solution.as_ref().expect("the techniques solve it");
+    assert_eq!(solution.to_grid(), board(&VERY_LONG_WHAT_IF_SOLUTION));
+    assert_eq!(result.difficulty, Some(Difficulty::Master));
+    let lengths = result.steps.iter().filter_map(|step| match &step.reason {
+        Reason::WhatIf { chain, .. } => Some(deductions(chain).count()),
+        _ => None,
+    });
+    assert_eq!(lengths.collect::<Vec<_>>(), [13, 12, 5, 6, 7, 11, 3]);
+    assert_eq!(result.steps[0].technique, Technique::WhatIfLong);
+
+    // A solver with a limit just below the longest chain has no first step.
+    assert_eq!(within(4, 13).solve_with_difficulty(&puzzle), Ok(result));
+    let hasty = within(4, 12).solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!((hasty.solution, hasty.difficulty), (None, None));
+    assert_eq!(hasty.steps, []);
+}
+
+#[test]
+fn a_puzzle_beyond_the_techniques_is_unrated() {
+    let puzzle: Puzzle = UNRATED.parse().unwrap();
+    let Uniqueness::Unique(solution) = ExactSolver::new().uniqueness(&puzzle) else {
+        panic!("the puzzle has one solution");
+    };
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!((&result.solution, result.difficulty), (&None, None));
     assert_eq!(solver.solvable(&puzzle), Ok(false));
-    assert_eq!(solver.next_step(&puzzle, puzzle.givens()), Ok(None));
+
+    // The steps that there are agree with the one solution. On the board
+    // after them no technique applies, and no hand in any empty cell leads
+    // to a contradiction, however far it is followed.
+    let expected = [1, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0];
+    assert_eq!(uses(&result), expected);
+    let mut placed = puzzle.givens().clone();
+    for action in result.steps.iter().flat_map(|step| &step.actions) {
+        assert_eq!(action.hand(), solution.get(action.cell()));
+        placed.set(action.cell(), Some(action.hand()));
+    }
+    assert!(!placed.is_full());
+    assert_eq!(solver.next_step(&puzzle, &placed), Ok(None));
+    assert_eq!(first_step(&puzzle, &placed, &solver.config()), None);
 }
 
 #[test]

@@ -44,8 +44,9 @@ const TIERS: [(Technique, Difficulty); 25] = [
 pub(crate) const SHORT_CHAIN: u8 = 4;
 
 /// The largest [`chain_length`] of a step of [`Technique::WhatIfLong`],
-/// unless a configuration says otherwise.
-pub(crate) const LONG_CHAIN: u8 = 12;
+/// unless a configuration says otherwise: there is none, so a chain can be
+/// as long as it has to be.
+pub(crate) const LONG_CHAIN: Option<u8> = None;
 
 /// The largest number of completions of a line that
 /// [`Technique::LineEnumeration`], [`Technique::Rectangle`] and
@@ -266,10 +267,8 @@ pub enum Technique {
     /// that ends in a contradiction. The cell does not hold the hand: with
     /// two hands it holds the other one.
     WhatIfShort,
-    /// Like [`Technique::WhatIfShort`], with a longer chain. The solver
-    /// follows a chain up to a limit; a hint for a board on which the
-    /// solver finds nothing shows a step of this technique with a chain of
-    /// any length.
+    /// Like [`Technique::WhatIfShort`], with a longer chain. It can have any
+    /// length, unless a configuration sets a limit.
     WhatIfLong,
 }
 

@@ -30,14 +30,13 @@
 //! contradiction, the cell holds the other hand. Such a what-if is a step
 //! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
 //! number of [`deductions`] that its reason has to show: a deduction is
-//! one look at one line and counts once, however many cells it fills. A
-//! puzzle on which even this fails is unrated.
+//! one look at one line and counts once, however many cells it fills. The
+//! solver follows a chain however long it is. A puzzle on which even this
+//! fails is unrated.
 //!
 //! The same solver gives hints: [`LogicSolver::hint`] takes the board of a
 //! player and answers with a [`Hint`], which is the step that the solver
-//! takes first there, unless the board holds a mistake or is solved. Where
-//! the solver has no step, a hint still shows the shortest what-if of the
-//! board, however long its chain is.
+//! takes first there, unless the board holds a mistake or is solved.
 //!
 //! # Three hands
 //!
@@ -100,14 +99,15 @@ use three::{Driver, Sheet};
 
 /// What a [`LogicSolver`] is allowed to do.
 ///
-/// The default configuration uses every technique:
+/// The default configuration uses every technique and follows a what-if of
+/// any length:
 ///
 /// ```
 /// use guchopa_solver::logic::{Difficulty, LogicConfig};
 ///
 /// let config = LogicConfig::default();
 /// assert_eq!(config.max_tier, Difficulty::Master);
-/// assert_eq!((config.short_chain, config.long_chain), (4, 12));
+/// assert_eq!((config.short_chain, config.long_chain), (4, None));
 /// assert_eq!((config.max_completions, config.max_fits), (3, 3));
 /// assert_eq!(config.max_long_completions, 6);
 /// ```
@@ -120,11 +120,10 @@ pub struct LogicConfig {
     /// [`Technique::WhatIfShort`].
     pub short_chain: u8,
     /// The longest chain, by its [`chain_length`], that makes a step of
-    /// [`Technique::WhatIfLong`]. A longer chain makes no step of the
-    /// solver, so it never counts for a rating. Only
-    /// [`LogicSolver::hint`] shows one, on a board where the solver has
-    /// no step at all.
-    pub long_chain: u8,
+    /// [`Technique::WhatIfLong`], or `None` for no limit. A chain that is
+    /// longer than this limit and than `short_chain` makes no step, neither
+    /// for a rating nor for a hint.
+    pub long_chain: Option<u8>,
     /// The largest number of completions of a line that a step of
     /// [`Technique::LineEnumeration`] or [`Technique::LineFit`] lists. A
     /// line with more completions makes no such step. A step of
@@ -161,13 +160,15 @@ impl LogicConfig {
         technique.difficulty() <= self.max_tier
     }
 
-    /// The longest chain of a what-if that the configuration allows, or
-    /// `None` when it allows no what-if at all. The two what-if techniques
-    /// have the same tier, so it allows both or neither.
+    /// The longest chain of a what-if that the configuration allows, which is
+    /// `usize::MAX` where it sets no limit, or `None` when it allows no
+    /// what-if at all. The two what-if techniques have the same tier, so it
+    /// allows both or neither.
     fn longest_chain(&self) -> Option<usize> {
-        let longest = self.short_chain.max(self.long_chain);
-        self.allows(Technique::WhatIfShort)
-            .then_some(usize::from(longest))
+        let longest = self.long_chain.map_or(usize::MAX, |long_chain| {
+            usize::from(long_chain.max(self.short_chain))
+        });
+        self.allows(Technique::WhatIfShort).then_some(longest)
     }
 
     /// The technique of a what-if of the length `length`.
@@ -424,7 +425,7 @@ impl LogicSolver {
         marks: &Marks,
     ) -> Result<Option<Step>, Unsupported> {
         Ok(match puzzle.rules().hands {
-            Hands::Two => self.step_on(puzzle, placed, false),
+            Hands::Two => self.step_on(puzzle, placed),
             Hands::Three => {
                 let mut sheet = Sheet::new(puzzle, placed, marks);
                 let mut driver = Driver::new(puzzle, self.config);
@@ -505,24 +506,11 @@ impl LogicSolver {
     }
 
     /// The step of [`LogicSolver::next_step`] on a board of the two-hand
-    /// game. With `any_chain`, a board on which the solver finds nothing
-    /// gets a second look, for a hint: the what-if with the shortest chain
-    /// however long it is, as a step of [`Technique::WhatIfLong`], if the
-    /// configuration allows that technique.
-    fn step_on(&self, puzzle: &Puzzle, placed: &Grid, any_chain: bool) -> Option<Step> {
+    /// game.
+    fn step_on(&self, puzzle: &Puzzle, placed: &Grid) -> Option<Step> {
         let state = State::new(puzzle, placed);
         let mut search = Search::new(puzzle);
-        let found = match self.first(&state, &mut search) {
-            Some(found) => found,
-            None => {
-                if !(any_chain && self.config.allows(Technique::WhatIfLong)) {
-                    return None;
-                }
-                // Longer than every chain that `first` looked for, so the
-                // step is one of the long what-if.
-                Found::WhatIf(search.shortest(&state, usize::MAX)?)
-            }
-        };
+        let found = self.first(&state, &mut search)?;
         Some(self.step(&found, &state, &mut search))
     }
 
@@ -1366,7 +1354,7 @@ mod tests {
     }
 
     /// The solver with the given limits.
-    fn limited(max_tier: Difficulty, short_chain: u8, long_chain: u8) -> LogicSolver {
+    fn limited(max_tier: Difficulty, short_chain: u8, long_chain: Option<u8>) -> LogicSolver {
         LogicSolver::new(LogicConfig {
             max_tier,
             short_chain,
@@ -1388,23 +1376,49 @@ mod tests {
         };
         assert_eq!((chain.len(), deductions(chain).count()), (4, 3));
         assert_eq!(next(LogicSolver::default()), Some(short.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 3, 3)), Some(short.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 2, 12)), Some(long.clone()));
-        assert_eq!(next(limited(Difficulty::Master, 0, 3)), Some(long));
+        assert_eq!(
+            next(limited(Difficulty::Master, 3, Some(3))),
+            Some(short.clone())
+        );
+        assert_eq!(
+            next(limited(Difficulty::Master, 2, Some(12))),
+            Some(long.clone())
+        );
+        assert_eq!(
+            next(limited(Difficulty::Master, 0, Some(3))),
+            Some(long.clone())
+        );
         // No chain of the board is shorter, so a lower limit leaves
         // nothing.
-        assert_eq!(next(limited(Difficulty::Master, 2, 2)), None);
-        assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
+        assert_eq!(next(limited(Difficulty::Master, 2, Some(2))), None);
+        assert_eq!(next(limited(Difficulty::Master, 0, Some(0))), None);
 
         // The larger limit counts, whichever it is.
-        assert_eq!(next(limited(Difficulty::Master, 3, 0)), Some(short));
+        assert_eq!(
+            next(limited(Difficulty::Master, 3, Some(0))),
+            Some(short.clone())
+        );
+
+        // Without a limit on the long chain only the technique is left to
+        // decide.
+        assert_eq!(next(limited(Difficulty::Master, 3, None)), Some(short));
+        assert_eq!(next(limited(Difficulty::Master, 2, None)), Some(long));
 
         // Both are of the tier master, so below it the limits do not matter.
         for max_tier in [Difficulty::Expert, Difficulty::Hard] {
-            for (short_chain, long_chain) in [(4, 12), (3, 0), (u8::MAX, u8::MAX)] {
+            for (short_chain, long_chain) in [(4, None), (3, Some(0)), (u8::MAX, Some(u8::MAX))] {
                 assert_eq!(next(limited(max_tier, short_chain, long_chain)), None);
             }
         }
+    }
+
+    #[test]
+    fn a_what_if_may_be_as_long_as_the_larger_limit_or_have_any_length() {
+        let longest = |solver: LogicSolver| solver.config().longest_chain();
+        assert_eq!(longest(LogicSolver::default()), Some(usize::MAX));
+        assert_eq!(longest(limited(Difficulty::Master, 4, Some(12))), Some(12));
+        assert_eq!(longest(limited(Difficulty::Master, 4, Some(3))), Some(4));
+        assert_eq!(longest(limited(Difficulty::Expert, 4, None)), None);
     }
 
     #[test]

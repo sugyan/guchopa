@@ -111,7 +111,7 @@ impl Way<'_> {
             steps: result.steps,
             solution: result.solution.expect("the solver rates the puzzle"),
             solver: LogicSolver::new(LogicConfig {
-                long_chain: u8::MAX,
+                long_chain: None,
                 ..LogicConfig::default()
             }),
         }

@@ -121,7 +121,7 @@ pub(in crate::logic::verify) fn instances(known: Known<'_>, config: &LogicConfig
 
 /// The step that comes first on the board, or `None` when no technique that
 /// `config` allows applies: the first instance, or else the shortest
-/// what-if, if it is short enough.
+/// what-if, if it is no longer than `config` allows.
 pub(in crate::logic::verify) fn first_step(known: Known<'_>, config: &LogicConfig) -> Option<Step> {
     let mut steps = instances(known, config);
     if !steps.is_empty() {
@@ -138,7 +138,10 @@ pub(in crate::logic::verify) fn first_step(known: Known<'_>, config: &LogicConfi
         .min_by_key(|what_if| what_if.length)?;
     let technique = if shortest.length <= usize::from(config.short_chain) {
         Technique::WhatIfShort
-    } else if shortest.length <= usize::from(config.long_chain) {
+    } else if config
+        .long_chain
+        .is_none_or(|limit| shortest.length <= usize::from(limit))
+    {
         Technique::WhatIfLong
     } else {
         return None;

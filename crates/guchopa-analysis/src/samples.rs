@@ -360,7 +360,7 @@ impl Samples<'_> {
             .map(|limits| LogicSolver::new(limits.config))
             .collect();
         let any_length = LogicSolver::new(LogicConfig {
-            long_chain: u8::MAX,
+            long_chain: None,
             ..LogicConfig::default()
         });
         let amount = self.scope.amounts.minimal;

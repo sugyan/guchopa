@@ -33,12 +33,14 @@ impl Limit {
     pub fn set(self, demands: &mut Demands) {
         let config = &mut demands.config;
         match self {
-            Limit::LongChain(limit) => config.long_chain = limit,
+            Limit::LongChain(limit) => config.long_chain = Some(limit),
             Limit::MaxCompletions(limit) => config.max_completions = limit,
             Limit::MaxLongCompletions(limit) => config.max_long_completions = limit,
             Limit::MaxFits(limit) => config.max_fits = limit,
             Limit::WhatIfs(limit) => demands.what_ifs = limit,
-            Limit::WhatIfsUpTo(limit) => (config.short_chain, config.long_chain) = (limit, limit),
+            Limit::WhatIfsUpTo(limit) => {
+                (config.short_chain, config.long_chain) = (limit, Some(limit));
+            }
             Limit::AnyWhatIfs => {
                 demands.what_ifs = None;
                 config.long_chain = LogicConfig::default().long_chain;
