@@ -6,7 +6,6 @@
   --app-bg: #f3f4f7;
   --app-text: #1d2330;
   --app-muted: #5b6475;
-  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,6 +28,7 @@ html {
     "Noto Sans",
     Arial,
     sans-serif;
+  /* An iPhone on its side enlarges text. The player leaves that to the page. */
   -webkit-text-size-adjust: 100%;
 }
 
@@ -36,12 +36,13 @@ body {
   margin: 0;
 }
 
+/*
+ * The margin at the sides leaves 332 pixels in a window of 360. That is the
+ * width of a board of 12 by 12 cells at the least size that the player gives
+ * them, so every board is whole there and none has to scroll in its frame.
+ */
 .app {
-  box-sizing: border-box;
-  max-width: 42rem;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding: 1rem 1rem 1.5rem;
+  padding: 1rem 0.875rem 1.5rem;
 }
 
 .app-header {
@@ -64,66 +65,15 @@ body {
 }
 
 /*
- * The board may use the height that the page leaves, so that the whole
- * player stays in view on a desktop screen.
+ * A board is as wide as the page and at most 35rem, whatever the height of the
+ * window. That suits a phone. In a wider window it could be higher than the
+ * window, so there it leaves 21rem for what stands over and under it: with
+ * three hands that is everything down to the line below the buttons. It still
+ * gets no smaller than 20.75rem, at which a board of 12 by 12 cells has the
+ * least size of the player for them.
  */
-.app .guchopa-player {
-  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 20rem));
-}
-
-/*
- * A cell of the two-hand game is never smaller than 2rem, 32 pixels, however
- * low or narrow the window is. The boards of 10 by 10 and of 12 by 12 cells
- * have a least width for that, which is the one of such cells with the space
- * between them; any other board has it at 18rem. This is about the board that
- * is played and not about the pictures in the description of the rules.
- */
-.app .guchopa-game[data-hands="2"] > .guchopa-stage {
-  --app-board-least: 18rem;
-  --guchopa-cell-min: 2rem;
-  --guchopa-board-max: min(35rem, max(var(--app-board-least), 100dvh - 20rem));
-}
-
-.app .guchopa-game[data-hands="2"][data-size="10"] > .guchopa-stage {
-  --app-board-least: 22.25rem;
-}
-
-.app .guchopa-game[data-hands="2"][data-size="12"] > .guchopa-stage {
-  --app-board-least: 26.75rem;
-}
-
-/*
- * Where the page is narrower than that, the frame of the board takes the
- * margins of the page as well, as far as the board needs them: a board of 10 by
- * 10 cells is whole in a window of 360 pixels. One that does not fit even then
- * scrolls inside its frame. It starts in line with the rest of the page and
- * goes on to the edge of the window, which shows that there is more of it. A
- * swipe that reaches its end stays there and does not leave the page.
- */
-.app .guchopa-game[data-hands="2"] > .guchopa-stage > .guchopa-board-frame {
-  --app-board-lack: (var(--app-board-least) - 100%);
-  max-width: none;
-  margin-inline: calc(-1 * clamp(0rem, var(--app-board-lack) / 2, 1rem));
-  padding-inline: clamp(0rem, (var(--app-board-lack) - 2rem) * 1000, 1rem);
-  overscroll-behavior-x: contain;
-}
-
-/*
- * With three hands the palette with its switches stands under the board and
- * takes most of the 6rem that this board is lower than the other one. It
- * never gets smaller than 20rem for that, which gives a cell of the largest
- * board 32 pixels. In a window of 360 by 740 pixels everything from the board
- * to the controls is in view, and so is the banner of a solved board.
- */
-.app .guchopa-game[data-hands="3"] {
-  --guchopa-board-max: min(35rem, max(20rem, 100dvh - 26rem));
-}
-
-/*
- * The cells of the small board are large enough for a finger, 44 pixels, on
- * a board that is lower still. So a phone that shows the bars of its browser
- * has room for the line that answers a tap as well.
- */
-.app .guchopa-game[data-hands="3"][data-size="6"] {
-  --guchopa-board-max: min(35rem, max(17.75rem, 100dvh - 26rem));
+@media (min-width: 40rem) {
+  .guchopa-player {
+    --guchopa-board-max: min(35rem, max(20.75rem, 100svh - 21rem));
+  }
 }

@@ -838,9 +838,13 @@ The player used to be in this repository. The branch `player-dist` and the tags 
 `player-dist-` hold its builds from that time. They stay, because the lock files of other projects
 name these builds, and they get no new ones.
 
-A board that is larger than those of today needs its own least width in `packages/web/src/app.css`,
-so that its cells stay at least 32 pixels wide: `--app-board-least` in the two-hand game, and with
-three hands the least value in `--guchopa-board-max`.
+`src/app.css` sets nothing inside the player but `--guchopa-board-max`, one of the custom properties
+that its package documents, so that a wide and low window shows more than the board. How small a cell
+may get is up to the player: 24 pixels, and where not even such cells fit, as with 12x12 in a window
+of 320 pixels, the board scrolls in its frame. Two numbers in that file belong to the largest board
+of today, 12x12 with cells of that size: the least value of `--guchopa-board-max` and the margin of
+the page, which leaves such a board just the room that it needs in a window of 360 pixels. A larger
+board needs a larger least value; on a phone it scrolls.
 
 The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module and
 of the player and publishes the page on GitHub Pages; where the repository has no site that is built
