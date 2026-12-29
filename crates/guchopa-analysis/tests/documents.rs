@@ -1705,6 +1705,7 @@ fn the_numbers_of_techniques_are_those_of_the_ladders() {
     };
     let [all_two, all_three] = [two, three].map(|ladder| WORDS[ladder.len()]);
     let of_a_line = before(two, Technique::Rectangle);
+    let up_to_hard = before(three, Technique::LongLineFit);
     let of_the_board = before(three, Technique::WhatIfShort);
     let [followed_two, followed_three] = [two, three].map(followed);
 
@@ -1722,7 +1723,11 @@ fn the_numbers_of_techniques_are_those_of_the_ladders() {
         ),
         (
             "crates/guchopa-solver/README.md",
-            format!("has an instance of one of the {of_the_board} techniques:"),
+            format!("has an instance of one of the {of_the_board} techniques."),
+        ),
+        (
+            "crates/guchopa-solver/README.md",
+            format!("one of the first {up_to_hard} techniques, those up to the hard tier,"),
         ),
         (
             "docs/techniques.md",
