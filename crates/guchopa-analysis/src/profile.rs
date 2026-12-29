@@ -482,7 +482,9 @@ mod tests {
                 } = *step;
                 let context = format!("seed {seed}: {step:?}");
                 match technique {
-                    Technique::WhatIfShort => assert_eq!((fills, rules_out), (0, 1), "{context}"),
+                    Technique::WhatIfShort | Technique::WhatIfLong => {
+                        assert_eq!((fills, rules_out), (0, 1), "{context}");
+                    }
                     Technique::LineCount
                     | Technique::HandFit
                     | Technique::LineFit
@@ -506,22 +508,17 @@ mod tests {
 
     #[test]
     fn a_what_if_of_three_hands_is_one_longer_where_nothing_is_left() {
-        // A puzzle whose longest chain has three deductions and the length
-        // four.
-        let puzzle = attempt(9, THREE, 6, Style::SignHeavy, Difficulty::Master);
+        // A puzzle with two chains of two deductions. The second one ends
+        // where nothing is left, so its length is three.
+        let puzzle = attempt(95, THREE, 6, Style::SignHeavy, Difficulty::Master);
         let profile = Profile::of(&puzzle);
         assert_eq!(profile.rating, Some(Difficulty::Master));
-        let longest = profile.chains.iter().max_by_key(|chain| chain.length);
-        let longest = longest.expect("a master puzzle has a what-if");
-        assert_eq!(longest.deductions.len(), 3);
-        assert_eq!(longest.length, 4);
-        assert!(matches!(longest.end, End::NoHand | End::NoPlace));
-        // The other one ends on the board and is as long as it has
-        // deductions.
-        assert_eq!(profile.chains.len(), 2);
-        assert_eq!(profile.chains[0].end, End::Rule);
-        assert_eq!(profile.chains[0].deductions.len(), 2);
-        assert_eq!(profile.chains[0].length, 2);
+        let chains = profile.chains.iter();
+        let chains = chains.map(|chain| (chain.end, chain.deductions.len(), chain.length));
+        assert_eq!(
+            chains.collect::<Vec<_>>(),
+            [(End::Rule, 2, 2), (End::NoPlace, 2, 3)]
+        );
 
         // The lengths alone are the same ones.
         let result = LogicSolver::default().solve_with_difficulty(&puzzle);
@@ -539,7 +536,7 @@ mod tests {
             difficulty: Some(Difficulty::Master),
             ..GeneratorParams::new(TWO, 8)
         };
-        let made = generated(9, &params).expect("the request is offered");
+        let made = generated(35, &params).expect("the request is offered");
         let chains = Profile::of(&made.puzzle).chains;
         assert_eq!(chains.len(), 1);
         assert!(chains[0].line_decides);
