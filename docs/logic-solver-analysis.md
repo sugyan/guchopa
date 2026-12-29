@@ -189,9 +189,10 @@ and 3.84 at 12x12, and 1.62 at 6x6.
 **The bound on the number costs hardly an attempt, the one on the length costs more.** At 12x12 with
 mixed clues 78.3 % of the attempts give a master puzzle with at most three short what-ifs, and
 79.0 % do when there may be any number. At 6x6 it is 13.1 % and 13.3 %. Long what-ifs would add much
-more: at 6x6 with many signs, 50.1 % of the attempts would reach the difficulty instead of 24.6 %
-when neither the number nor the length is bound, and at 8x8 82.3 % instead of 56.7 %. There are
-enough attempts without them.
+more. The lines *any number* of the table are about short what-ifs alone and the lines *any number
+of any length* about both kinds. At 6x6 with many signs, 24.6 % of the attempts reach the difficulty
+in the first case and 50.1 % in the second, and at 8x8 56.7 % and 82.3 %. With the bounds of today
+it is 24.5 % and 56.7 %, so there are enough attempts without the long ones.
 
 **That it is three is a judgement.** A limit of two would pass the 5 % of the capability table on
 every line that is offered, although closely at 8x8 without signs, with 5.3 % of 300 attempts. A
@@ -1476,9 +1477,10 @@ first deduction in the order of the solver, the second always the last one.
 on comfort shows what is left when the deductions are taken at random. On the easy puzzles of 6x6,
 44.4 % of the random orders still meet a board with a single place to look when the clues are mixed,
 65.0 % with many signs and 11.2 % without signs. Nearly every one of these puzzles with signs has
-such an order among twenty: 97.8 % and 99.8 %. The larger the board, the higher the shares: with
-many signs it is 77.5 % at 8x8, 84.5 % at 10x10 and 90.4 % at 12x12. The medium puzzles do better,
-with 17.6 %, 27.2 % and 5.2 % at 6x6 and 47.4 %, 72.2 % and 30.4 % at 12x12.
+such an order among twenty: 97.8 % and 99.8 %. On larger boards more of the random orders meet such
+a board: with many signs it is 77.5 % of them at 8x8, 84.5 % at 10x10 and 90.4 % at 12x12. Only with
+mixed clues does the share stop growing at 10x10, with 67.5 % there and 67.2 % at 12x12. The medium
+puzzles do better, with 17.6 %, 27.2 % and 5.2 % at 6x6 and 47.4 %, 72.2 % and 30.4 % at 12x12.
 
 What the condition does is to make such boards rarer. Without it the easy puzzles of 6x6 come to
 85.2 %, 99.5 % and 49.9 %. An average order meets 0.88 such boards instead of 3.99 with mixed clues,
@@ -1591,17 +1593,21 @@ lead to boards that are not on it, and there a rating promises nothing. This is 
 - **On a master puzzle no hint can be above the rating by its tier, but it can be longer than
   expected.** The master puzzles of the generator need short what-ifs only, and after right entries
   a hint on one of them can be a `what-if-long`. In samples at 6x6 with a single entry at the start
-  that was so in a few games of a thousand.
-- **No board without a hint is known on a puzzle with a rating.** With three hands [there is
-  one](#the-three-hand-game-the-limits-of-the-method).
+  that was so in a few games of a thousand. A rated puzzle from elsewhere can need long what-ifs
+  itself, and after right entries the chain of a hint on it can even be longer than `long_chain`: a
+  hint shows the shortest chain of its board, whatever its length. That is very rare, also on
+  puzzles that need chains of nearly this length, and on a puzzle of the generator it was not seen.
+- **With two hands, no board without a hint is known on a puzzle with a rating.** With three hands
+  [there is one](#the-three-hand-game-the-limits-of-the-method).
 
 No table here is about this for two hands. The tests in `tests/logic/hints.rs` of the solver hold
 it: they play puzzles of every size from boards with right entries, ask that no hint is of a higher
 tier than the rating and that every game comes to its end, and pin one example of each cause and one
-of a longer what-if. What is said above of several million hints and of a few games of a thousand
-comes from larger runs of the same kind outside the repository. A change to a technique up to expert
-can bring such hints back, so these tests, with the ignored ones among them, are the first to run
-after one.
+of a longer what-if. An ignored one plays rated puzzles that the generator does not make, and asks
+that some of the hints have a chain beyond `long_chain`. What is said above of several million hints
+and of a few games of a thousand comes from larger runs of the same kind outside the repository. A
+change to a technique up to expert can bring such hints back, so these tests, with the ignored ones
+among them, are the first to run after one.
 
 ### Which puzzles a seed gives
 
@@ -1615,11 +1621,22 @@ tiers were set as this record describes them. Not every request gives another pu
   8x8 on they can differ, because the wider `group-count` lets a clue go that the removal had to
   keep before. In a comparison of the two versions that was so for well under one request in a
   hundred at 8x8, and more often at 10x10 and 12x12. No table here shows it.
-- Expert and master puzzles can be others, and nearly all master puzzles are.
-- Puzzles that are made without a difficulty can be others as well, but many are not. On the small
-  boards the removal seldom meets a bound of a master puzzle or a new technique, and then the same
-  clues go as before. What changes there is the rating. This was seen in a small comparison of the
-  two versions, and no table here shows it either.
+- Expert puzzles can be others, and the larger the board, the more often they are. With two hands
+  the puzzle stayed for most of the seeds at 4x4, for fewer than half of them at 6x6 and for hardly
+  one at 12x12. With three hands nearly all those of 9x9 are others.
+- Nearly all master puzzles are others, at every size for which the generator made them before. With
+  three hands it made none.
+- Puzzles that are made without a difficulty stay when the removal meets no bound of a master puzzle
+  and no step that the solver did not know before, because then the same clues go. With two hands
+  nearly all of them stayed at 4x4. At 6x6 about nine in ten did with mixed clues, but only about
+  six in ten with many signs. On larger boards fewer did: with mixed clues about two in three at
+  8x8, and with many signs hardly one at 12x12. Without signs most of them stayed at every size.
+  With three hands [more of them did](#a-request-without-a-difficulty). A puzzle that stays can
+  still have another rating, because a short what-if is a master step now.
+
+What is said here of expert and master puzzles and of those without a difficulty comes from a
+comparison of the two versions as well, on some dozens to some hundreds of seeds for every request.
+No table here shows it either.
 
 ## The two-hand game: what was tried and not adopted
 
@@ -1742,7 +1759,7 @@ table has what belongs to this game, and what the tables of this game say about 
 | `long_chain`, the border between master and unrated | a length of 12 | the same | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1) |
 | `MAX_WHAT_IF_STEPS`, the what-ifs in a master puzzle that is made | at most 3 on the way of the solver, each of them short | the number in `lib.rs` of the generator, the test in `reduce.rs` | [the argument](#master-puzzles-with-three-hands), [Ratings under other limits](#ratings-under-other-limits-1), [What-ifs](#what-ifs-1) |
 | Comfort | asked of a puzzle that is requested as easy or medium, and of no harder one | `logic/three/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort-1); it does not carry the decision for [hard puzzles with many signs](#comfort-with-three-hands) |
-| The signs of a puzzle that is made | `=`, `<` and `>`, never an `x` | `puzzle.rs` of the core | [an argument](#why-no-puzzle-that-is-made-has-an-x), no table |
+| The signs of a puzzle that is made | `=`, `<` and `>`, never an `x` | `Sign::exact` in `sign.rs` of the core, which `solution.rs` applies to every edge | [an argument](#why-no-puzzle-that-is-made-has-an-x), no table |
 | What is offered | the capability table, with a rule as its reason | `capability.rs` of the generator | [the rule](#the-rule-with-three-hands), [Yield](#yield-of-every-difficulty-1), [Times](#times-1) |
 | The largest boards | 9x9; those of 12x12 are held back | `capability.rs` of the generator, `rule.rs` of the analysis program | [what is not known of them](#the-three-hand-game-the-limits-of-the-method), no table |
 | A request without a difficulty | made under the last difficulty of its line in the table | `GeneratorParams::cap` in `lib.rs` of the generator | [the argument](#a-request-without-a-difficulty), [Yield](#yield-of-every-difficulty-1) |
@@ -1823,12 +1840,12 @@ signs 52.0 %. Without a limit on its list it would be 39.5 % and 71.5 %.
 
 **An expert step lists at most 6 completions.** The value was set by argument: six rows were taken
 for the longest list that somebody still checks row by row, and it is twice as long as that of a
-hard step. The last table on [attempts for expert puzzles](#ratings-under-other-limits-1) shows what
-it moves. At 9x9 with mixed clues 21.0 % of the attempts give one. With 4 it would be 12.1 % and
-with 5 17.4 %, with 7 it would be 22.5 % and without a limit 24.1 %. With many signs it is 44.2 %,
-and between 27.7 % with 4 and 49.1 % without a limit. So behind 6 there is little left to gain, and
-every one of these values passes the 5 % of the capability table. A shorter list would make the
-steps of the tier easier and its puzzles rarer.
+hard step. Among the tables on [other limits](#ratings-under-other-limits-1), the one about attempts
+for expert puzzles shows what it moves. At 9x9 with mixed clues 21.0 % of the attempts give one.
+With 4 it would be 12.1 % and with 5 17.4 %, with 7 it would be 22.5 % and without a limit 24.1 %.
+With many signs it is 44.2 %, and between 27.7 % with 4 and 49.1 % without a limit. So behind 6
+there is little left to gain, and every one of these values passes the 5 % of the capability table.
+A shorter list would make the steps of the tier easier and its puzzles rarer.
 
 **What is too long for a list is left to the what-if.** At 9x9 a row with more ways can still agree
 on something, and then a what-if stands where a single row or column tells more. In the master
@@ -2803,12 +2820,14 @@ three hands it says little. Next to a filled cell, `=`, `<` and `>` leave one ha
 two. It also joins no cells into a group, so a `line-count`, which counts a row by its groups, has
 nothing to hold on to.
 
-The tests of the solver show the difference on every row of six cells. When the signs are `=`, `<`
-and `>`, a technique up to the hard tier applies in every row that tells something new. With `x`
-signs there are rows in which none does; the README of
-[`guchopa-solver`](../crates/guchopa-solver/README.md#three-hands) has the numbers. So the generator
-starts with the exact sign between any two cells, and an `x` never comes in. No table here compares
-the two kinds of puzzles, because the generator cannot make the other one.
+The tests of the solver show the difference on every row of six cells without notes. When the signs
+are `=`, `<` and `>`, a technique up to the hard tier applies in every row that tells something new.
+When an `x` can be among the signs as well, there are rows in which none of these techniques does,
+and only the `long-line-fit` of the expert tier is left. They are few, fewer than three in a
+thousand; the README of [`guchopa-solver`](../crates/guchopa-solver/README.md#three-hands) tells how
+many rows there are. So the generator starts with the exact sign between any two cells, and an `x`
+never comes in. No table here compares the two kinds of puzzles, because the generator cannot make
+the other one.
 
 ### Why a hint reads the notes
 
@@ -2828,7 +2847,9 @@ the 5,000 games on master puzzles show a `what-if-long`, which none of these puz
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
 of them the player has. That has one cost. When a hint shows a chain beyond `long_chain`, for lack
 of a shorter one, its elimination is on no way of the solver. A later hint takes it for known only
-if the solver comes to the same step again. This was seen on puzzles without a rating only.
+if the solver comes to the same step again. Otherwise the note on it is not read, and the hint can
+be harder than the step that the note would allow. Such a hint was seen on puzzles without a rating
+only.
 
 ## The three-hand game: what was tried and not adopted
 
@@ -2897,8 +2918,11 @@ day. The others are these:
   larger runs outside the repository. That is measured and not proven. While a short what-if was an
   expert step, a longer one could come up on an expert puzzle and was above its rating. Both are
   master steps now. On a master puzzle a right hand more can still make the shortest what-if longer,
-  and then the hint is a `what-if-long`, which the puzzle itself does not need. No line has more
-  than 17 such games in 10,000.
+  and then the hint is a `what-if-long`, which a puzzle of the generator never needs itself. No line
+  has more than 17 such games in 10,000. A rated puzzle from elsewhere can need long what-ifs
+  itself, and then the chain of a hint can even be longer than `long_chain`. In a run outside the
+  repository, on minimal puzzles of 6x6 that need a what-if of nearly that length, a few right
+  entries led to such a hint on fewer than two boards of a thousand.
 - **One board without a hint is known.** One game of 10,000, on a master puzzle of 9x9 with many
   signs and with entries on 5 % of the turns, came to a board on which the solver finds nothing: no
   technique applies, and no what-if of any length ends in a contradiction. That was after many hints
@@ -2966,7 +2990,8 @@ After a change to a technique, to a tier, to a limit or to the comfort condition
 2. Puzzles have moved, so raise `GENERATOR_VERSION` and bring the pinned puzzles up to date.
    [CLAUDE.md](../CLAUDE.md) lists the files. A test refuses this document until its tables are
    those of the new version.
-3. Make the tables again, of each game that the change touches, and read the text around them. Its
-   numbers are written by hand. A test refuses a percentage, a mean or a count from 100 on that is
-   in no table of its game, but it does not know which line a sentence speaks of. It looks up some
-   of the smaller counts in their lines, and the rest has to be checked by hand.
+3. Make the tables of both games again, also when only one has changed, because both parts name the
+   version. Then read the text around them. Its numbers are written by hand. A test refuses a
+   percentage, a mean or a count from 100 on that is in no table of its game, but it does not know
+   which line a sentence speaks of. It looks up some of the smaller counts in their lines, and the
+   rest has to be checked by hand.

@@ -1929,6 +1929,19 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     let sentence =
         format!("At 6x6 with mixed clues the average is {mean} and the most in the sample {most}.");
     check_told(text, &sentence);
+
+    // The attempts that long what-ifs would add, next to those of today.
+    let [[short_6, both_6, today_6], [short_8, both_8, today_8]] = ["6x6", "8x8"].map(|size| {
+        ["any number", "any number of any length", "at most 3"]
+            .map(|number| limits.cell("Reached", &[size, "sign-heavy", number]))
+    });
+    let sentence = format!(
+        "At 6x6 with many signs, {short_6} of the attempts reach the difficulty in the first case \
+         and {both_6} in the second, and at 8x8 {short_8} and {both_8}. With the bounds of today \
+         it is {today_6} and {today_8},"
+    );
+    check_told(text, &sentence);
+
     let puzzles = Table::find(tables, &["Mean", "Most", "None"]);
     assert_eq!(puzzles.cell("Most", &["4x4", "sign-heavy", "master"]), "1");
     check_told(text, "A master puzzle of 4x4 never had more than one.");
@@ -1943,6 +1956,39 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     );
     check_told(text, &sentence);
     assert_eq!(attempts_of(&yields, &labels), 3_000);
+}
+
+/// The text on comfort says that a random order of play meets a board with a
+/// single place to look the more often the larger the board is, and names the
+/// one line on which that ends.
+#[test]
+fn the_shares_of_the_random_orders_grow_as_the_text_says() {
+    let record = record();
+    let (text, tables) = (&record.written[0], &record.generated[0]);
+
+    let orders = Table::find(tables, &["Orders", "Boards per order"]);
+    let mut ends = Vec::new();
+    for style in ["mixed", "sign-heavy", "classic"] {
+        for difficulty in ["easy", "medium"] {
+            let of_these = |name| orders.column(name, &[style, difficulty, "with"]);
+            let (sizes, shares) = (of_these("Size"), of_these("Orders"));
+            for larger in 1..sizes.len() {
+                if percent(shares[larger]) <= percent(shares[larger - 1]) {
+                    ends.push([sizes[larger], style, difficulty]);
+                }
+            }
+        }
+    }
+    assert_eq!(ends, [["12x12", "mixed", "easy"]]);
+    let of = |size: &str, style: &str| orders.cell("Orders", &[size, style, "easy", "with"]);
+    let [at_8, at_10, at_12] = ["8x8", "10x10", "12x12"].map(|size| of(size, "sign-heavy"));
+    let sentence = format!(
+        "with many signs it is {at_8} of them at 8x8, {at_10} at 10x10 and {at_12} at 12x12. Only \
+         with mixed clues does the share stop growing at 10x10, with {} there and {} at 12x12.",
+        of("10x10", "mixed"),
+        of("12x12", "mixed")
+    );
+    check_told(text, &sentence);
 }
 
 /// The number of the attempts in a line of the table on the yield.
@@ -2178,6 +2224,11 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let sentence = "One game of 10,000, on a master puzzle of 9x9 with many signs and with entries \
                     on 5 % of the turns, came to a board on which the solver finds nothing";
     check_told(text, sentence);
+    check_told(
+        &record.written[0],
+        "**With two hands, no board without a hint is known on a puzzle with a rating.** With \
+         three hands [there is one]",
+    );
 
     // The rare steps of the easy tier.
     let rungs = Table::find(tables, &["Not easy"]);
@@ -2195,7 +2246,13 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
 #[test]
 fn the_record_of_the_calibration_is_that_of_this_engine() {
     let version = format!("with version {GENERATOR_VERSION} of the generator");
-    for (generated, (_, report)) in record().generated.iter().zip(GAMES) {
+    let record = record();
+    check_told(
+        &record.shared,
+        "Make the tables of both games again, also when only one has changed, because both parts \
+         name the version.",
+    );
+    for (generated, (_, report)) in record.generated.iter().zip(GAMES) {
         let words = generated.split_whitespace().collect::<Vec<&str>>();
         assert!(words.join(" ").contains(&version), "{version}");
 
@@ -2211,6 +2268,60 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
         let report = String::from_utf8(output.stdout).expect("the report is text");
         let ladder = report.find("### The ladder").expect("the part is there");
         assert!(generated.contains(report[ladder..].trim_end()), "{report}");
+    }
+}
+
+/// The tables of the decisions name the files in which each one is set, and
+/// often what to look for there. That the decision is made there and not in
+/// another file, a reader of the code has to see; that nothing has moved away
+/// can be checked here.
+#[test]
+fn the_places_that_the_decisions_name_are_there() {
+    let entries = fs::read_dir(root().join("crates")).expect("the directory is there");
+    let crates: Vec<PathBuf> = entries
+        .map(|entry| entry.expect("the entry can be read").path().join("src"))
+        .collect();
+    let code = |cell: &str| -> Vec<String> {
+        let quoted = cell.split('`').skip(1).step_by(2);
+        quoted.map(String::from).collect()
+    };
+    for written in &record().written {
+        let head = "\n| Decision | As it is | Set in | What carries it |\n|---|---|---|---|\n";
+        let table = between(written, head, "\n\n");
+        assert!(table.lines().count() > 10);
+        let mut sources = Vec::new();
+        for line in table.lines() {
+            let cells: Vec<&str> = line.trim_matches(['|', ' ']).split(" | ").collect();
+            let [decision, _, place, _] = cells[..] else {
+                panic!("not four cells: {line}");
+            };
+            let (files, names): (Vec<String>, Vec<String>) = code(place)
+                .into_iter()
+                .partition(|name| name.ends_with(".rs"));
+            // *The same* are the files of the line above.
+            if files.is_empty() {
+                assert!(place.starts_with("the same"), "{line}");
+            } else {
+                sources.clear();
+            }
+            for file in &files {
+                let paths = crates.iter().map(|source| source.join(file));
+                let found = sources.len();
+                sources.extend(paths.filter(|path| path.is_file()).map(|path| text(&path)));
+                assert!(sources.len() > found, "no {file}: {line}");
+            }
+            // A limit is a field of the configuration in the text and a
+            // constant in the code, and `A::b` is a `b` there.
+            for name in names.iter().chain(&code(decision)) {
+                let name = name.rsplit("::").next().expect("a name has a last part");
+                let constant = name.to_uppercase();
+                let mut words = sources.iter().flat_map(|source| {
+                    source.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c)))
+                });
+                let is_there = words.any(|word| word == name || word == constant);
+                assert!(is_there, "no {name}: {line}");
+            }
+        }
     }
 }
 
