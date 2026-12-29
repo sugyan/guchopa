@@ -1488,6 +1488,39 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     assert_eq!(attempts_of(&yields, &labels), 3_000);
 }
 
+/// The text on comfort says that a random order of play meets a board with a
+/// single place to look the more often the larger the board is, and names the
+/// one line on which that ends.
+#[test]
+fn the_shares_of_the_random_orders_grow_as_the_text_says() {
+    let record = record();
+    let (text, tables) = (&record.written[0], &record.generated[0]);
+
+    let orders = Table::find(tables, &["Orders", "Boards per order"]);
+    let mut ends = Vec::new();
+    for style in ["mixed", "sign-heavy", "classic"] {
+        for difficulty in ["easy", "medium"] {
+            let of_these = |name| orders.column(name, &[style, difficulty, "with"]);
+            let (sizes, shares) = (of_these("Size"), of_these("Orders"));
+            for larger in 1..sizes.len() {
+                if percent(shares[larger]) <= percent(shares[larger - 1]) {
+                    ends.push([sizes[larger], style, difficulty]);
+                }
+            }
+        }
+    }
+    assert_eq!(ends, [["12x12", "mixed", "easy"]]);
+    let of = |size: &str, style: &str| orders.cell("Orders", &[size, style, "easy", "with"]);
+    let [at_8, at_10, at_12] = ["8x8", "10x10", "12x12"].map(|size| of(size, "sign-heavy"));
+    let sentence = format!(
+        "with many signs it is {at_8} of them at 8x8, {at_10} at 10x10 and {at_12} at 12x12. Only \
+         with mixed clues does the share stop growing at 10x10, with {} there and {} at 12x12.",
+        of("10x10", "mixed"),
+        of("12x12", "mixed")
+    );
+    check_told(text, &sentence);
+}
+
 /// The number of the attempts in a line of the table on the yield.
 fn attempts_of(yields: &Table<'_>, labels: &[&str]) -> u32 {
     let ratings = ["easy", "medium", "hard", "expert", "master"];

@@ -1476,9 +1476,10 @@ first deduction in the order of the solver, the second always the last one.
 on comfort shows what is left when the deductions are taken at random. On the easy puzzles of 6x6,
 44.4 % of the random orders still meet a board with a single place to look when the clues are mixed,
 65.0 % with many signs and 11.2 % without signs. Nearly every one of these puzzles with signs has
-such an order among twenty: 97.8 % and 99.8 %. The larger the board, the higher the shares: with
-many signs it is 77.5 % at 8x8, 84.5 % at 10x10 and 90.4 % at 12x12. The medium puzzles do better,
-with 17.6 %, 27.2 % and 5.2 % at 6x6 and 47.4 %, 72.2 % and 30.4 % at 12x12.
+such an order among twenty: 97.8 % and 99.8 %. On larger boards more of the random orders meet such
+a board: with many signs it is 77.5 % of them at 8x8, 84.5 % at 10x10 and 90.4 % at 12x12. Only with
+mixed clues does the share stop growing at 10x10, with 67.5 % there and 67.2 % at 12x12. The medium
+puzzles do better, with 17.6 %, 27.2 % and 5.2 % at 6x6 and 47.4 %, 72.2 % and 30.4 % at 12x12.
 
 What the condition does is to make such boards rarer. Without it the easy puzzles of 6x6 come to
 85.2 %, 99.5 % and 49.9 %. An average order meets 0.88 such boards instead of 3.99 with mixed clues,
