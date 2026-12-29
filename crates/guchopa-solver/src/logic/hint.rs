@@ -167,11 +167,23 @@ impl LogicSolver {
     /// The rating of a puzzle speaks of the order in which the solver fills
     /// the board. A player who only follows the hints keeps to that order and
     /// gets no hint that is harder than the rating. Entries of the player that
-    /// the solver would have made later lead to boards that are not on its way.
-    /// With three hands a hint on such a board can be harder than the rating.
-    /// With two hands no such hint is known: the tests look for one in many
-    /// games with such entries and find none. That is no proof that there is
-    /// none, so do not take the rating for a promise about the hints.
+    /// the solver would have made later lead to boards that are not on its way,
+    /// and there the rating is no promise about the hints, in either game:
+    ///
+    /// - On a puzzle that is rated easy, medium, hard or expert, no hint of a
+    ///   higher tier than the rating is known. The tests look for one in many
+    ///   games with such entries and find none, which is no proof that there
+    ///   is none.
+    /// - Master is the last tier, so no hint is above that rating by its tier.
+    ///   A hint on a master puzzle can still be a what-if with a longer chain
+    ///   than any step on the way of the solver has. The generator, for
+    ///   example, only makes master puzzles that the solver finishes with a few
+    ///   steps of [`Technique::WhatIfShort`](super::Technique::WhatIfShort)
+    ///   and none of [`Technique::WhatIfLong`](super::Technique::WhatIfLong),
+    ///   and a hint on such a puzzle can be a step of the long kind. The chain
+    ///   can even be longer than
+    ///   [`LogicConfig::long_chain`](super::LogicConfig::long_chain), which is
+    ///   the case of item 5 above.
     ///
     /// # Notes with three hands
     ///

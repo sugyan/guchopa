@@ -39,7 +39,9 @@ struct Seen {
     beyond: usize,
     /// The games with such a step.
     extended: usize,
-    /// The hints that ask for more than the rating of the puzzle.
+    /// The hints of a higher tier than the rating of the puzzle. Only the
+    /// tiers are compared, so a master puzzle never has one: a what-if with a
+    /// longer chain than any on the way of the rating is not seen here.
     above: usize,
     /// The hints that found no step, after each of which the player looked
     /// one cell up in the solution.
@@ -364,7 +366,8 @@ fn games_after_entries(sizes: &[(u8, u64)], boards: usize) -> Seen {
 /// what-if can get longer when more cells are known. So the hints of
 /// these games are not the steps of the rating, and some go beyond the
 /// limit of the solver; but none of them may leave the player alone. Those
-/// that ask for more than the rating are counted.
+/// of a higher tier than the rating are counted. On a master puzzle a hint can
+/// ask for a longer chain than the rating does, and that is not counted.
 fn play_after_entries(
     puzzle: &Puzzle,
     solution: &Solution,
@@ -383,6 +386,7 @@ fn play_after_entries(
     let solver = LogicSolver::default();
     let steps = play(&solver, puzzle, solution, board, rng, seen);
     for (_, step) in &steps {
+        // Never so with the rating master, which is the last tier.
         seen.above += usize::from(step.technique.difficulty() > rating);
     }
 }
@@ -602,7 +606,9 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     // player can bring one up, and the large sample has some.
     let [.., rectangle, short, _] = seen.steps;
     assert!(rectangle > 0 && short > 0, "{seen:?}");
-    // No step asks for more than the rating says.
+    // No step is of a higher tier than the rating. That says nothing about the
+    // master puzzles, on which a what-if can still have a longer chain than any
+    // on the way of the rating.
     assert_eq!(seen.above, 0, "{seen:?}");
 }
 
