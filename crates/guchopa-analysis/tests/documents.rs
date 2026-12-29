@@ -1063,6 +1063,27 @@ fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
     assert!(asking("1", "6x6", "sign-heavy") > 50.0);
     assert!(asking("3", "12x12", "sign-heavy") > 50.0);
 
+    // Both games promise the same of a master puzzle.
+    let promise = "There is a way through every master puzzle on which you ask no more than three \
+                   times, and never need more than four steps of reasoning for it.";
+    for (tables, part) in [
+        (two, "The difficulties with two hands"),
+        (three, "The difficulties with three hands"),
+    ] {
+        let mut parts = page.split("\n### ").skip(1);
+        let text = parts.find_map(|text| text.strip_prefix(part));
+        check_told(text.expect("the heading is there"), promise);
+        let what_ifs = Table::find(tables, &["Mean", "Most", "None"]);
+        for (column, limit) in [("Most", 3), ("Longest", 4)] {
+            let counts = what_ifs.counts(column, &["master"]);
+            assert!(counts.len() > 3, "{part}");
+            assert!(
+                counts.iter().all(|count| *count <= limit),
+                "{column}: {counts:?}"
+            );
+        }
+    }
+
     // The game with three hands has a table on the hints after entries. No
     // hint on an expert puzzle is harder than the puzzle there, few games on
     // a master puzzle have one, and one board has no hint.

@@ -343,8 +343,8 @@ This goes for both games.
 - **You can find the solution by reasoning alone.** You never have to guess. Every puzzle can be
   solved with a fixed list of techniques, and its difficulty tells how far down that list you have
   to go. [The techniques](techniques.md) are explained one by one, with an example each. The hints
-  of the app come from the same list. When you are stuck, a hint shows you which one to use, and
-  where.
+  of the app come from the same list. When you are stuck, you can ask for a hint. It shows you which
+  technique to use, and where.
 - **It has nothing to spare.** Take away any one of its hands or signs, and the puzzle breaks a
   promise of this page. It has more than one solution, or it is harder than it says. Or, if it is
   one of those that have to be comfortable, it is no longer so in the way described
@@ -383,10 +383,10 @@ does. That is rare.
 - **Hard.** You have to look at a whole row or column at once. You count groups of empty cells, or
   you go through the few ways in which the row can still be completed. You still never have to
   suppose anything.
-- **Expert.** At least once, it is not enough to look at one row or one column. Then you look at two
-  of them together, at four empty cells in the corners of a rectangle. When you know for three of
-  its sides whether their two cells are equal or different, you know it for the fourth side as well.
-  That is what its row was missing. You still do not suppose anything.
+- **Expert.** At least once, none of these ideas gets you any further. Then you look at two rows or
+  two columns together, at four empty cells in the corners of a rectangle. When you know for three
+  of its sides whether their two cells are equal or different, you know it for the fourth side as
+  well. That is what its row was missing. You still do not suppose anything.
 - **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
   suppose a hand in one cell and follow what it forces, until something breaks. So the cell holds
   the other hand. That is a proof and no guess. There is a way through every master puzzle on which

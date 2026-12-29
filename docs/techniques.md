@@ -418,8 +418,8 @@ Column 5 is a rock both times.
 
 ### 13. Rectangle (`rectangle`)
 
-Now no single row and no single column gets you any further: none of the twelve techniques above
-works anywhere on the board. So you look at two rows together, or at two columns.
+Now none of the twelve techniques above works anywhere on the board. Each of them stays within a
+single row or column. So you look at two rows together, or at two columns.
 
 Take two empty cells of a row, and the two cells in the same columns of another row. If these are
 empty as well, the four are the corners of a rectangle. Neither the two cells nor the two rows have
@@ -540,6 +540,10 @@ The solver goes through the rows from the top and then through the columns from 
 takes the first rectangle that settles a cell. It never goes around more than four cells, and it
 never uses a list of more than three ways, neither for a side nor for the row that it fills.
 
+On a board of 8x8 or larger you may still find a single row that gives something away here: it has
+more than three completions, and all of them agree on a cell. Nobody asks you to list that many. If
+you do it all the same, you need no rectangle at this point.
+
 ## Two hands: master
 
 ### 14. What if? (`what-if-short`) and 15. What if? Long chain (`what-if-long`)
@@ -549,9 +553,8 @@ paper? You follow what that forces, step by step, until something breaks. Then t
 paper. It is a rock. This is no guess. You do not hope that you were right; you prove that you
 would be wrong.
 
-On a board of 8x8 or larger you may still find a row that gives something away here: it has more
-than three completions, and all of them agree on a cell. Nobody asks you to list that many. If you
-do it all the same, you need no "what if?" at this point.
+Here too, a long list of completions can still give something away on a board of 8x8 or larger. If
+you write it down all the same, you need no "what if?" at this point.
 
 ```text
 +---------+
@@ -602,7 +605,7 @@ counts, once.
 
 Both are master steps. The difference is still good to know. Every puzzle that the game makes has a
 way through it on which you need short chains only, and three of them at most. A long chain can come
-up in a puzzle from somewhere else, and now and then in a hint. The end of this section says when.
+up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
 
 The solver looks at both hands in every empty cell and takes the shortest chain of the whole
 board. Inside a chain it uses the techniques 1 to 9 only, so neither the hard ones nor the
@@ -1223,17 +1226,17 @@ long-line-fit: r1c1!=P r1c2!=S
 The `=` in row 1 joins the cells in columns 3 and 4. They are not rocks, because column 3 has its
 two rocks. The `<` says that the cell in column 2 wins against the one in column 1.
 
-- If they are scissors, the row still needs two rocks and two papers. So the cells in columns 1
+- If the pair is scissors, the row still needs two rocks and two papers. So the cells in columns 1
   and 2 are rock and paper. The other rock and the other paper are left for columns 5 and 6, and
   they can go either way: `R P S S R P` and `R P S S P R`.
-- If they are papers, the row still needs two rocks and two scissors. So the cells in columns 1
+- If the pair is paper, the row still needs two rocks and two scissors. So the cells in columns 1
   and 2 are scissors and rock. The other rock and the other scissors are left for columns 5 and 6,
   and they can go either way: `S R P P R S` and `S R P P S R`.
 
 These are four ways, and no cell is the same in all of them. But the cell in column 1 is never a
 paper, and the one in column 2 is never scissors.
 
-On a board of 9x9 a list can be longer. This one has five ways, and it fills two cells:
+The next list is longer. It has five ways, and it fills two cells:
 
 ```text
 hands=3
@@ -1402,7 +1405,7 @@ length of three: two deductions that fill a cell, and the end.
 
 Both are master steps. The difference is still good to know. Every puzzle that the game makes has a
 way through it on which you need short chains only, and three of them at most. A long chain can come
-up in a puzzle from somewhere else, and now and then in a hint. The end of this section says when.
+up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
 
 The solver tries every hand that an empty cell can still hold, in every empty cell, and takes the
 shortest chain of the whole board.
