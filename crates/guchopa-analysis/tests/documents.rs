@@ -1417,6 +1417,113 @@ fn the_readmes_list_what_the_generator_offers() {
     }
 }
 
+/// The numbers up to fifteen as the documents write them out.
+const WORDS: [&str; 16] = [
+    "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+    "twelve", "thirteen", "fourteen", "fifteen",
+];
+
+/// How many techniques a game has, and how many of them look at one line or
+/// are followed by a what-if, is told in words in many places, which a new
+/// technique makes untrue.
+#[test]
+fn the_numbers_of_techniques_are_those_of_the_ladders() {
+    let (two, three) = (&Technique::LADDER[..], &Technique::THREE_HAND_LADDER[..]);
+    let before = |ladder: &[Technique], next: Technique| {
+        let number = ladder.iter().position(|&technique| technique == next);
+        WORDS[number.expect("a technique of the game")]
+    };
+    let followed = |ladder: &[Technique]| {
+        let followed = ladder.iter().filter(|technique| technique.is_followed());
+        WORDS[followed.count()]
+    };
+    let [all_two, all_three] = [two, three].map(|ladder| WORDS[ladder.len()]);
+    let of_a_line = before(two, Technique::Rectangle);
+    let of_the_board = before(three, Technique::WhatIfShort);
+    let [followed_two, followed_three] = [two, three].map(followed);
+
+    let told = [
+        (
+            "README.md",
+            format!("{all_two} with two hands and {all_three} with three, each with a board"),
+        ),
+        (
+            "crates/guchopa-wasm/README.md",
+            format!(
+                "That of the two-hand game, with {all_two} techniques, stands at the top. That of \
+                 the three-hand game, with {all_three}, stands in the entry of the game,"
+            ),
+        ),
+        (
+            "crates/guchopa-solver/README.md",
+            format!("has an instance of one of the {of_the_board} techniques:"),
+        ),
+        (
+            "docs/techniques.md",
+            format!("(#two-hands-how-to-read-this-part), with {all_two} techniques;"),
+        ),
+        (
+            "docs/techniques.md",
+            format!("(#three-hands-how-to-read-this-part), with {all_three}."),
+        ),
+        (
+            "docs/logic-solver-analysis.md",
+            format!("| {all_two} techniques, see [The ladder](#the-ladder) |"),
+        ),
+        (
+            "docs/logic-solver-analysis.md",
+            format!("| {all_three} techniques, see [The ladder](#the-ladder-1) |"),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "`IN_LINE`, the {of_a_line} techniques that look at one line, in the order of the \
+                 ladder, and `IN_CHAIN`, the first {followed_two} of them,"
+            ),
+        ),
+        (
+            "CLAUDE.md",
+            format!("that the {of_a_line} techniques together find every cell"),
+        ),
+        (
+            "CLAUDE.md",
+            format!("A change to one of the first {followed_three} techniques,"),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "The solver applies all {all_two} techniques of the two-hand game and all \
+                 {all_three} of the three-hand game."
+            ),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "It explains the {all_two} techniques of the two-hand game and then the \
+                 {all_three} of the three-hand game,"
+            ),
+        ),
+    ];
+    for (name, sentence) in told {
+        check_told(&text(&root().join(name)), &sentence);
+    }
+
+    // The sections on the harder techniques say how many come before them.
+    let page = document("techniques.md");
+    let mut sections = 0;
+    for section in page.split("\n### ").skip(1) {
+        let Some((above, _)) = section.split_once(" techniques above") else {
+            continue;
+        };
+        let (number, _) = section.split_once(". ").expect("a number is there");
+        let number: usize = number.parse().expect("the heading starts with it");
+        let count = format!(" {}", WORDS[number - 1]);
+        assert!(above.ends_with(&count), "{number}: not{count}");
+        sections += 1;
+    }
+    assert!(sections >= 4, "{sections} sections");
+}
+
 /// A table of the record: the names of its columns and the cells of its
 /// lines.
 struct Table<'a> {

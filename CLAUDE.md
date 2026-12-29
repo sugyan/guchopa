@@ -908,10 +908,13 @@ place, and the compiler and the tests point to many of them, but not to all.
     `docs/rules.md` the meaning of the difficulties, the table of what is offered and the version.
     The README of the solver defines every technique and every JSON shape, those of the generator,
     of the module and of the tool have the table of what is offered, the README of the tool shows
-    what the program prints, and that of the module has times. The numbers of techniques stand in
-    the top README, in that of the module, in the record and here. Run every example of a README
-    that no test runs. The doc comments name tiers, limits and caps too: search the repository for
-    the names of what has changed.
+    what the program prints, and that of the module has times. How many techniques a game has is
+    told in words in the top README, in those of the module and of the solver, in
+    `docs/techniques.md`, in the record and here; `crates/guchopa-analysis/tests/documents.rs` holds
+    these words to the ladders. The places on a ladder, as in *the techniques 1 to 12*, stand in the
+    README of the solver and in the text of `docs/techniques.md`, where no test reads them. Run
+    every example of a README that no test runs. The doc comments name tiers, limits and caps too:
+    search the repository for the names of what has changed.
 12. **The demo page.** The player of the other repository needs the names and the texts of what is
     new, and the page needs a build that has them; the section on the
     [demo page](#demo-page-packagesweb) has the order. Until then `npm test` in `packages/web`
