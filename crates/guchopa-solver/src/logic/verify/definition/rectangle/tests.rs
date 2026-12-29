@@ -281,3 +281,29 @@ fn the_scan_finds_the_instances_of_the_definition_on_many_boards() {
     println!("after entries of a player: {tally:?}");
     assert!(tally.agreed > 50, "{tally:?}");
 }
+
+/// With rock and paper alone the first row has three ways, the relation of its
+/// second and its third cell leaves two, and both have a rock in the fifth. With
+/// scissors in play the fifth cell can hold paper.
+#[test]
+#[should_panic(expected = "a rectangle is a technique of the two-hand game")]
+fn a_board_of_three_hands_is_refused() {
+    let puzzle: Puzzle = "
+        hands=3
+        +-------------+
+        | S . . S . P |
+        |   x x       |
+        | . .x. . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        |             |
+        | . . . . . . |
+        +-------------+"
+        .parse()
+        .expect("the text draws a puzzle");
+    let _ = rectangles(&puzzle, puzzle.givens(), &LogicConfig::default());
+}

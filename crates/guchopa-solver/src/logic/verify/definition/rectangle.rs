@@ -2,7 +2,7 @@
 //! every line, every two of its cells and every other line of the same
 //! direction in order, and for every side every kind of link in order.
 
-use guchopa_core::{Cell, Grid, Hand, Line, Puzzle, Sign};
+use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Sign};
 
 use super::super::{Groups, Reading, View, conclusions};
 use crate::logic::LogicConfig;
@@ -16,18 +16,24 @@ use crate::logic::step::{Link, Reason, Relation, Side, Step, Technique};
 ///
 /// The first one is the step of the solver where no technique of a single
 /// line has an instance and `config` allows the technique. Its limit on the
-/// completions counts here; its tier is not looked at. The board is one of the
-/// two-hand game.
+/// completions counts here; its tier is not looked at.
 ///
 /// # Panics
 ///
-/// Panics if `placed` and the puzzle differ in size.
+/// Panics if the puzzle is one of the three-hand game, which does not have the
+/// technique, or if `placed` and the puzzle differ in size.
 pub fn rectangles(
     puzzle: &Puzzle,
     placed: &Grid,
     config: &LogicConfig,
 ) -> impl Iterator<Item = Step> {
+    assert_eq!(
+        puzzle.rules().hands,
+        Hands::Two,
+        "a rectangle is a technique of the two-hand game"
+    );
     let n = puzzle.size();
+    assert_eq!(placed.size(), n, "the board and the puzzle differ in size");
     let most = usize::from(config.max_completions);
     let seen: Vec<Seen> = Line::all(n)
         .map(|line| {
