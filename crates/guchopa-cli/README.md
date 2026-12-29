@@ -42,17 +42,24 @@ Not every difficulty can be had on every board:
 
 | Hands | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|---|
-| 2 | 4 | easy, medium, expert | easy, medium, expert | easy |
+| 2 | 4 | easy, medium, expert | easy, medium, expert, master | easy |
 | 2 | 6 | easy to master | easy to master | easy, medium |
-| 2 | 8 | easy to master | easy to master | easy, medium, expert |
-| 2 | 10, 12 | easy to master | easy to master | easy to master |
-| 3 | 6 | easy to expert | easy to expert | easy |
-| 3 | 9 | easy to expert | easy to expert | easy, hard, expert |
+| 2 | 8 | easy to master | easy to master | easy, medium, master |
+| 2 | 10, 12 | easy to master | easy to master | easy, medium, hard, master |
+| 3 | 6 | easy, medium, hard, master | easy, medium, hard, master | easy |
+| 3 | 9 | easy to master | easy to master | easy, hard, master |
 
 A request outside this table fails with a message that lists what is offered for the game.
 
-Without `--difficulty`, a puzzle with two hands can have any of the five ratings. With three hands
-it is made under the last difficulty of its line in the table, so it is never harder than that.
+No difficulty below master asks a player to suppose a hand. An expert puzzle needs a line to be
+thought through with more in view than a hard one does: with two hands the four sides of a rectangle
+of empty cells, and with three hands a row or column that can still be completed in four to six
+ways. In a master puzzle a hand has to be tried and followed until it fails, at most three times and
+with a short chain each time.
+
+Without `--difficulty`, a puzzle has whatever rating it happens to get, which can be one that its
+line of the table does not list. With three hands it is made under the last difficulty of its line,
+so a classic puzzle of size 6 is always easy there.
 
 With `--difficulty easy` or `--difficulty medium` the puzzle is made to be comfortable as well: it
 opens with at least three cells that can be deduced, and it keeps the clues that give a player
@@ -88,9 +95,9 @@ The examples of the other commands read this puzzle from the file `puzzle.txt`, 
 `guchopa generate --size 6 --seed 1 > puzzle.txt`. A pipe works as well:
 `guchopa generate --size 6 --seed 1 | guchopa rate`.
 
-With three hands the puzzle starts with the line `hands=3`, and `S` stands for scissors. The sign `=`
-joins equal hands there, and every other sign points at the loser: `<` and `>` in a row, `^` and `v`
-in a column.
+With three hands the puzzle starts with the line `hands=3`, and `S` stands for scissors. The sign
+`=` joins equal hands there, and every other sign points at the loser: `<` and `>` in a row, `^` and
+`v` in a column.
 
 ```text
 $ guchopa generate --hands 3 --size 6 --seed 1
@@ -343,10 +350,42 @@ Column 4 can be completed in 2 ways, from top to bottom: R R P P R P and P P R P
 So row 5, column 4 is rock.
 ```
 
-A hint can show a longer chain than `rate` ever counts. The solver follows a what-if for 12
+A `rectangle` names two empty cells of a line and says that they hold the same hand or different
+hands. The other three sides of the rectangle, each on a line of its own, are what shows it: a sign
+between the two cells of a side, three in a row that would come about, the count of the line, or
+every way to complete the line. Then the text lists the ways to complete the line that are left:
+
+```text
+$ cat corners.txt
++---------+
+| . . . R |
+|         |
+| R . . . |
+|   =     |
+| . . .x. |
+|         |
+| .=. . . |
++---------+
+$ guchopa hint corners.txt
+rectangle (expert)
+In column 1, the empty cells in rows 3 and 4 hold the same hand. With two empty cells of column 2 they are the corners of a rectangle, and its other three sides show this:
+  - In row 3, the cells in columns 1 and 2 hold different hands: an x sign joins the empty cells in columns 3 and 4, which take one rock and one paper. The row needs one more of each for its other two empty cells.
+  - In column 2, the cells in rows 3 and 4 hold different hands: an = sign joins the empty cells in rows 2 and 3, and with their hand in row 4 as well, rows 2 to 4 would hold it three times in a row.
+  - In row 4, the cells in columns 2 and 1 hold the same hand: an = sign joins them.
+The hand changes along two of the three sides, and the second change undoes the first, so the two cells of column 1 hold the same hand.
+That leaves one way to complete column 1, from top to bottom: R R P P. Every other way to fill the column gives the two cells different hands or breaks a rule: the column needs 1 more rock and 2 more paper, and no three equal hands may stand in a row.
+So in column 1, row 1 is rock and rows 3 and 4 are paper.
+```
+
+A player who only follows the hints meets no step that is harder than what `rate` prints. After
+right entries of their own the board is another one than the solver goes through. No hint of a
+higher tier than the rating is known there for a puzzle that is rated easy, medium, hard or expert.
+On a master puzzle of `generate`, whose rating rests on short what-ifs alone, a hint can then be a
+`what-if-long`, which is rare.
+
+A hint can even show a longer chain than `rate` ever counts. The solver follows a what-if for 12
 deductions at most, and a puzzle is rated by what the solver does. On a board where every what-if is
-longer, which right entries can bring about on a puzzle rated master, `hint` prints the
-shortest of them as a `what-if-long` all the same.
+longer, `hint` prints the shortest of them as a `what-if-long` all the same.
 
 ### Hints with three hands
 
@@ -382,14 +421,15 @@ and `^` for a lower one. `x` only says that two hands differ.
 
 The steps of a whole row or column look at the cells that signs tie together, because the hand of
 one decides those of the others. A `line-count` names these groups with the ways to fill them and
-what is out from the start, and then counts: a way is impossible when the line would get the hand too
-often, whatever the other cells hold, or not often enough. A `hand-fit` lists choices of cells for
-one hand instead, at most three. The hand has to go into the cells of one of them: every other
+what is out from the start, and then counts: a way is impossible when the line would get the hand
+too often, whatever the other cells hold, or not often enough. A `hand-fit` lists choices of cells
+for one hand instead, at most three. The hand has to go into the cells of one of them: every other
 choice needs a hand in a cell that cannot hold it, or makes three in a row. A way that goes with
 none of the listed choices is impossible. The step looks at nothing else, so one of the choices may
 still be impossible for another reason; the text names those that an `x` sign forbids. A `line-fit`
 lists every way to complete the line, like a `line-enumeration` of the two-hand game, after the
-hands that are out there. The letters `R`, `P` and `S` stand for the hands of neighbouring cells,
+hands that are out there. It has three ways at most, and a `long-line-fit`, which is told in the
+same words, has four to six. The letters `R`, `P` and `S` stand for the hands of neighbouring cells,
 from left to right or from top to bottom:
 
 ```text
@@ -400,13 +440,13 @@ So row 2, column 5 cannot be rock.
 In the notes, write PS (paper or scissors) for row 2, column 5.
 ```
 
-A what-if is told round by round, as in the two-hand game. Each of its deductions is one of the steps
-with a sign, with the last hand of a cell or with the last places in a line, and rests on what the
-rounds before it have filled as well; none of them looks through more than one sign. There are two
-more ways for a chain to end: a cell that can hold none of the three hands, and a row or column that
-has fewer cells left for a hand than it needs. Both are told with the reason for everything that is
-out. Such an end does not stand on the board, and somebody has to see that nothing is left, so it
-counts as a deduction of the chain:
+A what-if is told round by round, as in the two-hand game. Each of its deductions is one of the
+steps with a sign, with the last hand of a cell or with the last places in a line, and rests on what
+the rounds before it have filled as well; none of them looks through more than one sign. There are
+two more ways for a chain to end: a cell that can hold none of the three hands, and a row or column
+that has fewer cells left for a hand than it needs. Both are told with the reason for everything
+that is out. Such an end does not stand on the board, and somebody has to see that nothing is left,
+so it counts as a deduction of the chain:
 
 ```text
 $ cat long.txt
@@ -469,11 +509,14 @@ and the token.
 
 Nothing is concluded from a note, and a note is never counted as a mistake. It only tells which of
 the solver's own steps the player has made. A step that does nothing but rule hands out is not given
-again when the notes show all of it, and later hints can rest on it. Every other step is told as a
-whole: where the notes show only a part of it, the hint can rule out the hands of that part once
-more. Somebody who starts at the givens, makes every step and writes down what the hints say goes the
-way that `guchopa rate --steps` lists. In the two-hand game a hand that is ruled out fills the cell
-with the other one. The option is accepted there as well, but the file is not read.
+again when the notes show all of it, and later hints can rest on it. One kind of step is an
+exception to the latter: a what-if with a chain of more than 12 deductions, which only a hint shows.
+The note of it is read when the solver comes to the same step again, and not otherwise. Every other
+step is told as a whole: where the notes show only a part of it, the hint can rule out the hands of
+that part once more. Somebody who starts at the givens, makes every step and writes down what the
+hints say goes the way that `guchopa rate --steps` lists. In the two-hand game a hand that is ruled
+out fills the cell with the other one. The option is accepted there as well, but the file is not
+read.
 
 ### Other hints
 
@@ -483,7 +526,7 @@ There are three other hints, each one line:
 |---|---|---|
 | mistakes | `2 entries are wrong: row 1, column 2; row 6, column 1.` | Entries of the board differ from the solution. They are listed and no step is looked for. |
 | solved | `The board is solved.` | The board is full and right. |
-| stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does, as on most boards of an unrated puzzle. |
+| stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does. This can come up on an unrated puzzle. With three hands, one such board of a puzzle that `generate` makes is known as well. |
 
 All of them are answers, and the command succeeds. It fails for a puzzle without exactly one
 solution, for a board that does not belong to the puzzle, which is one of another size or one that
