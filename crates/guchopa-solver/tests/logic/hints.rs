@@ -537,6 +537,54 @@ fn an_entry_between_two_empty_cells_leaves_them_a_group_of_the_count() {
     assert!(in_line.as_ref().unwrap().contains(&step), "{in_line:#?}");
 }
 
+#[test]
+fn an_entry_can_leave_a_longer_what_if_than_any_of_the_rating() {
+    // A master puzzle as the generator makes them: the solver needs few what-ifs,
+    // here one, and all of them are short.
+    let text = "
+        +-------------+
+        | . . . . R . |
+        |             |
+        | . . .=. . . |
+        | =   x     x |
+        | . . . . P . |
+        |           x |
+        | . . . . . . |
+        | x         x |
+        | . . P . . . |
+        |           x |
+        | . . . . . . |
+        +-------------+";
+    let puzzle: Puzzle = text.parse().expect("the text draws a puzzle");
+    let solver = LogicSolver::default();
+    let rated = solver.solve_with_difficulty(&puzzle).expect("two hands");
+    assert_eq!(rated.difficulty, Some(Difficulty::Master));
+    let counts = solver.count_steps(&puzzle).expect("two hands");
+    assert_eq!(counts.of(Technique::WhatIfShort), 1);
+    assert_eq!(counts.of(Technique::WhatIfLong), 0);
+
+    let what_if = |board: &Board| {
+        let Ok(Hint::Step(step)) = solver.hint(&puzzle, board) else {
+            panic!("no step on {:?}", board.cells());
+        };
+        // The solver takes the step as well: its chain is within the limit.
+        assert!(!check_step(&solver, &puzzle, board.cells(), &step));
+        let Reason::WhatIf { chain, .. } = &step.reason else {
+            panic!("another step: {step:#?}");
+        };
+        (step.technique, deductions(chain).count())
+    };
+    let mut board = Board::new(puzzle.givens().clone());
+    assert_eq!(what_if(&board), (Technique::WhatIfShort, 4));
+    // A chain goes on to the first contradiction that it meets. With one more
+    // cell of the solution on the board, no assumption meets one in fewer than
+    // five deductions.
+    let entry = Cell::new(2, 1);
+    let solution = rated.solution.expect("the puzzle is rated");
+    board.set(entry, Some(solution.get(entry)));
+    assert_eq!(what_if(&board), (Technique::WhatIfLong, 5));
+}
+
 /// The number of the games of [`games_after_entries`].
 fn games_of(sizes: &[(u8, u64)], boards: usize) -> usize {
     let puzzles = |&(size, puzzles): &(u8, u64)| hard_requests(size).len() * puzzles as usize;
