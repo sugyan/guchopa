@@ -2282,13 +2282,13 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
     let version = format!("with version {GENERATOR_VERSION} of the generator");
     let record = record();
     // The text names the version twice by hand, once with the one before it.
+    // Only the numbers are held, with the words next to them: the section on
+    // the seeds is written anew for every version and keeps these words.
     let before = GENERATOR_VERSION - 1;
     for sentence in [
         format!("| that of version {GENERATOR_VERSION} of the generator | `GENERATOR_VERSION` in"),
-        format!(
-            "It is {GENERATOR_VERSION} since the tiers were set as this record describes them. \
-             Not every request gives another puzzle than in version {before}:"
-        ),
+        format!("It is {GENERATOR_VERSION} since "),
+        format!(" in version {before}:"),
     ] {
         check_told(&record.written[0], &sentence);
     }
@@ -2319,11 +2319,11 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
 /// The tables of the decisions name the files in which each one is set, and
 /// often what to look for there. Three things are checked here: that each of
 /// these files is there in some crate, whichever one the cell names; that
-/// each name in the columns *Decision* and *Set in*, of `A::b` only the `b`,
-/// stands in one of the files of its row; and that a name which is no
-/// technique is defined in one of them, as a constant or as a function. In
-/// which of the files that is, and whether the decision is made there, a
-/// reader of the code has to see.
+/// each name in the columns *Decision* and *Set in*, as it is or in
+/// capitals, and of `A::b` only the `b`, stands in one of the files of its
+/// row; and that a name which is no technique is defined in one of them, as
+/// a constant or as a function. In which of the files that is, and whether
+/// the decision is made there, a reader of the code has to see.
 #[test]
 fn the_places_that_the_decisions_name_are_there() {
     let entries = fs::read_dir(root().join("crates")).expect("the directory is there");
