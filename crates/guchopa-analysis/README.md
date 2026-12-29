@@ -36,8 +36,8 @@ guchopa-analysis report [PART]... [--hands <2|3>] [--times] [--write <FILE>] [--
 |---|---|
 | `ladder` | The techniques with their tiers, whether a what-if follows them, and the limits of the solver. |
 | `minimal` | How the solver rates puzzles that the removal made for a single solution and nothing else, unrated ones included. |
-| `limits` | The same ratings with one limit of the solver changed at a time, and the lengths of the chains in these puzzles without a limit. |
-| `yield` | For every size, style and difficulty the share of the attempts that reach the difficulty, next to the capability table, the number of attempts of `generate`, and how many attempts would be master puzzles under other values of `short_chain`. |
+| `limits` | The same ratings with one limit of the solver changed at a time, and the lengths of the chains in these puzzles without a limit. The attempts for expert puzzles with other limits on the ways to fill a line that a step lists. The attempts for master puzzles with other limits on the number and on the length of the what-ifs. |
+| `yield` | For every size, style and difficulty the share of the attempts that reach the difficulty, next to the capability table, and the number of attempts of `generate`. |
 | `techniques` | The steps of every technique in the puzzles of every difficulty. |
 | `what-if` | The lengths of the chains, in deductions, the number of what-if steps in a puzzle, how many of them stand on a board where a single line decides a cell but has too many completions to list, the cells that a chain fills, and the techniques of the deductions. |
 | `comfort` | The easy and the medium puzzles with the comfort condition and without it: what it costs, how often a random order of play still meets a board with a single place to look, and how many of the easy and the medium puzzles that were made without a difficulty are not comfortable. |
@@ -104,9 +104,9 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-The full report takes about a quarter of an hour of processor time, which the threads share: on
-four cores that other work used as well, it was there after four minutes. The times are taken on one
-thread and add three. The quick report takes a few seconds.
+The full report takes about twenty minutes of processor time, which the threads share: on four cores
+it was there after five minutes. The times are taken on one thread and add three. The quick report
+takes a few seconds.
 
 With the defaults the samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five
 points off. This is the report with samples in which it is good to a point or two, those of the
@@ -118,19 +118,19 @@ cargo run --release -p guchopa-analysis -- report --times \
     --timed 200,100
 ```
 
+It was there after 24 minutes on four cores that nothing else used.
+
 ### Three hands
 
-With `--hands 3` the report is about the three-hand game. It has every part of the two-hand report, in
-the terms of this game: the length of a what-if counts one more for some of its ends, a step can rule
-a hand out in place of filling a cell, and no request goes beyond expert. The attempts are those of
-the generator, so under the cap `expert` the solver may need three what-ifs at most. The cap
-`master` is measured for the record only: the game holds it back, whatever the rule would say.
+With `--hands 3` the report is about the three-hand game. It has every part of the two-hand report,
+in the terms of this game: the length of a what-if counts one more for some of its ends, and a step
+can rule a hand out in place of filling a cell.
 
 These tables are there for this game alone:
 
 | Part | What it adds |
 |---|---|
-| `limits` | The limit `max_fits`. The attempts for hard puzzles with other limits on the lists of a step, and with the shares of the techniques that look at a whole line. The attempts for expert puzzles with other limits on the number of the what-ifs, and with other values of `short_chain`. How many what-ifs a master puzzle needs, which the generator does not make. |
+| `limits` | The limits `max_fits` and `max_long_completions`. The attempts for hard puzzles with other limits on the lists of a step, and with the shares of the techniques that look at a whole line. |
 | `techniques` | What would move in the easy and the hard puzzles if a technique stood on another rung of the ladder: a `last-place` that fills several cells, a medium tier that looks through more than one sign, and a `line-count` that only fills cells. |
 | `what-if` | What the what-ifs end in. |
 | `comfort` | The hard puzzles, which the generator does not ask for comfort, as they are and with that condition, and the share of all boards that leave a single place to look. |
@@ -146,9 +146,9 @@ cargo run --release -p guchopa-analysis -- report --hands 3 --times \
     --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100
 ```
 
-With the defaults the report takes about eleven minutes of processor time, and with these samples
-about forty. The threads share them: on four cores that other work used as well, it was there after
-five and after twelve minutes. The times are taken on one thread and add two or three.
+With the defaults the report takes about a quarter of an hour of processor time, which the threads
+share: on four cores it was there after four minutes, and the times, which are taken on one thread,
+add one. With these samples it was there after 13 minutes, the times included.
 
 ## `guchopa-analysis puzzle`
 
@@ -247,9 +247,10 @@ Step 14 is a `what-if-short`: r3c2=P fails after 2 deductions in 1 round, so r3c
 - An *attempt* is one round of the generator: a full board, and the removal of its clues under the
   difficulty that was asked for as the *cap*. It *reaches* the difficulty when the solver rates
   the puzzle with it. `generate` makes attempts until one does.
-- An *instance* is one place on a board where a technique other than the what-if applies, with all
-  the cells that it fills or, with three hands, in which it rules a hand out: what a player sees as
-  one deduction.
+- An *instance* is one place on a board where a technique applies, with all the cells that it fills
+  or, with three hands, in which it rules a hand out: what a player sees as one deduction. The
+  what-ifs and the `rectangle` are not among them, because the solver asks for one only where
+  nothing else applies.
 - The *width* of a board is the number of cells to which at least one instance does something. A
   board with two or more empty cells leaves a *single place to look* when all of its instances do
   something to the same cells.
