@@ -1784,7 +1784,13 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
 #[test]
 fn the_record_of_the_calibration_is_that_of_this_engine() {
     let version = format!("with version {GENERATOR_VERSION} of the generator");
-    for (generated, (_, report)) in record().generated.iter().zip(GAMES) {
+    let record = record();
+    check_told(
+        &record.shared,
+        "Make the tables of both games again, also when only one has changed, because both parts \
+         name the version.",
+    );
+    for (generated, (_, report)) in record.generated.iter().zip(GAMES) {
         let words = generated.split_whitespace().collect::<Vec<&str>>();
         assert!(words.join(" ").contains(&version), "{version}");
 

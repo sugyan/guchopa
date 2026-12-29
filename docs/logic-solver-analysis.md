@@ -2970,7 +2970,8 @@ After a change to a technique, to a tier, to a limit or to the comfort condition
 2. Puzzles have moved, so raise `GENERATOR_VERSION` and bring the pinned puzzles up to date.
    [CLAUDE.md](../CLAUDE.md) lists the files. A test refuses this document until its tables are
    those of the new version.
-3. Make the tables again, of each game that the change touches, and read the text around them. Its
-   numbers are written by hand. A test refuses a percentage, a mean or a count from 100 on that is
-   in no table of its game, but it does not know which line a sentence speaks of. It looks up some
-   of the smaller counts in their lines, and the rest has to be checked by hand.
+3. Make the tables of both games again, also when only one has changed, because both parts name the
+   version. Then read the text around them. Its numbers are written by hand. A test refuses a
+   percentage, a mean or a count from 100 on that is in no table of its game, but it does not know
+   which line a sentence speaks of. It looks up some of the smaller counts in their lines, and the
+   rest has to be checked by hand.
