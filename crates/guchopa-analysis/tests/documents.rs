@@ -1803,6 +1803,60 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
     }
 }
 
+/// The tables of the decisions name the files in which each one is set, and
+/// often what to look for there. That the decision is made there and not in
+/// another file, a reader of the code has to see; that nothing has moved away
+/// can be checked here.
+#[test]
+fn the_places_that_the_decisions_name_are_there() {
+    let entries = fs::read_dir(root().join("crates")).expect("the directory is there");
+    let crates: Vec<PathBuf> = entries
+        .map(|entry| entry.expect("the entry can be read").path().join("src"))
+        .collect();
+    let code = |cell: &str| -> Vec<String> {
+        let quoted = cell.split('`').skip(1).step_by(2);
+        quoted.map(String::from).collect()
+    };
+    for written in &record().written {
+        let head = "\n| Decision | As it is | Set in | What carries it |\n|---|---|---|---|\n";
+        let table = between(written, head, "\n\n");
+        assert!(table.lines().count() > 10);
+        let mut sources = Vec::new();
+        for line in table.lines() {
+            let cells: Vec<&str> = line.trim_matches(['|', ' ']).split(" | ").collect();
+            let [decision, _, place, _] = cells[..] else {
+                panic!("not four cells: {line}");
+            };
+            let (files, names): (Vec<String>, Vec<String>) = code(place)
+                .into_iter()
+                .partition(|name| name.ends_with(".rs"));
+            // *The same* are the files of the line above.
+            if files.is_empty() {
+                assert!(place.starts_with("the same"), "{line}");
+            } else {
+                sources.clear();
+            }
+            for file in &files {
+                let paths = crates.iter().map(|source| source.join(file));
+                let found = sources.len();
+                sources.extend(paths.filter(|path| path.is_file()).map(|path| text(&path)));
+                assert!(sources.len() > found, "no {file}: {line}");
+            }
+            // A limit is a field of the configuration in the text and a
+            // constant in the code, and `A::b` is a `b` there.
+            for name in names.iter().chain(&code(decision)) {
+                let name = name.rsplit("::").next().expect("a name has a last part");
+                let constant = name.to_uppercase();
+                let mut words = sources.iter().flat_map(|source| {
+                    source.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c)))
+                });
+                let is_there = words.any(|word| word == name || word == constant);
+                assert!(is_there, "no {name}: {line}");
+            }
+        }
+    }
+}
+
 /// The address of a heading on a page, as the web pages of repositories
 /// make it: small letters, a hyphen for every space, and no other sign.
 /// [`anchors`] tells what happens to equal headings.
