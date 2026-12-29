@@ -212,9 +212,9 @@ boards ended at 8x8, and the three-hand game had 400 from the start. A player wa
 a browser. The module there is about two times slower than the native build of these tables, so 400
 milliseconds stand for about one second. That is a wait that a form with a busy button can ask for,
 in one game as in the other. And the larger boards are worth more than the promise of a tenth of a
-second. With the tiers of today, the old limit would keep out the medium and the master puzzles of
-12x12 with many signs, which take 65.98 and 79.60 milliseconds, and the master puzzles of 8x8
-without signs, with 130.73.
+second. With the tiers of today, the old limit would keep out, even with the margin that it had, the
+medium and the master puzzles of 12x12 with many signs, which take 65.98 and 79.60 milliseconds, and
+the master puzzles of 8x8 without signs, with 130.73.
 
 **The sizes that this rule admits, up to 12x12.** With signs, every difficulty passes it at both
 sizes. Without signs the expert puzzles do not: 2.7 % and 3.4 % of the attempts reach them, which is
