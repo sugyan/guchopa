@@ -2938,15 +2938,19 @@ cargo run --release -p guchopa-analysis -- report --hands 3 --times --minimal 30
     --write docs/logic-solver-analysis.md
 ```
 
-The first one takes about half an hour on four cores that other work uses as well, and the second
-one about a quarter of an hour. Their samples are larger than the usual ones, which are small on the
-boards above 8x8. All tables but the times come out the same on every machine. A single part can be
-printed on its own, on the same or on other samples:
+The first one takes about 24 minutes on a machine with four cores, and the second one about 13. They
+have to run one after the other and with nothing else on the machine, because other work makes the
+times too long and nothing else shows it. A second run of `report times` on some of the boards tells
+whether that happened. The samples are larger than the usual ones, which are small on the boards
+above 8x8. All tables but the times come out the same on every machine. A single part can be printed
+on its own, on the same or on other samples:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report yield --times
+cargo run --release -p guchopa-analysis -- report yield --sizes 8 --styles classic --attempts 10000
 cargo run --release -p guchopa-analysis -- report what-if --first-seed 100000
 cargo run --release -p guchopa-analysis -- report limits --sizes 6 --minimal 10000
+cargo run --release -p guchopa-analysis -- report hints --hands 3 --first-seed 10000
 cargo run --release -p guchopa-analysis -- report yield --sizes 14
 cargo run --release -p guchopa-analysis -- report minimal --hands 3 --sizes 12 --minimal 100
 ```
@@ -2957,11 +2961,12 @@ The command `puzzle` prints the same measurements for one puzzle, with every cha
 After a change to a technique, to a tier, to a limit or to the comfort condition:
 
 1. Run the tests, and the slow ones in release mode. They say whether the solver still keeps its
-   definition and whether the capability table still keeps its rule.
+   definition, whether the capability table still keeps its rule, and whether a right entry of the
+   player can now bring up a hint above the rating.
 2. Puzzles have moved, so raise `GENERATOR_VERSION` and bring the pinned puzzles up to date.
    [CLAUDE.md](../CLAUDE.md) lists the files. A test refuses this document until its tables are
    those of the new version.
 3. Make the tables again, of each game that the change touches, and read the text around them. Its
    numbers are written by hand. A test refuses a percentage, a mean or a count from 100 on that is
-   in no table of its game, but it does not know which line a sentence speaks of. The smaller counts
-   it looks up in their lines.
+   in no table of its game, but it does not know which line a sentence speaks of. It looks up some
+   of the smaller counts in their lines, and the rest has to be checked by hand.
