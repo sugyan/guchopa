@@ -961,6 +961,58 @@ fn the_numbers_in_the_readmes_are_in_the_tables_of_the_record() {
     assert!(check_numbers(three_hands, &[three], &others) > 20);
 }
 
+/// The READMEs of the generator, of the module and of the tool have a table of
+/// what is offered, in which a line can be about several sizes and a cell can
+/// say *easy to master* for every difficulty.
+#[test]
+fn the_readmes_list_what_the_generator_offers() {
+    let named = |cell: &str| -> Vec<Difficulty> {
+        if cell == "easy to master" {
+            return Difficulty::ALL.to_vec();
+        }
+        let of_name = |name| Difficulty::ALL.into_iter().find(|tier| tier.name() == name);
+        let tiers = cell.split(", ").map(of_name);
+        tiers
+            .map(|tier| tier.unwrap_or_else(|| panic!("no list of difficulties: {cell}")))
+            .collect()
+    };
+    let offered: Vec<_> = capabilities()
+        .iter()
+        .map(|entry| {
+            let difficulties = entry.difficulties.to_vec();
+            (entry.rules, entry.size, entry.style, difficulties)
+        })
+        .collect();
+
+    for (name, column, games) in [
+        ("guchopa-generator", "Game", ["two hands", "three hands"]),
+        ("guchopa-wasm", "Hands", ["2", "3"]),
+        ("guchopa-cli", "Hands", ["2", "3"]),
+    ] {
+        let readme = text(&root().join("crates").join(name).join("README.md"));
+        let head = format!(
+            "\n| {column} | Size | `mixed` | `sign-heavy` | `classic` |\n|---|---|---|---|---|\n"
+        );
+        let mut listed = Vec::new();
+        for line in between(&readme, &head, "\n\n").lines() {
+            let cells: Vec<&str> = line.trim_matches(['|', ' ']).split(" | ").collect();
+            let [game, sizes, by_style @ ..] = &cells[..] else {
+                panic!("{name}: {line}");
+            };
+            let game = games.iter().position(|known| known == game);
+            let rules = [TWO, THREE][game.unwrap_or_else(|| panic!("{name}: {line}"))];
+            assert_eq!(by_style.len(), Style::ALL.len(), "{name}: {line}");
+            for size in sizes.split(", ") {
+                let size: u8 = size.parse().expect("a size is a number");
+                for (style, cell) in Style::ALL.into_iter().zip(by_style) {
+                    listed.push((rules, size, style, named(cell)));
+                }
+            }
+        }
+        assert_eq!(listed, offered, "{name}");
+    }
+}
+
 /// A table of the record: the names of its columns and the cells of its
 /// lines.
 struct Table<'a> {

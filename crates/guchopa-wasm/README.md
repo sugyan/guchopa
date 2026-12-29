@@ -40,9 +40,9 @@ hints and steps those of `guchopa-solver`; both crates list them in their README
 - `seed` is a whole number from 0 to 18446744073709551615 as text, in decimal digits and in the
   one way to write it: without a sign, a space or a leading zero. It is text because a number of
   JavaScript cannot hold every seed.
-- `difficulty` is `easy`, `medium`, `hard`, `expert` or `master`. Without it a two-hand puzzle may
-  have any rating, and a three-hand puzzle any one up to the last difficulty that `info` lists for
-  its size and style.
+- `difficulty` is `easy`, `medium`, `hard`, `expert` or `master`. Without it the puzzle keeps the
+  rating that it happens to get. A three-hand puzzle is then made under the last difficulty that
+  `info` lists for its size and style, so its rating is that one at most.
 - `style` is `mixed`, `sign-heavy` or `classic`; without it the style is `mixed`.
 
 The answer:
@@ -68,7 +68,7 @@ The answer:
   "seed": "0",
   "style": "mixed",
   "stats": { "givens": 3, "signs": 2, "attempts": 1 },
-  "generatorVersion": 3
+  "generatorVersion": 4
 }
 ```
 
@@ -91,19 +91,25 @@ any number of entries. The answer is one of
   puts a hand into a cell (`place`) or, in the three-hand game, says that a cell does not hold one
   (`eliminate`);
 - `{ "kind": "solved" }`;
-- `{ "kind": "stuck" }`: no technique applies, and no what-if of any length. This is the
-  answer for puzzles that the solver does not rate. No board of a puzzle that `generate` made
-  is known to have it, but nothing rules one out, so a caller needs an answer for it, such
-  as revealing a cell.
+- `{ "kind": "stuck" }`: no technique applies, and no what-if of any length. This is an answer for
+  puzzles that the solver does not rate, but one board of a puzzle that `generate` made has it as
+  well: a game on a master puzzle with three hands came to it after a few right entries of the
+  player. No such board is known with two hands, and nothing rules one out. So a caller needs an
+  answer for it, such as revealing a cell.
 
-The length of a chain is the number of its deductions: the runs of moves with the same round
-and the same reason, which stand together in the chain. A step of `what-if-long` usually has a
-chain of 5 to 12 deductions, which is as far as the solver goes when it rates a puzzle. Where
-every what-if of a board is longer, which right entries of a player can bring about on a
-puzzle rated master, the hint is the shortest of them all the same, with a chain of 13
-deductions or more. With three hands, a cell that is left without a hand and a line that is left
-without a place for one count as one deduction more, and entries of a player can, very rarely,
-bring about a `what-if-long` on a puzzle rated expert.
+The length of a chain is the number of its deductions: the runs of moves with the same round and the
+same reason, which stand together in the chain. With three hands, a cell that is left without a hand
+and a line that is left without a place for one count as one deduction more. A step of
+`what-if-long` usually has a chain of 5 to 12 deductions, which is as far as the solver goes when it
+rates a puzzle. Where every what-if of a board is longer, the hint is the shortest of them all the
+same, with a chain of 13 deductions or more.
+
+A player who only follows the hints gets none that is harder than the `difficulty` of the puzzle.
+After right entries of the player that the solver would have made later, no hint of a higher tier
+than the rating is known on a puzzle that is rated easy, medium, hard or expert, in either game.
+That is measured and not proven. A master puzzle of `generate` needs short what-ifs alone, at most
+three of them, but after such entries a hint on it can be a `what-if-long` all the same, in a few
+games of a thousand.
 
 The notes of a board are checked like its cells. In the two-hand game they have no part in the hint.
 In the three-hand game `notes[row][col]` lists the hands that the player still holds possible in the
@@ -119,12 +125,17 @@ So a page writes down what an accepted hint rules out: the note of the cell lose
 note that was empty, or would become empty, becomes the two other hands. In a game that is played
 by hints alone the hints are then the steps by which the puzzle is rated, one by one.
 
+What a hint with a chain of 13 deductions or more rules out is on no way of the solver. A later hint
+takes it as known only if the solver comes to the same step again; otherwise the hint can be a
+what-if where the notes would allow a simpler step. This has been seen only on puzzles that the
+solver does not rate.
+
 ### `info`
 
 ```json
 {
   "engineVersion": "0.1.0",
-  "generatorVersion": 3,
+  "generatorVersion": 4,
   "techniques": [{ "technique": "pair", "difficulty": "easy" }],
   "games": [
     {
@@ -145,28 +156,26 @@ game, its size and its style are listed and its difficulty, if it has one, is am
 
 | Hands | Size | `mixed` | `sign-heavy` | `classic` |
 |---|---|---|---|---|
-| 2 | 4 | easy, medium, expert | easy, medium, expert | easy |
+| 2 | 4 | easy, medium, expert | easy, medium, expert, master | easy |
 | 2 | 6 | easy to master | easy to master | easy, medium |
-| 2 | 8 | easy to master | easy to master | easy, medium, expert |
-| 2 | 10, 12 | easy to master | easy to master | easy to master |
-| 3 | 6 | easy to expert | easy to expert | easy |
-| 3 | 9 | easy to expert | easy to expert | easy, hard, expert |
+| 2 | 8 | easy to master | easy to master | easy, medium, master |
+| 2 | 10, 12 | easy to master | easy to master | easy, medium, hard, master |
+| 3 | 6 | easy, medium, hard, master | easy, medium, hard, master | easy |
+| 3 | 9 | easy to master | easy to master | easy, hard, master |
 
 `techniques` is the whole ladder of a game, the cheapest technique first. That of the two-hand
-game, with fourteen techniques, stands at the top. That of the three-hand game, with twelve, stands
-in the entry of the game, and the entry of the two-hand game has none. Ratings and hints go by the
-ladder, so that of the three-hand game ends with a `master` technique although no style lists
-`master`.
+game, with fifteen techniques, stands at the top. That of the three-hand game, with thirteen, stands
+in the entry of the game, and the entry of the two-hand game has none.
 
-`difficulties` lists what a request can ask for, which is what the generator reaches often
-enough. It does not list every rating that an answer can have: a puzzle that is made without a
-difficulty keeps the rating that it happens to get, and now and then that is one that the list
-of its size and style lacks. With two hands, about 3 in a hundred classic puzzles of size 8 are
-rated hard or master, and about 1 in seventy of size 6 is rated above medium; about 1 in a
-hundred sign-heavy puzzles of size 4 and about 1 in 600 mixed puzzles of that size are master
-puzzles. The other lists of that game have every rating that their puzzles get. With three
-hands no such puzzle is harder than the last difficulty of its list. Do not look the
-`difficulty` of an answer up in the list of `info`.
+`difficulties` lists what a request can ask for, which is what the generator reaches often enough.
+It does not list every rating that an answer can have: a puzzle that is made without a difficulty
+keeps the rating that it happens to get, and now and then that is one that the list of its size and
+style lacks. With two hands, about 3 in a hundred mixed puzzles of size 4 are master puzzles and 3
+or 4 in a hundred classic puzzles of size 8 are rated hard or expert. Of the classic puzzles of size
+6, 1 or 2 in a hundred are rated above medium, and of those of size 10 and 12, about 1 in a hundred
+is an expert puzzle. With three hands, about 3 in a hundred classic puzzles of size 9 and fewer than
+1 in a hundred puzzles of size 6 with signs are expert puzzles; none is harder than the last
+difficulty of its list. Do not look the `difficulty` of an answer up in the list of `info`.
 
 ### `solve`
 
@@ -227,55 +236,50 @@ anew.
 ## Time
 
 The module runs the same code as the native engine, about two times slower. The numbers of this
-section were measured with Node.js over 400 seeds per request, those of the two-hand game on a
-desktop machine. The two-hand puzzles of size 10 and 12 and the expert puzzles of size 8
-without signs were measured on another machine, over 100 seeds per request. The numbers are
-what these seeds took and no bounds: a call makes attempts until one has the difficulty that
-was asked for, the seed decides how many, and the time grows with their number. `generate`
+section were measured with Node.js on one machine, over the seeds from 0 on: 400 for every request
+of the three-hand game and of the two-hand game up to size 8, and 100 at the sizes 10 and 12. The
+numbers are what these seeds took and no bounds: a call makes attempts until one has the difficulty
+that was asked for, the seed decides how many, and the time grows with their number. `generate`
 gives up after 300 attempts and no sooner.
 
-With two hands on boards of size 4 and 6, `generate` takes less than 10 milliseconds on average for
-every request, and no call of these seeds took 20, except for a hard and a master puzzle in the
-mixed style at size 6. These need 7 and 8.5 attempts on average, one master puzzle in twenty
-took more than 20 milliseconds, and the slowest calls took 53 and 48 milliseconds, with 74
-and 53 attempts. Over 10,000 seeds the number of their attempts falls off as it does for
-independent attempts: one call in 450 and one in 135 makes more than 40 attempts, and the
-most were 74 and 106, which took 53 and about 85 milliseconds.
+With two hands on boards of size 4 and 6, `generate` takes 8 milliseconds or less on average for
+every request. The slowest are a hard, an expert and a master puzzle in the mixed style at size 6,
+which need five to seven attempts on average, and a master puzzle with many signs. The slowest call
+of these seeds took 45 milliseconds, with 43 attempts, and for no request did more than six calls in
+a hundred take longer than 20.
 
-At size 8 an attempt takes 12 to 27 milliseconds on average, and `generate` 12 to 50 for every
-request but one: an expert puzzle without signs takes thirteen attempts and 0.17 seconds on
-average, and the slowest of these seeds took 43 attempts and 0.56 seconds. An easy or a medium
-puzzle of that size takes 21 or less on average. With signs it is nearly always the first
-attempt, and the slowest call of these seeds took 71 milliseconds. Without signs a medium
-puzzle needs an attempt and a half on average, and one of these seeds needed seven attempts and
-0.13 seconds; no other easy or medium call took 0.1 seconds. The slowest of the other requests
-are a master and a hard puzzle in the mixed style at size 8, which take three attempts on
-average: 49 and 41 milliseconds on average, more than 0.1 seconds for one seed in ten and for
-one in fourteen, and 0.28 and 0.35 seconds for the slowest of these seeds, with 14 and 20
-attempts.
+At size 8 an attempt takes 17 to 28 milliseconds on average, and `generate` 17 to 68 for every
+request but one: a master puzzle without signs takes fourteen attempts and 0.24 seconds on average,
+and the slowest of these seeds took 88 attempts and 1.5 seconds. An easy or a medium puzzle of that
+size takes 30 or less on average, and its slowest seed took 0.16 seconds. The slowest of the other
+requests are an expert and a hard puzzle in the mixed style, which take three or four attempts on
+average: 67 and 58 milliseconds on average, more than 0.1 seconds for one seed in five and for one
+in seven, and 0.36 and 0.48 seconds for the slowest of these seeds, with 17 and 20 attempts.
 
-At size 10 `generate` takes 10 to 112 milliseconds on average, and at size 12 between 27 and 229.
+At size 10 `generate` takes 13 to 78 milliseconds on average, and at size 12 between 31 and 143.
 An easy or a medium puzzle is nearly always the first attempt there and takes much the same time
-for every seed: 38 milliseconds or less on average at size 10, 99 or less at size 12, and never
-more than 0.12 seconds. The slowest requests are a master puzzle with many signs and one without
-a difficulty in that style, with 0.1 seconds on average at size 10 and 0.23 at size 12. The
-slowest of these seeds took 0.73 and 0.58 seconds, with one attempt each. A master puzzle of
-size 10 without signs needs between ten and eleven attempts and 0.11 seconds on average, and up
-to 61 attempts and 0.61 seconds.
+for every seed: 47 milliseconds or less on average at size 10, 120 or less at size 12, and 0.13
+seconds for the slowest seed. The slowest requests of size 12 are a master puzzle with many signs
+and one without a difficulty in that style, with 0.14 and 0.13 seconds on average and 0.44 for the
+slowest seed. The slowest of size 10 is a master puzzle without signs, which needs six attempts on
+average and up to 31 attempts and 0.37 seconds. The slowest call of both sizes was one for an expert
+puzzle of size 12 in the mixed style, with 17 attempts and 0.72 seconds.
 
 A device that is a few times slower than a desktop machine takes a second or more for the slow
 seeds of the sizes from 8 on, and a call cannot be cancelled, so a caller should show that it is
 working. The README of `guchopa-generator` tells where the time goes.
 
-With three hands, `generate` takes less than 10 milliseconds on average for every request at size 6,
-and the slowest call took 35. At size 9 the slowest requests are an expert puzzle with many signs
-and one without a difficulty in that style, with 38 and 35 milliseconds on average and 0.12 seconds
-for the slowest seed. An expert puzzle without signs takes 20 milliseconds on average, because it
-needs between seven and eight attempts; one of these seeds needed 56 attempts and 0.12 seconds.
-Every other request of that size takes less than 18 milliseconds on average. The first puzzle of
-size 9 that a module makes takes about a tenth of a second more, for a table that it then keeps.
+With three hands, `generate` takes less than 12 milliseconds on average for every request at size 6,
+and the slowest call took 46. At size 9 the slowest requests are a master puzzle with many signs and
+one without a difficulty in that style, with 49 and 45 milliseconds on average and 0.18 seconds for
+the slowest seed. An expert puzzle in the mixed style takes 41 milliseconds on average, because it
+needs between four and five attempts; one of these seeds needed 33 attempts and 0.29 seconds. A
+master puzzle without signs needs nine attempts on average, but takes 32 milliseconds, and up to
+0.17 seconds. Every other request of that size takes 33 milliseconds or less on average. The first
+puzzle of size 9 that a module makes takes about a tenth of a second more, for a table that it then
+keeps.
 
-`solve` takes well below a millisecond for a puzzle of `generate`, at every size.
+`solve` takes a fifth of a millisecond or less on average for a puzzle of `generate`, at every size.
 
 ## Layout
 
@@ -313,13 +317,14 @@ assert_eq!(generate(&request).unwrap_err().code, ErrorCode::Unsupported);
 
 `tests/fixtures/contract.json` holds named calls with their answers: `info` and, for each of the two
 games, puzzles of every size, style and difficulty, a hint of every kind with a step of every
-technique and of every kind of reason that they have, chains with a move of each technique that a
-what-if follows, the solution of a puzzle of every size and of one that the techniques do not
-solve, and an error of every code that a caller can provoke. For the three-hand game that includes
-every reason why a cell cannot hold a hand, every way in which a what-if ends, steps that fill
-cells, rule hands out and do both, boards whose notes a hint cites, and one with a step that the
-notes show already. The names of the calls of that game have `three-hands` in them.
-`tests/contract.rs` makes the calls natively and compares the answers with the file.
+technique and of every kind of reason that they have, counts of groups and rectangles with every
+kind of group and of side, chains with a move of each technique that a what-if follows, the solution
+of a puzzle of every size and of one that the techniques do not solve, and an error of every code
+that a caller can provoke. For the three-hand game that includes every reason why a cell cannot hold
+a hand, every way in which a what-if ends, steps that fill cells, rule hands out and do both, boards
+whose notes a hint cites, and one with a step that the notes show already. The names of the calls of
+that game have `three-hands` in them. `tests/contract.rs` makes the calls natively and compares the
+answers with the file.
 
 After a change that is meant to move an answer, write the file anew and review the difference:
 
