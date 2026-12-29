@@ -157,20 +157,22 @@ fn beside_a_line(requests: &[&Generated], hands: Hands) -> String {
         Hands::Two => (
             "A line decides",
             format!(
-                "A line with more than {} completions has no step of its own, also where all of \
-                 them agree on a cell. This table counts the what-if steps on such boards: a \
-                 single line decides a cell there, but its completions are too many to list.",
+                "A what-if comes only where no other technique has a step. A single line can \
+                 decide a cell even there: all of its completions agree on it, but they are more \
+                 than the {} that a step lists. This table counts the what-if steps on such \
+                 boards.",
                 limits.max_completions
             ),
         ),
         Hands::Three => (
             "A line tells more",
             format!(
-                "A line with more than {} completions and more than {} ways to put a hand into it \
-                 has no step of its own, also where all of them agree that a cell does not hold a \
-                 hand. This table counts the what-if steps on such boards: a single line tells \
-                 more there, but in too many ways to list. Of a line with more than {} completions \
-                 only the ways to put a hand into it are looked at.",
+                "A what-if comes only where no other technique has a step. A single line can tell \
+                 more even there: all of its completions, or all the ways to put a hand into it, \
+                 agree that a cell does not hold a hand, but they are more than a step lists, \
+                 which is {} completions or {} ways to put a hand into the line. This table counts \
+                 the what-if steps on such boards. Of a line with more than {} completions only \
+                 the ways to put a hand into it are looked at.",
                 limits.max_long_completions,
                 limits.max_fits,
                 u8::MAX
