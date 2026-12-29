@@ -225,10 +225,13 @@ caller comes in as a callback, so the crate needs no random number generator.
   `soundness.rs` checks every instance of every technique of `IN_LINE` against all completions
   of the line from the line table; a new technique joins the check by joining `IN_LINE`.
   `completeness.rs` checks the other direction, that the twelve techniques together find every
-  cell that a line forces, and pins how many of these cells only `line-enumeration` finds. Its last
-  test makes every right entry in every line with a `group-count` and asks that the techniques of a
-  line still find each cell that the count fills. That is why the count takes any groups that share
-  no cell: with fewer of them, such an entry could leave a cell to a harder tier than the rating.
+  cell that a line forces when a `line-enumeration` may list any number of completions, and pins
+  how many of these cells only `line-enumeration` finds. Its last test keeps to the limit of the
+  solver. It takes every line of eight cells without signs, and sampled lines of ten and of twelve
+  cells with signs or without. Where one has a `group-count`, the test makes every entry that the
+  line allows, one at a time, and asks that the techniques of a line still find each cell that the
+  count fills. That is why the count takes any groups that share no cell: with fewer of them, such
+  an entry could leave a cell to a harder tier than the rating.
 - `logic/rectangle.rs`: the technique `rectangle`, the only one of the two-hand game that looks at
   more than one line without supposing a hand. The module documentation is the definition: the four
   kinds of a link between two cells of a line and the order in which they are tried, the rectangles,
