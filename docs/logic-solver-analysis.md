@@ -189,9 +189,10 @@ and 3.84 at 12x12, and 1.62 at 6x6.
 **The bound on the number costs hardly an attempt, the one on the length costs more.** At 12x12 with
 mixed clues 78.3 % of the attempts give a master puzzle with at most three short what-ifs, and
 79.0 % do when there may be any number. At 6x6 it is 13.1 % and 13.3 %. Long what-ifs would add much
-more: at 6x6 with many signs, 50.1 % of the attempts would reach the difficulty instead of 24.6 %
-when neither the number nor the length is bound, and at 8x8 82.3 % instead of 56.7 %. There are
-enough attempts without them.
+more. The lines *any number* of the table are about short what-ifs alone and the lines *any number
+of any length* about both kinds. At 6x6 with many signs, 24.6 % of the attempts reach the difficulty
+in the first case and 50.1 % in the second, and at 8x8 56.7 % and 82.3 %. With the bounds of today
+it is 24.5 % and 56.7 %, so there are enough attempts without the long ones.
 
 **That it is three is a judgement.** A limit of two would pass the 5 % of the capability table on
 every line that is offered, although closely at 8x8 without signs, with 5.3 % of 300 attempts. A

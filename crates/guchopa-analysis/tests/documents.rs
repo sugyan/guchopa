@@ -1472,6 +1472,19 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     let sentence =
         format!("At 6x6 with mixed clues the average is {mean} and the most in the sample {most}.");
     check_told(text, &sentence);
+
+    // The attempts that long what-ifs would add, next to those of today.
+    let [[short_6, both_6, today_6], [short_8, both_8, today_8]] = ["6x6", "8x8"].map(|size| {
+        ["any number", "any number of any length", "at most 3"]
+            .map(|number| limits.cell("Reached", &[size, "sign-heavy", number]))
+    });
+    let sentence = format!(
+        "At 6x6 with many signs, {short_6} of the attempts reach the difficulty in the first case \
+         and {both_6} in the second, and at 8x8 {short_8} and {both_8}. With the bounds of today \
+         it is {today_6} and {today_8},"
+    );
+    check_told(text, &sentence);
+
     let puzzles = Table::find(tables, &["Mean", "Most", "None"]);
     assert_eq!(puzzles.cell("Most", &["4x4", "sign-heavy", "master"]), "1");
     check_told(text, "A master puzzle of 4x4 never had more than one.");
