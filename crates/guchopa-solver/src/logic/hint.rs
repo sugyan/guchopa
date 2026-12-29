@@ -39,8 +39,8 @@ pub enum Hint {
     /// solver does not rate. A puzzle with a rating can have such a board
     /// as well, once the player has filled cells that the solver would
     /// have come to later: a what-if is not sure to stay within reach
-    /// when more cells are known. No such board of a generated puzzle is
-    /// known, but nothing rules one out.
+    /// when more cells are known. One such board of a generated puzzle is
+    /// known, in the three-hand game.
     Stuck,
 }
 
