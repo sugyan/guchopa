@@ -1547,6 +1547,90 @@ fn the_numbers_in_the_readmes_are_in_the_tables_of_the_record() {
     assert!(check_numbers(three_hands, &[three], &others) > 20);
 }
 
+/// The README of the generator says of both games that the share alone decides
+/// what is listed, and which times of the three-hand game show it.
+#[test]
+fn the_times_decide_no_list_of_the_readme() {
+    let record = record();
+    let [two, three] = record
+        .generated
+        .each_ref()
+        .map(|tables| Table::find(tables, &["Per puzzle", "The rule", "Listed"]));
+
+    // What is listed takes less time than the rule looks at twice, and what is
+    // not listed is too rare, whatever its time. A difficulty that no attempt
+    // reaches has none.
+    let time = |cell: &str| cell.parse().unwrap_or(f64::INFINITY);
+    for table in [&two, &three] {
+        for (index, listed) in table.column("Listed", &[]).into_iter().enumerate() {
+            let cell = |name| table.column(name, &[])[index];
+            let (time, share) = (time(cell("Per puzzle")), percentage(cell("Reached")));
+            let line = &table.lines[index];
+            match listed {
+                "yes" => assert!(share >= 5.0 && time < 320.0, "{line:?}"),
+                _ => assert!(share < 5.0, "{line:?}"),
+            }
+        }
+    }
+
+    let readme = text(&root().join("crates/guchopa-generator/README.md"));
+    let of_two_hands = between(&readme, "\n### The lists of two hands\n", "\n### ");
+    check_told(
+        of_two_hands,
+        "The share alone decides all of these lists: a difficulty that takes too long for the rule \
+         is reached too rarely for it as well.",
+    );
+
+    let of_three_hands = between(&readme, "\n### The lists of three hands\n", "\n## ");
+    let slowest = three.cell("Per puzzle", &["9x9", "mixed", "expert"]);
+    let too_long = three.cell("Per puzzle", &["6x6", "mixed", "expert"]);
+    let sentence = format!(
+        "The shares alone decide what is listed. No difficulty on the lists comes near the limit \
+         on the time: the slowest, an expert puzzle of size 9 in the mixed style, takes {slowest} \
+         milliseconds on average. Only an expert puzzle of size 6 in that style would take too \
+         long, with {too_long} milliseconds, and it is too rare for the rule as well."
+    );
+    check_told(of_three_hands, &sentence);
+    let listed = three.column("Per puzzle", &["yes"]).into_iter().map(time);
+    assert_eq!(listed.fold(0.0, f64::max), time(slowest));
+    assert!(10.0 * time(slowest) < 400.0);
+    let all = three.column("Per puzzle", &[]).into_iter().map(time);
+    let is_long = |time: &f64| time.is_finite() && *time > 320.0;
+    assert_eq!(all.filter(is_long).collect::<Vec<_>>(), [time(too_long)]);
+    assert!(time(too_long) > 480.0);
+}
+
+/// The README of this crate says how many attempts the rule of the capability
+/// table asks for where a share is close to its limit, and names the one line
+/// that has fewer.
+#[test]
+fn the_readme_names_the_line_that_rests_on_few_attempts() {
+    let record = record();
+    let mut few = Vec::new();
+    for tables in &record.generated {
+        let yields = Table::find(tables, &["Reached", "5 % or more"]);
+        for (index, share) in yields.column("Reached", &[]).into_iter().enumerate() {
+            let line = yields.lines[index][..3].to_vec();
+            let attempts = attempts_of(&yields, &line);
+            if (4.0..=6.0).contains(&percentage(share)) && attempts < 3_000 {
+                few.push((line, share, attempts));
+            }
+        }
+    }
+    let [(line, share, 1_000)] = &few[..] else {
+        panic!("not the one line: {few:?}");
+    };
+    assert_eq!(line[..], ["8x8", "classic", "master"]);
+
+    let readme = text(&root().join("crates/guchopa-analysis/README.md"));
+    let sentence = format!(
+        "from 4 to 6 %, the rule asks for 3,000 attempts or more. One line of the table rests on \
+         fewer so far: the master puzzles of 8x8 without signs are listed with {share} of 1,000 \
+         attempts."
+    );
+    check_told(&readme, &sentence);
+}
+
 /// The READMEs of the generator, of the module and of the tool have a table of
 /// what is offered, in which a line can be about several sizes and a cell can
 /// say *easy to master* for every difficulty.
@@ -1597,6 +1681,113 @@ fn the_readmes_list_what_the_generator_offers() {
         }
         assert_eq!(listed, offered, "{name}");
     }
+}
+
+/// The numbers up to fifteen as the documents write them out.
+const WORDS: [&str; 16] = [
+    "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+    "twelve", "thirteen", "fourteen", "fifteen",
+];
+
+/// How many techniques a game has, and how many of them look at one line or
+/// are followed by a what-if, is told in words in many places, which a new
+/// technique makes untrue.
+#[test]
+fn the_numbers_of_techniques_are_those_of_the_ladders() {
+    let (two, three) = (&Technique::LADDER[..], &Technique::THREE_HAND_LADDER[..]);
+    let before = |ladder: &[Technique], next: Technique| {
+        let number = ladder.iter().position(|&technique| technique == next);
+        WORDS[number.expect("a technique of the game")]
+    };
+    let followed = |ladder: &[Technique]| {
+        let followed = ladder.iter().filter(|technique| technique.is_followed());
+        WORDS[followed.count()]
+    };
+    let [all_two, all_three] = [two, three].map(|ladder| WORDS[ladder.len()]);
+    let of_a_line = before(two, Technique::Rectangle);
+    let of_the_board = before(three, Technique::WhatIfShort);
+    let [followed_two, followed_three] = [two, three].map(followed);
+
+    let told = [
+        (
+            "README.md",
+            format!("{all_two} with two hands and {all_three} with three, each with a board"),
+        ),
+        (
+            "crates/guchopa-wasm/README.md",
+            format!(
+                "That of the two-hand game, with {all_two} techniques, stands at the top. That of \
+                 the three-hand game, with {all_three}, stands in the entry of the game,"
+            ),
+        ),
+        (
+            "crates/guchopa-solver/README.md",
+            format!("has an instance of one of the {of_the_board} techniques:"),
+        ),
+        (
+            "docs/techniques.md",
+            format!("(#two-hands-how-to-read-this-part), with {all_two} techniques;"),
+        ),
+        (
+            "docs/techniques.md",
+            format!("(#three-hands-how-to-read-this-part), with {all_three}."),
+        ),
+        (
+            "docs/logic-solver-analysis.md",
+            format!("| {all_two} techniques, see [The ladder](#the-ladder) |"),
+        ),
+        (
+            "docs/logic-solver-analysis.md",
+            format!("| {all_three} techniques, see [The ladder](#the-ladder-1) |"),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "`IN_LINE`, the {of_a_line} techniques that look at one line, in the order of the \
+                 ladder, and `IN_CHAIN`, the first {followed_two} of them,"
+            ),
+        ),
+        (
+            "CLAUDE.md",
+            format!("that the {of_a_line} techniques together find every cell"),
+        ),
+        (
+            "CLAUDE.md",
+            format!("A change to one of the first {followed_three} techniques,"),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "The solver applies all {all_two} techniques of the two-hand game and all \
+                 {all_three} of the three-hand game."
+            ),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "It explains the {all_two} techniques of the two-hand game and then the \
+                 {all_three} of the three-hand game,"
+            ),
+        ),
+    ];
+    for (name, sentence) in told {
+        check_told(&text(&root().join(name)), &sentence);
+    }
+
+    // The sections on the harder techniques say how many come before them.
+    let page = document("techniques.md");
+    let mut sections = 0;
+    for section in page.split("\n### ").skip(1) {
+        let Some((above, _)) = section.split_once(" techniques above") else {
+            continue;
+        };
+        let (number, _) = section.split_once(". ").expect("a number is there");
+        let number: usize = number.parse().expect("the heading starts with it");
+        let count = format!(" {}", WORDS[number - 1]);
+        assert!(above.ends_with(&count), "{number}: not{count}");
+        sections += 1;
+    }
+    assert!(sections >= 4, "{sections} sections");
 }
 
 /// A table of the record: the names of its columns and the cells of its

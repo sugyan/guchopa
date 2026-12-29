@@ -162,11 +162,14 @@ at size 9 for every cap:
 | 9 | `sign-heavy` | 100.0 % | 100.0 % | 99.9 % | 44.8 % | 93.1 % |
 | 9 | `classic` | 100.0 % | 0.0 % | 74.7 % | 3.9 % | 11.5 % |
 
-No time comes near its limit, so the shares alone decide this table. Without a sign no attempt is
-medium, because every technique of that tier looks through a sign. At size 6 none of these classic
-attempts was harder than easy; such puzzles exist, but they are very rare. The table has no expert
-puzzle at that size, although it has master ones: hardly any puzzle of the small board needs a
-`long-line-fit`, a line with four to six ways left, and no what-if.
+The shares alone decide what is listed. No difficulty on the lists comes near the limit on the time:
+the slowest, an expert puzzle of size 9 in the mixed style, takes 33.91 milliseconds on average. Only
+an expert puzzle of size 6 in that style would take too long, with 581.51 milliseconds, and it is too
+rare for the rule as well. Without a sign no attempt is medium, because every technique of that tier
+looks through a sign. At size 6 none of these classic attempts was harder than easy; such puzzles
+exist, but they are very rare. The table has no expert puzzle at that size, although it has master
+ones: hardly any puzzle of the small board needs a `long-line-fit`, a line with four to six ways
+left, and no what-if.
 
 A three-hand puzzle that is made without a difficulty is never harder than the last difficulty of
 its list. It can have a rating in between that the list lacks, as an expert puzzle of size 6 has.
