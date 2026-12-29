@@ -1,8 +1,6 @@
 //! What the hints of the three-hand game are worth when they read the notes
 //! and when they do not, and what they do after moves of the player.
 
-use guchopa_solver::logic::Technique;
-
 use super::{first_seed, request_cells, shown};
 use crate::games::ENTRIES;
 use crate::markdown::{Align, Table, mean, percent, wrapped};
@@ -57,12 +55,11 @@ pub fn part(samples: &Samples<'_>) -> String {
          line, in which the player writes down what a hint rules out. *Hints* is the average \
          number of hints in a game of the solver. *As rated* is the share of the games whose \
          hints are the steps of the rating one by one, and *Above* the number of games with a \
-         hint that is harder than the puzzle: one of a higher tier than the rating, or a `{}`, \
-         which no puzzle of the generator needs. The columns under *Notes* are about the hints of \
-         the solver. Those under *Cells* are about hints that start from the filled cells alone \
-         and only leave out a step that the notes show already. {}",
+         hint that is harder than the puzzle: one of a higher tier than the rating. On a \
+         master puzzle no hint can be that, however long its what-if is. The columns under *Notes* \
+         are about the hints of the solver. Those under *Cells* are about hints that start from \
+         the filled cells alone and only leave out a step that the notes show already. {}",
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
-        Technique::WhatIfLong,
         first_seed(scope),
     ));
     // The player only plays puzzles that are there.

@@ -299,6 +299,13 @@ fn the_quick_report_on_three_hands_has_every_table() {
     assert!(on_the_path.iter().all(|share| share == "100.0 %"));
     let above = column(&hints.tables[0], "Notes: above", every);
     assert!(above.iter().all(|games| games == "0"), "{above:?}");
+    // On a master puzzle no hint can be above the rating.
+    let is_master = |row: &[String]| row[2] == "master";
+    for (table, name) in hints.tables.iter().zip(["Cells: above", "Above"]) {
+        let above = column(table, name, is_master);
+        assert!(!above.is_empty(), "{name}");
+        assert!(above.iter().all(|games| games == "0"), "{name}: {above:?}");
+    }
 
     // The rule is asked about every difficulty of the sizes that are offered.
     let verdicts = column(&times.tables[0], "The rule", every);

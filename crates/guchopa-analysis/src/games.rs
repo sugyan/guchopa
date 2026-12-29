@@ -11,7 +11,7 @@
 
 use guchopa_core::{Board, Cell, Hand, Puzzle, Solution};
 use guchopa_generator::{Draw, GameRng};
-use guchopa_solver::logic::{Action, LogicConfig, LogicSolver, Marks, Step, Technique};
+use guchopa_solver::logic::{Action, LogicSolver, Marks, Step};
 
 use crate::profile::Position;
 
@@ -40,7 +40,7 @@ pub struct Followed {
     /// The games whose hints are the steps of the rating one by one.
     pub on_the_path: u64,
     /// The games with a hint that is harder than the puzzle: of a higher tier
-    /// than the rating, or a long what-if where the solver needs none.
+    /// than the rating.
     pub above: u64,
     /// The games that ended on a board without a hint.
     pub stuck: u64,
@@ -96,37 +96,29 @@ struct Way<'a> {
     puzzle: &'a Puzzle,
     steps: Vec<Step>,
     solution: Solution,
-    /// The solver of a hint, which shows a what-if of any length where there
-    /// is no shorter one.
+    /// The solver of the rating, which is that of a hint as well.
     solver: LogicSolver,
 }
 
 impl Way<'_> {
     fn through(puzzle: &Puzzle) -> Way<'_> {
-        let result = LogicSolver::default()
+        let solver = LogicSolver::default();
+        let result = solver
             .solve_with_difficulty(puzzle)
             .expect("the solver knows both games");
         Way {
             puzzle,
             steps: result.steps,
             solution: result.solution.expect("the solver rates the puzzle"),
-            solver: LogicSolver::new(LogicConfig {
-                long_chain: None,
-                ..LogicConfig::default()
-            }),
+            solver,
         }
     }
 
     /// Plays the puzzle to the end. Before every hint, `entry` may name an
     /// empty cell that the player fills instead.
     fn play(&self, start: Start, mut entry: impl FnMut(&Board) -> Option<Cell>) -> Followed {
-        // The two kinds of a what-if are of one tier, and only the long one is
-        // more than the generator lets a puzzle ask for.
-        let hardness = |step: &Step| {
-            let technique = step.technique;
-            (technique.difficulty(), technique == Technique::WhatIfLong)
-        };
-        let hardest = self.steps.iter().map(hardness).max();
+        let tier = |step: &Step| step.technique.difficulty();
+        let rating = self.steps.iter().map(tier).max();
         let mut board = Board::new(self.puzzle.givens().clone());
         let mut hints = Vec::new();
         let mut is_above = false;
@@ -141,7 +133,7 @@ impl Way<'_> {
                 break;
             };
             accept(&mut board, &step);
-            is_above |= Some(hardness(&step)) > hardest;
+            is_above |= Some(tier(&step)) > rating;
             hints.push(step);
         }
         Followed {
@@ -218,7 +210,7 @@ fn accept(board: &mut Board, step: &Step) {
 #[cfg(test)]
 mod tests {
     use guchopa_generator::{GeneratorParams, Style};
-    use guchopa_solver::logic::{Difficulty, Hint};
+    use guchopa_solver::logic::{Difficulty, Hint, Technique};
 
     use super::*;
     use crate::making::{THREE, generated};
@@ -273,6 +265,29 @@ mod tests {
         // Without the notes most games go another way.
         assert_eq!((cells.games, cells.stuck), (12, 0));
         assert!(cells.on_the_path < 6, "{cells:?}");
+    }
+
+    #[test]
+    fn a_hint_is_above_the_rating_by_its_tier_alone() {
+        // The solver gets by with short what-ifs here, and without the notes
+        // a hint is a long one, which is no higher tier.
+        let master = puzzle(99, Difficulty::Master);
+        let mut way = Way::through(&master);
+        let is_long = |step: &Step| step.technique == Technique::WhatIfLong;
+        assert!(!way.steps.iter().any(is_long));
+        let mut board = Board::new(master.givens().clone());
+        let mut long = 0;
+        while let Some(step) = way.hint(&board, Start::Cells) {
+            long += u32::from(is_long(&step));
+            accept(&mut board, &step);
+        }
+        assert!(board.cells().is_full() && long > 0);
+        assert_eq!(way.play(Start::Cells, |_| None).above, 0);
+
+        // As if the puzzle were rated hard, the same hints are above.
+        way.steps
+            .retain(|step| step.technique.difficulty() < Difficulty::Master);
+        assert_eq!(way.play(Start::Cells, |_| None).above, 1);
     }
 
     #[test]
