@@ -288,12 +288,13 @@ This is counting `x` pairs with more kinds of groups. A *group* is a set of empt
 at least one paper. There are three kinds:
 
 - two empty cells joined by an `x`: one of them is a paper;
-- two empty cells next to a rock: if both were rocks, there would be three in a row;
+- two empty cells that would make three rocks in a row together with a rock: the rock stands before
+  them, behind them or between them;
 - three empty cells in a row: they cannot all be rocks.
 
-Find groups that share no cell. When the papers on the board and the groups together make as many
-papers as the row may hold, every group holds exactly one, and no paper is left for the other
-empty cells. They are rocks.
+Find groups that share no cell. Any such groups will do. When the papers on the board and the groups
+together make as many papers as the row may hold, every group holds exactly one, and no paper is
+left for the other empty cells. They are rocks.
 
 ```text
 +-----------------+
@@ -320,6 +321,34 @@ Row 1 may hold four papers and has two, in columns 1 and 7. The rock in column 4
 cells on each side. Columns 2 and 3 are not both rocks, or columns 2 to 4 would be three in a row.
 So there is a paper in them. In the same way there is one in columns 5 and 6. That makes four. The
 cell in column 8 is a rock.
+
+In the next example, the rock of a group stands between its two cells.
+
+```text
++-----------------+
+| .x. . P . R . P |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
+|                 |
+| . . . . . . . . |
++-----------------+
+group-count: r1c3=R
+```
+
+Row 1 may hold four papers and has two, in columns 4 and 8. The `x` pair in columns 1 and 2 holds
+one. The rock in column 6 has an empty cell on each side. Columns 5 and 7 are not both rocks, or
+columns 5 to 7 would be three in a row. So there is a paper in them. That makes four. The cell in
+column 3 is a rock.
 
 You need this one on boards of 8x8 and larger. On smaller boards *last one* finds the same cells.
 
