@@ -1617,10 +1617,10 @@ tiers were set as this record describes them. Not every request gives another pu
 
 - Easy and medium puzzles are the same at every size, in both games. The new techniques and the
   bounds of a master puzzle have no say under these caps.
-- Hard puzzles are the same with three hands, and with two hands at 4x4 and 6x6. With two hands from
-  8x8 on they can differ, because the wider `group-count` lets a clue go that the removal had to
-  keep before. In a comparison of the two versions that was so for well under one request in a
-  hundred at 8x8, and more often at 10x10 and 12x12. No table here shows it.
+- Hard puzzles are the same with three hands, and with two hands at 6x6; a board of 4x4 has none.
+  With two hands from 8x8 on they can differ, because the wider `group-count` lets a clue go that
+  the removal had to keep before. In a comparison of the two versions that was so for well under one
+  request in a hundred at 8x8, and more often at 10x10 and 12x12. No table here shows it.
 - Expert puzzles can be others, and the larger the board, the more often they are. With two hands
   the puzzle stayed for most of the seeds at 4x4, for fewer than half of them at 6x6 and for hardly
   one at 12x12. With three hands nearly all those of 9x9 are others.
@@ -1632,7 +1632,8 @@ tiers were set as this record describes them. Not every request gives another pu
   six in ten with many signs. On larger boards fewer did: with mixed clues about two in three at
   8x8, and with many signs hardly one at 12x12. Without signs most of them stayed at every size.
   With three hands [more of them did](#a-request-without-a-difficulty). A puzzle that stays can
-  still have another rating, because a short what-if is a master step now.
+  still have another rating: mostly a higher one, because a short what-if is a master step now, and
+  now and then a lower one, because a new or a wider technique takes the place of a what-if.
 
 What is said here of expert and master puzzles and of those without a difficulty comes from a
 comparison of the two versions as well, on some dozens to some hundreds of seeds for every request.
