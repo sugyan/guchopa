@@ -22,12 +22,12 @@
 //! # Three hands
 //!
 //! There is a puzzle for everything that the generator offers of this game:
-//! one without a difficulty and one of each difficulty, for every size and
-//! style. The boards of 9x9 come from the squares of the sampler, so these
-//! tests notice a change to the squares as well; those of 6x6 are drawn row by
-//! row like the ones above. A line of the capability table that gets another
-//! difficulty needs a puzzle here, and when that is its highest one, the
-//! puzzle without a difficulty is another one from then on.
+//! one without a difficulty and at least one of each difficulty, for every
+//! size and style. The boards of 9x9 come from the squares of the sampler, so
+//! these tests notice a change to the squares as well; those of 6x6 are drawn
+//! row by row like the ones above. A line of the capability table that gets
+//! another difficulty needs a puzzle here, and when that is its highest one,
+//! the puzzle without a difficulty is another one from then on.
 //!
 //! # Both games
 //!
