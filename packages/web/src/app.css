@@ -40,8 +40,14 @@ body {
  * The margin at the sides leaves 332 pixels in a window of 360. That is the
  * width of a board of 12 by 12 cells at the least size that the player gives
  * them, so every board is whole there and none has to scroll in its frame.
+ *
+ * The player has a width of its own and stands in the middle of whatever it is
+ * given. The column is for the sentence that takes the place of the page where
+ * JavaScript is off: it would start at the left edge of a wide window.
  */
 .app {
+  max-width: 40rem;
+  margin: 0 auto;
   padding: 1rem 0.875rem 1.5rem;
 }
 
