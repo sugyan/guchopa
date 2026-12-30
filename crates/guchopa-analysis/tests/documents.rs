@@ -950,8 +950,9 @@ fn a_board_that_lacks_notes_can_be_without_any_hint() {
     }
     assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Stuck));
 
-    // One of the missing notes is enough for a hint. It is a note that a hint
-    // asks for: the solver makes this elimination on its way from the givens.
+    // With this note, which is missing on that board, there is a hint. It is a
+    // note that a hint asks for: the solver rules the rock out there on its way
+    // from the givens.
     let cell = Cell { row: 8, col: 0 };
     let asked = Action::Eliminate { cell, hand: rock };
     let mut way = solved.steps.iter();
