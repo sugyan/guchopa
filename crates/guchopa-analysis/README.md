@@ -107,7 +107,7 @@ ones. The last number of a shorter list holds for the rest.
 The threads share the work for everything but the times, which are taken on one thread after it. The
 quick report takes a few seconds. With the defaults the samples of 10x10 and 12x12 are small: a
 share of 100 puzzles can be five points off. This is the report with samples in which it is good to
-a point or two, those of the record:
+between one and three points, those of the record:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times \
