@@ -1567,8 +1567,8 @@ fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
     // the solver in `logic/three/hint/tests.rs`, on boards of such games.
     check_told(
         &techniques,
-        "The board and your notes show that already, by a pair or by a look through one sign or \
-         more, as explained",
+        "The board and your notes in other cells show that already, by a pair or by a look through \
+         one sign or more, as explained",
     );
     check_told(&techniques, "With that note the hints can go on.");
     check_told(
