@@ -212,10 +212,10 @@ a browser. The module there takes up to about twice the time of the native build
 which a run with Node.js outside this repository showed on the same machine, so 400 milliseconds
 stand for less than a second. That is a wait that a form with a busy button can ask for, in one game
 as in the other. And the larger boards are worth more than the promise of a tenth of a second. The
-old limit, even with the margin that it had, would keep out five of the lines that are listed: the
+old limit, even with the margin that it had, would keep out lines that are listed, among them the
 medium and the master puzzles of 12x12 with many signs, which take 65.39 and 188.89 milliseconds,
-the master puzzles of 12x12 with mixed clues, with 75.78, those of 10x10 with many signs, with
-61.66, and those of 8x8 without signs, with 115.37.
+the master puzzles of 12x12 with mixed clues, with 75.78, and those of 8x8 without signs, with
+115.37.
 
 **The sizes that this rule admits, up to 12x12.** With signs, every difficulty passes it at both
 sizes. Without signs the expert puzzles do not: 2.7 % and 3.4 % of the attempts reach them, which is
