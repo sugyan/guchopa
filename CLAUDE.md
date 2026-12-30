@@ -843,12 +843,32 @@ The player used to be in this repository. The branch `player-dist` and the tags 
 name these builds, and they get no new ones.
 
 `src/app.css` sets nothing inside the player but `--guchopa-board-max`, one of the custom properties
-that its package documents, so that a wide and low window shows more than the board. How small a cell
-may get is up to the player: 24 pixels, and where not even such cells fit, as with 12x12 in a window
-of 320 pixels, the board scrolls in its frame. Two numbers in that file belong to the largest board
-of today, 12x12 with cells of that size: the least value of `--guchopa-board-max` and the margin of
-the page, which leaves such a board just the room that it needs in a window of 360 pixels. A larger
-board needs a larger least value; on a phone it scrolls.
+that its package documents, and it does so on `.guchopa-player`. It selects nothing else of the
+player's markup, which can change with every build. One rule gives the board its size in every window:
+the whole game comes into view first, and the board gets the height that is left. `--app-around` is
+the height of what stands in the window with the board, from the top of the page to the lower edge of
+the line with "Solved!" and "Next puzzle". With the installed player that is 256 pixels with two hands
+and 364 with three, which have a palette under the board. It is the same for every size of a game and
+for every width of the window from 320 pixels on. The value of each, 16.5rem and 23.25rem, is 8 pixels
+more, since the line under the title is higher in some fonts. Which game is there, the page hears from
+the player: `App` keeps the number of hands and puts it on its own element, as `data-hands`, for the
+stylesheet to select. After a change to what stands over or under the board, on the page or in the
+player, measure both again on a solved board.
+
+So the cells are small where the window is low or narrow, and that is meant: the game in view comes
+before large cells. How small they may get is up to the player, 24 pixels. A board of 12x12 has such
+cells in a window that is 360 pixels wide and in one that is 596 high. Two numbers in the stylesheet
+belong to that board, the largest of today: the least value of `--guchopa-board-max`, 20.75rem, and
+the margin of the page, which leaves such a board just the room that it needs in a window of 360
+pixels. A larger board needs a larger least value; on a phone it scrolls. Not every window has room
+for the whole game:
+
+- In one that is narrower than 360 pixels a board of 12x12 scrolls in its frame. It is the only one
+  that does. A swipe that goes on past the end of the board is left to the browser, since a rule
+  against that would have to select the frame of the player, for one board in one width.
+- In one that is lower than 596 pixels with two hands, or than 704 with three, the board gets no
+  smaller, and the page scrolls to the line under the buttons. A board that is small anyway, as that
+  of 4x4 is, comes into view in a lower one as well.
 
 The hands of the player are under the Apache License 2.0, so the page passes on the file
 `third-party-notices.txt` of its package. `src/App.tsx` imports the address of that file from the

@@ -1,5 +1,6 @@
 import init, { generate, hint, info } from "guchopa-wasm";
-import { PuzzleApp, wasmEngine, type GenerateRequest } from "puzzle-players/guchopa";
+import { PuzzleApp, wasmEngine, type GenerateRequest, type Rules } from "puzzle-players/guchopa";
+import { useState } from "react";
 import "puzzle-players/guchopa/styles.css";
 // By its path, because the package does not list the file among its exports.
 import notices from "../node_modules/puzzle-players/third-party-notices.txt?url";
@@ -61,8 +62,11 @@ const initialRequest = parseRequest(window.location.search);
  * what the puzzle was asked for with, so a link leads to the same puzzle.
  */
 export function App() {
+  /** The hands of the game on the page, for the stylesheet. None while the form is there. */
+  const [hands, setHands] = useState<Rules["hands"] | null>(null);
+
   return (
-    <div className="app">
+    <div className="app" data-hands={hands}>
       <header className="app-header">
         <h1 className="app-title">guchopa</h1>
         <p className="app-tagline">Logic puzzles with rock, paper, scissors.</p>
@@ -71,8 +75,12 @@ export function App() {
         <PuzzleApp
           engine={engine}
           initialRequest={initialRequest}
-          onGenerated={putInUrl}
+          onGenerated={(request) => {
+            setHands(request.rules.hands);
+            putInUrl(request);
+          }}
           onCleared={() => {
+            setHands(null);
             putInUrl(null);
           }}
         />

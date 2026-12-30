@@ -76,15 +76,30 @@ body {
 }
 
 /*
- * A board is as wide as the page and at most 35rem, whatever the height of the
- * window. That suits a phone. In a wider window it could be higher than the
- * window, so there it leaves 21rem for what stands over and under it: with
- * three hands that is everything down to the line below the buttons. It still
- * gets no smaller than 20.75rem, at which a board of 12 by 12 cells has the
- * least size of the player for them.
+ * The whole game comes into view first, and then the board gets what is left of
+ * the window, whatever its width. `--app-around` is the height of all that
+ * stands in the window with the board: from the top of the page to the lower
+ * edge of the line that says "Solved!" and has the button for the next puzzle.
+ * That is 256 pixels with two hands and 364 with three, which have a palette
+ * under the board, for every size of a game. The value of each is 8 pixels more,
+ * since the line under the title is higher in some fonts.
+ *
+ * The rule leaves a board 35rem at most, which is the default of the player, and
+ * 20.75rem at least, at which one of 12 by 12 cells has the least size of the
+ * player for them, 24 pixels. Where the window is lower than that together with
+ * what stands around it, the page scrolls.
+ *
+ * The small height of the window counts, so a board does not change its size
+ * when the bars of a browser go.
  */
-@media (min-width: 40rem) {
-  .guchopa-player {
-    --guchopa-board-max: min(35rem, max(20.75rem, 100svh - 21rem));
-  }
+.app {
+  --app-around: 16.5rem;
+}
+
+.app[data-hands="3"] {
+  --app-around: 23.25rem;
+}
+
+.guchopa-player {
+  --guchopa-board-max: min(35rem, max(20.75rem, 100svh - var(--app-around)));
 }
