@@ -2901,10 +2901,12 @@ With the notes none does. The hints from the filled cells alone take no [look of
 resort](#why-a-board-can-need-a-hint-of-last-resort), so these games end there.
 
 So the column *Cells: stuck* does not count boards on which the solver has no hint. A run outside
-the repository asked it for one on about four hundred thousand boards without a single note, on all
-five lines that have master puzzles: the boards on which these games end, the filled cells at every
-point of the solver's way, and right entries at random. Every one had a hint. A board that keeps
-some notes and lacks others [can be without one](#the-three-hand-game-the-limits-of-the-method).
+the repository asked it for one on every board on which these games end. With the notes of the game
+the solver had a step on each of them and needed no last look. The run also asked on about four
+hundred thousand boards without a single note, on all five lines that have master puzzles: the
+filled cells at every point of the solver's way, and right entries at random. Every one had a hint.
+A board that keeps some notes and lacks others [can be without
+one](#the-three-hand-game-the-limits-of-the-method).
 
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
 of them the player has. So a note is read in two places and nowhere else: where a step of the
