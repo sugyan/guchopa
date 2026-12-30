@@ -409,9 +409,9 @@ limits of `LogicConfig` are at most 3 completions in a `line-enumeration`, in a 
 each list of a `rectangle`, at most 6 in a `long-line-fit`, and at most 3 fits in a `hand-fit`.
 `long_chain` can set a limit on a what-if as well and has none by default: with one, a chain that is
 longer than it and than `short_chain` makes no step. `short_chain`, which is 4, is the longest chain
-of a `what-if-short`. It decides which of the two names a what-if has and moves no rating, since both
-are master. `chain_length` in `logic/step.rs` is the length that these two fields are about: the
-deductions of a chain, and one more for a what-if with three hands that ends in a cell without a
+of a `what-if-short`. It decides which of the two names a what-if has and moves no rating, since
+both are master. `chain_length` in `logic/step.rs` is the length that these two fields are about:
+the deductions of a chain, and one more for a what-if with three hands that ends in a cell without a
 hand or in a line without enough places.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
@@ -1040,8 +1040,9 @@ the command.
    and `three/examples.txt` with a step of every technique, and the documents of
    `logic/serde_impl/tests.rs`.
 5. **The hints.** `tests/logic/hints.rs` and `three/hints.rs` play games with right entries of a
-   player and ask that no hint is of a higher tier than the rating and that no game ends without
-   one. An entry can take a technique its premise and leave the cell to a harder one, to a longer
+   player and ask that no hint is of a higher tier than the rating. The first also asks that none of
+   these games ends without a hint, and in the second an ignored test asks it on master puzzles of
+   9x9. An entry can take a technique its premise and leave the cell to a harder one, to a longer
    what-if or to no step at all, so their ignored tests, which play many more games, matter here.
    What they show decides what may be promised: that none is known, never that there is none. The
    promise stands in the documentation of `LogicSolver::hint`, in the entry on `logic/hint.rs`
