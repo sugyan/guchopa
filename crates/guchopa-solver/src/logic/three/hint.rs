@@ -44,7 +44,8 @@
 //! hand out of a cell, and a later what-if rests on that mark. After the entry
 //! the exclusion table of the board has the same hand there, through one or
 //! more signs. No step says once more what the table has, so the mark never
-//! comes, and a chain looks through one sign at most, so the what-if is lost.
+//! comes, and a chain looks through one sign at most, so the what-if can be
+//! lost.
 //!
 //! That is what the third point is for. It applies only where the second one
 //! has found no hint and only if the configuration allows a what-if:
@@ -54,11 +55,12 @@
 //!    steps is *hidden* on the board that the second point has come to when
 //!    the table of that board excludes the hand in the cell at the level
 //!    [`Level::Full`] and not at the level [`Level::Direct`]: the cell is
-//!    empty, the hand is no mark there, and it takes one sign or more to see
-//!    that it is ruled out. The hint is the what-if of the first hidden
-//!    elimination, in the order of the steps and of their actions, that leads
-//!    to a contradiction on that board with a chain that is no longer than the
-//!    configuration allows. It does nothing but rule that hand out.
+//!    empty, the hand is no mark there, and it takes a look through one sign
+//!    or more at an empty neighbour to see that it is ruled out. The hint is
+//!    the what-if of the first hidden elimination, in the order of the steps
+//!    and of their actions, that leads to a contradiction on that board with a
+//!    chain that is no longer than the configuration allows. It does nothing
+//!    but rule that hand out.
 //!
 //! This is a what-if like any other but for its assumption, which the solver
 //! would not try because the table has it. It is as sound, it tells the player

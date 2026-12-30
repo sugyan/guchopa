@@ -211,22 +211,25 @@ impl LogicSolver {
     ///
     /// The solver keeps a table of the hands that the filled cells and the
     /// signs rule out in the empty cells of a board, each with the number of
-    /// signs that it takes to see it. No step says once more what the table
-    /// has, and a technique uses only what is near enough for it. So a hand
-    /// that a step has ruled out on the way from the givens can be in the
-    /// table already on a board on which the player has filled another cell.
-    /// No step says it there, and a later what-if that needs it is out of
-    /// reach. This is how a player can come from a puzzle that the solver
-    /// solves to a board on which it has no step.
+    /// signs that one has to look through to see it. No step says once more
+    /// what the table has, and a technique uses only what is near enough for
+    /// it. So a hand that a step has ruled out on the way from the givens can
+    /// be in the table already on a board on which the player has filled
+    /// another cell. No step says it there, and a later what-if that needs it
+    /// can be out of reach. This is how a player can come from a puzzle that
+    /// the solver solves to a board on which it has no step.
     ///
     /// There, and only there, the hint is looked for once more. The solver
     /// goes through the puzzle from its givens again, as
     /// [`LogicSolver::solve_with_difficulty`] does, and the look takes the
     /// eliminations of these steps in their order. It considers those whose
-    /// hand the board rules out in the cell only through a sign or more: not
-    /// by the filled cells of the row and the column, and not by a note of the
-    /// cell itself. The first one of them that also leads to a contradiction
-    /// when the hand is assumed on the board is the hint. It is a step of
+    /// hand the board rules out in the cell only by a look through a sign at
+    /// an empty neighbour, or through several: not directly, which is by a
+    /// note of the cell, by a row or a column that holds the hand as often as
+    /// it may, by two filled cells with which it would make three in a row, or
+    /// by a filled neighbour with that hand across an `x`. The first one of
+    /// them that also leads to a contradiction when the hand is assumed on the
+    /// board is the hint. It is a step of
     /// [`Technique::WhatIfShort`](super::Technique::WhatIfShort) or
     /// [`Technique::WhatIfLong`](super::Technique::WhatIfLong), by its length,
     /// and its one action is to rule this hand out. The chain uses the

@@ -42,9 +42,9 @@ struct Stuck {
 }
 
 /// The player has filled the second cell of the fourth row. A note in the
-/// cell to its left now rules the hidden hand out, through the sign between
-/// the two. The chain of the next what-if on the way of the solver needs the
-/// cell below, from where that note is two signs away.
+/// cell to the left of the hidden one now rules the hidden hand out, through
+/// the sign between the two. The chain of the next what-if on the way of the
+/// solver needs the cell below, from where that note is two signs away.
 const BESIDE_A_NOTE: Stuck = Stuck {
     position: Position {
         puzzle: "
@@ -305,7 +305,7 @@ const ONE_OF_TWO: Stuck = Stuck {
     length: 6,
 };
 
-/// A board with three right entries and with less notes than the hints up to
+/// A board with three right entries and with fewer notes than the hints up to
 /// there would have left. Four hidden eliminations are left on it, all of the
 /// last row.
 const WITHOUT_A_HINT: Position = Position {
