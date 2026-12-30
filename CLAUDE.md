@@ -801,23 +801,24 @@ among them these: in how many ways the row of a rectangle can be completed witho
 its boards, that from 6x6 on these are usually more than three, and what the limit of three ways is
 a limit of; that three techniques of the two-hand game count the hands of their row alone; that a
 master puzzle has no upper limit; what both pages say of a hint that is harder than the difficulty;
-what `rules.md` calls comfortable; and the version that it names. It refuses the record when the
-tables of a game were made with another `GENERATOR_VERSION` or another ladder, or when the table of
-decisions or the section *Which puzzles a seed gives* names another version. Of the text on a game
-it takes every percentage, every number with a decimal point and every whole number from 100 on, and
-asks that it stands somewhere in the tables of that game or among the few others that the test
-lists; it does not know in which cell, and a wrong percentage is often in there as well. The smaller
-counts that were measured are looked up in their cells, each with its sentence, so such a sentence
-needs an entry in the test. No test reads the shares that the text tells in words under *Which
-puzzles a seed gives* and, for three hands, under *A request without a difficulty*, what only runs
-outside the repository have shown, the share of the lines that only a `long-line-fit` reaches, which
-the record and the README of the solver take from a test of the solver, or the shares of the random
-orders in `rules.md`. Of the two tables of decisions it asks that every file in the column *Set in*
-is there in some crate, that each name in that column or in the column *Decision*, of `A::b` only
-the `b`, stands in one of the files of its row, as it is or in capitals, and that a name which is no
-technique is defined in one of them as a constant or as a function. It does not read which crate a
-cell names, and it cannot tell whether the decision is made there. It also follows every relative
-link of the documents and the READMEs, but none of this file.
+that a master puzzle can have a board without any hint where notes are missing, shown on one from
+the tests of the solver; what `rules.md` calls comfortable; and the version that it names. It
+refuses the record when the tables of a game were made with another `GENERATOR_VERSION` or another
+ladder, or when the table of decisions or the section *Which puzzles a seed gives* names another
+version. Of the text on a game it takes every percentage, every number with a decimal point and
+every whole number from 100 on, and asks that it stands somewhere in the tables of that game or
+among the few others that the test lists; it does not know in which cell, and a wrong percentage is
+often in there as well. The smaller counts that were measured are looked up in their cells, each
+with its sentence, so such a sentence needs an entry in the test. No test reads the shares that the
+text tells in words under *Which puzzles a seed gives* and, for three hands, under *A request
+without a difficulty*, what only runs outside the repository have shown, the share of the lines that
+only a `long-line-fit` reaches, which the record and the README of the solver take from a test of
+the solver, or the shares of the random orders in `rules.md`. Of the two tables of decisions it asks
+that every file in the column *Set in* is there in some crate, that each name in that column or in
+the column *Decision*, of `A::b` only the `b`, stands in one of the files of its row, as it is or in
+capitals, and that a name which is no technique is defined in one of them as a constant or as a
+function. It does not read which crate a cell names, and it cannot tell whether the decision is made
+there. It also follows every relative link of the documents and the READMEs, but none of this file.
 
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
@@ -1050,8 +1051,9 @@ the command.
    above, in the READMEs of the solver, of the module and of the tool, in both pages for players and
    in the record. The look of last resort rests on the exclusion table, on the way of the solver and
    on the what-if. `logic/three/hint/tests.rs` has boards on which the solver has no step; where a
-   change gives it one, the test needs another board. A new technique that can rule a hand out also
-   gets a board with notes in `three/hints.txt`, as `long-line-fit` has.
+   change gives it one, the test needs another board. The one without any hint is in
+   `crates/guchopa-analysis/tests/documents.rs` as well. A new technique that can rule a hand out
+   also gets a board with notes in `three/hints.txt`, as `long-line-fit` has.
 6. **The generator.** Look at what each cap asks in `reduce.rs`: one solution, that the solver with
    its default limits finds it, and comfort under `easy` and `medium`. A technique or a limit of the
    solver therefore moves the puzzles without a new line in the generator. Then measure both parts
