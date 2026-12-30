@@ -1768,8 +1768,9 @@ argument.
   made under the cap master, which allows whatever the solver solves. What no cap has shaped shows
   in the minimal puzzles alone.
 - **The times are those of one machine on one day.** They were taken natively and on one thread,
-  with nothing else running. They say nothing about a browser. The README of
-  [`guchopa-wasm`](../crates/guchopa-wasm/README.md) has the times of the WebAssembly module.
+  with nothing else running, but single calls [were disturbed all the
+  same](#making-the-tables-again). The times say nothing about a browser. The README of
+  [`guchopa-wasm`](../crates/guchopa-wasm/README.md) has those of the WebAssembly module.
 
 ## The three-hand game: the decisions
 
