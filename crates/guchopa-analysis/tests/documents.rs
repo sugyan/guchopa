@@ -1605,18 +1605,19 @@ fn the_times_decide_no_list_of_the_readme() {
     );
 
     let of_three_hands = between(&readme, "\n### The lists of three hands\n", "\n## ");
-    let slowest = three.cell("Per puzzle", &["9x9", "mixed", "expert"]);
+    let slowest = three.cell("Per puzzle", &["9x9", "sign-heavy", "master"]);
     let too_long = three.cell("Per puzzle", &["6x6", "mixed", "expert"]);
     let sentence = format!(
-        "The shares alone decide what is listed. No difficulty on the lists comes near the limit \
-         on the time: the slowest, an expert puzzle of size 9 in the mixed style, takes {slowest} \
-         milliseconds on average. Only an expert puzzle of size 6 in that style would take too \
-         long, with {too_long} milliseconds, and it is too rare for the rule as well."
+        "The shares alone decide what is listed. No difficulty on the lists takes as much as a \
+         quarter of the limit on the time: the slowest, a master puzzle of size 9 with many signs, \
+         takes {slowest} milliseconds on average. Only an expert puzzle of size 6 in the mixed \
+         style would take too long, with {too_long} milliseconds, and it is too rare for the rule \
+         as well."
     );
     check_told(of_three_hands, &sentence);
     let listed = three.column("Per puzzle", &["yes"]).into_iter().map(time);
     assert_eq!(listed.fold(0.0, f64::max), time(slowest));
-    assert!(10.0 * time(slowest) < 400.0);
+    assert!(4.0 * time(slowest) < 400.0);
     let all = three.column("Per puzzle", &[]).into_iter().map(time);
     let is_long = |time: &f64| time.is_finite() && *time > 320.0;
     assert_eq!(all.filter(is_long).collect::<Vec<_>>(), [time(too_long)]);
