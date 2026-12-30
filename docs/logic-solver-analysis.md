@@ -1530,8 +1530,8 @@ The generator offers a difficulty for a size and a style only if the [capability
 table](../crates/guchopa-generator/src/capability.rs) lists it. The table is a decision, and a rule
 is its reason. Both games have the same rule:
 
-- **Share.** At least 5 % of the attempts under the cap reach the difficulty. A share close to that
-  is measured on 3,000 attempts or more.
+- **Share.** At least 5 % of the attempts under the cap reach the difficulty. A share close to that,
+  between four and six in a hundred, is measured on 3,000 attempts or more.
 - **Time.** A puzzle takes at most 400 milliseconds on average in a native release build. This is
   the mean time of an attempt divided by the share. The time depends on the machine, so there is a
   margin: below 320 milliseconds a difficulty is listed, above 480 it is not, and in between it is
@@ -1556,9 +1556,9 @@ those of 4x4 with mixed clues, with 3.3 %, of 4x4 without signs, where no attemp
 6x6 without signs, with 1.1 %.
 
 **The two listed lines with the lowest shares** are the master puzzles of 4x4 with many signs, with
-6.2 %, and those of 8x8 without signs, with 7.0 %. For the first that is 312 of 5,000 attempts,
-enough for the rule. For the second it is 70 of 1,000, fewer attempts than the rule asks for close
-to its limit, with a standard error of 0.8 points. Longer runs with other seeds, which are in no
+6.2 %, and those of 8x8 without signs, with 7.0 %. For the first that is 312 of 5,000 attempts. For
+the second it is 70 of 1,000, with a standard error of 0.8 points. Neither is as close to the limit
+as the rule means when it asks for more attempts. Longer runs with other seeds, which are in no
 table, stayed above 5 % on both lines. Whoever makes the tables again should look at these two
 first, and at 8x8 with more attempts. They are also the lines with the most attempts for a puzzle,
 15.08 and 11.74 on average, and 120 and 63 at most in the sample.

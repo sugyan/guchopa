@@ -2132,10 +2132,14 @@ fn the_fewest_master_puzzles_are_where_the_text_says() {
     );
     let [first, second] = few.map(|labels| yields.cell("master", &labels));
     let sentence = format!(
-        "For the first that is {first} of 5,000 attempts, enough for the rule. For the second it \
-         is {second} of 1,000,"
+        "For the first that is {first} of 5,000 attempts. For the second it is {second} of 1,000,"
     );
     check_told(text, &sentence);
+    // What the rule calls close ends at 6 %.
+    let sentence =
+        "Neither is as close to the limit as the rule means when it asks for more attempts.";
+    check_told(text, sentence);
+    assert!([share_4, share_8].iter().all(|share| percent(share) > 6.0));
     let [[mean_4, most_4], [mean_8, most_8]] =
         few.map(|labels| ["Attempts", "Most"].map(|name| yields.cell(name, &labels)));
     let sentence = format!(
