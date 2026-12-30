@@ -135,6 +135,7 @@ fn premise(scene: Scene<'_>, reason: &Reason, actions: &[Action]) -> String {
         | Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
+        | Reason::Rectangle { .. }
         | Reason::WhatIf { .. } => {
             panic!("no line of the three-hand game gives this reason: {reason:?}")
         }

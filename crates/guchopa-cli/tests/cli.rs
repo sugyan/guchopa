@@ -69,6 +69,24 @@ const IMPOSSIBLE: &str = "\
 +---------+
 ";
 
+/// A puzzle with one solution, rated expert: what three lines say of two cells
+/// of a fourth one is needed once.
+const EXPERT: &str = "\
++-------------+
+| P .=. . . . |
+|             |
+| . . . . . . |
+|         =   |
+| . . .x. .x. |
+|             |
+| .=. . . . . |
+|             |
+| . . . .=. . |
+|             |
+| P . . . . . |
++-------------+
+";
+
 /// A puzzle of the three-hand game with one solution.
 const THREE_HANDS: &str = "\
 hands=3
@@ -121,6 +139,25 @@ hands=3
 | R . . . . . |
 |             |
 | P S . .>R . |
++-------------+
+";
+
+/// A puzzle of the three-hand game with one solution, rated expert: one of its
+/// lines has more ways to be completed than a hard puzzle asks for.
+const THREE_HANDS_EXPERT: &str = "\
+hands=3
++-------------+
+| .=. . . . . |
+|             |
+| P . . R . . |
+|     ^       |
+| . . . . S . |
+|   v     =   |
+| P S . . . . |
+|     =       |
+| . . . . . . |
+|       v     |
+| R . . . . . |
 +-------------+
 ";
 
@@ -542,10 +579,11 @@ fn a_three_hand_puzzle_can_be_piped_into_the_other_commands() {
     // The puzzle names its game in its first line, and the other commands
     // read it from there.
     let cases = [
-        ("6", "mixed", Some("expert")),
+        ("6", "mixed", Some("master")),
         ("6", "classic", Some("easy")),
         ("6", "sign-heavy", None),
         ("9", "mixed", Some("medium")),
+        ("9", "mixed", Some("expert")),
         ("9", "sign-heavy", Some("hard")),
         ("9", "classic", None),
     ];
@@ -581,24 +619,24 @@ fn a_three_hand_puzzle_can_be_piped_into_the_other_commands() {
 /// that it does not serve lists it.
 const OFFERED: &str = "\
 offered:
-  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, master)
   size 10: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, master)
   size 12: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, master)
 ";
 
 /// What it offers with three hands.
 const OFFERED_WITH_THREE_HANDS: &str = "\
 offered:
-  size 6: mixed (easy, medium, hard, expert); \
-sign-heavy (easy, medium, hard, expert); classic (easy)
-  size 9: mixed (easy, medium, hard, expert); \
-sign-heavy (easy, medium, hard, expert); classic (easy, hard, expert)
+  size 6: mixed (easy, medium, hard, master); \
+sign-heavy (easy, medium, hard, master); classic (easy)
+  size 9: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, hard, master)
 ";
 
 #[test]
@@ -611,8 +649,8 @@ fn generate_refuses_what_the_three_hand_game_does_not_offer() {
         (&["--size", "0"], "puzzles of size 0 with 3 hands"),
         (&["--size", "12"], "puzzles of size 12 with 3 hands"),
         (
-            &["--size", "6", "--difficulty", "master"],
-            "puzzles of size 6 with 3 hands in the style mixed and of the difficulty master",
+            &["--size", "6", "--difficulty", "expert"],
+            "puzzles of size 6 with 3 hands in the style mixed and of the difficulty expert",
         ),
         (
             &[
@@ -992,6 +1030,50 @@ steps: 29
     let solved = enter(THREE_HANDS, entries);
     let plain = |text: &str| text.replace(['=', '>', 'v', '^'], " ");
     assert_eq!(plain(&solved), plain(THREE_HANDS_SOLUTION));
+}
+
+#[test]
+fn rate_calls_a_puzzle_that_needs_a_rectangle_expert() {
+    let report = output(&["rate", "--steps"], EXPERT);
+    let (rating, steps) = report.split_once("\n\n").expect("an empty line");
+    assert_eq!(
+        rating,
+        "\
+difficulty: expert
+steps: 26
+  pair               11
+  sign                4
+  quota-full          4
+  equal-pair-capped   1
+  last-one            4
+  balanced-block      1
+  rectangle           1"
+    );
+    let steps: Vec<&str> = steps.lines().collect();
+    assert_eq!(
+        steps[4],
+        "  5  rectangle         r2c2=P r3c2=R r4c2=R r6c2=P"
+    );
+}
+
+#[test]
+fn rate_calls_a_puzzle_with_a_longer_list_of_ways_expert() {
+    let report = output(&["rate", "--steps"], THREE_HANDS_EXPERT);
+    let (rating, steps) = report.split_once("\n\n").expect("an empty line");
+    assert_eq!(
+        rating,
+        "\
+difficulty: expert
+steps: 30
+  sign                 6
+  last-hand           19
+  last-place           1
+  linked-last-hand     2
+  line-count           1
+  long-line-fit        1"
+    );
+    let steps: Vec<&str> = steps.lines().collect();
+    assert_eq!(steps[2], "  3  long-line-fit      r2c3!=R r3c3!=P");
 }
 
 #[test]

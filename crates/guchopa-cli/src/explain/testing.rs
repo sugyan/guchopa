@@ -2,7 +2,9 @@
 //! for a step line by line.
 
 use guchopa_core::{Board, Cell, Hand, Hands, Puzzle};
-use guchopa_solver::logic::{Action, Hint, LogicSolver, Marks, Step, Technique};
+use guchopa_solver::logic::{
+    Action, Difficulty, Hint, LogicConfig, LogicSolver, Marks, Step, Technique,
+};
 
 use super::hint_text;
 use super::reader::Reader;
@@ -23,6 +25,27 @@ pub(super) fn first_step(text: &str) -> Step {
 /// line.
 pub(super) fn told(text: &str) -> Vec<String> {
     told_of(text, first_step(text))
+}
+
+/// The what-if on the board that `text` draws, on which the simple techniques
+/// find nothing. A solver that lists no way to complete a line finds no
+/// `rectangle` either, which could come before the what-if.
+pub(super) fn first_what_if(text: &str) -> Step {
+    let puzzle = puzzle(text);
+    let solver = LogicSolver::new(LogicConfig {
+        max_completions: 0,
+        ..LogicConfig::default()
+    });
+    let step = solver.next_step(&puzzle, puzzle.givens());
+    let step = step.unwrap().expect("the board has a step");
+    assert_eq!(step.technique.difficulty(), Difficulty::Master);
+    step
+}
+
+/// The words for the [what-if](first_what_if) on the board that `text` draws,
+/// line by line.
+pub(super) fn told_what_if(text: &str) -> Vec<String> {
+    told_of(text, first_what_if(text))
 }
 
 /// The words for the step of `technique` on the board that `text` draws that

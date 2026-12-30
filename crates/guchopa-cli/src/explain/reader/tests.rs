@@ -202,7 +202,7 @@ fn wrong_copies(text: &str) -> Vec<String> {
         &["the other one", "the other 2"],
         &["takes", "leaves out"],
         &["cannot be", "can only be"],
-        &["one way", "2 ways", "3 ways"],
+        &["one way", "2 ways", "3 ways", "4 ways", "5 ways", "6 ways"],
         &[":", " at the same time:"],
         &["takes", "take"],
         &["different", "equal"],
@@ -268,6 +268,34 @@ fn a_text_with_one_wrong_word_is_refused() {
     }
     assert!(refused > 5000, "{refused}");
     assert!(also_true < refused / 1000, "{also_true}");
+}
+
+#[test]
+fn a_list_of_ways_is_told_by_the_technique_of_its_length() {
+    let examples = include_str!("../../../../guchopa-solver/tests/logic/three/examples.txt");
+    let solver = LogicSolver::default();
+    let mut seen = [0; 6];
+    for puzzle in drawings(examples) {
+        let board = Board::new(puzzle.givens().clone());
+        for mut step in solver.instances(&puzzle, board.cells()).unwrap() {
+            let Reason::LineFit { total, .. } = step.reason else {
+                continue;
+            };
+            seen[usize::from(total) - 1] += 1;
+            let (right, wrong) = if total <= 3 {
+                (Technique::LineFit, Technique::LongLineFit)
+            } else {
+                (Technique::LongLineFit, Technique::LineFit)
+            };
+            for technique in [right, wrong] {
+                step.technique = technique;
+                let text = hint_text(&puzzle, &board, &Hint::Step(step.clone()));
+                let read = Reader::default().read(&puzzle, &board, None, &step, &text);
+                assert_eq!(read.is_ok(), technique == right, "{text}");
+            }
+        }
+    }
+    assert!(seen.iter().all(|&count| count > 0), "{seen:?}");
 }
 
 /// Whether `copy` differs from `text` only in the cell of one exclusion. Where a

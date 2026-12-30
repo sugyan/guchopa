@@ -29,9 +29,10 @@
 //!
 //! The first instance is the step of the solver, so the first walk is the
 //! path of [`LogicSolver::solve_with_difficulty`] as long as that path
-//! needs no what-if. The last instance belongs to the last technique of
-//! the ladder that has one, in the last line that has one, and is the
-//! last in the order in which the technique scans the line.
+//! needs no `rectangle` and no what-if. The last instance belongs to the
+//! last technique of the ladder that has one, in the last line that has
+//! one, and is the last in the order in which the technique scans the
+//! line.
 //!
 //! With three hands an instance can rule a hand out instead of filling a
 //! cell; there the cells of an instance are all cells to which it does
@@ -40,9 +41,10 @@
 //!
 //! This is a filter on two orders of play and not a promise about every
 //! order: a player who takes the deductions in another order can still
-//! come to a board with one place to look. A what-if takes no part: a
-//! board on which only a what-if helps has no instance, and a puzzle
-//! whose first walk gets there is not comfortable.
+//! come to a board with one place to look. A `rectangle` and a what-if,
+//! which look at more than one line, take no part: a board on which only
+//! one of them helps has no instance, and a puzzle whose first walk gets
+//! there is not comfortable.
 //!
 //! The search does not list every instance of every board. A walk needs
 //! the instance that it picks and the answer to one question, whether
@@ -112,8 +114,8 @@ impl LogicSolver {
     ///
     /// The answer says nothing about the other orders in which a player
     /// can fill the board. Only the techniques that look at one line
-    /// count, so a puzzle that needs a what-if is never comfortable, and
-    /// neither is one that these techniques do not solve. Whether the
+    /// count, so a puzzle that needs a `rectangle` or a what-if is never
+    /// comfortable, and neither is one that no technique solves. Whether the
     /// full board at the end of a walk solves the puzzle is not asked: on
     /// a puzzle with one solution it does, because every step of such a
     /// technique is sound.

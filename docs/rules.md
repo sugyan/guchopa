@@ -331,9 +331,9 @@ into the cell.
 Now count the scissors in the same way. One is among the three cells, and one is in column 6. So the
 cell in column 2 is not scissors either. In your note only the paper is left: the cell is a paper.
 
-You need notes for hard and expert puzzles only. In an easy or a medium puzzle there is always a
-step that fills a cell. The app has notes for this game, and its hints read them: a hint does not
-repeat a step that your notes show already.
+You need notes for hard, expert and master puzzles only. In an easy or a medium puzzle there is
+always a step that fills a cell. The app has notes for this game, and its hints read them: a hint
+does not repeat a step that your notes show already.
 
 ## What every puzzle promises
 
@@ -342,13 +342,14 @@ This goes for both games.
 - **It has exactly one solution.** Every puzzle is checked for that before you see it.
 - **You can find the solution by reasoning alone.** You never have to guess. Every puzzle can be
   solved with a fixed list of techniques, and its difficulty tells how far down that list you have
-  to go. [The techniques](techniques.md) are explained one by one, with an example each. When you
-  are stuck, the hints of the app show you which one to use, and where.
+  to go. [The techniques](techniques.md) are explained one by one, with an example each. The hints
+  of the app come from the same list. When you are stuck, you can ask for a hint. It shows you which
+  technique to use, and where.
 - **It has nothing to spare.** Take away any one of its hands or signs, and the puzzle breaks a
   promise of this page. It has more than one solution, or it is harder than it says. Or, if it is
   one of those that have to be comfortable, it is no longer so in the way described
-  [below](#what-comfortable-means). Or, if it is an expert puzzle with three hands, it asks
-  "what if?" more often than [it may](#the-difficulties-with-three-hands).
+  [below](#what-comfortable-means). Or, if it is a master puzzle, it asks "what if?" more often or
+  with longer reasoning than [it may](#the-five-difficulties).
 
 ## Three kinds of clues
 
@@ -367,6 +368,11 @@ The difficulty is that of the hardest technique that the puzzle needs. Most step
 are easy ones too. It is the one step in between that makes it hard. The five names are the same in
 both games, but the techniques behind them are not.
 
+If you follow the hints of the app from the start, none of them is harder than the difficulty says.
+When you fill in cells of your own as well, no harder hint is known in an easy, a medium, a hard or
+an expert puzzle. In a master puzzle a hint can then ask for longer reasoning than the puzzle itself
+does. That is rare.
+
 ### The difficulties with two hands
 
 - **Easy.** Four simple ideas solve the whole puzzle. Two equal hands stand side by side, or with
@@ -377,15 +383,20 @@ both games, but the techniques behind them are not.
 - **Hard.** You have to look at a whole row or column at once. You count groups of empty cells, or
   you go through the few ways in which the row can still be completed. You still never have to
   suppose anything.
-- **Expert.** At least once, none of these ideas gets you any further, neither in a row nor in a
-  column. Then you ask "what if?". You suppose a hand in one cell and follow what it forces, until
-  something breaks. So the cell holds the other hand. That is a proof and no guess, and there is
-  a way through every expert puzzle on which it never takes more than four steps of reasoning.
-- **Master.** The same, but at least once the reasoning is longer: five to twelve steps.
+- **Expert.** At least once, none of these ideas gets you any further. Then you look at two rows or
+  two columns together, at four empty cells in the corners of a rectangle. When you know for three
+  of its sides whether their two cells are equal or different, you know it for the fourth side as
+  well. That is what its row was missing: with it, only a few ways to complete the row are left, and
+  they agree on a cell. You still do not suppose anything.
+- **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
+  suppose a hand in one cell and follow what it forces, until something breaks. So the cell holds
+  the other hand. That is a proof and no guess. There is a way through every master puzzle on which
+  you ask no more than three times, and never need more than four steps of reasoning for it.
 
 The difficulty tells how hard the hardest step is, and not how much there is to do. A bigger board
-has more of everything. Most expert puzzles of 4x4 ask "what if?" just once. One of 12x12 with signs
-does it four or five times on average, and a master puzzle of that size nine or ten times.
+has more of everything. Most expert puzzles of 4x4 need just one rectangle, and one of 12x12 with
+mostly signs needs two on average. Most master puzzles of 6x6 ask "what if?" just once, and most of
+12x12 with mostly signs do it three times.
 
 ### The difficulties with three hands
 
@@ -398,12 +409,14 @@ does it four or five times on average, and a master puzzle of that size nine or 
 - **Hard.** You have to [write down](#when-a-step-fills-no-cell) what a cell can still be. You look
   along several signs, you count a whole row at once, or you go through the few ways in which a hand
   or a whole row still fits. You do not need a "what if?" yet.
-- **Expert.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
+- **Expert.** At least once you need a longer list. You go through the ways in which a whole row or
+  column still fits, as in a hard puzzle, but here there are four, five or six of them. You still do
+  not need a "what if?".
+- **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
   suppose a hand in one cell and follow what it forces, until something breaks. So the cell does not
-  hold that hand, and one or two others are left. There is a way through every expert puzzle on
-  which you ask no more than three times, and never need more than four steps of reasoning for it.
-- **Master.** The same with longer reasoning, five to twelve steps. You will not get such a puzzle.
-  The list of [puzzles](#which-puzzles-there-are) says why.
+  hold that hand, and one or two others are left. That is a proof and no guess. There is a way
+  through every master puzzle on which you ask no more than three times, and never need more than
+  four steps of reasoning for it.
 
 ### What comfortable means
 
@@ -412,20 +425,22 @@ games. This is what it means, exactly:
 
 - At the start there are at least three cells that you can work out.
 - There are two orders of play on which you never come to a board with only one place to look, as
-  long as two or more cells are empty. The program that checks the puzzles keeps a list of all the
-  places where a technique of this difficulty, or an easier one, works. One of the two orders
-  always takes the first place on that list, and the other one always takes the last.
+  long as two or more cells are empty. A place is the cell, or the cells, that one step fills. Two
+  steps that fill the same cells are one place, whatever their techniques are. The program that
+  checks the puzzles keeps a list of all the steps that a technique of this difficulty, or an easier
+  one, can take. One of the two orders always takes the first step on that list, and the other one
+  always takes the last.
 
 It does not mean more than that. If you go another way, you can still come to a board where only one
 place helps you on. That is not rare. When easy puzzles of 6x6 with two hands and mixed clues are
 played in a random order, it happens in a little less than half of the games. With mostly signs it
-is about two games in three, and with hands only about one in nine. The bigger the board, the more
-often it happens: on one of 12x12 with mostly signs, in nine games out of ten. With three hands and
-a board of 6x6 it is a little more than half of the games with mixed clues, and about three in four
-with mostly signs. With hands only it did not happen in a single one. Without the condition it would
-happen far more often, except in those last puzzles, which hardly ever need it. The record of the
-measurements has the numbers for every board, with [two hands](logic-solver-analysis.md#comfort) and
-with [three](logic-solver-analysis.md#comfort-1).
+is about two games in three, and with hands only about one in nine. On bigger boards it happens more
+often: on one of 12x12 with mostly signs, in nine games out of ten. With three hands and a board of
+6x6 it is a little more than half of the games with mixed clues, and about three in four with mostly
+signs. With hands only it did not happen in a single one. Without the condition it would happen far
+more often, except in those last puzzles, which hardly ever need it. The record of the measurements
+has the numbers for every board, with [two hands](logic-solver-analysis.md#comfort) and with
+[three](logic-solver-analysis.md#comfort-1).
 
 Hard, expert and master puzzles make no such promise. Neither does a puzzle for which you left the
 difficulty open, even when it turns out to be easy or medium. On a board of 6x6 with mixed clues,
@@ -438,43 +453,53 @@ easy one. So it is comfortable even when you left the difficulty open.
 
 | Game | Board | Mixed | Mostly signs | Hands only |
 |---|---|---|---|---|
-| Two hands | 4x4 | easy, medium, expert | easy, medium, expert | easy |
+| Two hands | 4x4 | easy, medium, expert | easy, medium, expert, master | easy |
 | Two hands | 6x6 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium |
-| Two hands | 8x8 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, expert |
-| Two hands | 10x10 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, hard, expert, master |
-| Two hands | 12x12 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, hard, expert, master |
-| Three hands | 6x6 | easy, medium, hard, expert | easy, medium, hard, expert | easy |
-| Three hands | 9x9 | easy, medium, hard, expert | easy, medium, hard, expert | easy, hard, expert |
+| Two hands | 8x8 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, master |
+| Two hands | 10x10 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, hard, master |
+| Two hands | 12x12 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, medium, hard, master |
+| Three hands | 6x6 | easy, medium, hard, master | easy, medium, hard, master | easy |
+| Three hands | 9x9 | easy, medium, hard, expert, master | easy, medium, hard, expert, master | easy, hard, master |
 
-Some combinations are missing, each for a reason. With two hands:
+When the game makes a puzzle of a difficulty, it often turns out easier, and the game tries again. A
+difficulty is on this list when at least one try in twenty reaches it. So some combinations are
+missing, each for a reason. With two hands:
 
 - **No hard puzzles of 4x4.** A row of four cells is too short for the hard techniques. Where the
-  easy and the medium ones stop, only a "what if?" is left.
-- **No master puzzles of 4x4.** They exist, but they are rare: with mostly signs about one puzzle
-  in a hundred, with mixed clues even fewer.
+  easy and the medium ones stop, only a rectangle or a "what if?" is left.
+- **No master puzzles of 4x4 with mixed clues.** They exist, but only about one try in thirty makes
+  one. With mostly signs there are just enough.
 - **Hands only has fewer on the small boards.** Many of the harder ideas start from a sign, and here
-  there is none. On the 4x4 board every such puzzle is easy. At 6x6 and at 8x8, hard and master
-  puzzles hardly ever come up. Expert ones do at 8x8, about one time in thirteen, and that is often
-  enough. A row of ten or twelve cells has room for more, so there you can ask for everything.
+  there is none. On the 4x4 board every such puzzle is easy. At 6x6 not even one try in fifty makes
+  a puzzle that is harder than medium. At 8x8 about one try in forty makes a hard puzzle, and one in
+  seventeen makes a master puzzle. So the list has master there, but not hard. A row of ten or
+  twelve cells has room for more, and hard puzzles come up often.
+- **No expert puzzles with hands only.** For a rectangle you have to know three sides, and two of
+  the [four ways to know one](techniques.md#13-rectangle-rectangle) start from a sign. At 12x12
+  about one try in thirty makes such a puzzle, and on smaller boards even fewer do.
 
 With three hands:
 
-- **No master puzzles.** With signs they would be easy to make. But on average, one of 6x6 would
-  make you ask "what if?" eight or nine times, and one of 9x9 more than sixteen times. That is a lot
-  of work, so the game leaves them out. With hands only they are rare anyway.
+- **No expert puzzles of 6x6.** A row of six cells rarely has a longer list that tells you something
+  new. With mostly signs about one try in twenty-four makes such a puzzle, and with mixed clues not
+  even one in two hundred.
 - **No medium puzzles with hands only.** What makes a puzzle medium is a look through a sign, and
   here there is none.
-- **Hands only is easy at 6x6.** Harder ones exist, but among thousands of puzzles not one came up.
+- **No expert puzzles with hands only.** At 9x9 about one try in twenty-six makes one, and that is
+  not enough.
+- **Hands only is easy at 6x6.** A harder one exists, but among thousands of puzzles not one came
+  up.
 
 The app starts with easy puzzles until you choose something else. You can also ask for any
 difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
-when it is there. With two hands it is now and then one that this table does not have, and on the
-two largest boards with signs it is a master puzzle more often than not. With three hands it is
-always one of those that stand in the table for its board and its clues. When you want an easy or a
-medium puzzle that is [comfortable](#what-comfortable-means), ask for it by its difficulty.
+when it is there. Now and then it is one that the table does not have for its board and its clues.
+On some boards it is a master puzzle more often than not. With mixed clues that is so at 10x10 and
+12x12 with two hands, and at 9x9 with three. With mostly signs it is so from 8x8 on with two hands,
+and at both 6x6 and 9x9 with three. When you want an easy or a medium puzzle that is
+[comfortable](#what-comfortable-means), ask for it by its difficulty.
 
-A board of 12x12 is wider than most phones. The app then shows a part of it, and you swipe sideways
-to see the rest.
+A board of 12x12 is whole on most phones as well, but its cells are small there. On a very narrow
+phone the app shows a part of it, and you swipe sideways to see the rest.
 
 ## Seeds: the same puzzle again
 
@@ -494,4 +519,4 @@ out easy, but whoever asks for an *easy* one with the same seed can get another 
 
 There is one condition: both sides need the same version of the generator, the part of the program
 that makes the puzzles. When it is improved, a seed can start to give another puzzle, and the
-version goes up by one. This page was written for version 3.
+version goes up by one. This page was written for version 4.

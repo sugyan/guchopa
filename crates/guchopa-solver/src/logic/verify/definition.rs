@@ -5,11 +5,12 @@
 //! ladder and for every line, the rows before the columns, it writes down
 //! the reason of every instance in the order in which the technique scans
 //! the line, and it takes the first one that fills a cell. Where no
-//! technique of a single line has anything to say, it follows every
-//! assumption round by round, on a board that is read anew for every
-//! round and with every instance of the round written down, down to the
-//! round that ends in a contradiction or brings nothing new, and it takes
-//! the assumption whose chain has the fewest deductions.
+//! technique of a single line has anything to say, it looks for the first
+//! rectangle, trying every place for one in order. Where there is none
+//! either, it follows every assumption round by round, on a board that is
+//! read anew for every round and with every instance of the round written
+//! down, down to the round that ends in a contradiction or brings nothing
+//! new, and it takes the assumption whose chain has the fewest deductions.
 //!
 //! Nothing here is clever, and nothing is shared with the solver. What an
 //! instance concludes is what the reader of the certificates says that
@@ -22,10 +23,13 @@ use guchopa_core::{Cell, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, viola
 
 use super::three::{self, Known};
 use super::{Groups, Reading, View, conclusions, relied_on};
-use crate::logic::step::{
-    Action, Blocked, CappedPair, Contradiction, Implication, Reason, Step, Technique,
-};
+use crate::logic::step::{Action, Blocked, Contradiction, Implication, Reason, Step, Technique};
 use crate::logic::{LogicConfig, Marks};
+
+mod group_count;
+mod rectangle;
+
+pub use rectangle::rectangles;
 
 /// The techniques that look at a single line, in the order of the ladder.
 const IN_LINE: [Technique; 12] = [
@@ -111,6 +115,17 @@ pub fn first_step_with_marks(
         }
     }
 
+    if allowed(Technique::Rectangle) {
+        let first = rectangles(puzzle, placed, config).next();
+        if first.is_some() {
+            return first;
+        }
+    }
+
+    // The two what-if techniques have the same tier.
+    if !allowed(Technique::WhatIfShort) {
+        return None;
+    }
     let (length, actions, reason) = shortest(puzzle, placed)?;
     let technique = if length <= usize::from(config.short_chain) {
         Technique::WhatIfShort
@@ -119,18 +134,18 @@ pub fn first_step_with_marks(
     } else {
         return None;
     };
-    allowed(technique).then_some(Step {
+    Some(Step {
         technique,
         actions,
         reason,
     })
 }
 
-/// Every instance of the techniques other than the two what-if techniques
-/// that `config` allows on the board of `puzzle` when the cells of `placed`
-/// are known, each as the step that it makes, in the order of the solver:
-/// by technique in the order of the ladder and then in the order in which
-/// the technique goes through the board.
+/// Every instance of the techniques other than `rectangle` and the two
+/// what-if techniques that `config` allows on the board of `puzzle` when the
+/// cells of `placed` are known, each as the step that it makes, in the order
+/// of the solver: by technique in the order of the ladder and then in the
+/// order in which the technique goes through the board.
 ///
 /// This is the list that [`LogicSolver::instances`] has to return, written
 /// down by the definition of each technique and without the code of the
@@ -412,69 +427,7 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 }
             }
         }
-        Technique::GroupCount => {
-            for (hand, rest) in HANDS {
-                let is_empty = |pos: usize| pos < n && view.cells[pos].is_none();
-                let holds_rest = |pos: usize| pos < n && view.cells[pos] == Some(rest);
-
-                // The first walk takes the pairs: two empty neighbours that
-                // `x` joins, or else that have a cell with the other hand
-                // before them, or else behind them.
-                let (mut pairs, mut capped) = (Vec::new(), Vec::new());
-                let mut paired = vec![false; n];
-                let mut pos = 0;
-                while pos < n {
-                    let open = is_empty(pos) && is_empty(pos + 1);
-                    let cap = if pos > 0 && holds_rest(pos - 1) {
-                        Some(pos - 1)
-                    } else if holds_rest(pos + 2) {
-                        Some(pos + 2)
-                    } else {
-                        None
-                    };
-                    if open && view.signs[pos] == Some(Sign::Differ) {
-                        pairs.push(view.edge(pos));
-                    } else if let (true, Some(cap)) = (open, cap) {
-                        capped.push(CappedPair {
-                            cells: [view.cell(pos), view.cell(pos + 1)],
-                            cap: view.cell(cap),
-                        });
-                    } else {
-                        pos += 1;
-                        continue;
-                    }
-                    paired[pos] = true;
-                    paired[pos + 1] = true;
-                    pos += 2;
-                }
-
-                // The second walk takes the triples from the empty cells
-                // that are in no pair.
-                let mut triples = Vec::new();
-                let mut pos = 0;
-                while pos < n {
-                    if (pos..pos + 3).all(|at| is_empty(at) && !paired[at]) {
-                        triples.push([view.cell(pos), view.cell(pos + 1), view.cell(pos + 2)]);
-                        pos += 3;
-                    } else {
-                        pos += 1;
-                    }
-                }
-
-                let cells = held(hand);
-                let groups = pairs.len() + capped.len() + triples.len();
-                if cells.len() + groups == quota && capped.len() + triples.len() > 0 {
-                    found.push(Reason::GroupCount {
-                        line,
-                        hand,
-                        cells,
-                        pairs,
-                        capped,
-                        triples,
-                    });
-                }
-            }
-        }
+        Technique::GroupCount => found.extend(group_count::reasons(view)),
         Technique::BalancedBlock => {
             let matching = Groups::walk(view, true);
             let covered = 2 * matching.blocks.len() + matching.pairs.len();
@@ -502,7 +455,8 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
                 });
             }
         }
-        Technique::WhatIfShort | Technique::WhatIfLong => {}
+        // The techniques that look at more than one line.
+        Technique::Rectangle | Technique::WhatIfShort | Technique::WhatIfLong => {}
         // The techniques of the three-hand game.
         Technique::LastHand
         | Technique::LastPlace
@@ -512,7 +466,8 @@ fn reasons(view: &View, technique: Technique, max_completions: u8) -> Vec<Reason
         | Technique::ChainedLastPlace
         | Technique::LineCount
         | Technique::HandFit
-        | Technique::LineFit => {}
+        | Technique::LineFit
+        | Technique::LongLineFit => {}
     }
     found
 }

@@ -57,23 +57,24 @@ pub fn part(samples: &Samples<'_>) -> String {
          line, in which the player writes down what a hint rules out. *Hints* is the average \
          number of hints in a game of the solver. *As rated* is the share of the games whose \
          hints are the steps of the rating one by one, and *Above* the number of games with a \
-         hint of a higher tier than the rating. The columns under *Notes* are about the hints of \
+         hint that is harder than the puzzle: one of a higher tier than the rating, or a `{}`, \
+         which no puzzle of the generator needs. The columns under *Notes* are about the hints of \
          the solver. Those under *Cells* are about hints that start from the filled cells alone \
          and only leave out a step that the notes show already. {}",
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
+        Technique::WhatIfLong,
         first_seed(scope),
     ));
     // The player only plays puzzles that are there.
     let played = scope.amounts.played.min(scope.amounts.puzzles);
     let more = wrapped(&format!(
-        "The second table is about games in which the player also makes moves without a hint: on \
-         the given share of the turns, an empty cell that is drawn at random gets its right hand. \
-         The hints are those of the solver. There are {} games on each of the first {} of every \
-         line. A hint above the rating of an expert puzzle is always a `{}`. *Stuck* counts the \
-         games that came to a board without a hint.",
+        "The second table is about games on the expert and the master puzzles in which the player \
+         also makes moves without a hint: on the given share of the turns, an empty cell that is \
+         drawn at random gets its right hand. The hints are those of the solver. There are {} \
+         games on each of the first {} of every line. *Above* counts the games with a hint that is \
+         harder than the puzzle, as before, and *Stuck* those that came to a board without a hint.",
         scope.amounts.orders,
         played.describe(&scope.sizes, "puzzles"),
-        Technique::WhatIfLong,
     ));
     format!(
         "### Hints\n\n{text}\n{}\n{more}\n{}",

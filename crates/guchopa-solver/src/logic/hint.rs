@@ -39,8 +39,8 @@ pub enum Hint {
     /// solver does not rate. A puzzle with a rating can have such a board
     /// as well, once the player has filled cells that the solver would
     /// have come to later: a what-if is not sure to stay within reach
-    /// when more cells are known. No such board of a generated puzzle is
-    /// known, but nothing rules one out.
+    /// when more cells are known. One such board of a generated puzzle is
+    /// known, in the three-hand game.
     Stuck,
 }
 
@@ -162,6 +162,29 @@ impl LogicSolver {
     /// they are not read at all, and the step is found on the filled cells
     /// alone.
     ///
+    /// # Hints and the rating of the puzzle
+    ///
+    /// The rating of a puzzle speaks of the order in which the solver fills
+    /// the board. A player who only follows the hints keeps to that order and
+    /// gets no hint that is harder than the rating. Entries of the player that
+    /// the solver would have made later lead to boards that are not on its way,
+    /// and there the rating is no promise about the hints, in either game:
+    ///
+    /// - On a puzzle that is rated easy, medium, hard or expert, no hint of a
+    ///   higher tier than the rating is known. The tests look for one in many
+    ///   games with such entries and find none, which is no proof that there
+    ///   is none.
+    /// - Master is the last tier, so no hint is above that rating by its tier.
+    ///   A hint on a master puzzle can still be a what-if with a longer chain
+    ///   than any step on the way of the solver has. The generator, for
+    ///   example, only makes master puzzles that the solver finishes with a few
+    ///   steps of [`Technique::WhatIfShort`](super::Technique::WhatIfShort)
+    ///   and none of [`Technique::WhatIfLong`](super::Technique::WhatIfLong),
+    ///   and a hint on such a puzzle can be a step of the long kind. The chain
+    ///   can even be longer than
+    ///   [`LogicConfig::long_chain`](super::LogicConfig::long_chain), which is
+    ///   the case of item 5 above.
+    ///
     /// # Notes with three hands
     ///
     /// In the three-hand game a step can rule a hand out without filling the
@@ -184,8 +207,15 @@ impl LogicSolver {
     /// out of the note of the cell, the hints are the steps of
     /// [`LogicSolver::solve_with_difficulty`] one by one, and none is harder
     /// than the rating. An empty note, or one that would become empty, then
-    /// has to be set to the two other hands. After entries of the player that
-    /// the solver would have made later, a hint can be harder than the rating.
+    /// has to be set to the two other hands.
+    ///
+    /// A note is read in these two places and nowhere else. After an entry of
+    /// the player, and on a puzzle without a rating once the way from the
+    /// givens has ended, a hint can be found on a board that this way does
+    /// not pass, and it can rule a hand out that no step of the way rules
+    /// out. When the solver finds another step first on a later board, the
+    /// note of that elimination is not read, and the hint can be harder than
+    /// the notes would allow.
     ///
     /// # Errors
     ///
@@ -568,8 +598,7 @@ mod tests {
             });
             assert_eq!(patient.next_step(&puzzle, board.cells()), Ok(Some(step)));
 
-            // A solver that may not use the long what-if gives no such
-            // hint.
+            // A solver that may not follow a what-if gives no such hint.
             let expert = LogicSolver::new(LogicConfig {
                 max_tier: Difficulty::Expert,
                 ..config

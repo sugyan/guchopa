@@ -12,4 +12,5 @@ mod examples;
 mod hints;
 mod oracle;
 mod ratings;
+mod rectangle;
 mod three;

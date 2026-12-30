@@ -22,11 +22,11 @@ pub(super) struct Completion {
 }
 
 impl Page<'_> {
-    /// Whether the text has said all that there is to say about the ways to
-    /// complete the line.
-    pub(super) fn is_complete(&self) -> bool {
-        let told = |done: Completion| done.rules && done.follows == (done.ways > 1);
-        self.completion.is_some_and(told)
+    /// How many ways to complete the line the text has listed, or `None` when it
+    /// has not said all that there is to say about them.
+    pub(super) fn told_ways(&self) -> Option<usize> {
+        let told = |done: &Completion| done.rules && done.follows == (done.ways > 1);
+        self.completion.filter(told).map(|done| done.ways)
     }
 
     /// The ways to complete the line, the rules that leave no other way, and what

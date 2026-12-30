@@ -17,12 +17,19 @@ pub fn part(samples: &Samples<'_>) -> String {
         row.extend(cells(scope.rules, made));
         table.row(row);
     }
-    let (ruling_out, width, does) = match scope.rules.hands {
-        Hands::Two => ("", "cells that at least one deduction fills", "fills"),
+    let (ruling_out, width, without, does) = match scope.rules.hands {
+        Hands::Two => (
+            "",
+            "cells that at least one deduction fills",
+            "without the rectangle and the what-if, which look at more than one line, so it is \
+             zero where only one of these two goes on",
+            "fills",
+        ),
         Hands::Three => (
             " Some steps fill no cell and only rule hands out, which a player has to write down; \
              *Ruling out* is their number.",
             "cells to which at least one deduction does something",
+            "without the what-if, so it is zero where only a what-if goes on",
             "does something to",
         ),
     };
@@ -31,8 +38,7 @@ pub fn part(samples: &Samples<'_>) -> String {
          smallest and the largest number, how many steps the solver makes, and how many of them \
          are of the tier of the rating.{ruling_out} The last four columns are about the boards on the path \
          of the solver with two or more empty cells. The *width* of a board is the number of \
-         {width}, up to the tier of the rating and without the \
-         what-if, so it is zero where only a what-if goes on. The columns show the average width \
+         {width}, up to the tier of the rating and {without}. The columns show the average width \
          of the givens and of all boards, the smallest width on the way as an average over the \
          puzzles, and the number of boards in a puzzle with a single place to look, on which \
          every deduction {does} the same cells. The sample has {} for every line, and the lines \

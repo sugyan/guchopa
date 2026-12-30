@@ -5,7 +5,9 @@ use guchopa_core::Hands;
 use guchopa_solver::logic::Technique;
 
 use super::*;
-use crate::explain::testing::{empty, first_step, place, told, told_of};
+use crate::explain::testing::{
+    empty, first_step, first_what_if, place, told, told_of, told_what_if,
+};
 use crate::explain::{step_line, technique_counts};
 
 #[test]
@@ -350,7 +352,9 @@ fn a_last_pair_is_told_with_what_breaks() {
 /// A step of a `group-count` for paper in `line`: the positions of the
 /// cells that hold paper, of the `x` signs, of the first cell of every
 /// capped pair with that of its cap, of the first cell of every run of
-/// three, and of the cells that the step fills with rock.
+/// three, and of the cells that the step fills with rock. The second cell of a
+/// capped pair is the one behind the first, or behind the cap where that is
+/// the one behind the first.
 fn group_count(
     line: Line,
     held: &[u8],
@@ -374,7 +378,10 @@ fn group_count(
             capped: capped
                 .iter()
                 .map(|&(first, cap)| CappedPair {
-                    cells: [line.cell(first), line.cell(first + 1)],
+                    cells: [
+                        line.cell(first),
+                        line.cell(first + if cap == first + 1 { 2 } else { 1 }),
+                    ],
                     cap: line.cell(cap),
                 })
                 .collect(),
@@ -500,6 +507,71 @@ fn a_group_count_with_one_group_speaks_of_its_cells() {
         "In column 8, rows 1 to 3 are empty: they cannot all three be rock, so at least \
          one of them is paper. The column already holds paper in 3 cells and may hold it \
          in 4, so exactly one of them is paper and no paper is left for the other empty \
+         cells."
+    );
+}
+
+#[test]
+fn a_group_count_tells_a_pair_around_a_placed_cell() {
+    let puzzle = "
+        +-----------------+
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | .x. . P . R . P |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        |                 |
+        | . . . . . . . . |
+        +-----------------+";
+    let around = group_count(Line::Row(2), &[3, 7], &[0], &[(4, 5)], &[], &[2]);
+    assert_eq!(first_step(puzzle), around);
+    assert_eq!(
+        told_of(puzzle, around),
+        [
+            "group-count (hard)",
+            "In row 3, an x sign joins the empty cells in columns 1 and 2: exactly one \
+             of them is paper. The empty cells in columns 5 and 7 lie on both sides of \
+             the rock in column 6: if both were rock, columns 5 to 7 would hold rock \
+             three times in a row, so at least one of them is paper. Together these 2 \
+             groups hold at least 2 paper. The row already holds paper in 2 cells and \
+             may hold it in 4, so each group holds exactly one paper and no paper is \
+             left for the other empty cells.",
+            "So row 3, column 3 is rock.",
+        ]
+    );
+
+    // The first column of a board of ten holds `. R . P . R . P P .`, and the
+    // second `. R . P R . . P P .`.
+    let both = [(0, 1), (4, 5)];
+    let both = group_count(Line::Col(0), &[3, 7, 8], &[], &both, &[], &[9]);
+    assert_eq!(
+        told_of(&empty(10), both)[1],
+        "In column 1, the empty cells in rows 1 and 3 lie on both sides of the rock in \
+         row 2, and those in rows 5 and 7 on both sides of the rock in row 6: two rock \
+         in such a pair would stand three in a row with the rock between them, so each \
+         of these pairs holds at least one paper. Together these 2 groups hold at least \
+         2 paper. The column already holds paper in 3 cells and may hold it in 5, so \
+         each group holds exactly one paper and no paper is left for the other empty \
+         cells."
+    );
+    let one = [(0, 1), (5, 4)];
+    let one = group_count(Line::Col(1), &[3, 7, 8], &[], &one, &[], &[9]);
+    assert_eq!(
+        told_of(&empty(10), one)[1],
+        "In column 2, the empty cells in rows 1 and 3 lie on both sides of the rock in \
+         row 2, and those in rows 6 and 7 next to the rock in row 5: two rock in such a \
+         pair would stand three in a row with the rock next to or between them, so each \
+         of these pairs holds at least one paper. Together these 2 groups hold at least \
+         2 paper. The column already holds paper in 3 cells and may hold it in 5, so \
+         each group holds exactly one paper and no paper is left for the other empty \
          cells."
     );
 }
@@ -729,7 +801,7 @@ fn a_line_enumeration_names_what_its_completions_have_to_respect() {
 
 #[test]
 fn a_what_if_is_told_round_by_round() {
-    let conflict = told(
+    let conflict = told_what_if(
         "
         +---------+
         | . . . . |
@@ -744,7 +816,7 @@ fn a_what_if_is_told_round_by_round() {
     assert_eq!(
         conflict,
         [
-            "what-if-short (expert), a chain of 4 deductions",
+            "what-if-short (master), a chain of 4 deductions",
             "Suppose row 3, column 1 holds paper. That forces at the same time:",
             "  - Row 3, column 2 is rock: in row 3, an x sign joins the cells in columns \
              1 and 2: they hold different hands. The cell in column 1 holds paper.",
@@ -811,7 +883,7 @@ fn two_hands_for_a_cell_are_one_statement_in_the_first_round_too() {
     assert_eq!(
         told_of(board, step),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 1, column 1 holds rock.",
             "Now row 1, column 2 would have to be rock and paper at once:",
             "  - rock, because in row 1, an = sign joins the cells in columns 1 and 2: \
@@ -826,7 +898,7 @@ fn two_hands_for_a_cell_are_one_statement_in_the_first_round_too() {
 #[test]
 fn the_moves_of_one_instance_stand_together() {
     // Both ends of the equal pair are moves of the chain.
-    let triple = told(
+    let triple = told_what_if(
         "
         +---------+
         | . . . . |
@@ -841,7 +913,7 @@ fn the_moves_of_one_instance_stand_together() {
     assert_eq!(
         triple,
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 2 holds paper. That forces:",
             "  - In column 2, rows 2 and 3 are rock: in column 2, an = sign joins the \
              empty cells in rows 2 and 3: they hold the same hand. Next to them, the cell \
@@ -859,7 +931,7 @@ fn the_moves_of_one_instance_stand_together() {
 
 #[test]
 fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
-    let quota = told(
+    let quota = told_what_if(
         "
         +---------+
         | . . R . |
@@ -887,7 +959,7 @@ fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
         ]
     );
 
-    let sign = told(
+    let sign = told_what_if(
         "
         +---------+
         | . . .x. |
@@ -914,8 +986,8 @@ fn a_hand_too_many_and_a_broken_sign_end_a_chain() {
     );
 }
 
-/// A puzzle whose first step is a what-if with two `last-one` of
-/// three cells, one of two and one of a single cell.
+/// A puzzle whose what-if has two `last-one` of three cells, one of two and
+/// one of a single cell.
 const LAST_ONES: &str = "
     +---------+
     | . .=. . |
@@ -929,7 +1001,7 @@ const LAST_ONES: &str = "
 
 #[test]
 fn a_witness_of_a_broken_sign_names_the_sign() {
-    let long = told(LAST_ONES);
+    let long = told_what_if(LAST_ONES);
     assert_eq!(long.len(), 11);
     // Eight moves in five deductions.
     assert_eq!(long[0], "what-if-long (master), a chain of 5 deductions");
@@ -954,7 +1026,7 @@ fn a_witness_of_a_broken_sign_names_the_sign() {
 fn a_last_pair_in_a_chain_is_told_with_its_whole_reason() {
     // The chain needs one of the two cells of the equal pair: what
     // stops the paper in both is the reason for that cell too.
-    let pair = told(
+    let pair = told_what_if(
         "
         +-------------+
         | R . . P R P |
@@ -973,7 +1045,7 @@ fn a_last_pair_in_a_chain_is_told_with_its_whole_reason() {
     assert_eq!(
         pair,
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 6, column 3 holds rock. That forces:",
             "  - In row 6, columns 2 and 5 are paper: in row 6, the cells in columns 3 \
              and 4 both hold rock. A third rock next to them would make three in a row.",
@@ -1002,7 +1074,7 @@ fn remarks(text: &[String]) -> Vec<&str> {
 fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
     // Both deductions of the last round fill one cell of their pair,
     // one because of the paper above it and one for the lack of room.
-    let both = told(
+    let both = told_what_if(
         "
         +---------+
         | .=. . . |
@@ -1017,7 +1089,7 @@ fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
     assert_eq!(
         both,
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 3 holds paper. That forces:",
             "  - In row 1, columns 1 and 2 are rock: in row 1, an = sign joins the empty \
              cells in columns 1 and 2: they hold the same hand. Next to them, the cell in \
@@ -1037,7 +1109,7 @@ fn the_other_cell_of_an_equal_pair_is_told_where_no_move_fills_it() {
     );
 
     // The pair gives one of the two hands of the contradiction.
-    let conflict = told(
+    let conflict = told_what_if(
         "
         +---------+
         | . . . . |
@@ -1065,7 +1137,7 @@ fn the_other_cell_of_an_equal_pair_is_left_out_where_a_move_fills_it() {
     // The = pair of column 3 gives the paper in row 6. The chain takes
     // the paper in row 5 from the = pair of row 5, which gives the
     // cell next to it as well.
-    let elsewhere = told(
+    let elsewhere = told_what_if(
         "
         +-------------+
         | . . . .=. . |
@@ -1100,7 +1172,7 @@ fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
     // The last move of this chain fills the one cell that is left for
     // the rock of column 1, which rests on what stops the rock in
     // every other cell.
-    let left = told(LAST_ONES);
+    let left = told_what_if(LAST_ONES);
     assert_eq!(
         left[8],
         "  - Row 3, column 1 is rock: column 1 needs exactly one more rock; its other \
@@ -1121,7 +1193,7 @@ fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
     // No cell of row 2 can take its last paper. The chain needs the
     // rock in columns 3 and 4, which rests on these two cells alone,
     // so the text says nothing about the other empty cells of the row.
-    let none = told(
+    let none = told_what_if(
         "
         +-----------------+
         | . . P R R P=P R |
@@ -1144,7 +1216,7 @@ fn a_last_one_in_a_chain_is_told_with_the_cells_of_its_moves() {
     assert_eq!(
         none,
         [
-            "what-if-short (expert), a chain of 4 deductions",
+            "what-if-short (master), a chain of 4 deductions",
             "Suppose row 2, column 7 holds paper. That forces:",
             "  - Row 4, column 7 is rock: column 7 already holds paper in 4 cells, as \
              many as a column may hold.",
@@ -1171,7 +1243,7 @@ fn a_line_beyond_help_is_called_so_only_where_every_cell_was_told() {
     // with a paper too many in that column: it needs all four cells.
     // The text has told what stops the rock in each of them, so it can
     // say that none is left.
-    let all = told(
+    let all = told_what_if(
         "
         +-------------+
         | . . .x. R P |
@@ -1208,7 +1280,7 @@ fn a_line_beyond_help_is_called_so_only_where_every_cell_was_told() {
     // cell would have to take. What stops the paper there is all that
     // the text says: a claim about the other cells would be one that
     // the reader cannot check, and the chain does not rest on it.
-    let one = told(
+    let one = told_what_if(
         "
         +-------------+
         | . . . . . . |
@@ -1286,7 +1358,7 @@ fn a_step_fits_on_one_line_of_a_list() {
         step_line(Hands::Two, 12, &capped),
         " 12  equal-pair-capped r2c4=P r3c4=P"
     );
-    let what_if = first_step(
+    let what_if = first_what_if(
         "
         +---------+
         | . .=. . |

@@ -157,15 +157,11 @@ impl Parts {
 type Tally = [usize; 8];
 
 /// Holds the answer of the solver to the definition for `puzzle` under
-/// every cap that has other techniques of a single line.
+/// every cap. The rectangles of the cap expert and the what-ifs of the cap
+/// master are no instances of a board, so these have the lists of the cap
+/// hard.
 fn compare(puzzle: &Puzzle, listing: Listing, tally: &mut Tally) {
-    let caps = [
-        Difficulty::Easy,
-        Difficulty::Medium,
-        Difficulty::Hard,
-        Difficulty::Master,
-    ];
-    for max_tier in caps {
+    for max_tier in Difficulty::ALL {
         let config = capped(max_tier);
         let solver = LogicSolver::new(config);
         let parts = Parts::of(puzzle, &config, listing);
@@ -503,8 +499,8 @@ fn a_harder_technique_can_be_the_second_place() {
 
 #[test]
 fn a_puzzle_beyond_the_techniques_of_a_line_is_not_comfortable() {
-    // A puzzle that needs a what-if: the walk of the first instance
-    // comes to a board without an instance.
+    // A puzzle that needs a rectangle or a what-if: the walk of the first
+    // instance comes to a board without an instance.
     let solver = LogicSolver::default();
     let mut found = 0;
     for seed in 0..40 {

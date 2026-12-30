@@ -14,33 +14,35 @@ fn two_hands_for_a_cell_are_one_statement() {
         told(
             "hands=3
             +-------------+
-            | .>. . . P . |
-            |       v     |
-            | .=. . . .<. |
-            |     v   v   |
-            | . R . S . . |
-            |       v     |
-            | S=S P P R=R |
+            | . . . . . . |
             |             |
+            | . . . . P . |
+            |             |
+            | . . . . . . |
+            |         =   |
+            | . S . R . . |
+            | =         v |
             | . R . . . . |
-            | v           |
-            | . . .<. . . |
+            |             |
+            | . . . . . . |
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 2 deductions",
-            "Suppose row 2, column 1 holds scissors.",
-            "Now row 2, column 2 would have to be scissors and paper at once:",
-            "  - scissors, because in row 2, an = sign joins the cells in columns 1 and 2: they \
-             hold the same hand. The cell in column 1 holds scissors.",
-            "  - paper, because column 2 holds no paper yet and needs it in 2 cells. The cell in \
-             row 1 cannot be paper: if it were, the > sign to row 1, column 1 would ask for \
-             scissors there, which beats paper; but column 1 already holds scissors in 2 cells, \
-             as many as a column may hold. That leaves only the cells in rows 2 and 6 for paper, \
-             as many as the column needs. The cell in row 6 takes paper as well, but the chain \
-             does not need it.",
-            "So row 2, column 1 cannot hold scissors.",
-            "In the notes, write RP (rock or paper) for row 2, column 1.",
+            "what-if-short (master), a chain of 2 deductions",
+            "Suppose row 5, column 1 holds rock.",
+            "Now row 4, column 1 would have to be rock and paper at once:",
+            "  - rock, because in column 1, an = sign joins the cells in rows 4 and 5: they hold \
+             the same hand. The cell in row 5 holds rock.",
+            "  - paper, because row 4 holds no paper yet and needs it in 2 cells. The cell in \
+             column 5 cannot be paper: if it were, the = sign to row 3, column 5 would ask for \
+             paper there as well; but column 5 has no room for two more: it holds paper in 1 cell \
+             and may hold it in 2. The cell in column 6 cannot be paper: if it were, the v sign to \
+             row 5, column 6 would ask for rock there, which loses to paper; but row 5 already \
+             holds rock in 2 cells, as many as a row may hold. That leaves only the cells in \
+             columns 1 and 3 for paper, as many as the row needs. The cell in column 3 takes paper \
+             as well, but the chain does not need it.",
+            "So row 5, column 1 cannot hold rock.",
+            "In the notes, write PS (paper or scissors) for row 5, column 1.",
         ]
     );
     assert_eq!(
@@ -61,7 +63,7 @@ fn two_hands_for_a_cell_are_one_statement() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 4 holds paper. That forces:",
             "  - Row 1, column 5 is scissors: in row 1, a < sign joins the cells in columns 4 \
              and 5: the one in column 5 wins. The cell in column 4 holds paper, and scissors \
@@ -99,7 +101,7 @@ fn a_cell_without_a_hand_is_told_with_every_certificate() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 1 deduction",
+            "what-if-short (master), a chain of 1 deduction",
             "Suppose row 3, column 2 holds paper.",
             "Now no hand is left for row 2, column 3. It cannot be rock: if it were, the ^ sign \
              to row 3, column 3 would ask for paper there, which beats rock; but row 3 already \
@@ -129,7 +131,7 @@ fn a_cell_without_a_hand_is_told_with_every_certificate() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 2 holds rock. That forces:",
             "  - Row 2, column 2 is rock: in column 2, an = sign joins the cells in rows 1 and \
              2: they hold the same hand. The cell in row 1 holds rock.",
@@ -171,7 +173,7 @@ fn a_cell_without_a_hand_is_told_with_every_certificate() {
              . . . . . .",
         ),
         [
-            "what-if-short (expert), a chain of 1 deduction",
+            "what-if-short (master), a chain of 1 deduction",
             "Suppose row 4, column 2 holds rock.",
             "Now no hand is left for row 3, column 3. It cannot be rock: if it were, the = sign \
              to row 4, column 3 would ask for rock there as well; but row 4 already holds rock \
@@ -205,7 +207,7 @@ fn a_line_without_enough_places_says_how_many_are_left() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 1 deduction",
+            "what-if-short (master), a chain of 1 deduction",
             "Suppose row 3, column 4 holds rock.",
             "Now row 4 holds rock in 1 cell and needs it in 1 more. The cell in column 2 cannot \
              be rock: if it were, the = sign to row 3, column 2 would ask for rock there as \
@@ -234,7 +236,7 @@ fn a_line_without_enough_places_says_how_many_are_left() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 6, column 6 holds rock. That forces:",
             "  - In row 6, the cells in columns 3 and 5 are paper: row 6 holds no paper yet and \
              needs it in 2 cells. Only the cells in columns 3 and 5 are empty, as many as the \
@@ -271,7 +273,7 @@ fn three_in_a_row_and_a_full_count_are_told_as_they_stand() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 1, column 1 holds scissors. That forces:",
             "  - Row 1, column 2 is scissors: in row 1, an = sign joins the cells in columns 1 \
              and 2: they hold the same hand. The cell in column 1 holds scissors.",
@@ -304,7 +306,7 @@ fn three_in_a_row_and_a_full_count_are_told_as_they_stand() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 1, column 1 holds scissors. That forces at the same time:",
             "  - Row 1, column 2 is scissors: in row 1, an = sign joins the cells in columns 1 \
              and 2: they hold the same hand. The cell in column 1 holds scissors.",
@@ -339,7 +341,7 @@ fn a_broken_sign_says_what_it_joins_or_who_should_win() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 6, column 2 holds paper. That forces at the same time:",
             "  - Row 6, column 3 is rock: in row 6, a > sign joins the cells in columns 2 and 3: \
              the one in column 2 wins. The cell in column 2 holds paper, and paper beats rock.",
@@ -357,29 +359,33 @@ fn a_broken_sign_says_what_it_joins_or_who_should_win() {
         told(
             "hands=3
             +-------------+
-            | R . R . . . |
-            |           v |
-            | R .=. . . . |
-            |       ^ x   |
-            | S R . . . . |
+            | . S . . . . |
+            |         x   |
+            | . R . . . . |
             |             |
-            | P P . R>S . |
-            | = v         |
-            | P>R S=S P R |
-            |   x         |
-            | S=S . . . . |
+            | . . . . R . |
+            |             |
+            | . . . R S . |
+            |             |
+            | . . . .<. . |
+            |             |
+            | . . . .<. . |
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 1 deduction",
-            "Suppose row 6, column 5 holds paper. That forces:",
-            "  - In column 5, the cells in rows 2 and 3 are rock: column 5 holds no rock yet and \
-             needs it in 2 cells. The cell in row 1 cannot be rock: row 1 already holds rock in \
-             2 cells, as many as a row may hold. That leaves only the cells in rows 2 and 3 for \
-             rock, as many as the column needs.",
-            "Now the x sign in column 5 joins two equal hands, in rows 2 and 3.",
-            "So row 6, column 5 cannot hold paper.",
-            "In the notes, write RS (rock or scissors) for row 6, column 5.",
+            "what-if-short (master), a chain of 1 deduction",
+            "Suppose row 1, column 4 holds rock. That forces:",
+            "  - In column 5, the cells in rows 1 and 2 are paper: column 5 holds no paper yet and \
+             needs it in 2 cells. The cell in row 5 cannot be paper: if it were, the < sign to row \
+             5, column 4 would ask for rock there, which loses to paper; but column 4 already \
+             holds rock in 2 cells, as many as a column may hold. The cell in row 6 cannot be \
+             paper: if it were, the < sign to row 6, column 4 would ask for rock there, which \
+             loses to paper; but column 4 already holds rock in 2 cells, as many as a column may \
+             hold. That leaves only the cells in rows 1 and 2 for paper, as many as the column \
+             needs.",
+            "Now the x sign in column 5 joins two equal hands, in rows 1 and 2.",
+            "So row 1, column 4 cannot hold rock.",
+            "In the notes, write PS (paper or scissors) for row 1, column 4.",
         ]
     );
     assert_eq!(
@@ -400,7 +406,7 @@ fn a_broken_sign_says_what_it_joins_or_who_should_win() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 1, column 1 holds paper. That forces at the same time:",
             "  - Row 2, column 1 is rock: in column 1, a v sign joins the cells in rows 1 and 2: \
              the one in row 1 wins. The cell in row 1 holds paper, and paper beats rock.",
@@ -432,7 +438,7 @@ fn a_broken_sign_says_what_it_joins_or_who_should_win() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 1 deduction",
+            "what-if-short (master), a chain of 1 deduction",
             "Suppose row 3, column 4 holds scissors. That forces:",
             "  - In column 5, the cells in rows 5 and 6 are scissors: column 5 holds no scissors \
              yet and needs it in 2 cells. The cell in row 3 cannot be scissors: row 3 already \
@@ -469,7 +475,7 @@ fn a_deduction_says_what_the_chain_does_not_need() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 2 deductions",
+            "what-if-short (master), a chain of 2 deductions",
             "Suppose row 4, column 6 holds rock. That forces at the same time:",
             "  - Row 5, column 6 is rock: in column 6, an = sign joins the cells in rows 4 and \
              5: they hold the same hand. The cell in row 4 holds rock.",
@@ -506,7 +512,7 @@ fn a_deduction_says_what_the_chain_does_not_need() {
             +-------------------+",
         ),
         [
-            "what-if-short (expert), a chain of 3 deductions",
+            "what-if-short (master), a chain of 3 deductions",
             "Suppose row 2, column 4 holds paper. That forces at the same time:",
             "  - Row 9, column 4 is rock: it cannot be paper: column 4 already holds paper in 3 \
              cells, as many as a column may hold. It cannot be scissors: column 4 already holds \
@@ -547,7 +553,7 @@ fn the_deductions_of_a_round_stand_side_by_side() {
             +-------------+",
         ),
         [
-            "what-if-short (expert), a chain of 4 deductions",
+            "what-if-short (master), a chain of 4 deductions",
             "Suppose row 3, column 1 holds scissors. That forces:",
             "  - Row 3, column 2 is rock: in row 3, a < sign joins the cells in columns 1 and 2: \
              the one in column 2 wins. The cell in column 1 holds scissors, and rock beats \
@@ -608,7 +614,7 @@ fn a_hand_that_breaks_a_rule_by_itself_needs_no_deduction() {
             step
         ),
         [
-            "what-if-short (expert), a chain without a deduction",
+            "what-if-short (master), a chain without a deduction",
             "Suppose row 1, column 2 holds scissors.",
             "Now the < sign in row 1 is broken, in columns 1 and 2: the cell in column 2 should win, \
              but its scissors does not beat the rock in column 1.",

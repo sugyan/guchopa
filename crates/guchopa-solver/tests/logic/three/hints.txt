@@ -397,6 +397,44 @@ board: R...../....../....../....../....../......
 notes: 2,2:RP;2,4:S;5,0:PS;5,2:P
 {"kind":"step","step":{"technique":"line-fit","actions":[{"kind":"eliminate","cell":{"row":2,"col":0},"hand":0},{"kind":"eliminate","cell":{"row":2,"col":1},"hand":2}],"reason":{"kind":"line-fit","line":{"row":2},"total":3,"completions":[[1,0,0,1,2,2],[1,0,1,0,2,2],[2,1,1,2,0,0]],"excluded":[{"cell":{"row":2,"col":2},"hand":2,"why":{"kind":"noted"}},{"cell":{"row":2,"col":4},"hand":1,"why":{"kind":"noted"}},{"cell":{"row":2,"col":5},"hand":1,"why":{"kind":"linked","edge":{"row":2,"col":4,"dir":"right"},"via":{"row":2,"col":4},"hand":1,"why":{"kind":"noted"}}}]}}}
 
+# a list of four completions on the way of the rating
+hands=3
++-------------+
+| R . . . . . |
+|   v         |
+| . S . . .=. |
+|         =   |
+| . . . . . . |
+|     v       |
+| . .<. . . . |
+|             |
+| . . S . . . |
+|         ^ ^ |
+| . .<. .=. . |
++-------------+
+board: RR..../.S..../....../....../..S.../......
+notes: 4,4:PS;5,4:RS
+{"kind":"step","step":{"technique":"long-line-fit","actions":[{"kind":"eliminate","cell":{"row":5,"col":1},"hand":2},{"kind":"eliminate","cell":{"row":5,"col":2},"hand":0}],"reason":{"kind":"line-fit","line":{"row":5},"total":4,"completions":[[0,0,1,2,2,1],[1,0,1,2,2,0],[1,1,2,0,0,2],[2,1,2,0,0,1]],"excluded":[{"cell":{"row":5,"col":3},"hand":1,"why":{"kind":"linked","edge":{"row":5,"col":3,"dir":"right"},"via":{"row":5,"col":4},"hand":1,"why":{"kind":"noted"}}},{"cell":{"row":5,"col":4},"hand":1,"why":{"kind":"noted"}}]}}}
+
+# the same step with both eliminations shown is skipped as well
+hands=3
++-------------+
+| R . . . . . |
+|   v         |
+| . S . . .=. |
+|         =   |
+| . . . . . . |
+|     v       |
+| . .<. . . . |
+|             |
+| . . S . . . |
+|         ^ ^ |
+| . .<. .=. . |
++-------------+
+board: RR..../.S..../....../....../..S.../......
+notes: 4,4:PS;5,1:RP;5,2:PS;5,4:RS
+{"kind":"step","step":{"technique":"line-count","actions":[{"kind":"place","cell":{"row":1,"col":2},"hand":0},{"kind":"eliminate","cell":{"row":2,"col":2},"hand":2},{"kind":"eliminate","cell":{"row":3,"col":2},"hand":1}],"reason":{"kind":"line-count","line":{"col":2},"hand":0,"need":2,"cells":[],"units":[{"cells":[{"row":0,"col":2}],"states":[{"hands":[0],"count":1,"status":"dead","dead":{"cell":{"row":0,"col":2},"hand":0,"why":{"kind":"quota","line":{"row":0},"cells":[{"row":0,"col":0},{"row":0,"col":1}]}}},{"hands":[1],"count":0,"status":"kept"},{"hands":[2],"count":0,"status":"kept"}]},{"cells":[{"row":1,"col":2}],"states":[{"hands":[0],"count":1,"status":"kept"},{"hands":[1],"count":0,"status":"refuted"},{"hands":[2],"count":0,"status":"refuted"}]},{"cells":[{"row":2,"col":2},{"row":3,"col":2}],"states":[{"hands":[0,2],"count":1,"status":"kept"},{"hands":[1,0],"count":1,"status":"kept"},{"hands":[2,1],"count":0,"status":"refuted"}]},{"cells":[{"row":5,"col":2}],"states":[{"hands":[0],"count":1,"status":"dead","dead":{"cell":{"row":5,"col":2},"hand":0,"why":{"kind":"noted"}}},{"hands":[1],"count":0,"status":"kept"},{"hands":[2],"count":0,"status":"kept"}]}]}}}
+
 # where the rating gives up, a what-if of any length
 hands=3
 +-------------+

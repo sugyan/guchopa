@@ -53,7 +53,7 @@ pub(super) fn reason(view: &LineView, hand: Hand) -> Reason {
 /// The slots are chosen from the start of the line: a slot is taken when it
 /// qualifies and the slot before it was not taken. No choice has more
 /// pairs.
-fn pairs(view: &LineView) -> u16 {
+pub(crate) fn pairs(view: &LineView) -> u16 {
     let empty = view.empty();
     let mut open = view.differ() & empty & (empty >> 1);
     let mut taken = 0;

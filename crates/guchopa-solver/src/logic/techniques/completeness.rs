@@ -11,23 +11,29 @@
 //! lists, no forced cell may be left. Without `line-enumeration` some
 //! are, and the test counts them: these are the lines that a person has
 //! to think through as a whole.
+//!
+//! With the limit on the completions that the solver has, a forced cell can
+//! be left. A cell that a `group-count` fills must not become one of these
+//! when a player fills some other cell of the line first, or a hint would ask
+//! for more than the puzzle does. The last test makes every such entry.
 
 use std::ops::ControlFlow;
 
-use guchopa_core::{Hand, HandSet};
+use guchopa_core::{Hand, HandSet, Line};
 
-use super::testing::{Sketch, every_line, sampled_lines};
+use super::testing::{Sketch, every_line, instances, sampled_lines};
 use super::{IN_LINE, Instance, scan_line};
-use crate::logic::step::{Difficulty, Technique};
+use crate::logic::step::{Difficulty, MAX_COMPLETIONS, Technique};
 use crate::testing::Lcg;
 
 /// The line of `sketch` after the first `rungs` techniques of the ladder
 /// have filled what they can: the first instance of the cheapest technique
 /// is applied, and the climb starts over, until none of them has an
-/// instance.
-fn climb(sketch: &Sketch, rungs: usize) -> Sketch {
+/// instance. A `line-enumeration` lists at most `max_completions`
+/// completions.
+fn climb(sketch: &Sketch, rungs: usize, max_completions: usize) -> Sketch {
     let mut sketch = sketch.clone();
-    while let Some(instance) = first_instance(&sketch, rungs) {
+    while let Some(instance) = first_instance(&sketch, rungs, max_completions) {
         for (cell, hand) in instance.placements() {
             let pos = sketch.line.position(cell).expect("a cell of the line");
             assert_eq!(sketch.cells[usize::from(pos)], None, "{instance:?}");
@@ -39,11 +45,11 @@ fn climb(sketch: &Sketch, rungs: usize) -> Sketch {
 
 /// The first instance in the line of `sketch` among the first `rungs`
 /// techniques of the ladder, the cheapest technique first.
-fn first_instance(sketch: &Sketch, rungs: usize) -> Option<Instance> {
+fn first_instance(sketch: &Sketch, rungs: usize, max_completions: usize) -> Option<Instance> {
     let view = sketch.view();
     let mut first = None;
     for technique in &IN_LINE[..rungs] {
-        let _ = scan_line(*technique, &view, usize::MAX, &mut |instance| {
+        let _ = scan_line(*technique, &view, max_completions, &mut |instance| {
             first = Some(*instance);
             ControlFlow::Break(())
         });
@@ -101,7 +107,7 @@ fn check(sketch: &Sketch, tally: &mut Tally) {
     tally.forced += forced.len();
 
     // With every technique, the forced cells are filled and nothing else.
-    let full = climb(sketch, IN_LINE.len());
+    let full = climb(sketch, IN_LINE.len(), usize::MAX);
     let mut expected = sketch.cells.clone();
     for &(pos, hand) in &forced {
         expected[pos] = Some(hand);
@@ -109,7 +115,7 @@ fn check(sketch: &Sketch, tally: &mut Tally) {
     assert_eq!(full.cells, expected, "{sketch:?}");
 
     // Without the last technique, the rest fills only forced cells.
-    let partial = climb(sketch, IN_LINE.len() - 1);
+    let partial = climb(sketch, IN_LINE.len() - 1, usize::MAX);
     let missed = forced
         .iter()
         .filter(|&&(pos, _)| partial.cells[pos].is_none())
@@ -174,8 +180,8 @@ fn a_line_of_four_and_one_of_six_without_signs_need_no_hard_technique() {
         if sketch.completions().is_empty() {
             return;
         }
-        let easier = climb(sketch, rungs);
-        let all = climb(sketch, IN_LINE.len());
+        let easier = climb(sketch, rungs, usize::MAX);
+        let all = climb(sketch, IN_LINE.len(), usize::MAX);
         assert_eq!(easier.cells, all.cells, "{sketch:?}");
         lines += 1;
     };
@@ -199,5 +205,77 @@ fn the_ladder_finds_every_forced_cell_of_a_sampled_line() {
         println!("lines of size {n}: {tally:?}");
         // The longer a line, the more often it takes the last technique.
         assert!(0 < tally.missing && tally.missing < tally.forcing, "{n}");
+    }
+}
+
+/// What the entries into the lines of one size found.
+#[derive(Debug, Default)]
+struct Entries {
+    /// The instances of `group-count` in lines with a completion, and those of
+    /// them with a cell that the techniques before it in the ladder leave
+    /// empty.
+    instances: usize,
+    needed: usize,
+    /// The entries into the lines of the latter.
+    made: usize,
+}
+
+/// Fills every empty cell of the line of `sketch` in turn with each hand that
+/// it has in some completion, if the line has one, and asks after each entry
+/// that the techniques of one line still fill every cell of every
+/// `group-count` that the line had before.
+fn enter(sketch: &Sketch, seen: &mut Entries) {
+    let completions = sketch.completions();
+    if completions.is_empty() {
+        return;
+    }
+    let most = usize::from(MAX_COMPLETIONS);
+    let rung = IN_LINE.iter().position(|&t| t == Technique::GroupCount);
+    let rung = rung.expect("a technique of one line");
+    for instance in instances(Technique::GroupCount, &sketch.view()) {
+        let filled = |line: &Sketch| {
+            instance.placements().all(|(cell, hand)| {
+                let pos = line.line.position(cell).expect("a cell of the line");
+                line.cells[usize::from(pos)] == Some(hand)
+            })
+        };
+        seen.instances += 1;
+        let needed = !filled(&climb(sketch, rung, most));
+        seen.needed += usize::from(needed);
+        for pos in sketch.empty() {
+            for hand in completions.candidates(u8::try_from(pos).unwrap()).iter() {
+                let mut entered = sketch.clone();
+                entered.cells[pos] = Some(hand);
+                let end = climb(&entered, IN_LINE.len(), most);
+                assert!(filled(&end), "{hand} at {pos} in {sketch:?}\n{instance:?}");
+                seen.made += usize::from(needed);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_entry_takes_no_cell_of_a_group_count_away() {
+    let mut seen = Entries::default();
+    let signs = vec![None; 7];
+    for cells in 0..3_usize.pow(8) {
+        let hands = [None, Some(Hand::Rock), Some(Hand::Paper)];
+        let code = (0..8).map(|pos| cells / 3_usize.pow(pos) % 3);
+        let sketch = Sketch {
+            line: Line::Row(1),
+            cells: code.map(|code| hands[code]).collect(),
+            signs: signs.clone(),
+        };
+        enter(&sketch, &mut seen);
+    }
+    println!("lines of size 8 without signs: {seen:?}");
+    assert!(seen.instances > 100 && seen.needed > 0, "{seen:?}");
+
+    let mut rng = Lcg(4);
+    for n in [10, 12] {
+        let mut seen = Entries::default();
+        sampled_lines(n, 20_000, &mut rng, &mut |sketch| enter(sketch, &mut seen));
+        println!("lines of size {n}: {seen:?}");
+        assert!(seen.needed > 100, "{seen:?}");
     }
 }

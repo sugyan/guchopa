@@ -104,7 +104,7 @@ fn every_request_has_the_answer_that_is_written_down_for_it() {
         assert_eq!(found, request.answer, "{}", request.name);
         seen += 1;
     }
-    assert_eq!(seen, 22);
+    assert_eq!(seen, 24);
 }
 
 #[test]
@@ -222,6 +222,10 @@ struct Seen {
     steps: [usize; super::TECHNIQUES],
     /// The hints with a what-if that is longer than the solver takes.
     beyond: usize,
+    /// The hints of a higher tier than the rating of the puzzle, in the games
+    /// with entries of the player. Only the tiers are compared, so a master
+    /// puzzle never has one, however long the chain of a what-if is.
+    above: usize,
 }
 
 /// Checks a step that a hint shows on `board`: it says nothing that is wrong
@@ -346,7 +350,8 @@ fn games_with_hints_alone(seed: u64, sizes: &[(u8, usize)]) -> Seen {
 
 #[test]
 fn a_game_with_hints_alone_takes_the_steps_of_the_rating() {
-    let seen = games_with_hints_alone(95, &[(6, 1)]);
+    // An expert puzzle is rare at this size. This seed has one.
+    let seen = games_with_hints_alone(153, &[(6, 1)]);
     assert_eq!((seen.games, seen.automatic), (3 * 6, 3));
     assert!(seen.rated.iter().all(|&count| count > 0), "{seen:?}");
     // At most the puzzles that are minimal for one solution are unrated.
@@ -362,7 +367,11 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
     let seen = games_with_hints_alone(96, &[(6, 60), (9, 12), (12, 1)]);
     println!("{seen:?}");
     assert_eq!((seen.games, seen.automatic), (3 * 6 * 73, 3 * 145));
-    assert!(seen.rated.iter().all(|&count| count > 100), "{seen:?}");
+    // Expert puzzles are rare without a generator that looks for them.
+    for (tier, count) in Difficulty::ALL.into_iter().zip(seen.rated) {
+        let least = if tier == Difficulty::Expert { 10 } else { 100 };
+        assert!(count > least, "{tier}: {seen:?}");
+    }
     assert!(seen.stuck > 0 && seen.beyond > 0, "{seen:?}");
 }
 
@@ -374,8 +383,8 @@ fn many_games_with_hints_alone_take_the_steps_of_the_rating() {
 fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
     let mut seen = Seen::default();
     for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
-        let targets = entry.difficulties.iter().copied().map(Some);
-        for difficulty in targets.chain([None]) {
+        let targets = entry.difficulties.iter().copied();
+        for difficulty in targets.map(Some).chain([None]) {
             let params = GeneratorParams {
                 rules: THREE,
                 size: entry.size,
@@ -400,19 +409,17 @@ fn games_on_generated_puzzles(seeds: impl Fn(u8) -> u64) -> Seen {
 #[test]
 fn a_game_with_hints_alone_on_a_generated_puzzle_takes_the_steps_of_the_rating() {
     let seen = games_on_generated_puzzles(|_| 1);
-    // The generator makes no master puzzles of this game.
-    let [rated @ .., master] = seen.rated;
-    assert!(rated.iter().all(|&count| count > 0), "{seen:?}");
-    assert_eq!(master, 0, "{seen:?}");
+    assert!(seen.rated.iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.automatic > 0 && seen.automatic < seen.games);
 }
 
 #[test]
 #[ignore = "slow without optimization: more than a thousand games"]
 fn many_games_with_hints_alone_on_generated_puzzles_take_the_steps_of_the_rating() {
-    let seen = games_on_generated_puzzles(|size| if size == 6 { 100 } else { 30 });
+    // Expert puzzles are asked for at 9x9 alone.
+    let seen = games_on_generated_puzzles(|size| if size == 6 { 100 } else { 60 });
     println!("{seen:?}");
-    assert!(seen.rated[..4].iter().all(|&count| count > 100), "{seen:?}");
+    assert!(seen.rated.iter().all(|&count| count > 100), "{seen:?}");
 }
 
 /// Notes of a player for some of the cells: any set of hands, whether or not
@@ -431,9 +438,9 @@ fn scribble(rng: &mut Lcg, board: &mut Board) {
     }
 }
 
-/// Plays `puzzle` with a hint in most turns and a right entry of the player
-/// in a random cell in about `percent` in a hundred of them. With `scribbled`
-/// the player also writes notes that may be wrong.
+/// Plays `puzzle`, which the solver rates, with a hint in most turns and a
+/// right entry of the player in a random cell in about `percent` in a hundred
+/// of them. With `scribbled` the player also writes notes that may be wrong.
 fn play_with_entries(
     puzzle: &Puzzle,
     solution: &Solution,
@@ -442,8 +449,11 @@ fn play_with_entries(
     seen: &mut Seen,
 ) {
     let solver = LogicSolver::default();
+    let rated = solver.solve_with_difficulty(puzzle).unwrap();
+    let rating = rated.difficulty.expect("the solver solves the puzzle");
     let mut board = Board::new(puzzle.givens().clone());
     seen.games += 1;
+    seen.rated[rating as usize] += 1;
     loop {
         if scribbled {
             scribble(rng, &mut board);
@@ -462,6 +472,7 @@ fn play_with_entries(
         {
             Hint::Step(step) => {
                 check(puzzle, solution, &board, &step, seen);
+                seen.above += usize::from(step.technique.difficulty() > rating);
                 accept(&mut board, &step);
             }
             Hint::Solved => {
@@ -507,6 +518,8 @@ fn a_hint_is_right_whatever_the_player_enters_and_notes() {
         seen.steps.iter().filter(|&&count| count > 0).count() > 8,
         "{seen:?}"
     );
+    // No hint of a higher tier than the rating is known, and none comes up here.
+    assert_eq!(seen.above, 0, "{seen:?}");
 }
 
 #[test]
@@ -516,6 +529,7 @@ fn hints_are_right_in_many_games_with_entries_and_notes() {
     println!("{seen:?}");
     assert_eq!(seen.games, 3 * 4 * 109);
     assert!(seen.steps.iter().all(|&count| count > 20), "{seen:?}");
+    assert_eq!(seen.above, 0, "{seen:?}");
 }
 
 #[test]
@@ -550,25 +564,32 @@ fn a_wrong_entry_is_named_before_anything_is_looked_for() {
 #[test]
 fn a_solver_of_a_lower_tier_gives_the_hints_that_it_has() {
     let mut rng = Lcg::new(100);
-    let easy = LogicSolver::new(LogicConfig {
-        max_tier: Difficulty::Easy,
-        ..LogicConfig::default()
-    });
-    let mut stuck = 0;
-    for _ in 0..6 {
-        let solution = full_board(&mut rng, 6);
-        let puzzle = puzzle_within(&mut rng, &solution, Style::Mixed, Difficulty::Hard);
-        let result = easy.solve_with_difficulty(&puzzle).unwrap();
-        let mut board = Board::new(puzzle.givens().clone());
-        for expected in &result.steps {
-            let hint = easy.hint(&puzzle, &board);
-            assert_eq!(hint, Ok(Hint::Step(expected.clone())));
-            accept(&mut board, expected);
+    // The expert solver follows no what-if, not even a longer one than the
+    // rating asks for.
+    for (max_tier, cap) in [
+        (Difficulty::Easy, Difficulty::Hard),
+        (Difficulty::Expert, Difficulty::Master),
+    ] {
+        let solver = LogicSolver::new(LogicConfig {
+            max_tier,
+            ..LogicConfig::default()
+        });
+        let mut stuck = 0;
+        for _ in 0..6 {
+            let solution = full_board(&mut rng, 6);
+            let puzzle = puzzle_within(&mut rng, &solution, Style::Mixed, cap);
+            let result = solver.solve_with_difficulty(&puzzle).unwrap();
+            let mut board = Board::new(puzzle.givens().clone());
+            for expected in &result.steps {
+                let hint = solver.hint(&puzzle, &board);
+                assert_eq!(hint, Ok(Hint::Step(expected.clone())));
+                accept(&mut board, expected);
+            }
+            if result.solution.is_none() {
+                assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Stuck));
+                stuck += 1;
+            }
         }
-        if result.solution.is_none() {
-            assert_eq!(easy.hint(&puzzle, &board), Ok(Hint::Stuck));
-            stuck += 1;
-        }
+        assert!(stuck > 0, "{max_tier}");
     }
-    assert!(stuck > 0);
 }

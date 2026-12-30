@@ -28,8 +28,31 @@
 //!
 //! The groups of a `group-count` are the exception to the last point. Any
 //! groups that share no cell and hold the hand at least once each make a
-//! certificate, and the reader accepts them all; that the solver names the
-//! groups of its two walks shows in the comparison with [`first_step`].
+//! certificate, and the reader accepts them all: the two ends of an `x`; two
+//! empty cells that make three cells in a row together with their cap, a cell
+//! with the other hand before them, behind them or between them; and three
+//! empty cells in a row. That the solver names the groups which its definition
+//! asks for shows in the comparison with [`first_step`].
+//! So are the links of a `rectangle`: two cells can be linked in several
+//! ways, and every link that holds is a certificate. Of a rectangle the
+//! reader checks that
+//!
+//! - its four cells are empty, the first two are in the named line in the
+//!   order of their positions, and the other two lie across from them in one
+//!   other line of the same direction;
+//! - the sides are the way from the first cell to the second one, and each has
+//!   a link of its line that holds: a sign between the two cells; an `=`
+//!   between two empty cells, of which the side has one next to the other
+//!   cell of the side; the pairs of the walk along the line, outside of which
+//!   the two cells are the only empty ones and take the last rock and the last
+//!   paper; or all completions of the line, in which the two cells are always
+//!   the same or never;
+//! - each side has the relation of its link, and the two cells differ when
+//!   an odd number of the sides does;
+//! - the completions are the ones of the line in which the two cells are in
+//!   that relation, all of them, and the line has others besides: the relation
+//!   rules a completion out. They agree on at least one empty cell, and the
+//!   actions are for all cells on which they agree.
 //!
 //! The chain of a [`Reason::WhatIf`] is replayed round by round. A move of
 //! round `r` is read on the board with the assumed hand and the moves of the
@@ -110,7 +133,9 @@
 //! fits agrees with them. The reader tries every choice of cells to find
 //! the fits itself. For a `line-fit` it fills the line cell by cell in every
 //! way that keeps the rules and avoids the listed hands, each of which has a
-//! certificate, and has to come to the listed completions.
+//! certificate, and has to come to the listed completions. A `long-line-fit`
+//! has the same reason: the number of the completions decides which of the two
+//! the step is.
 //!
 //! Of the two kinds of actions, the one that rules a hand out has to say
 //! something new: the reason knows of no certificate against the hand there.
@@ -144,21 +169,24 @@
 
 use guchopa_core::{Cell, Edge, Grid, Hand, Hands, Line, Puzzle, Sign, Violation, violations};
 
-use super::step::{Action, Contradiction, Implication, Reason, Step, Technique, Witness};
+use super::step::{Action, Contradiction, Implication, Link, Reason, Step, Technique, Witness};
 use super::{LogicConfig, Marks};
 
 mod definition;
+mod rectangle;
 mod three;
 
-pub use definition::{first_step, first_step_with_marks, instances, instances_with_marks};
+pub use definition::{
+    first_step, first_step_with_marks, instances, instances_with_marks, rectangles,
+};
 
 use three::Known;
 
 /// Checks a step that a solver with the configuration `config` found on
 /// the board `placed` of `puzzle`: the technique is the one of the reason
-/// and one that the configuration allows, a chain and a list of completions
-/// or of fits are no longer than the configuration says, and the reason is a
-/// certificate for the actions as [`verify_reason`] defines it.
+/// and one that the configuration allows, a chain and every list of
+/// completions or of fits are no longer than the configuration says, and the
+/// reason is a certificate for the actions as [`verify_reason`] defines it.
 ///
 /// A board of the three-hand game is read without a mark; see
 /// [`verify_step_with_marks`].
@@ -195,6 +223,15 @@ pub fn verify_step_with_marks(
     if puzzle.rules().hands == Hands::Three {
         return three::verify_step(Known::new(puzzle, placed, marks)?, step, config);
     }
+    let listed = |total: u16| {
+        if total > u16::from(config.max_completions) {
+            return Err(format!(
+                "the reason lists {total} completions, more than the {} that a step may list",
+                config.max_completions
+            ));
+        }
+        Ok(())
+    };
     let technique = match &step.reason {
         Reason::Pair { .. } => Technique::Pair,
         Reason::Sandwich { .. } => Technique::Sandwich,
@@ -208,13 +245,17 @@ pub fn verify_step_with_marks(
         Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { total, .. } => {
-            if *total > u16::from(config.max_completions) {
-                return Err(format!(
-                    "the reason lists {total} completions, more than the {} that a step may list",
-                    config.max_completions
-                ));
-            }
+            listed(*total)?;
             Technique::LineEnumeration
+        }
+        Reason::Rectangle { sides, total, .. } => {
+            listed(*total)?;
+            for side in sides {
+                if let Link::List { total, .. } = side.why {
+                    listed(total)?;
+                }
+            }
+            Technique::Rectangle
         }
         Reason::LastHand { .. }
         | Reason::LastPlace { .. }
@@ -601,6 +642,36 @@ impl View {
     }
 }
 
+/// Checks that `completions` lists `all`, which are all completions of what
+/// `line` names in a message, and that `total` is their number. There has to
+/// be one.
+fn check_list(
+    line: &str,
+    completions: &[Vec<Hand>],
+    total: u16,
+    all: &[Vec<Hand>],
+) -> Result<(), String> {
+    if let Some(wrong) = completions.iter().find(|listed| !all.contains(listed)) {
+        return Err(format!("{} is not a completion of {line}", letters(wrong)));
+    }
+    if let Some(missing) = all.iter().find(|found| !completions.contains(found)) {
+        return Err(format!(
+            "the completion {} of {line} is missing",
+            letters(missing)
+        ));
+    }
+    if completions != all {
+        return Err("the completions are not in lexicographic order".to_owned());
+    }
+    if usize::from(total) != all.len() {
+        return Err(format!("{line} has {} completions, not {total}", all.len()));
+    }
+    if all.is_empty() {
+        return Err(format!("{line} has no completion"));
+    }
+    Ok(())
+}
+
 /// Checks `reason` as a certificate on the board `placed` and returns the
 /// actions that follow from it, in the order of their positions. No action
 /// fills a cell that is placed already, so the list may be empty.
@@ -918,13 +989,12 @@ fn conclusions(
             let view = View::read(puzzle, placed, *line)?;
             let rest = other(*hand)?;
             view.counted(*hand, cells)?;
-            // The first position of every group and the number of its
-            // cells, kind by kind.
-            let mut groups: Vec<(usize, usize)> = Vec::new();
+            // The positions of the cells of every group, kind by kind.
+            let mut groups: Vec<Vec<usize>> = Vec::new();
             for &edge in pairs {
                 let slot = view.slot(edge)?;
                 view.open_pair(slot, Sign::Differ)?;
-                groups.push((slot, 2));
+                groups.push(vec![slot, slot + 1]);
             }
             if !groups.is_sorted_by(|a, b| a < b) {
                 return Err("the pairs are not in the order of their positions".to_owned());
@@ -932,20 +1002,34 @@ fn conclusions(
             let kinds = groups.len();
             for entry in capped {
                 let first = view.position(entry.cells[0])?;
-                if view.position(entry.cells[1])? != first + 1 {
+                let second = view.position(entry.cells[1])?;
+                if second != first + 1 && second != first + 2 {
                     return Err(format!(
-                        "the cell {} of a capped pair is not followed by its neighbour",
-                        at(entry.cells[0])
+                        "the cells {} and {} of a capped pair are not in order with at most one \
+                         cell between them",
+                        at(entry.cells[0]),
+                        at(entry.cells[1])
                     ));
                 }
                 view.is_open(first)?;
-                view.is_open(first + 1)?;
+                view.is_open(second)?;
+                // The two cells and the cap are three in a row: the cap is the
+                // cell before two neighbours or the one behind them, and
+                // between two cells that are no neighbours.
                 let cap = view.position(entry.cap)?;
-                if cap + 1 != first && cap != first + 2 {
-                    return Err(format!("the cap {} is not next to its pair", at(entry.cap)));
+                let in_a_row = if second == first + 1 {
+                    cap + 1 == first || cap == second + 1
+                } else {
+                    cap == first + 1
+                };
+                if !in_a_row {
+                    return Err(format!(
+                        "the cap {} does not make three in a row with its pair",
+                        at(entry.cap)
+                    ));
                 }
                 view.holds(cap, rest)?;
-                groups.push((first, 2));
+                groups.push(vec![first, second]);
             }
             if !groups[kinds..].is_sorted_by(|a, b| a < b) {
                 return Err("the capped pairs are not in the order of their positions".to_owned());
@@ -963,7 +1047,7 @@ fn conclusions(
                 for pos in first..first + 3 {
                     view.is_open(pos)?;
                 }
-                groups.push((first, 3));
+                groups.push((first..first + 3).collect());
             }
             if !groups[kinds..].is_sorted_by(|a, b| a < b) {
                 return Err("the triples are not in the order of their positions".to_owned());
@@ -972,14 +1056,14 @@ fn conclusions(
                 return Err("the reason names no capped pair and no triple".to_owned());
             }
             let mut covered = vec![false; view.len()];
-            for &(first, length) in &groups {
-                if let Some(pos) = (first..first + length).find(|&pos| covered[pos]) {
+            for &pos in groups.iter().flatten() {
+                if covered[pos] {
                     return Err(format!(
                         "the cell {} belongs to two of the groups",
                         at(view.cell(pos))
                     ));
                 }
-                covered[first..first + length].fill(true);
+                covered[pos] = true;
             }
             if cells.len() + groups.len() != view.quota() {
                 return Err(format!(
@@ -1035,37 +1119,35 @@ fn conclusions(
             }
             let view = View::read(puzzle, placed, *line)?;
             let all = view.completions();
-            if let Some(wrong) = completions.iter().find(|listed| !all.contains(listed)) {
-                return Err(format!(
-                    "{} is not a completion of the line",
-                    letters(wrong)
-                ));
-            }
-            if let Some(missing) = all.iter().find(|found| !completions.contains(found)) {
-                return Err(format!(
-                    "the completion {} of the line is missing",
-                    letters(missing)
-                ));
-            }
-            if *completions != all {
-                return Err("the completions are not in lexicographic order".to_owned());
-            }
-            if usize::from(*total) != all.len() {
-                return Err(format!(
-                    "the line has {} completions, not {total}",
-                    all.len()
-                ));
-            }
-            let Some(first) = all.first() else {
-                return Err("the line has no completion".to_owned());
-            };
+            check_list("the line", completions, *total, &all)?;
             let follow = view
                 .open()
                 .into_iter()
-                .filter(|&pos| all.iter().all(|hands| hands[pos] == first[pos]))
-                .map(|pos| place(view.cell(pos), first[pos]))
+                .filter(|&pos| all.iter().all(|hands| hands[pos] == all[0][pos]))
+                .map(|pos| place(view.cell(pos), all[0][pos]))
                 .collect();
             Ok(follow)
+        }
+        Reason::Rectangle {
+            line,
+            cells,
+            relation,
+            sides,
+            total,
+            completions,
+        } => {
+            if reading == Reading::Link {
+                return Err("a chain has no move of the technique rectangle".to_owned());
+            }
+            let claim = rectangle::Claim {
+                line: *line,
+                cells: *cells,
+                relation: *relation,
+                sides,
+                total: *total,
+                completions,
+            };
+            rectangle::conclusions(puzzle, placed, &claim)
         }
         Reason::LastHand { .. }
         | Reason::LastPlace { .. }
@@ -1408,6 +1490,7 @@ fn relied_on(puzzle: &Puzzle, state: &Grid, reason: &Reason) -> Vec<Cell> {
         Reason::GroupCount { .. }
         | Reason::BalancedBlock { .. }
         | Reason::LineEnumeration { .. }
+        | Reason::Rectangle { .. }
         | Reason::LastHand { .. }
         | Reason::LastPlace { .. }
         | Reason::LineCount { .. }
@@ -1454,6 +1537,7 @@ fn order(n: u8, link: &Implication) -> [usize; 5] {
         Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
         | Reason::LineEnumeration { line, .. }
+        | Reason::Rectangle { line, .. }
         | Reason::LastPlace { line, .. }
         | Reason::LineCount { line, .. }
         | Reason::HandFit { line, .. }

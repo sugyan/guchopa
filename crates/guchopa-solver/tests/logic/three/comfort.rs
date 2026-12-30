@@ -100,14 +100,9 @@ fn parts(puzzle: &Puzzle, config: &LogicConfig, defined: bool) -> [bool; 3] {
 type Tally = [usize; 8];
 
 /// Holds the answer of the solver to the definition for `puzzle` under every
-/// cap that has other techniques.
+/// cap.
 fn compare(puzzle: &Puzzle, defined: bool, tally: &mut Tally) {
-    for max_tier in [
-        Difficulty::Easy,
-        Difficulty::Medium,
-        Difficulty::Hard,
-        Difficulty::Master,
-    ] {
+    for max_tier in Difficulty::ALL {
         let config = capped(max_tier);
         let solver = LogicSolver::new(config);
         let parts = parts(puzzle, &config, defined);
@@ -358,7 +353,7 @@ fn a_puzzle_that_needs_a_what_if_is_not_comfortable() {
         let solution = full_board(&mut rng, 6);
         let puzzle = minimal_puzzle(&mut rng, &solution, Style::Mixed, 0);
         let rating = solver.solve_with_difficulty(&puzzle).unwrap().difficulty;
-        if rating.is_some_and(|tier| tier >= Difficulty::Expert) {
+        if rating == Some(Difficulty::Master) {
             found += 1;
             assert_eq!(solver.comfortable(&puzzle), Ok(false), "{puzzle}");
         }

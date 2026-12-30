@@ -2,7 +2,8 @@
 //! and what goes wrong at the end of a what-if.
 //!
 //! A cell that does not hold one hand holds the other, so every step of
-//! this game fills cells, and its last sentence says with what.
+//! this game fills cells, and its last sentence says with what. The words
+//! of a `rectangle`, which speaks of four lines, are in [`rectangle`].
 
 use guchopa_core::{Cell, Edge, Hand, Line, Puzzle, Sign};
 use guchopa_solver::logic::{
@@ -16,8 +17,11 @@ use super::words::{
     number_in, places, signs_at, span, symbol, symbol_on,
 };
 
+mod rectangle;
 #[cfg(test)]
 mod tests;
+
+use rectangle::Rectangle;
 
 /// What `step` rests on and what follows.
 pub(super) fn step_text(puzzle: &Puzzle, step: &Step) -> String {
@@ -297,33 +301,29 @@ fn premise(puzzle: &Puzzle, reason: &Reason, actions: &[Action]) -> String {
             total,
             completions,
         } => {
-            let rules = restrictions(puzzle, *line, completions, actions);
-            let completions: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
-            let direction = match line {
-                Line::Row(_) => "from left to right",
-                Line::Col(_) => "from top to bottom",
-            };
-            // A step lists every completion of its line, so the list is
-            // all there is. The text says so and names what rules the
-            // other ways out, so that the reader knows what to check.
+            let filled: Vec<Cell> = actions.iter().map(|action| action.cell()).collect();
+            let all = completed(puzzle, *line, completions, &filled);
             match total {
-                1 => format!(
-                    "{} can be completed in one way only, {direction}: {}. \
-                     Every other way to fill the {} breaks a rule: {rules}.",
-                    line_name(*line),
-                    listed(&completions),
-                    noun(*line)
-                ),
-                total => format!(
-                    "{} can be completed in {total} ways, {direction}: {}. \
-                     These are all the ways to fill the {} without breaking a rule: {rules}. \
-                     A cell that holds the same hand in all of them is certain.",
-                    line_name(*line),
-                    listed(&completions),
-                    noun(*line)
-                ),
+                1 => all + ".",
+                _ => all + ". A cell that holds the same hand in all of them is certain.",
             }
         }
+        Reason::Rectangle {
+            line,
+            cells,
+            relation,
+            sides,
+            total: _,
+            completions,
+        } => Rectangle {
+            puzzle,
+            line: *line,
+            cells: *cells,
+            relation: *relation,
+            sides,
+            completions,
+        }
+        .premise(actions),
         Reason::LastHand { .. }
         | Reason::LastPlace { .. }
         | Reason::LineCount { .. }
@@ -406,21 +406,54 @@ fn pair_rest(chain: &[Implication], reason: &Reason) -> String {
     }
 }
 
-/// What the completions of a `line-enumeration` have to respect, as the
-/// parts of one sentence: how many cells of `line` each hand still needs,
-/// the signs at its empty cells, and the rule against three equal hands.
-/// Every way to fill the line that is not listed breaks one of them.
+/// All ways to complete `line`, which `completions` lists, and what rules out
+/// the others, so that the reader knows what to check. The text has no full
+/// stop at its end. `known` are empty cells as for [`restrictions`].
+fn completed(puzzle: &Puzzle, line: Line, completions: &[Vec<Hand>], known: &[Cell]) -> String {
+    let rules = restrictions(puzzle, line, completions, known);
+    let (name, noun) = (line_name(line), noun(line));
+    let (direction, ways) = (direction(line), ways(completions));
+    match completions.len() {
+        1 => format!(
+            "{name} can be completed in one way only, {direction}: {ways}. \
+             Every other way to fill the {noun} breaks a rule: {rules}"
+        ),
+        total => format!(
+            "{name} can be completed in {total} ways, {direction}: {ways}. \
+             These are all the ways to fill the {noun} without breaking a rule: {rules}"
+        ),
+    }
+}
+
+/// The hands of a line for each way to complete it: `R R P P and R P P R`.
+fn ways(completions: &[Vec<Hand>]) -> String {
+    let ways: Vec<String> = completions.iter().map(|hands| letters(hands)).collect();
+    listed(&ways)
+}
+
+/// The order in which [`ways`] lists the hands of `line`.
+fn direction(line: Line) -> &'static str {
+    match line {
+        Line::Row(_) => "from left to right",
+        Line::Col(_) => "from top to bottom",
+    }
+}
+
+/// What the `completions` of `line` have to respect, as the parts of one
+/// sentence: how many cells of the line each hand still needs, the signs at
+/// its empty cells, and the rule against three equal hands. Every way to fill
+/// the line that is not listed breaks one of them, or, in a `rectangle`, is no
+/// way for its two cells.
 ///
-/// The step does not name the empty cells of its line, but it shows them:
-/// they are the cells that it fills and the cells in which its completions
-/// differ, since it fills every empty cell that holds one hand in all of
-/// them.
-fn restrictions(
-    puzzle: &Puzzle,
-    line: Line,
-    completions: &[Vec<Hand>],
-    actions: &[Action],
-) -> String {
+/// A step does not name the empty cells of a line, but it shows them: they
+/// are the cells in which the completions differ and those of `known`. For the
+/// line that a step is about these are the cells that it fills, since it fills
+/// every empty cell that holds one hand in all of the completions. For the
+/// line of a side of a `rectangle` they are the two cells of the side. The
+/// completions differ in every other empty cell of that line: they are few
+/// enough to list, so the solver would fill a cell on which they agree before
+/// it shows a `rectangle`.
+fn restrictions(puzzle: &Puzzle, line: Line, completions: &[Vec<Hand>], known: &[Cell]) -> String {
     let no_three = "no three equal hands may stand in a row";
     let Some(first) = completions.first() else {
         return String::from(no_three);
@@ -429,8 +462,7 @@ fn restrictions(
     let hand_at = |hands: &[Hand], pos: u8| hands.get(usize::from(pos)).copied();
     let empty = |pos: u8| {
         let differs = |hands: &Vec<Hand>| hand_at(hands, pos) != hand_at(first, pos);
-        let filled = |action: &Action| action.cell() == line.cell(pos);
-        completions.iter().any(differs) || actions.iter().any(filled)
+        completions.iter().any(differs) || known.contains(&line.cell(pos))
     };
     // Every completion holds as many of each hand, so the hands that the
     // first one puts into the empty cells are what the line still needs.
@@ -503,25 +535,33 @@ fn cross_pairs(line: Line, pairs: &[Edge], hand: Hand) -> String {
 }
 
 /// What the capped pairs of a line say about `hand`, as a sentence that
-/// starts with a small letter: two empty neighbours beside a placed cell
-/// with the other hand cannot both hold that other hand.
+/// starts with a small letter: two empty cells that make three in a row
+/// together with a placed cell cannot both hold the hand of that cell.
 fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
     let rest = other(hand);
-    let beside = |pair: &CappedPair| format!("the {rest} in {}", places(line, &[pair.cap]));
-    if let [pair] = capped {
-        // The three cells that would hold the other hand: the pair with
-        // its cap before or behind it.
-        let (first, last) = if number_in(line, pair.cap) < number_in(line, pair.cells[0]) {
-            (pair.cap, pair.cells[1])
+    // Where the placed cell of a pair is: outside of the two or between them.
+    let between = |pair: &CappedPair| {
+        let [first, second] = pair.cells.map(|cell| number_in(line, cell));
+        (first..second).contains(&number_in(line, pair.cap))
+    };
+    let beside = |pair: &CappedPair| {
+        let side = if between(pair) {
+            "on both sides of"
         } else {
-            (pair.cells[0], pair.cap)
+            "next to"
         };
+        format!("{side} the {rest} in {}", places(line, &[pair.cap]))
+    };
+    if let [pair] = capped {
+        // The three cells that would hold the other hand: the pair with its cap.
+        let mut three = [pair.cells[0], pair.cells[1], pair.cap];
+        three.sort_by_key(|&cell| number_in(line, cell));
         return format!(
-            "the empty cells in {} lie next to {}: if both were {rest}, \
+            "the empty cells in {} lie {}: if both were {rest}, \
              {} would hold {rest} three times in a row, so at least one of them is {hand}.",
             places(line, &pair.cells),
             beside(pair),
-            span(line, first, last)
+            span(line, three[0], three[2])
         );
     }
     let mut named: Vec<String> = Vec::new();
@@ -529,16 +569,23 @@ fn capped_pairs(line: Line, capped: &[CappedPair], hand: Hand) -> String {
         let cells = places(line, &pair.cells);
         named.push(
             match index.checked_sub(1).map(|before| capped[before].cap) {
-                None => format!("the empty cells in {cells} lie next to {}", beside(pair)),
+                None => format!("the empty cells in {cells} lie {}", beside(pair)),
+                // Two pairs that share no cell can share their cap only when it
+                // is between neither of them.
                 Some(cap) if cap == pair.cap => format!("so do those in {cells}"),
-                Some(_) => format!("those in {cells} next to {}", beside(pair)),
+                Some(_) => format!("those in {cells} {}", beside(pair)),
             },
         );
     }
+    let third = match capped.iter().filter(|pair| between(pair)).count() {
+        0 => "next to it",
+        all if all == capped.len() => "between them",
+        _ => "next to or between them",
+    };
     // The names of the pairs hold an "and" themselves.
     format!(
         "{}: two {rest} in such a pair would stand three in a row with the {rest} \
-         next to it, so each of these pairs holds at least one {hand}.",
+         {third}, so each of these pairs holds at least one {hand}.",
         named.join(", and ")
     )
 }

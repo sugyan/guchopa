@@ -12,7 +12,8 @@ use guchopa_core::{Cell, Grid, Hand, Line, Puzzle, Sign, Solution};
 use guchopa_generator::Style;
 use guchopa_solver::logic::verify::verify_step;
 use guchopa_solver::logic::{
-    Action, Implication, LogicSolver, Reason, Step, Technique, Witness, deductions,
+    Action, Implication, Link, LogicSolver, Reason, Relation, Side, Step, Technique, Witness,
+    deductions,
 };
 
 use crate::common::{Lcg, styled_puzzle};
@@ -26,10 +27,10 @@ struct Seen {
     /// The boards that the solver was followed from, the givens included.
     boards: usize,
     /// The steps by their technique, in the order of the ladder.
-    steps: [usize; 14],
+    steps: [usize; 15],
     /// The moves inside the chains of the what-if steps by the technique
     /// of their reason, in the order of the ladder.
-    links: [usize; 14],
+    links: [usize; 15],
     /// The deductions of the longest chain.
     longest: usize,
     /// The wrong copies of steps that the reader refused.
@@ -37,7 +38,7 @@ struct Seen {
 }
 
 impl Seen {
-    fn count(tally: &mut [usize; 14], technique: Technique) {
+    fn count(tally: &mut [usize; 15], technique: Technique) {
         let rung = Technique::LADDER.iter().position(|&t| t == technique);
         tally[rung.expect("the ladder holds every technique")] += 1;
     }
@@ -58,6 +59,7 @@ fn technique_of(reason: &Reason) -> Technique {
         Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
+        Reason::Rectangle { .. } => Technique::Rectangle,
         Reason::WhatIf { .. } => Technique::WhatIfShort,
         _ => panic!("the two-hand game has no such reason: {reason:?}"),
     }
@@ -75,6 +77,14 @@ fn flipped(action: Action) -> Action {
     Action::Place {
         cell: action.cell(),
         hand: other(action.hand()),
+    }
+}
+
+/// The other relation of two cells.
+fn turned(relation: Relation) -> Relation {
+    match relation {
+        Relation::Same => Relation::Differ,
+        Relation::Differ => Relation::Same,
     }
 }
 
@@ -105,6 +115,14 @@ fn shown_by_a_later_witness(chain: &[Implication], index: usize) -> bool {
         };
         link.round > *round && shown
     })
+}
+
+/// The sides of the rectangle that `step` rests on, if it rests on one.
+fn sides_of(step: &mut Step) -> Option<&mut [Side; 3]> {
+    match &mut step.reason {
+        Reason::Rectangle { sides, .. } => Some(sides),
+        _ => None,
+    }
 }
 
 /// Copies of `step` that are wrong in a single detail each, with the name
@@ -151,7 +169,7 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
             | Reason::GroupCount { hand, .. }
             | Reason::BalancedBlock { hand, .. }
             | Reason::WhatIf { assumed: hand, .. } => *hand = other(*hand),
-            Reason::LineEnumeration { .. } => return false,
+            Reason::LineEnumeration { .. } | Reason::Rectangle { .. } => return false,
             reason => panic!("the two-hand game has no such reason: {reason:?}"),
         }
         true
@@ -222,6 +240,13 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
         };
         capped.pop().is_some()
     });
+    spoil("a cell of a capped pair moved".to_owned(), &|copy| {
+        let Reason::GroupCount { capped, .. } = &mut copy.reason else {
+            return false;
+        };
+        let pair = capped.last_mut();
+        pair.map(|pair| pair.cells[1] = pair.cap).is_some()
+    });
     spoil("a triple left out".to_owned(), &|copy| {
         let Reason::GroupCount { triples, .. } = &mut copy.reason else {
             return false;
@@ -252,19 +277,98 @@ fn spoiled(step: &Step, n: u8) -> Vec<(String, Step)> {
         };
         free.pop().is_some()
     });
-    spoil("a completion left out".to_owned(), &|copy| {
-        let Reason::LineEnumeration { completions, .. } = &mut copy.reason else {
-            return false;
-        };
-        completions.pop().is_some()
-    });
+    spoil(
+        "a completion left out".to_owned(),
+        &|copy| match &mut copy.reason {
+            Reason::LineEnumeration { completions, .. } | Reason::Rectangle { completions, .. } => {
+                completions.pop().is_some()
+            }
+            _ => false,
+        },
+    );
     spoil("a completion too many in the count".to_owned(), &|copy| {
-        let Reason::LineEnumeration { total, .. } = &mut copy.reason else {
-            return false;
-        };
-        *total += 1;
+        match &mut copy.reason {
+            Reason::LineEnumeration { total, .. } | Reason::Rectangle { total, .. } => *total += 1,
+            _ => return false,
+        }
         true
     });
+
+    // The cells and the sides of a rectangle.
+    spoil("the other relation of the two cells".to_owned(), &|copy| {
+        let Reason::Rectangle { relation, .. } = &mut copy.reason else {
+            return false;
+        };
+        *relation = turned(*relation);
+        true
+    });
+    spoil("the two cells swapped".to_owned(), &|copy| {
+        let Reason::Rectangle { cells, .. } = &mut copy.reason else {
+            return false;
+        };
+        cells.reverse();
+        true
+    });
+    spoil("the sides in the other order".to_owned(), &|copy| {
+        let Some(sides) = sides_of(copy) else {
+            return false;
+        };
+        sides.reverse();
+        true
+    });
+    for index in 0..3 {
+        spoil(format!("the other relation of side {index}"), &|copy| {
+            let Some(sides) = sides_of(copy) else {
+                return false;
+            };
+            sides[index].relation = turned(sides[index].relation);
+            true
+        });
+        spoil(format!("side {index} the other way round"), &|copy| {
+            let Some(sides) = sides_of(copy) else {
+                return false;
+            };
+            sides[index].cells.reverse();
+            true
+        });
+        // Another kind of link never holds for the same two cells with the
+        // edge of this one: the ends of a pair are the two cells that a sign
+        // joins, and a list that is not complete is none.
+        spoil(format!("another link of side {index}"), &|copy| {
+            let Some(sides) = sides_of(copy) else {
+                return false;
+            };
+            let why = &mut sides[index].why;
+            *why = match why.clone() {
+                Link::Sign { edge } => Link::EqualPair { edge },
+                Link::EqualPair { edge } => Link::Sign { edge },
+                Link::Count { line, .. } | Link::List { line, .. } => Link::List {
+                    line,
+                    total: 0,
+                    completions: vec![],
+                },
+            };
+            true
+        });
+        spoil(
+            format!("the link of side {index} without its last part"),
+            &|copy| match sides_of(copy).map(|sides| &mut sides[index].why) {
+                Some(Link::Count { pairs, .. }) => pairs.pop().is_some(),
+                Some(Link::List { completions, .. }) => completions.pop().is_some(),
+                _ => false,
+            },
+        );
+        spoil(
+            format!("a completion too many in the count of side {index}"),
+            &|copy| match sides_of(copy).map(|sides| &mut sides[index].why) {
+                Some(Link::List { total, .. }) => {
+                    *total += 1;
+                    true
+                }
+                _ => false,
+            },
+        );
+    }
 
     // The chain of a what-if.
     if let Reason::WhatIf { chain, .. } = &step.reason {
@@ -411,7 +515,7 @@ fn every_step_agrees_with_the_solution_and_passes_the_reader() {
     assert!(2 * seen.solved > seen.puzzles, "{seen:?}");
     assert!(seen.steps.iter().sum::<usize>() > 2_000, "{seen:?}");
     assert!(seen.steps[..8].iter().all(|&count| count > 0), "{seen:?}");
-    assert!(seen.steps[12] > 0 && seen.steps[13] > 0, "{seen:?}");
+    assert!(seen.steps[12..].iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.links.iter().sum::<usize>() > 100, "{seen:?}");
 }
 
@@ -426,6 +530,7 @@ fn the_reader_refuses_every_step_with_one_wrong_detail() {
         "{seen:?}"
     );
     assert!(seen.links.iter().sum::<usize>() > 50, "{seen:?}");
+    assert!(seen.steps[12] > 10, "{seen:?}");
 }
 
 #[test]

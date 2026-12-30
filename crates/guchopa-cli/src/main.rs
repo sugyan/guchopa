@@ -125,10 +125,10 @@ enum DifficultyArg {
     /// A whole line has to be thought through or, with three hands, a chain
     /// of signs
     Hard,
-    /// A hand has to be tried and followed for a few deductions
+    /// A line has to be thought through with more to keep in view, but no
+    /// hand has to be tried
     Expert,
-    /// A hand has to be tried and followed for many deductions; made with two
-    /// hands only
+    /// A hand has to be tried and followed until it fails
     Master,
 }
 
@@ -560,23 +560,23 @@ mod tests {
     /// What the program offers with two hands, as its messages list it.
     const OFFERED: &str = "\
 offered:
-  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert); classic (easy)
+  size 4: mixed (easy, medium, expert); sign-heavy (easy, medium, expert, master); classic (easy)
   size 6: mixed (easy, medium, hard, expert, master); \
 sign-heavy (easy, medium, hard, expert, master); classic (easy, medium)
   size 8: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, expert)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, master)
   size 10: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, master)
   size 12: mixed (easy, medium, hard, expert, master); \
-sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, expert, master)";
+sign-heavy (easy, medium, hard, expert, master); classic (easy, medium, hard, master)";
 
     /// What it offers with three.
     const OFFERED_WITH_THREE_HANDS: &str = "\
 offered:
-  size 6: mixed (easy, medium, hard, expert); \
-sign-heavy (easy, medium, hard, expert); classic (easy)
-  size 9: mixed (easy, medium, hard, expert); \
-sign-heavy (easy, medium, hard, expert); classic (easy, hard, expert)";
+  size 6: mixed (easy, medium, hard, master); \
+sign-heavy (easy, medium, hard, master); classic (easy)
+  size 9: mixed (easy, medium, hard, expert, master); \
+sign-heavy (easy, medium, hard, expert, master); classic (easy, hard, master)";
 
     #[test]
     fn the_values_of_the_difficulty_option_are_the_names_of_the_tiers() {

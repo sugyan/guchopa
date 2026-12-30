@@ -189,6 +189,7 @@ mod tests {
     ) -> Option<(Vec<Vec<u8>>, Vec<Action>)> {
         let limits = Limits {
             completions: 0,
+            long_completions: 0,
             fits: max_fits,
         };
         let found = steps_within(limits, Technique::HandFit, board, marked);

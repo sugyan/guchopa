@@ -265,7 +265,7 @@ hands=3
 +-------------+
 {"technique":"line-fit","actions":[{"kind":"eliminate","cell":{"row":3,"col":1},"hand":1},{"kind":"eliminate","cell":{"row":4,"col":1},"hand":0},{"kind":"eliminate","cell":{"row":5,"col":1},"hand":2}],"reason":{"kind":"line-fit","line":{"col":1},"total":2,"completions":[[1,0,0,2,2,1],[1,2,2,0,1,0]],"excluded":[{"cell":{"row":1,"col":1},"hand":1,"why":{"kind":"quota","line":{"row":1},"cells":[{"row":1,"col":2},{"row":1,"col":5}]}},{"cell":{"row":2,"col":1},"hand":1,"why":{"kind":"pair-quota","edge":{"row":1,"col":1,"dir":"down"},"line":{"col":1},"cells":[{"row":0,"col":1}]}}]}}
 
-# what-if-short ending in a conflict (length 2)
+# long-line-fit
 hands=3
 +-------------+
 | .>. . . P . |
@@ -280,7 +280,47 @@ hands=3
 | v           |
 | . . .<. . . |
 +-------------+
-{"technique":"what-if-short","actions":[{"kind":"eliminate","cell":{"row":1,"col":0},"hand":2}],"reason":{"kind":"what-if","cell":{"row":1,"col":0},"assumed":2,"chain":[{"round":1,"action":{"kind":"place","cell":{"row":1,"col":1},"hand":2},"reason":{"kind":"sign","edge":{"row":1,"col":0,"dir":"right"},"sign":"same","from":{"row":1,"col":0},"hand":2}},{"round":1,"action":{"kind":"place","cell":{"row":1,"col":1},"hand":1},"reason":{"kind":"last-place","line":{"col":1},"hand":1,"cells":[],"blocked":[{"cell":{"row":0,"col":1},"hand":1,"why":{"kind":"linked","edge":{"row":0,"col":0,"dir":"right"},"via":{"row":0,"col":0},"hand":2,"why":{"kind":"quota","line":{"col":0},"cells":[{"row":1,"col":0},{"row":3,"col":0}]}}}]}}],"contradiction":{"kind":"conflict","cell":{"row":1,"col":1}}}}
+{"technique":"long-line-fit","actions":[{"kind":"eliminate","cell":{"row":1,"col":4},"hand":1},{"kind":"eliminate","cell":{"row":1,"col":5},"hand":2}],"reason":{"kind":"line-fit","line":{"row":1},"total":4,"completions":[[1,1,0,2,2,0],[1,1,2,0,2,0],[2,2,0,1,0,1],[2,2,1,0,0,1]],"excluded":[{"cell":{"row":1,"col":0},"hand":0,"why":{"kind":"linked","edge":{"row":1,"col":0,"dir":"right"},"via":{"row":1,"col":1},"hand":0,"why":{"kind":"quota","line":{"col":1},"cells":[{"row":2,"col":1},{"row":4,"col":1}]}}},{"cell":{"row":1,"col":1},"hand":0,"why":{"kind":"quota","line":{"col":1},"cells":[{"row":2,"col":1},{"row":4,"col":1}]}}]}}
+
+# long-line-fit that places (9x9)
+hands=3
++-------------------+
+| . . . . . . . . . |
+|         v         |
+| . . . . . . . . . |
+|                   |
+| . . . . . . . . R |
+|                   |
+| . . . . . R . . S |
+|                   |
+| . . . . P R . . . |
+|                   |
+| . . . . S P . . . |
+|                   |
+| . . . P S . . . . |
+|                   |
+| . . S P . S . . . |
+|         ^         |
+| . . P .>. S . . . |
++-------------------+
+{"technique":"long-line-fit","actions":[{"kind":"place","cell":{"row":7,"col":4},"hand":0},{"kind":"place","cell":{"row":8,"col":4},"hand":1}],"reason":{"kind":"line-fit","line":{"col":4},"total":5,"completions":[[0,2,0,1,1,2,2,0,1],[0,2,1,0,1,2,2,0,1],[1,0,0,2,1,2,2,0,1],[1,0,2,0,1,2,2,0,1],[2,1,0,0,1,2,2,0,1]],"excluded":[{"cell":{"row":7,"col":4},"hand":2,"why":{"kind":"triple","cells":[{"row":5,"col":4},{"row":6,"col":4}]}},{"cell":{"row":8,"col":4},"hand":0,"why":{"kind":"linked","edge":{"row":8,"col":3,"dir":"right"},"via":{"row":8,"col":3},"hand":1,"why":{"kind":"triple","cells":[{"row":6,"col":3},{"row":7,"col":3}]}}}]}}
+
+# what-if-short ending in a conflict (length 2)
+hands=3
++-------------+
+| . . . . R . |
+|             |
+| . . . . S S |
+|             |
+| . . . . . . |
+|             |
+| . .>. R P . |
+| v v       ^ |
+| . . . . P . |
+|             |
+| . . . . . . |
++-------------+
+{"technique":"what-if-short","actions":[{"kind":"eliminate","cell":{"row":4,"col":5},"hand":1}],"reason":{"kind":"what-if","cell":{"row":4,"col":5},"assumed":1,"chain":[{"round":1,"action":{"kind":"place","cell":{"row":3,"col":5},"hand":0},"reason":{"kind":"sign","edge":{"row":3,"col":5,"dir":"down"},"sign":"second-wins","from":{"row":4,"col":5},"hand":1}},{"round":1,"action":{"kind":"place","cell":{"row":3,"col":5},"hand":2},"reason":{"kind":"last-place","line":{"row":3},"hand":2,"cells":[],"blocked":[{"cell":{"row":3,"col":0},"hand":2,"why":{"kind":"linked","edge":{"row":3,"col":0,"dir":"down"},"via":{"row":4,"col":0},"hand":1,"why":{"kind":"quota","line":{"row":4},"cells":[{"row":4,"col":4},{"row":4,"col":5}]}}},{"cell":{"row":3,"col":1},"hand":2,"why":{"kind":"linked","edge":{"row":3,"col":1,"dir":"down"},"via":{"row":4,"col":1},"hand":1,"why":{"kind":"quota","line":{"row":4},"cells":[{"row":4,"col":4},{"row":4,"col":5}]}}}]}}],"contradiction":{"kind":"conflict","cell":{"row":3,"col":5}}}}
 
 # what-if-short ending in a broken rule (length 2)
 hands=3

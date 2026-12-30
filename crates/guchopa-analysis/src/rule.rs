@@ -6,7 +6,6 @@
 //! tells more. The rule is the same in both games.
 
 use guchopa_core::{Hands, Rules};
-use guchopa_solver::logic::Difficulty;
 
 /// The share of the attempts under the cap of a difficulty, in percent,
 /// that have to be rated with it.
@@ -25,10 +24,16 @@ pub const MARGIN: (f64, f64) = (320.0, 480.0);
 /// whose time lies within the margin.
 pub const SHARE_WITHIN: u64 = 10;
 
-/// Whether the game never lists a difficulty, whatever the rule would say
-/// about it: the three-hand game makes no master puzzles.
-pub fn is_held_back(rules: Rules, difficulty: Difficulty) -> bool {
-    rules.hands == Hands::Three && difficulty == Difficulty::Master
+/// Whether the game holds the boards of a size back, whatever the rule would
+/// say about their puzzles: those of 14x14 and 16x16 with two hands, and those
+/// of 12x12 with three. They are drawn by a chain of random moves that is not
+/// proven to reach every board. The two-hand game offers the boards of 10x10
+/// and 12x12 all the same, which come from such a chain as well.
+pub fn is_held_back(rules: Rules, size: u8) -> bool {
+    size > match rules.hands {
+        Hands::Two => 12,
+        Hands::Three => 9,
+    }
 }
 
 /// Whether enough attempts reach a difficulty. This is the part of the
@@ -54,7 +59,8 @@ pub fn is_to_be_listed(reached: u64, attempts: u64, time: f64) -> bool {
 mod tests {
     use std::thread;
 
-    use guchopa_generator::{GeneratorParams, Style, supported_sizes};
+    use guchopa_generator::{GeneratorParams, Style, sampled_sizes, supported_sizes};
+    use guchopa_solver::logic::Difficulty;
 
     use super::*;
     use crate::making::{THREE, TWO};
@@ -86,11 +92,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_master_puzzles_of_three_hands_are_held_back() {
-        for difficulty in Difficulty::ALL {
-            assert!(!is_held_back(TWO, difficulty));
-            let master = difficulty == Difficulty::Master;
-            assert_eq!(is_held_back(THREE, difficulty), master);
+    fn what_is_held_back_are_the_sizes_that_are_drawn_and_not_offered() {
+        for (rules, expected) in [(TWO, vec![14, 16]), (THREE, vec![12])] {
+            let sizes = sampled_sizes(rules).iter().copied();
+            let (held_back, offered): (Vec<u8>, Vec<u8>) =
+                sizes.partition(|&size| is_held_back(rules, size));
+            assert_eq!(held_back, expected);
+            assert_eq!(offered, supported_sizes(rules));
         }
     }
 
@@ -158,10 +166,6 @@ mod tests {
             let GeneratorParams { size, style, .. } = attempts.request;
             let (cap, reached, all) = (attempts.cap, attempts.reached(), attempts.all());
             let listed = attempts.request.is_offered();
-            if is_held_back(rules, cap) {
-                assert!(!listed, "size {size}, {style}, {cap} is held back");
-                continue;
-            }
             let too_slow = TOO_SLOW.contains(&(rules, size, style, cap));
             if let Some(objection) = objection(is_enough(reached, all), listed, too_slow) {
                 wrong.push(format!(

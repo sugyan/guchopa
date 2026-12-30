@@ -17,7 +17,8 @@
 //! ```
 //!
 //! The boards of the hints are not written by hand: each is the board of a
-//! generated puzzle after a number of hints were followed from the givens.
+//! puzzle that the generator, or a part of it, makes, after a number of hints
+//! were followed from the givens.
 //!
 //! The calls below are those of the two-hand game, and `contract/three_hands.rs`
 //! has those of the three-hand game. In the file, the calls of one kind stand
@@ -30,7 +31,7 @@ use std::{env, fs};
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, LogicConfig, Reason, Step, Technique, deductions,
+    Action, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
 };
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
@@ -134,12 +135,11 @@ impl StepCase {
     }
 }
 
-/// Boards for a step of every technique and of every kind of reason, found
-/// by a search through the puzzles of the first seeds; each is the one with
-/// the shortest answer on the smallest board, but for the last one, which is
-/// there for the size of its board. The comments tell what the reason of a
-/// step shows beyond its kind.
-const STEPS: [StepCase; 23] = [
+/// Boards for a step of every technique but `what-if-long`, and of every kind
+/// of reason, found by a search through the puzzles of the first seeds; each
+/// is one with a short answer on the smallest board that shows it. The
+/// comments tell what the reason of a step shows beyond its kind.
+const STEPS: [StepCase; 28] = [
     StepCase::new("pair", (4, Style::Mixed, None, 2), 9, Technique::Pair),
     StepCase::new(
         "sandwich",
@@ -162,8 +162,8 @@ const STEPS: [StepCase; 23] = [
     ),
     StepCase::new(
         "equal-pair-quota",
-        (4, Style::Mixed, None, 38),
-        8,
+        (4, Style::Mixed, None, 101),
+        0,
         Technique::EqualPairQuota,
     ),
     StepCase::new(
@@ -176,8 +176,8 @@ const STEPS: [StepCase; 23] = [
     // blocked cell; the witnesses are three in a row.
     StepCase::new(
         "last-one",
-        (6, Style::Mixed, None, 38),
-        21,
+        (6, Style::Classic, None, 104),
+        7,
         Technique::LastOne,
     ),
     // One cell is free and takes the missing hand.
@@ -191,8 +191,8 @@ const STEPS: [StepCase; 23] = [
     // would stand in a row.
     StepCase::new(
         "last-pair",
-        (6, Style::Mixed, None, 25),
-        19,
+        (6, Style::Mixed, None, 123),
+        0,
         Technique::LastPair,
     ),
     // The witness is a broken sign.
@@ -217,6 +217,14 @@ const STEPS: [StepCase; 23] = [
         16,
         Technique::GroupCount,
     ),
+    // The groups are a pair of `x` and the two cells on both sides of a cell
+    // with the other hand.
+    StepCase::new(
+        "group-count-with-a-cap-between",
+        (8, Style::Mixed, None, 352),
+        5,
+        Technique::GroupCount,
+    ),
     StepCase::new(
         "balanced-block",
         (6, Style::Mixed, None, 0),
@@ -229,39 +237,77 @@ const STEPS: [StepCase; 23] = [
         16,
         Technique::LineEnumeration,
     ),
+    // A sign ties the two cells of every side. The line has two ways left,
+    // with one hand for the cell that is filled.
+    StepCase::new(
+        "rectangle",
+        (4, Style::Mixed, Some(Difficulty::Expert), 213),
+        2,
+        Technique::Rectangle,
+    ),
+    // Every side leads from a cell of an `=` pair to the cell beside the pair,
+    // which takes the other hand.
+    StepCase::new(
+        "rectangle-with-equal-pairs",
+        (4, Style::Mixed, Some(Difficulty::Expert), 32),
+        0,
+        Technique::Rectangle,
+    ),
+    // Two sides hold the last two cells of a line that are not in a pair of
+    // `x`: one of these lines has no such pair, the other has one.
+    StepCase::new(
+        "rectangle-with-counts",
+        (4, Style::Mixed, Some(Difficulty::Expert), 197),
+        1,
+        Technique::Rectangle,
+    ),
+    // Every side comes from the ways that its line has left. The relation
+    // leaves the line of the step one way, which fills it.
+    StepCase::new(
+        "rectangle-with-lists",
+        (4, Style::Mixed, Some(Difficulty::Expert), 7),
+        0,
+        Technique::Rectangle,
+    ),
+    // One line is known by three ways, as many as a list may have.
+    StepCase::new(
+        "rectangle-with-a-list-of-three-ways",
+        (6, Style::Mixed, None, 98),
+        7,
+        Technique::Rectangle,
+    ),
+    // The line of the step has three ways left.
+    StepCase::new(
+        "rectangle-with-three-ways",
+        (6, Style::Mixed, Some(Difficulty::Expert), 152),
+        17,
+        Technique::Rectangle,
+    ),
     // The chain ends with two hands for one cell.
     StepCase::new(
         "what-if-with-a-conflict",
-        (4, Style::Mixed, Some(Difficulty::Expert), 59),
-        2,
+        (4, Style::Mixed, None, 354),
+        0,
         Technique::WhatIfShort,
     ),
     // The chains of the next three end with a broken rule of each kind.
     StepCase::new(
         "what-if-with-three-in-a-row",
-        (4, Style::Mixed, Some(Difficulty::Expert), 37),
-        0,
+        (4, Style::SignHeavy, None, 337),
+        1,
         Technique::WhatIfShort,
     ),
     StepCase::new(
         "what-if-with-a-broken-quota",
-        (4, Style::Mixed, None, 104),
+        (4, Style::SignHeavy, None, 157),
         0,
         Technique::WhatIfShort,
     ),
     StepCase::new(
         "what-if-with-a-broken-sign",
-        (4, Style::Mixed, Some(Difficulty::Expert), 128),
+        (4, Style::Mixed, None, 357),
         0,
         Technique::WhatIfShort,
-    ),
-    // A step of the highest tier, on a board of a size at which that tier
-    // cannot be asked for: the puzzle was made without a difficulty.
-    StepCase::new(
-        "what-if-long",
-        (4, Style::SignHeavy, None, 1194),
-        0,
-        Technique::WhatIfLong,
     ),
     // A move of the chain is a last-one whose blocked cell would break a
     // sign. Outside of a chain no step has such a witness: a cheaper
@@ -269,25 +315,17 @@ const STEPS: [StepCase; 23] = [
     // into.
     StepCase::new(
         "what-if-with-a-witness-of-a-broken-sign",
-        (4, Style::SignHeavy, None, 23),
-        5,
+        (4, Style::SignHeavy, None, 129),
+        1,
         Technique::WhatIfShort,
     ),
     // A move of the chain is a last-pair, the last technique that a chain
     // follows: it gives the cell of the conflict one of its two hands.
     StepCase::new(
         "what-if-with-a-last-pair-in-the-chain",
-        (6, Style::SignHeavy, Some(Difficulty::Expert), 38),
+        (6, Style::SignHeavy, Some(Difficulty::Master), 38),
         6,
         Technique::WhatIfShort,
-    ),
-    // A chain of ten deductions on the largest board that is offered, where
-    // rows and columns have numbers of two digits.
-    StepCase::new(
-        "what-if-long-at-size-12",
-        (12, Style::Mixed, None, 1),
-        57,
-        Technique::WhatIfLong,
     ),
 ];
 
@@ -393,7 +431,8 @@ fn beyond_the_techniques() -> Puzzle {
 
 /// A puzzle from which no clue can go without a second solution, made from
 /// the parts of the generator, which on its own makes puzzles that the
-/// techniques solve and that are no harder than it offers.
+/// techniques solve without a long what-if and that are no harder than it
+/// offers.
 fn minimal(rules: Rules, size: u8, style: Style, seed: u64) -> Puzzle {
     let mut rng = GameRng::new(seed);
     let full = sample_solution(&mut rng, rules, size).expect("the size is drawn");
@@ -476,6 +515,16 @@ fn hint_calls() -> Vec<Call> {
         calls.push(call_after(name, &puzzle, case.followed, case.technique));
     }
 
+    // The generator makes no puzzle that needs a long chain, so these two
+    // come from its parts. The second is on the largest board that is
+    // offered, where rows and columns have numbers of two digits.
+    let long = Technique::WhatIfLong;
+    let puzzle = minimal(TWO, 4, Style::SignHeavy, 711);
+    calls.push(call_after("hint-what-if-long".into(), &puzzle, 0, long));
+    let puzzle = minimal(TWO, 12, Style::Mixed, 45);
+    let name = "hint-what-if-long-at-size-12".into();
+    calls.push(call_after(name, &puzzle, 48, long));
+
     let GenerateResult {
         puzzle, solution, ..
     } = generated(4, Style::Mixed, None, 0);
@@ -516,13 +565,15 @@ fn hint_calls() -> Vec<Call> {
     // An entry of the player can put every what-if of a board beyond the
     // number of deductions that the solver follows. The hint is then the
     // what-if with the shortest chain all the same. Here the player has
-    // filled one cell of a puzzle whose first step is a chain of eleven
-    // deductions.
-    let GenerateResult {
-        puzzle, solution, ..
-    } = generated(6, Style::SignHeavy, Some(Difficulty::Master), 351);
+    // filled one cell of a puzzle whose first step is a chain of twelve
+    // deductions, the most that the solver follows.
+    let puzzle = minimal(TWO, 6, Style::SignHeavy, 2108);
+    let rating = LogicSolver::default()
+        .solve_with_difficulty(&puzzle)
+        .expect("a game that is served");
+    let solution = rating.solution.expect("the puzzle is rated");
     let mut board = Board::new(puzzle.givens().clone());
-    let entry = Cell::new(2, 4);
+    let entry = Cell::new(0, 3);
     assert_eq!(board.get(entry), None);
     board.set(entry, Some(solution.get(entry)));
     let step = step(&puzzle, &board);
@@ -885,6 +936,7 @@ fn show_every_shape_of_two_hands(entries: &[&Value]) {
         "group-count",
         "balanced-block",
         "line-enumeration",
+        "rectangle",
         "what-if",
     ]);
     let top: BTreeSet<&str> = hints()
@@ -903,6 +955,49 @@ fn show_every_shape_of_two_hands(entries: &[&Value]) {
         });
         assert!(shown, "{groups}");
     }
+    // The other hand is beside the two cells of such a pair and between them.
+    let capped = hints().filter_map(|(_, hint)| hint["step"]["reason"]["capped"].as_array());
+    let apart: BTreeSet<u64> = capped
+        .flatten()
+        .map(|pair| {
+            let at = |cell: usize| {
+                let place = |axis: &str| pair["cells"][cell][axis].as_u64().expect("a number");
+                place("row") + place("col")
+            };
+            at(1) - at(0)
+        })
+        .collect();
+    assert_eq!(apart, BTreeSet::from([1, 2]));
+    // A rectangle with every kind of side, with both relations and with one,
+    // two and three ways for its line; a count with and without a pair, and a
+    // list of two and of three ways.
+    let rectangles = || {
+        let reasons = hints().map(|(_, hint)| &hint["step"]["reason"]);
+        reasons.filter(|reason| reason["kind"] == "rectangle")
+    };
+    let relations: BTreeSet<&str> = rectangles()
+        .filter_map(|reason| reason["relation"].as_str())
+        .collect();
+    assert_eq!(relations, set(["differ", "same"]));
+    let ways = |reason: &Value| reason["total"].as_u64();
+    let left: BTreeSet<u64> = rectangles().filter_map(ways).collect();
+    assert_eq!(left, BTreeSet::from([1, 2, 3]));
+    let mut kinds = BTreeSet::new();
+    let mut paired = BTreeSet::new();
+    let mut listed = BTreeSet::new();
+    for side in rectangles().flat_map(|reason| reason["sides"].as_array().expect("three sides")) {
+        let why = &side["why"];
+        let kind = why["kind"].as_str().expect("a kind");
+        kinds.insert(kind);
+        match kind {
+            "count" => paired.extend(why["pairs"].as_array().map(|pairs| !pairs.is_empty())),
+            "list" => listed.extend(ways(why)),
+            _ => {}
+        }
+    }
+    assert_eq!(kinds, set(["count", "equal-pair", "list", "sign"]));
+    assert_eq!(paired, BTreeSet::from([false, true]));
+    assert_eq!(listed, BTreeSet::from([2, 3]));
     // Inside the chains, a move of every technique that a what-if follows:
     // the first nine of the ladder and no other.
     let followed = set(Technique::LADDER[..9]

@@ -12,10 +12,12 @@
 //! which leaves out what the level below finds: an instance belongs to the
 //! lowest level that shows it.
 //!
-//! `line-count`, `hand-fit` and `line-fit` look at a line as a whole and use
-//! every exclusion of the table. They do not only fill cells but also rule
-//! hands out, which the solver carries along as marks. The first two speak
-//! of the [`units`] of a line.
+//! `line-count`, `hand-fit`, `line-fit` and `long-line-fit` look at a line as
+//! a whole and use every exclusion of the table. They do not only fill cells
+//! but also rule hands out, which the solver carries along as marks. The
+//! first two speak of the [`units`] of a line. The last two are the same scan
+//! with lists of another length: a line whose list is short enough for
+//! `line-fit` has no instance of `long-line-fit`.
 
 use std::ops::ControlFlow;
 
@@ -46,7 +48,7 @@ pub(crate) type Visit<'a> = &'a mut dyn FnMut(&Instance) -> ControlFlow<()>;
 
 /// The techniques that conclude from the board as it is, in the order of the
 /// ladder.
-pub(crate) const ON_BOARD: [Technique; 10] = [
+pub(crate) const ON_BOARD: [Technique; 11] = [
     Technique::Sign,
     Technique::LastHand,
     Technique::LastPlace,
@@ -57,6 +59,7 @@ pub(crate) const ON_BOARD: [Technique; 10] = [
     Technique::LineCount,
     Technique::HandFit,
     Technique::LineFit,
+    Technique::LongLineFit,
 ];
 
 /// The techniques that a what-if follows, in the order of the ladder.
@@ -74,6 +77,8 @@ pub(crate) const IN_CHAIN: [Technique; 5] = [
 pub(crate) struct Limits {
     /// The most completions of a line that a `line-fit` lists.
     pub(crate) completions: usize,
+    /// The most completions of a line that a `long-line-fit` lists.
+    pub(crate) long_completions: usize,
     /// The most fits of a hand in a line that a `hand-fit` lists.
     pub(crate) fits: usize,
 }
@@ -83,6 +88,7 @@ impl Limits {
     pub(crate) fn of(config: &LogicConfig) -> Limits {
         Limits {
             completions: usize::from(config.max_completions),
+            long_completions: usize::from(config.max_long_completions),
             fits: usize::from(config.max_fits),
         }
     }
@@ -110,7 +116,14 @@ pub(crate) fn scan(
         Technique::ChainedLastPlace => last_place::scan(state, table, Level::Full, visit),
         Technique::LineCount => line_count::scan(state, table, visit),
         Technique::HandFit => hand_fit::scan(state, table, limits.fits, visit),
-        Technique::LineFit => line_fit::scan(state, table, limits.completions, visit),
+        Technique::LineFit => {
+            let totals = 1..=limits.completions;
+            line_fit::scan(state, table, Kind::LineFit, totals, visit)
+        }
+        Technique::LongLineFit => {
+            let totals = limits.completions.saturating_add(1)..=limits.long_completions;
+            line_fit::scan(state, table, Kind::LongLineFit, totals, visit)
+        }
         _ => ControlFlow::Continue(()),
     }
 }
@@ -160,6 +173,8 @@ enum Kind {
     HandFit { hand: Hand },
     /// The few completions of the line have something in common.
     LineFit,
+    /// The same of more completions than a `line-fit` lists.
+    LongLineFit,
 }
 
 impl Instance {
@@ -188,6 +203,7 @@ impl Instance {
             Kind::LineCount { .. } => Technique::LineCount,
             Kind::HandFit { .. } => Technique::HandFit,
             Kind::LineFit => Technique::LineFit,
+            Kind::LongLineFit => Technique::LongLineFit,
         }
     }
 
@@ -242,7 +258,7 @@ impl Instance {
                     cells |= table.named(state, self.line.cell(pos), hand);
                 }
             }
-            Kind::LineCount { .. } | Kind::HandFit { .. } | Kind::LineFit => {}
+            Kind::LineCount { .. } | Kind::HandFit { .. } | Kind::LineFit | Kind::LongLineFit => {}
         }
         cells
     }
@@ -304,7 +320,7 @@ impl Instance {
             }
             Kind::LineCount { hand } => line_count::reason(state, table, self.line, hand),
             Kind::HandFit { hand } => hand_fit::reason(state, table, self.line, hand),
-            Kind::LineFit => line_fit::reason(state, table, self.line),
+            Kind::LineFit | Kind::LongLineFit => line_fit::reason(state, table, self.line),
         }
     }
 }

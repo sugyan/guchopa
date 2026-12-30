@@ -18,7 +18,6 @@ use crate::making::{Demands, attempt, attempt_with, generated, generated_with, m
 use crate::orders::Orders;
 use crate::parallel::per_seed;
 use crate::profile::{Profile, chain_lengths};
-use crate::rule::is_held_back;
 use crate::rungs::Rung;
 use crate::scope::Scope;
 
@@ -50,10 +49,6 @@ pub struct Attempts {
     pub cap: Difficulty,
     /// The number of attempts with each rating.
     pub rated: [u64; 5],
-    /// The number of attempts by the length of the longest chain in the
-    /// puzzle, from zero. A puzzle without a what-if counts as one with a
-    /// chain of the length zero.
-    pub longest: Vec<u64>,
 }
 
 impl Attempts {
@@ -65,12 +60,6 @@ impl Attempts {
     /// The number of attempts that are rated with the difficulty.
     pub fn reached(&self) -> u64 {
         self.rated[self.cap as usize]
-    }
-
-    /// The number of attempts whose puzzle has a chain that is longer than
-    /// `length`.
-    pub fn with_longer_chain(&self, length: u8) -> u64 {
-        self.longest.iter().skip(usize::from(length) + 1).sum()
     }
 }
 
@@ -121,8 +110,8 @@ impl Generated {
     }
 }
 
-/// First attempts for a request of the three-hand game with one limit of the
-/// solver or of the removal changed.
+/// First attempts for a request with one limit of the solver or of the
+/// removal changed.
 #[derive(Debug, Clone)]
 pub struct Changed {
     /// The request, which has a difficulty.
@@ -137,10 +126,10 @@ pub struct Changed {
     pub reached: Vec<StepCounts>,
 }
 
-/// The limits under which the attempts for hard puzzles are made: those on
-/// the lists of a step, which hard techniques alone have. With 0, the
-/// technique that writes the list never makes a step.
-const ON_LISTS: [Option<Limit>; 9] = [
+/// The limits under which the attempts for the hard puzzles of the three-hand
+/// game are made: those on the lists of a step. With 0, the technique that
+/// writes the list never makes a step.
+const ON_HARD_LISTS: [Option<Limit>; 9] = [
     None,
     Some(Limit::MaxFits(0)),
     Some(Limit::MaxFits(2)),
@@ -152,16 +141,39 @@ const ON_LISTS: [Option<Limit>; 9] = [
     Some(Limit::MaxCompletions(u8::MAX)),
 ];
 
-/// The limits under which the attempts for expert puzzles are made: those on
+/// The limits under which the attempts for the expert puzzles of the two-hand
+/// game are made: those on the lists of a `rectangle`, which are those of a
+/// `line-enumeration` as well.
+const ON_RECTANGLES: [Option<Limit>; 5] = [
+    None,
+    Some(Limit::MaxCompletions(1)),
+    Some(Limit::MaxCompletions(2)),
+    Some(Limit::MaxCompletions(4)),
+    Some(Limit::MaxCompletions(u8::MAX)),
+];
+
+/// The limits under which the attempts for the expert puzzles of the
+/// three-hand game are made: those on the list of a `long-line-fit`.
+const ON_LONG_LISTS: [Option<Limit>; 6] = [
+    None,
+    Some(Limit::MaxLongCompletions(4)),
+    Some(Limit::MaxLongCompletions(5)),
+    Some(Limit::MaxLongCompletions(7)),
+    Some(Limit::MaxLongCompletions(8)),
+    Some(Limit::MaxLongCompletions(u8::MAX)),
+];
+
+/// The limits under which the attempts for master puzzles are made: those on
 /// the number and on the length of the what-ifs.
-const ON_WHAT_IFS: [Option<Limit>; 7] = [
+const ON_WHAT_IFS: [Option<Limit>; 8] = [
+    Some(Limit::AnyWhatIfs),
     Some(Limit::WhatIfs(None)),
     None,
     Some(Limit::WhatIfs(Some(2))),
     Some(Limit::WhatIfs(Some(1))),
-    Some(Limit::ShortChain(3)),
-    Some(Limit::ShortChain(5)),
-    Some(Limit::ShortChain(6)),
+    Some(Limit::WhatIfsUpTo(3)),
+    Some(Limit::WhatIfsUpTo(5)),
+    Some(Limit::WhatIfsUpTo(6)),
 ];
 
 /// How many of the puzzles of a request of the three-hand game would be
@@ -184,8 +196,9 @@ pub struct Hinted {
     /// Games with hints alone, one on every puzzle: with the hints of the
     /// solver, and with hints that start from the filled cells alone.
     pub alone: [Followed; 2],
-    /// For an expert puzzle, the games in which the player makes some of the
-    /// moves without a hint, one entry for each of [`ENTRIES`].
+    /// For an expert and for a master puzzle, the games in which the player
+    /// makes some of the moves without a hint, one entry for each of
+    /// [`ENTRIES`].
     pub with_entries: Vec<Followed>,
 }
 
@@ -266,26 +279,30 @@ impl Samples<'_> {
     }
 
     /// First attempts for the hard puzzles of the three-hand game under every
-    /// limit of [`ON_LISTS`], wherever the generator offers them.
+    /// limit of [`ON_HARD_LISTS`], wherever the generator offers them.
     pub fn with_other_lists(&self) -> Vec<Changed> {
         timed("hard puzzles under other limits", || {
-            self.make_changed(Difficulty::Hard, &ON_LISTS)
+            self.make_changed(Difficulty::Hard, &ON_HARD_LISTS)
         })
     }
 
-    /// First attempts for the expert puzzles of the three-hand game under
-    /// every limit of [`ON_WHAT_IFS`], wherever the generator offers them.
-    pub fn with_other_what_ifs(&self) -> Vec<Changed> {
+    /// First attempts for expert puzzles under every limit on the lists of
+    /// the technique of this tier, wherever the generator offers them.
+    pub fn with_other_expert_lists(&self) -> Vec<Changed> {
         timed("expert puzzles under other limits", || {
-            self.make_changed(Difficulty::Expert, &ON_WHAT_IFS)
+            let limits: &[Option<Limit>] = match self.scope.rules.hands {
+                Hands::Two => &ON_RECTANGLES,
+                Hands::Three => &ON_LONG_LISTS,
+            };
+            self.make_changed(Difficulty::Expert, limits)
         })
     }
 
-    /// First attempts under the cap master in the three-hand game, wherever
-    /// the generator offers its other puzzles: it holds these back.
-    pub fn held_back(&self) -> Vec<Changed> {
-        timed("master puzzles", || {
-            self.make_changed(Difficulty::Master, &[None])
+    /// First attempts for master puzzles under every limit of
+    /// [`ON_WHAT_IFS`], wherever the generator offers them.
+    pub fn with_other_what_ifs(&self) -> Vec<Changed> {
+        timed("master puzzles under other limits", || {
+            self.make_changed(Difficulty::Master, &ON_WHAT_IFS)
         })
     }
 
@@ -298,8 +315,8 @@ impl Samples<'_> {
         timed("techniques on other rungs", || self.make_moved())
     }
 
-    /// Games with hints on the hard and the expert puzzles of the three-hand
-    /// game, in the order of [`generated`](Self::generated).
+    /// Games with hints on the puzzles of the three-hand game from the hard
+    /// ones on, in the order of [`generated`](Self::generated).
     pub fn hinted(&self) -> Vec<Hinted> {
         self.generated();
         timed("games with hints", || self.make_hinted())
@@ -409,14 +426,8 @@ impl Samples<'_> {
             self.scope.first_seed,
             &groups,
             |&(size, style, cap), seed| {
-                let result = rater
-                    .solve_with_difficulty(&attempt(seed, rules, size, style, cap))
-                    .expect("the solver knows both games");
-                let rating = result.difficulty;
-                let rating =
-                    rating.expect("the removal keeps a puzzle within reach of the techniques");
-                let longest = chain_lengths(&result.steps).into_iter().max();
-                (rating, longest.unwrap_or(0))
+                rating(&rater, &attempt(seed, rules, size, style, cap))
+                    .expect("the removal keeps a puzzle within reach of the techniques")
             },
         );
         groups
@@ -424,10 +435,8 @@ impl Samples<'_> {
             .zip(results)
             .map(|(&((size, style, cap), _), results)| {
                 let mut rated = [0; 5];
-                let mut longest = vec![0; usize::from(rater.config().long_chain) + 1];
-                for (rating, length) in results {
+                for rating in results {
                     rated[rating as usize] += 1;
-                    longest[length] += 1;
                 }
                 Attempts {
                     request: GeneratorParams {
@@ -438,7 +447,6 @@ impl Samples<'_> {
                     },
                     cap,
                     rated,
-                    longest,
                 }
             })
             .collect()
@@ -497,7 +505,7 @@ impl Samples<'_> {
             |&(request, comfort), seed| {
                 let GeneratorParams { size, style, .. } = request;
                 let cap = request.difficulty.expect("the request has a difficulty");
-                let of_the_generator = Demands::of_the_generator(rules, cap);
+                let of_the_generator = Demands::of_the_generator(cap);
                 let demands = Demands {
                     comfort,
                     ..of_the_generator
@@ -529,17 +537,13 @@ impl Samples<'_> {
             .collect()
     }
 
-    /// First attempts for the puzzles of a difficulty under some limits. For
-    /// a difficulty that the game holds back they are made wherever the
-    /// generator offers another one.
+    /// First attempts for the puzzles of a difficulty under some limits,
+    /// wherever the generator offers it.
     fn make_changed(&self, difficulty: Difficulty, limits: &[Option<Limit>]) -> Vec<Changed> {
         let rules = self.scope.rules;
         let amount = self.scope.amounts.puzzles;
         let mut groups = Vec::new();
-        for mut request in self.requests() {
-            if request.difficulty.is_none() && is_held_back(rules, difficulty) {
-                request.difficulty = Some(difficulty);
-            }
+        for request in self.requests() {
             if request.difficulty == Some(difficulty) {
                 let seeds = amount.at(request.size);
                 groups.extend(limits.iter().map(|&limit| ((request, limit), seeds)));
@@ -550,7 +554,7 @@ impl Samples<'_> {
             self.scope.first_seed,
             &groups,
             |&(GeneratorParams { size, style, .. }, limit), seed| {
-                let mut demands = Demands::of_the_generator(rules, difficulty);
+                let mut demands = Demands::of_the_generator(difficulty);
                 if let Some(limit) = limit {
                     limit.set(&mut demands);
                 }
@@ -614,16 +618,15 @@ impl Samples<'_> {
     fn make_hinted(&self) -> Vec<Hinted> {
         let amounts = self.scope.amounts;
         let is_asked = |request: &GeneratorParams| {
-            let tiers = [Difficulty::Hard, Difficulty::Expert];
             let difficulty = request.difficulty;
-            difficulty.filter(|difficulty| tiers.contains(difficulty))
+            difficulty.filter(|&difficulty| difficulty >= Difficulty::Hard)
         };
         let results = self.over_puzzles(|request, made| {
             let difficulty = is_asked(request)?;
             let alone = [Start::Notes, Start::Cells].map(|start| follow(&made.puzzle, start));
             let place = made.seed.wrapping_sub(self.scope.first_seed);
             let played = place < amounts.played.at(request.size);
-            let with_entries = (played && difficulty == Difficulty::Expert).then(|| {
+            let with_entries = (played && difficulty >= Difficulty::Expert).then(|| {
                 ENTRIES.map(|percent| {
                     follow_with_entries(&made.puzzle, percent, amounts.orders, made.seed)
                 })
@@ -640,7 +643,7 @@ impl Samples<'_> {
                 alone: [Followed::default(); 2],
                 with_entries: Vec::new(),
             };
-            if difficulty == Difficulty::Expert {
+            if difficulty >= Difficulty::Expert {
                 all.with_entries = vec![Followed::default(); ENTRIES.len()];
             }
             for (alone, with_entries) in results.into_iter().flatten() {
@@ -684,14 +687,12 @@ mod tests {
     #[test]
     fn the_samples_behind_the_yield_of_three_hands_are_what_the_generator_makes() {
         // Few seeds that show what a wrong sample would hide: master puzzles
-        // of both styles, one of them only because its longest chain ends in
-        // a cell or a line where nothing is left, and requests that take
-        // more than one attempt.
+        // of both styles, and requests that take more than one attempt.
         let scope = Scope {
             rules: THREE,
             sizes: vec![6],
             styles: vec![Style::Mixed, Style::SignHeavy],
-            first_seed: 3,
+            first_seed: 9,
             threads: 2,
             amounts: Amounts {
                 attempts: PerSize([2; 3]),
@@ -702,9 +703,7 @@ mod tests {
         let samples = Samples::new(&scope);
 
         // The cap of an attempt is the difficulty of its line, so nothing is
-        // rated above it. A master puzzle is one with a chain beyond the
-        // limit.
-        let short = LogicConfig::default().short_chain;
+        // rated above it.
         assert_eq!(samples.attempts().len(), 2 * Difficulty::ALL.len());
         for attempts in samples.attempts() {
             let line = format!("{} {}", attempts.request.style, attempts.cap);
@@ -712,7 +711,6 @@ mod tests {
             let above = &attempts.rated[attempts.cap as usize + 1..];
             assert!(above.iter().all(|&count| count == 0), "{line}: {above:?}");
             let masters = attempts.rated[Difficulty::Master as usize];
-            assert_eq!(attempts.with_longer_chain(short), masters, "{line}");
             assert_eq!(masters > 0, attempts.cap == Difficulty::Master, "{line}");
         }
 
@@ -727,7 +725,7 @@ mod tests {
         } in made
         {
             assert_eq!((*seeds, puzzles.len()), (2, 2), "{request:?}");
-            for (seed, puzzle) in [3, 4].into_iter().zip(puzzles) {
+            for (seed, puzzle) in [9, 10].into_iter().zip(puzzles) {
                 let made = generate_seeded(seed, request).expect("the request is offered");
                 assert_eq!(puzzle.seed, seed);
                 assert_eq!(puzzle.puzzle, made.puzzle, "{request:?}");

@@ -127,8 +127,9 @@ pub struct Path {
     pub boards: u64,
     /// The sum of their widths. The *width* of a board is the number of
     /// cells to which at least one instance does something, for the
-    /// techniques up to the rating of the puzzle and without the what-if. It
-    /// is zero where only a what-if goes on.
+    /// techniques up to the rating of the puzzle and without those that look
+    /// at more than one line: the what-if and, with two hands, the rectangle.
+    /// It is zero where only one of these goes on.
     pub widths: u64,
     /// The width of the givens.
     pub first: u64,
@@ -281,8 +282,9 @@ impl<'a> Position<'a> {
             .expect("the solver knows both games")
     }
 
-    /// The instances of the techniques that conclude from the board as it is,
-    /// in the order of the solver: all but the what-if.
+    /// The instances of the techniques that look at one line of the board as
+    /// it is, in the order of the solver: all but the what-if and the
+    /// rectangle.
     pub fn instances(&self, solver: &LogicSolver) -> Vec<Step> {
         solver
             .instances_with_marks(self.puzzle, &self.placed, &self.marks)
@@ -335,6 +337,7 @@ pub fn technique_of(reason: &Reason) -> Technique {
         Reason::GroupCount { .. } => Technique::GroupCount,
         Reason::BalancedBlock { .. } => Technique::BalancedBlock,
         Reason::LineEnumeration { .. } => Technique::LineEnumeration,
+        Reason::Rectangle { .. } => Technique::Rectangle,
         Reason::LastHand { .. } => form([
             Technique::LastHand,
             Technique::LinkedLastHand,
@@ -347,7 +350,14 @@ pub fn technique_of(reason: &Reason) -> Technique {
         ]),
         Reason::LineCount { .. } => Technique::LineCount,
         Reason::HandFit { .. } => Technique::HandFit,
-        Reason::LineFit { .. } => Technique::LineFit,
+        // The number of the completions tells the two apart.
+        Reason::LineFit { total, .. } => {
+            if *total > u16::from(LogicConfig::default().max_completions) {
+                Technique::LongLineFit
+            } else {
+                Technique::LineFit
+            }
+        }
         Reason::WhatIf { .. } => Technique::WhatIfShort,
     }
 }
@@ -404,7 +414,7 @@ mod tests {
 
     #[test]
     fn the_numbers_of_a_puzzle_fit_together() {
-        for (rules, size, seeds) in [(TWO, 4, 15), (TWO, 6, 15), (THREE, 6, 8)] {
+        for (rules, size, seeds) in [(TWO, 4, 15), (TWO, 6, 60), (THREE, 6, 8)] {
             let mut chains = 0;
             for style in Style::ALL {
                 for seed in 0..seeds {
@@ -447,8 +457,10 @@ mod tests {
                     assert!(path.boards <= profile.all_steps(), "{context}");
                     assert!(path.least <= path.first, "{context}");
                     assert!(path.least * path.boards <= path.widths, "{context}");
-                    // Only a board where a what-if goes on has no place.
-                    assert_eq!(path.least == 0, what_ifs > 0, "{context}");
+                    // Only a board where a what-if or a rectangle goes on has
+                    // no place.
+                    let beyond = what_ifs + profile.steps_by(Technique::Rectangle);
+                    assert_eq!(path.least == 0, beyond > 0, "{context}");
                     chains += profile.chains.len();
                 }
             }
@@ -460,7 +472,7 @@ mod tests {
     fn a_step_of_three_hands_fills_cells_or_rules_hands_out() {
         let mut only_out = 0;
         for seed in 0..8 {
-            let puzzle = attempt(seed, THREE, 6, Style::SignHeavy, Difficulty::Expert);
+            let puzzle = attempt(seed, THREE, 6, Style::SignHeavy, Difficulty::Master);
             for step in &Profile::of(&puzzle).steps {
                 let Taken {
                     technique,
@@ -471,7 +483,10 @@ mod tests {
                 let context = format!("seed {seed}: {step:?}");
                 match technique {
                     Technique::WhatIfShort => assert_eq!((fills, rules_out), (0, 1), "{context}"),
-                    Technique::LineCount | Technique::HandFit | Technique::LineFit => {
+                    Technique::LineCount
+                    | Technique::HandFit
+                    | Technique::LineFit
+                    | Technique::LongLineFit => {
                         assert!(fills + rules_out > 0, "{context}");
                         only_out += u32::from(fills == 0);
                     }
@@ -491,17 +506,22 @@ mod tests {
 
     #[test]
     fn a_what_if_of_three_hands_is_one_longer_where_nothing_is_left() {
-        // A puzzle whose longest chain has four deductions and is a long one
-        // all the same.
-        let puzzle = attempt(4, THREE, 6, Style::SignHeavy, Difficulty::Master);
+        // A puzzle whose longest chain has three deductions and the length
+        // four.
+        let puzzle = attempt(9, THREE, 6, Style::SignHeavy, Difficulty::Master);
         let profile = Profile::of(&puzzle);
         assert_eq!(profile.rating, Some(Difficulty::Master));
         let longest = profile.chains.iter().max_by_key(|chain| chain.length);
         let longest = longest.expect("a master puzzle has a what-if");
-        let short = usize::from(LogicConfig::default().short_chain);
-        assert_eq!(longest.deductions.len(), short);
-        assert_eq!(longest.length, short as u64 + 1);
+        assert_eq!(longest.deductions.len(), 3);
+        assert_eq!(longest.length, 4);
         assert!(matches!(longest.end, End::NoHand | End::NoPlace));
+        // The other one ends on the board and is as long as it has
+        // deductions.
+        assert_eq!(profile.chains.len(), 2);
+        assert_eq!(profile.chains[0].end, End::Rule);
+        assert_eq!(profile.chains[0].deductions.len(), 2);
+        assert_eq!(profile.chains[0].length, 2);
 
         // The lengths alone are the same ones.
         let result = LogicSolver::default().solve_with_difficulty(&puzzle);
@@ -512,11 +532,11 @@ mod tests {
 
     #[test]
     fn a_line_with_many_completions_is_left_to_a_what_if() {
-        // An expert puzzle of 8x8 whose only what-if stands on a board
+        // A master puzzle of 8x8 whose only what-if stands on a board
         // where a row forces a cell in each of its more than three
         // completions.
         let params = GeneratorParams {
-            difficulty: Some(Difficulty::Expert),
+            difficulty: Some(Difficulty::Master),
             ..GeneratorParams::new(TWO, 8)
         };
         let made = generated(9, &params).expect("the request is offered");

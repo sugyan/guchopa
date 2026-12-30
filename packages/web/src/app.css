@@ -6,7 +6,6 @@
   --app-bg: #f3f4f7;
   --app-text: #1d2330;
   --app-muted: #5b6475;
-  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,6 +28,7 @@ html {
     "Noto Sans",
     Arial,
     sans-serif;
+  /* An iPhone on its side enlarges text. The player leaves that to the page. */
   -webkit-text-size-adjust: 100%;
 }
 
@@ -36,12 +36,19 @@ body {
   margin: 0;
 }
 
+/*
+ * The margin at the sides leaves 332 pixels in a window of 360. That is the
+ * width of a board of 12 by 12 cells at the least size that the player gives
+ * them, so every board is whole there and none has to scroll in its frame.
+ *
+ * The player has a width of its own and stands in the middle of whatever it is
+ * given. The column is for the sentence that takes the place of the page where
+ * JavaScript is off: it would start at the left edge of a wide window.
+ */
 .app {
-  box-sizing: border-box;
-  max-width: 42rem;
-  min-height: 100dvh;
+  max-width: 40rem;
   margin: 0 auto;
-  padding: 1rem 1rem 1.5rem;
+  padding: 1rem 0.875rem 1.5rem;
 }
 
 .app-header {
@@ -63,67 +70,58 @@ body {
   font-size: 0.875rem;
 }
 
-/*
- * The board may use the height that the page leaves, so that the whole
- * player stays in view on a desktop screen.
- */
-.app .guchopa-player {
-  --guchopa-board-max: min(35rem, max(18rem, 100dvh - 20rem));
+.app-footer {
+  margin-top: 1rem;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.app-footer a {
+  color: inherit;
 }
 
 /*
- * A cell of the two-hand game is never smaller than 2rem, 32 pixels, however
- * low or narrow the window is. The boards of 10 by 10 and of 12 by 12 cells
- * have a least width for that, which is the one of such cells with the space
- * between them; any other board has it at 18rem. This is about the board that
- * is played and not about the pictures in the description of the rules.
+ * The board gets what the rest of the game leaves of the window, whatever its
+ * width. `--app-around` is the height of all that stands in the window with the
+ * board: from the top of the page to the lower edge of the line that says
+ * "Solved!" and has the button for the next puzzle. That is 256 pixels with two
+ * hands and 364 with three, which have a palette under the board, for every size
+ * of a game. The value of each is 8 pixels more, since the line under the title is
+ * higher in some fonts.
+ *
+ * The rule leaves a board 35rem at most, which is the default of the player. For
+ * the sake of the window's height a board gives way until its cells are 2rem, and
+ * from there on the page scrolls. For the sake of the width the player's own least
+ * counts, 1.5rem, and then the board scrolls in its frame. That is because a board
+ * that scrolls sideways hides a part of every row, while a page that is a little
+ * higher than its window scrolls as any page does.
+ *
+ * `--app-size` is the number of cells per side of the game on the page. `App` sets
+ * it as long as the game is there. The form has none, and the rule then counts
+ * with 12, the largest size of today.
+ *
+ * The pictures in the rules of the game take the same property. With a small game
+ * open in a low window their cells are smaller than the 2rem that the player gives
+ * them, 21 pixels at the least.
+ *
+ * The small height of the window counts, so a board does not change its size
+ * when the bars of a browser go.
  */
-.app .guchopa-game[data-hands="2"] > .guchopa-stage {
-  --app-board-least: 18rem;
-  --guchopa-cell-min: 2rem;
-  --guchopa-board-max: min(35rem, max(var(--app-board-least), 100dvh - 20rem));
+.app {
+  --app-around: 16.5rem;
 }
 
-.app .guchopa-game[data-hands="2"][data-size="10"] > .guchopa-stage {
-  --app-board-least: 22.25rem;
+.app[data-hands="3"] {
+  --app-around: 23.25rem;
 }
 
-.app .guchopa-game[data-hands="2"][data-size="12"] > .guchopa-stage {
-  --app-board-least: 26.75rem;
-}
-
-/*
- * Where the page is narrower than that, the frame of the board takes the
- * margins of the page as well, as far as the board needs them: a board of 10 by
- * 10 cells is whole in a window of 360 pixels. One that does not fit even then
- * scrolls inside its frame. It starts in line with the rest of the page and
- * goes on to the edge of the window, which shows that there is more of it. A
- * swipe that reaches its end stays there and does not leave the page.
- */
-.app .guchopa-game[data-hands="2"] > .guchopa-stage > .guchopa-board-frame {
-  --app-board-lack: (var(--app-board-least) - 100%);
-  max-width: none;
-  margin-inline: calc(-1 * clamp(0rem, var(--app-board-lack) / 2, 1rem));
-  padding-inline: clamp(0rem, (var(--app-board-lack) - 2rem) * 1000, 1rem);
-  overscroll-behavior-x: contain;
-}
-
-/*
- * With three hands the palette with its switches stands under the board and
- * takes most of the 6rem that this board is lower than the other one. It
- * never gets smaller than 20rem for that, which gives a cell of the largest
- * board 32 pixels. In a window of 360 by 740 pixels everything from the board
- * to the controls is in view, and so is the banner of a solved board.
- */
-.app .guchopa-game[data-hands="3"] {
-  --guchopa-board-max: min(35rem, max(20rem, 100dvh - 26rem));
-}
-
-/*
- * The cells of the small board are large enough for a finger, 44 pixels, on
- * a board that is lower still. So a phone that shows the bars of its browser
- * has room for the line that answers a tap as well.
- */
-.app .guchopa-game[data-hands="3"][data-size="6"] {
-  --guchopa-board-max: min(35rem, max(17.75rem, 100dvh - 26rem));
+.guchopa-player {
+  --guchopa-board-max: min(
+    35rem,
+    max(
+      var(--app-size, 12) * 2rem + (var(--app-size, 12) - 1) * var(--guchopa-gap),
+      100svh - var(--app-around)
+    )
+  );
 }

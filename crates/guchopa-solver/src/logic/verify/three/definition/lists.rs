@@ -180,6 +180,15 @@ fn a_cell_can_be_an_instance_of_two_techniques_at_once() {
     // The two scissors of column 2 have four places to be, one in every
     // half of either pair. That is one too many to list, so the column has a
     // `line-count` and no `hand-fit`.
+    //
+    // Its first and its fourth cell take what the two pairs leave: two rocks
+    // under PS and SP, two papers under SR and RS, and a rock and a paper in
+    // either order in the other two cases, six ways in all. In column 4 r2c4
+    // is the paper of the pair, and r3c4 is no paper in its row. r5c4 is no
+    // scissors, as column 5 is full of the rock that would beat it. With rock
+    // in r5c4 the column can be PPSSRR or SPSPRR, and with paper RPSSPR,
+    // SPRSPR or SPSRPR. The five have the paper of the pair in common and
+    // nothing else.
     let expected = [
         "sign column 1 scissors: r6c1=S",
         "last-hand: r6c1=S",
@@ -208,6 +217,8 @@ fn a_cell_can_be_an_instance_of_two_techniques_at_once() {
         "line-fit row 6: r6c1=S r6c2=P r6c3=P",
         "line-fit column 1: r1c1=R r2c1=R r6c1=S",
         "line-fit column 3: r2c3=P r4c3=R r5c3=R r6c3=P",
+        "long-line-fit column 2: r1c2!S r4c2!S",
+        "long-line-fit column 4: r2c4=P",
     ];
     assert_eq!(found, expected);
 }
@@ -285,7 +296,8 @@ fn a_longer_path_comes_before_the_look_at_a_whole_line() {
     // So row 4 has its two rocks and row 5 its second scissors, and their
     // other cells have none. The three cells that are left in rows 4, 5 and
     // 6 hold two of one hand and one of the other in any order: three ways
-    // each, which agree on what is known.
+    // each, which agree on what is known. In column 4 one of each hand is
+    // left for the three cells above: six ways, which agree on that as well.
     let expected = [
         "chained-last-hand: r4c4=R",
         "chained-last-hand: r4c5=R",
@@ -298,6 +310,7 @@ fn a_longer_path_comes_before_the_look_at_a_whole_line() {
         "line-fit row 4: r4c1!R r4c3!R r4c4=R r4c5=R r4c6!R",
         "line-fit row 5: r5c3!S r5c4=S r5c5!S r5c6!S",
         "line-fit row 6: r6c4=P",
+        "long-line-fit column 4: r4c4=R r5c4=S r6c4=P",
     ];
     assert_eq!(found, expected);
 }

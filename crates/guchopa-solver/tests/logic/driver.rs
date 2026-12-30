@@ -2,14 +2,14 @@
 //!
 //! `guchopa_solver::logic::verify::first_step` follows the definition of
 //! the solver to the letter, without any of its code: the first instance of
-//! the cheapest technique in the order of the lines, or else the what-if
-//! with the shortest chain. The step of the solver on a board has to be
-//! that step, whatever the tier that the solver stops at, and a solution is
-//! one such step after the other. The tests here also hold the driver to
-//! what follows from that: a capped solver takes the steps of the full one
-//! up to the first step above its tier, the rating is the highest tier of
-//! the steps, `solvable` gives the answer of the solution, and nothing
-//! depends on what the solver did before.
+//! the cheapest technique in the order of the lines, or else the first
+//! rectangle, or else the what-if with the shortest chain. The step of the
+//! solver on a board has to be that step, whatever the tier that the solver
+//! stops at, and a solution is one such step after the other. The tests here
+//! also hold the driver to what follows from that: a capped solver takes the
+//! steps of the full one up to the first step above its tier, the rating is
+//! the highest tier of the steps, `solvable` gives the answer of the
+//! solution, and nothing depends on what the solver did before.
 
 use guchopa_core::Hand::{Paper as P, Rock as R};
 use guchopa_core::{Cell, Dir, Edge, Grid, Hand, Line, Puzzle, Sign, Solution};
@@ -38,7 +38,7 @@ fn generated(sizes: &[(u8, u64)]) -> Vec<(Puzzle, Solution)> {
 }
 
 /// Of the puzzles of [`generated`], those on which the full solver takes a
-/// what-if or gets stuck.
+/// rectangle or a what-if or gets stuck.
 fn demanding(sizes: &[(u8, u64)]) -> Vec<(Puzzle, Solution)> {
     let solver = LogicSolver::default();
     let mut puzzles = generated(sizes);
@@ -81,10 +81,21 @@ fn apply(placed: &mut Grid, step: &Step) {
 struct Seen {
     /// The boards on which the solver and the definition were asked.
     boards: usize,
-    /// The boards on which both find a what-if, and those on which both
-    /// find nothing although a cell is empty.
+    /// The boards on which both find a rectangle or a what-if, and those on
+    /// which both find nothing although a cell is empty.
+    rectangles: usize,
     what_ifs: usize,
     stuck: usize,
+}
+
+impl Seen {
+    fn count(&mut self, step: &Step) {
+        match step.reason {
+            Reason::Rectangle { .. } => self.rectangles += 1,
+            Reason::WhatIf { .. } => self.what_ifs += 1,
+            _ => {}
+        }
+    }
 }
 
 /// Follows a solver with the configuration `config` from the board `start`
@@ -108,7 +119,7 @@ fn compare(config: LogicConfig, puzzle: &Puzzle, start: &Grid, seen: &mut Seen) 
         if let Err(error) = verify_step(puzzle, &placed, &step, &config) {
             panic!("{error}\n{step:?}\n{config:?}\n{puzzle}\n{placed:?}");
         }
-        seen.what_ifs += usize::from(matches!(step.reason, Reason::WhatIf { .. }));
+        seen.count(&step);
         apply(&mut placed, &step);
         steps.push(step);
     }
@@ -133,17 +144,19 @@ fn compare_for_every_cap(sizes: &[(u8, u64)]) -> Seen {
 
 #[test]
 fn the_solver_takes_the_first_step_of_the_definition_for_every_cap() {
-    let seen = compare_for_every_cap(&[(4, 3), (6, 4)]);
+    let seen = compare_for_every_cap(&[(4, 6), (6, 8)]);
     assert!(seen.boards > 1_500, "{seen:?}");
     assert!(seen.what_ifs > 5 && seen.stuck > 20, "{seen:?}");
+    assert!(seen.rectangles > 5, "{seen:?}");
 }
 
 #[test]
-#[ignore = "follows the definition on 360 puzzles; run it in release mode"]
+#[ignore = "follows the definition on 720 puzzles; run it in release mode"]
 fn the_solver_takes_the_first_step_of_the_definition_on_a_large_sample() {
-    let seen = compare_for_every_cap(&[(4, 40), (6, 70), (8, 10)]);
+    let seen = compare_for_every_cap(&[(4, 80), (6, 140), (8, 20)]);
     println!("{seen:#?}");
     assert!(seen.what_ifs > 200 && seen.stuck > 500, "{seen:?}");
+    assert!(seen.rectangles > 200, "{seen:?}");
 }
 
 /// Compares the solver with the definition on `boards` boards of each of
@@ -186,7 +199,7 @@ fn compare_on_boards(puzzles: &[(Puzzle, Solution)], boards: usize, mistakes: bo
                     if let Err(error) = verify_step(puzzle, &placed, &step, &config) {
                         panic!("{error}\n{step:?}\n{puzzle}\n{placed:?}");
                     }
-                    seen.what_ifs += usize::from(matches!(step.reason, Reason::WhatIf { .. }));
+                    seen.count(&step);
                 }
                 None => seen.stuck += usize::from(!placed.is_full()),
             }
@@ -197,9 +210,10 @@ fn compare_on_boards(puzzles: &[(Puzzle, Solution)], boards: usize, mistakes: bo
 
 #[test]
 fn the_solver_takes_the_first_step_of_the_definition_on_the_boards_of_a_player() {
-    let puzzles = demanding(&[(4, 10), (6, 10), (8, 1)]);
+    let puzzles = demanding(&[(4, 10), (6, 25), (8, 2)]);
     let seen = compare_on_boards(&puzzles, 2, false);
     assert!(seen.boards > 300 && seen.what_ifs > 0, "{seen:?}");
+    assert!(seen.rectangles > 5, "{seen:?}");
 }
 
 #[test]
@@ -209,14 +223,15 @@ fn the_solver_takes_the_first_step_of_the_definition_on_boards_with_mistakes() {
 }
 
 #[test]
-#[ignore = "follows the definition from 12,254 boards; run it in release mode"]
+#[ignore = "follows the definition from 13,630 boards; run it in release mode"]
 fn the_solver_takes_the_first_step_of_the_definition_on_many_boards() {
-    // Boards of a player, of all puzzles and of those that need a what-if.
+    // Boards of a player, of all puzzles and of those that need a rectangle
+    // or a what-if.
     let sizes = [(4, 100), (6, 250), (8, 25)];
     let seen = compare_on_boards(&generated(&sizes), 2, false);
     println!("boards of a player: {seen:?}");
     let puzzles = demanding(&sizes);
-    let seen = compare_on_boards(&puzzles, 4, false);
+    let seen = compare_on_boards(&puzzles, 8, false);
     println!(
         "boards of a player, {} demanding puzzles: {seen:?}",
         puzzles.len()
@@ -226,20 +241,20 @@ fn the_solver_takes_the_first_step_of_the_definition_on_many_boards() {
     let seen = compare_on_boards(&generated(&sizes), 4, true);
     println!("boards with mistakes: {seen:?}");
     assert_eq!(seen.boards, 4_500);
-    // A what-if is rare there: next to a mistake, a cheaper technique
-    // nearly always has something to say.
+    // A rectangle and a what-if are rare there: next to a mistake, a cheaper
+    // technique nearly always has something to say.
     let seen = compare_on_boards(&puzzles, 12, true);
     println!("boards with mistakes, demanding puzzles: {seen:?}");
-    assert!(seen.what_ifs > 0, "{seen:?}");
-    assert_eq!(2 * 1_125 + 16 * puzzles.len() + 4_500, 12_254);
+    assert!(seen.rectangles > 0 && seen.what_ifs > 0, "{seen:?}");
+    assert_eq!(2 * 1_125 + 20 * puzzles.len() + 4_500, 13_630);
 }
 
 #[test]
 fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
     // Other limits for the chains and for the completions of a line, a cap
-    // on the tier among them, and limits that leave nothing to a short
-    // what-if or to an enumeration. Where the short chain is the longer
-    // one, every what-if is short.
+    // on the tier among them that leaves no what-if, and limits that leave
+    // nothing to a short what-if or to an enumeration and to a rectangle.
+    // Where the short chain is the longer one, every what-if is short.
     let limits = [
         (Difficulty::Master, 4, 6, 3),
         (Difficulty::Master, 0, 4, 0),
@@ -251,7 +266,9 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
     // The what-if steps: the short chain of the solver, the technique and
     // the length of the chain.
     let mut what_ifs = Vec::new();
-    for (puzzle, _) in demanding(&[(6, 9)]) {
+    // The limits on the completions under which a rectangle was found.
+    let mut listed = Vec::new();
+    for (puzzle, _) in demanding(&[(6, 12)]) {
         for (max_tier, short_chain, long_chain, max_completions) in limits {
             let config = LogicConfig {
                 max_tier,
@@ -265,6 +282,11 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
                     Reason::WhatIf { chain, .. } => deductions(chain).count(),
                     Reason::LineEnumeration { total, .. } => {
                         assert!(*total <= u16::from(max_completions), "{step:?}");
+                        continue;
+                    }
+                    Reason::Rectangle { total, .. } => {
+                        assert!(*total <= u16::from(max_completions), "{step:?}");
+                        listed.push(max_completions);
                         continue;
                     }
                     _ => continue,
@@ -293,16 +315,19 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
         (0, Technique::WhatIfLong),
         (9, Technique::WhatIfShort),
         (1, Technique::WhatIfLong),
-        (7, Technique::WhatIfShort),
     ] {
         assert!(met(short_chain, technique), "{short_chain} {technique}");
     }
     for (short_chain, technique) in [
         (0, Technique::WhatIfShort),
         (9, Technique::WhatIfLong),
+        (7, Technique::WhatIfShort),
         (7, Technique::WhatIfLong),
     ] {
         assert!(!met(short_chain, technique), "{short_chain} {technique}");
+    }
+    for max_completions in [3, 8, 30, 1] {
+        assert!(listed.contains(&max_completions), "{max_completions}");
     }
     // A chain between the long limit and the longer short one is short.
     assert!(

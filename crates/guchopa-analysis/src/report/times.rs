@@ -107,8 +107,9 @@ pub fn part(samples: &Samples<'_>) -> String {
             black_box(rating(&LogicSolver::default(), &puzzle));
         });
         let per_puzzle = per_puzzle(times.mean(), attempts);
-        let held_back = is_held_back(rules, attempts.cap);
         let rule = is_to_be_listed(attempts.reached(), attempts.all(), per_puzzle);
+        let held_back = is_held_back(rules, request.size);
+        let (verdict, is_against) = verdict(held_back, rule, request.is_offered());
         let mut row = request_cells(&request);
         row.extend([printed(times.mean()), printed(millis(times.longest))]);
         row.push(percent(attempts.reached(), attempts.all()));
@@ -117,11 +118,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         } else {
             String::from(NOTHING)
         });
-        row.push(if held_back {
-            String::from("held back")
-        } else {
-            yes_or_no(rule)
-        });
+        row.push(verdict);
         row.push(yes_or_no(request.is_offered()));
         row.extend(if request.is_offered() {
             let times = Times::over(seeds(request.size), |seed| {
@@ -132,7 +129,7 @@ pub fn part(samples: &Samples<'_>) -> String {
             [NOTHING; 2].map(String::from)
         });
         table.row(row);
-        if !held_back && rule != request.is_offered() {
+        if is_against {
             let time = printed(per_puzzle);
             against.push(format!("{} ({time} ms)", name_of(&request)));
         }
@@ -180,12 +177,9 @@ pub fn part(samples: &Samples<'_>) -> String {
 
 /// The rule of the capability table and the columns of its table.
 fn rule_in_words(hands: Hands) -> String {
-    let without = match hands {
-        Hands::Two => "a call without a difficulty is one attempt under the cap master.",
-        Hands::Three => {
-            "a call without a difficulty is one attempt under the last difficulty of its line. \
-             The game holds its master puzzles back, whatever the rule would say about them."
-        }
+    let (without, held_back) = match hands {
+        Hands::Two => ("the cap master", "14x14 and 16x16"),
+        Hands::Three => ("the last difficulty of its line", "12x12"),
     };
     format!(
         "The rule of the capability table: a difficulty is listed when at least {SHARE} % of the \
@@ -194,7 +188,9 @@ fn rule_in_words(hands: Hands) -> String {
          limit has a margin: between {} and {} ms a share of at least {SHARE_WITHIN} % is needed, \
          and only above that is a difficulty left out for its time. The share is that of the \
          section on the yield. The last two columns are the mean and the longest time of a whole \
-         call of `generate` for what the table lists; {without}",
+         call of `generate` for what the table lists; a call without a difficulty is one attempt \
+         under {without}. The game holds its boards of {held_back} back, whatever the rule would \
+         say about them.",
         MARGIN.0, MARGIN.1
     )
 }
@@ -206,6 +202,18 @@ fn per_puzzle(attempt: f64, attempts: &Attempts) -> f64 {
     match attempts.reached() {
         0 => f64::INFINITY,
         reached => attempt * attempts.all() as f64 / reached as f64,
+    }
+}
+
+/// What the column of the rule says about a combination, and whether that
+/// contradicts the capability table: whether its size is `held_back`, whether
+/// the `rule` asks for it, and whether it is `offered`. The rule is not asked
+/// about a size that is held back, so it cannot contradict the table there.
+fn verdict(held_back: bool, rule: bool, offered: bool) -> (String, bool) {
+    if held_back {
+        (String::from("held back"), false)
+    } else {
+        (yes_or_no(rule), rule != offered)
     }
 }
 
@@ -292,11 +300,20 @@ mod tests {
             request: GeneratorParams::new(TWO, 6),
             cap: Difficulty::Hard,
             rated: [10 - reached, 0, reached, 0, 0],
-            longest: vec![10],
         };
         assert_eq!(per_puzzle(3.0, &attempts(2)), 15.0);
         assert_eq!(per_puzzle(3.0, &attempts(10)), 3.0);
         assert_eq!(per_puzzle(3.0, &attempts(0)), f64::INFINITY);
+    }
+
+    #[test]
+    fn the_rule_has_no_say_about_a_size_that_is_held_back() {
+        for rule in [true, false] {
+            let held_back = (String::from("held back"), false);
+            assert_eq!(verdict(true, rule, false), held_back);
+            assert_eq!(verdict(false, rule, rule), (yes_or_no(rule), false));
+            assert_eq!(verdict(false, rule, !rule), (yes_or_no(rule), true));
+        }
     }
 
     #[test]

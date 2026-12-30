@@ -7,7 +7,7 @@ use guchopa_core::{Hand, Hands, Rules, Sign};
 
 use super::{Instance, Kind, Visit, bits};
 use crate::logic::state::LineView;
-use crate::logic::step::Reason;
+use crate::logic::step::{Reason, Relation};
 use crate::patterns::{LineTable, and_assign, count, ones};
 
 /// The number of words that a set of the patterns of the longest line
@@ -16,14 +16,15 @@ const MAX_WORDS: usize = 21;
 
 /// The completions of a line: the valid lines that agree with its placed
 /// cells and keep its signs, as a set of patterns of the line table.
-struct Completions {
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Completions {
     table: &'static LineTable,
     words: [u64; MAX_WORDS],
 }
 
 impl Completions {
     /// The completions of the line of `view`.
-    fn of(view: &LineView) -> Completions {
+    pub(crate) fn of(view: &LineView) -> Completions {
         let rules = Rules { hands: Hands::Two };
         let table = LineTable::get(rules, view.size()).expect("a line of the two-hand game");
         let mut words = [0; MAX_WORDS];
@@ -42,9 +43,63 @@ impl Completions {
         Completions { table, words }
     }
 
+    /// Those of the completions in which the cells at the positions `x` and
+    /// `y` are in `relation`.
+    pub(crate) fn with(mut self, [x, y]: [u8; 2], relation: Relation) -> Completions {
+        let words = self.table.words();
+        let rock = |pos: u8| self.table.cell_set(usize::from(pos), Hand::Rock);
+        let rocks = rock(x).iter().zip(rock(y));
+        for (word, (at_x, at_y)) in self.words[..words].iter_mut().zip(rocks) {
+            // The patterns with a rock in one of the two cells only.
+            let unequal = at_x ^ at_y;
+            *word &= match relation {
+                Relation::Same => !unequal,
+                Relation::Differ => unequal,
+            };
+        }
+        self
+    }
+
     /// The set of the patterns.
     fn set(&self) -> &[u64] {
         &self.words[..self.table.words()]
+    }
+
+    /// The number of completions.
+    pub(crate) fn len(&self) -> usize {
+        count(self.set())
+    }
+
+    /// The positions that hold rock and the positions that hold paper in
+    /// every completion. Without a completion there are none.
+    pub(crate) fn settled(&self) -> [u16; 2] {
+        let [rock, paper, _] = self.table.occurring(self.set());
+        [rock & !paper, paper & !rock]
+    }
+
+    /// The positions whose cells hold the hand of the cell at `pos` in every
+    /// completion, and those whose cells hold the other hand in every
+    /// completion. There is at least one completion.
+    pub(crate) fn compared(&self, pos: u8) -> [u16; 2] {
+        let mut both = [u16::MAX; 2];
+        for index in ones(self.set()) {
+            let [rock, paper, _] = self.table.masks(index);
+            let [same, differ] = if rock >> pos & 1 != 0 {
+                [rock, paper]
+            } else {
+                [paper, rock]
+            };
+            both = [both[0] & same, both[1] & differ];
+        }
+        both
+    }
+
+    /// The completions as a reason lists them: in lexicographic order, rock
+    /// before paper, each with the hands of the line in the order of their
+    /// positions.
+    pub(crate) fn listed(&self) -> Vec<Vec<Hand>> {
+        let hands = |index| self.table.hands(index).collect();
+        ones(self.set()).map(hands).collect()
     }
 }
 
@@ -57,12 +112,11 @@ pub(super) fn scan(view: &LineView, max_completions: usize, visit: Visit<'_>) ->
         return ControlFlow::Continue(());
     }
     let completions = Completions::of(view);
-    let total = count(completions.set());
+    let total = completions.len();
     if total == 0 || total > max_completions {
         return ControlFlow::Continue(());
     }
-    let [rock, paper, _] = completions.table.occurring(completions.set());
-    let place = [rock & !paper & empty, paper & !rock & empty];
+    let place = completions.settled().map(|positions| positions & empty);
     if place != [0, 0] {
         // The technique has no hand of its own. What a cell holds in every
         // completion depends on every placed cell.
@@ -74,11 +128,7 @@ pub(super) fn scan(view: &LineView, max_completions: usize, visit: Visit<'_>) ->
 
 /// The reason of the instance: every completion of the line.
 pub(super) fn reason(view: &LineView) -> Reason {
-    let completions = Completions::of(view);
-    let table = completions.table;
-    let completions: Vec<Vec<Hand>> = ones(completions.set())
-        .map(|index| table.hands(index).collect())
-        .collect();
+    let completions = Completions::of(view).listed();
     Reason::LineEnumeration {
         line: view.line(),
         total: u16::try_from(completions.len()).expect("a line has few completions"),

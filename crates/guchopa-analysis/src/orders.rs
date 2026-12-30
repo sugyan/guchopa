@@ -27,10 +27,10 @@ pub struct Orders {
 
 impl Orders {
     /// Plays `puzzle` `played` times. On every board the next deduction is
-    /// drawn from all instances of the techniques up to `max_tier`, without
-    /// the what-if, each with the same chance, and everything that it says is
-    /// done. A *bottleneck* is a board with two or more empty cells on which
-    /// every instance does something to the same cells.
+    /// drawn from all instances of the techniques up to `max_tier` that look
+    /// at a single line, each with the same chance, and everything that it
+    /// says is done. A *bottleneck* is a board with two or more empty cells on
+    /// which every instance does something to the same cells.
     ///
     /// The random numbers are those of the seed at the other end of the
     /// range, `u64::MAX - seed`, so that they are not the ones that made
@@ -93,7 +93,7 @@ mod tests {
         let (mut with, mut without) = (0, 0);
         let demands = Demands {
             comfort: false,
-            ..Demands::of_the_generator(TWO, Difficulty::Easy)
+            ..Demands::of_the_generator(Difficulty::Easy)
         };
         for seed in 0..10 {
             let puzzle = attempt(seed, TWO, 6, Style::SignHeavy, Difficulty::Easy);

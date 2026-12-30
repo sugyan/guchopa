@@ -18,7 +18,14 @@
 //! # Two hands
 //!
 //! The techniques up to [`Technique::LineEnumeration`] look at a single
-//! row or column. Where none of them applies, the solver tries a hand in
+//! row or column. Where none of them applies, the solver looks for a
+//! rectangle of empty cells three of whose sides settle the fourth one:
+//! whether the two cells of a line hold the same hand or different hands can
+//! be seen from three other lines, and that narrows down the ways to complete
+//! it. This is [`Technique::Rectangle`], and each of the three sides comes
+//! with a [`Link`] that shows it.
+//!
+//! Where there is no such rectangle either, the solver tries a hand in
 //! an empty cell and follows the moves that this forces: if they end in a
 //! contradiction, the cell holds the other hand. Such a what-if is a step
 //! of [`Technique::WhatIfShort`] or [`Technique::WhatIfLong`], by the
@@ -43,10 +50,10 @@
 //! an exclusion is the number of signs that it looks through, and it
 //! decides how demanding a technique is.
 //!
-//! The techniques of the hard tier that look at a line as a whole can also
-//! rule a hand out without filling the cell. A solution carries these
-//! eliminations along as [`Marks`]. Two of these techniques speak of the
-//! [`Unit`]s of a line, the empty cells that signs tie together.
+//! The techniques that look at a line as a whole, which are of the hard tier
+//! or above it, can also rule a hand out without filling the cell. A solution
+//! carries these eliminations along as [`Marks`]. Two of these techniques
+//! speak of the [`Unit`]s of a line, the empty cells that signs tie together.
 //!
 //! A what-if of this game rules the assumed hand out and leaves the cell
 //! with the others. It follows the techniques of the easy and the medium
@@ -67,6 +74,7 @@ mod chain;
 mod comfort;
 mod hint;
 mod marks;
+mod rectangle;
 #[cfg(feature = "serde")]
 mod serde_impl;
 mod state;
@@ -79,11 +87,13 @@ pub mod verify;
 pub use hint::{Hint, HintError, InvalidBoard};
 pub use marks::Marks;
 pub use step::{
-    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication,
-    Reason, Step, Technique, Unit, UnitState, UnitStatus, Witness, chain_length, deductions,
+    Action, Blocked, CappedPair, Contradiction, Difficulty, Excluded, Exclusion, Implication, Link,
+    Reason, Relation, Side, Step, Technique, Unit, UnitState, UnitStatus, Witness, chain_length,
+    deductions,
 };
 
 use chain::{Refutation, Search};
+use rectangle::Rectangle;
 use state::{State, other};
 use techniques::Instance;
 use three::{Driver, Sheet};
@@ -99,6 +109,7 @@ use three::{Driver, Sheet};
 /// assert_eq!(config.max_tier, Difficulty::Master);
 /// assert_eq!((config.short_chain, config.long_chain), (4, 12));
 /// assert_eq!((config.max_completions, config.max_fits), (3, 3));
+/// assert_eq!(config.max_long_completions, 6);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LogicConfig {
@@ -116,8 +127,15 @@ pub struct LogicConfig {
     pub long_chain: u8,
     /// The largest number of completions of a line that a step of
     /// [`Technique::LineEnumeration`] or [`Technique::LineFit`] lists. A
-    /// line with more completions makes no such step.
+    /// line with more completions makes no such step. A step of
+    /// [`Technique::Rectangle`] lists as many at most, those of its line that
+    /// are left and those of a [`Link::List`] alike.
     pub max_completions: u8,
+    /// The largest number of completions of a line that a step of
+    /// [`Technique::LongLineFit`] lists. It has more of them than
+    /// `max_completions` allows, so with a value that is not above that one
+    /// there is no such step. Only the three-hand game has the technique.
+    pub max_long_completions: u8,
     /// The largest number of ways to put a hand into a line that a step of
     /// [`Technique::HandFit`] lists. A line with more of them makes no such
     /// step for that hand. Only the three-hand game has the technique.
@@ -131,6 +149,7 @@ impl Default for LogicConfig {
             short_chain: step::SHORT_CHAIN,
             long_chain: step::LONG_CHAIN,
             max_completions: step::MAX_COMPLETIONS,
+            max_long_completions: step::MAX_LONG_COMPLETIONS,
             max_fits: step::MAX_FITS,
         }
     }
@@ -143,17 +162,12 @@ impl LogicConfig {
     }
 
     /// The longest chain of a what-if that the configuration allows, or
-    /// `None` when it allows no what-if at all.
+    /// `None` when it allows no what-if at all. The two what-if techniques
+    /// have the same tier, so it allows both or neither.
     fn longest_chain(&self) -> Option<usize> {
-        let short = usize::from(self.short_chain);
-        let long = usize::from(self.long_chain);
-        if self.allows(Technique::WhatIfLong) {
-            Some(short.max(long))
-        } else if self.allows(Technique::WhatIfShort) {
-            Some(short)
-        } else {
-            None
-        }
+        let longest = self.short_chain.max(self.long_chain);
+        self.allows(Technique::WhatIfShort)
+            .then_some(usize::from(longest))
     }
 
     /// The technique of a what-if of the length `length`.
@@ -422,18 +436,18 @@ impl LogicSolver {
 
     /// Every place on the board of `puzzle` where a technique applies that
     /// concludes from the board as it is, when the cells of `placed` are
-    /// known: each instance of these techniques, which are all but the two
-    /// what-if techniques, as the step that it would make, in the order of
-    /// the solver. That order is by technique from the cheapest on and then
-    /// the order in which the technique goes through the board: line by
-    /// line with the rows before the columns, or, for the forms of
-    /// `last-hand`, cell by cell in row-major order.
+    /// known: each instance of these techniques, which are all but
+    /// `rectangle` and the two what-if techniques, as the step that it would
+    /// make, in the order of the solver. That order is by technique from the
+    /// cheapest on and then the order in which the technique goes through
+    /// the board: line by line with the rows before the columns, or, for the
+    /// forms of `last-hand`, cell by cell in row-major order.
     ///
     /// The first entry is the step of [`LogicSolver::next_step`]. Where
-    /// the list is empty, that step is a what-if or there is none; a
-    /// what-if is never listed here. Every entry is found on the board as
-    /// it is, so several of them can fill the same cell. The techniques
-    /// are those that the configuration allows, and a line whose
+    /// the list is empty, that step is a rectangle or a what-if or there is
+    /// none; neither of the two is ever listed here. Every entry is found on
+    /// the board as it is, so several of them can fill the same cell. The
+    /// techniques are those that the configuration allows, and a line whose
     /// completions, or whose ways to put a hand into it, are more than it
     /// allows has no instance of the technique that lists them.
     ///
@@ -537,6 +551,11 @@ impl LogicSolver {
                         state.place(cell, hand);
                     }
                 }
+                Found::Rectangle(rectangle) => {
+                    for (cell, hand) in rectangle.placements() {
+                        state.place(cell, hand);
+                    }
+                }
                 Found::WhatIf(refutation) => {
                     state.place(refutation.cell, other(refutation.assumed));
                 }
@@ -548,8 +567,8 @@ impl LogicSolver {
 
     /// What the solver does first on the board, among the techniques that
     /// the configuration allows: the first instance of the cheapest
-    /// technique that looks at one line, or else the what-if with the
-    /// shortest chain.
+    /// technique that looks at one line, or else the first rectangle, or else
+    /// the what-if with the shortest chain.
     fn first(&self, state: &State, search: &mut Search<'_>) -> Option<Found> {
         let mut first = None;
         let _ = techniques::scan(state, &self.config, &mut |instance| {
@@ -559,14 +578,26 @@ impl LogicSolver {
         if let Some(instance) = first {
             return Some(Found::Line(instance));
         }
+        if self.config.allows(Technique::Rectangle) {
+            if let Some(found) = rectangle::first(state, self.max_completions()) {
+                return Some(Found::Rectangle(found));
+            }
+        }
         let refutation = search.shortest(state, self.config.longest_chain()?)?;
         Some(Found::WhatIf(refutation))
+    }
+
+    /// The largest number of completions of a line that a step of the two-hand
+    /// game lists.
+    fn max_completions(&self) -> usize {
+        usize::from(self.config.max_completions)
     }
 
     /// The technique of the step that `found` makes.
     fn technique(&self, found: &Found) -> Technique {
         match found {
             Found::Line(instance) => instance.technique(),
+            Found::Rectangle(_) => Technique::Rectangle,
             Found::WhatIf(refutation) => self.config.what_if(refutation.length),
         }
     }
@@ -576,6 +607,7 @@ impl LogicSolver {
     fn step(&self, found: &Found, state: &State, search: &mut Search<'_>) -> Step {
         match found {
             Found::Line(instance) => instance.step(),
+            Found::Rectangle(rectangle) => rectangle.step(state, self.max_completions()),
             Found::WhatIf(refutation) => Step {
                 technique: self.technique(found),
                 actions: vec![Action::Place {
@@ -593,6 +625,9 @@ impl LogicSolver {
 enum Found {
     /// An instance of a technique that looks at one line.
     Line(Instance),
+    /// Four empty cells of which three sides settle the fourth one, and what
+    /// that leaves of its line.
+    Rectangle(Rectangle),
     /// A hand that a cell cannot hold, because it leads to a
     /// contradiction.
     WhatIf(Refutation),
@@ -1341,14 +1376,11 @@ mod tests {
     }
 
     #[test]
-    fn a_what_if_is_expert_or_master_by_the_length_of_its_chain() {
+    fn the_length_of_its_chain_decides_which_technique_a_what_if_is() {
         let puzzle = puzzle(NEEDS_A_WHAT_IF);
         let next = |solver: LogicSolver| solver.next_step(&puzzle, puzzle.givens()).unwrap();
         let short = what_if(Technique::WhatIfShort);
         let long = what_if(Technique::WhatIfLong);
-        assert_eq!(Technique::WhatIfShort.difficulty(), Difficulty::Expert);
-        assert_eq!(Technique::WhatIfLong.difficulty(), Difficulty::Master);
-
         // The chain fills four cells in three deductions, and the
         // deductions count: it is short by default.
         let Reason::WhatIf { chain, .. } = &short.reason else {
@@ -1364,11 +1396,15 @@ mod tests {
         assert_eq!(next(limited(Difficulty::Master, 2, 2)), None);
         assert_eq!(next(limited(Difficulty::Master, 0, 0)), None);
 
-        // Up to expert only a short chain counts, whatever the limit of
-        // the long ones is.
-        assert_eq!(next(limited(Difficulty::Expert, 3, 12)), Some(short));
-        assert_eq!(next(limited(Difficulty::Expert, 2, 12)), None);
-        assert_eq!(next(limited(Difficulty::Hard, 4, 12)), None);
+        // The larger limit counts, whichever it is.
+        assert_eq!(next(limited(Difficulty::Master, 3, 0)), Some(short));
+
+        // Both are of the tier master, so below it the limits do not matter.
+        for max_tier in [Difficulty::Expert, Difficulty::Hard] {
+            for (short_chain, long_chain) in [(4, 12), (3, 0), (u8::MAX, u8::MAX)] {
+                assert_eq!(next(limited(max_tier, short_chain, long_chain)), None);
+            }
+        }
     }
 
     #[test]

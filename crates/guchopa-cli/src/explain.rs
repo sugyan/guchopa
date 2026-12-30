@@ -122,6 +122,7 @@ fn line_of(reason: &Reason) -> Line {
         | Reason::GroupCount { line, .. }
         | Reason::BalancedBlock { line, .. }
         | Reason::LineEnumeration { line, .. }
+        | Reason::Rectangle { line, .. }
         | Reason::LastPlace { line, .. }
         | Reason::LineCount { line, .. }
         | Reason::HandFit { line, .. }
@@ -233,16 +234,25 @@ mod tests {
         let steps = [
             step(Technique::LineFit, &[ruled_out, place(1, 4, R)]),
             step(Technique::Sign, &[place(1, 11, P)]),
+            step(Technique::LongLineFit, &[place(1, 2, P)]),
             step(Technique::LineFit, &[ruled_out]),
         ];
         assert_eq!(
             technique_counts(Hands::Three, &steps),
-            [(Technique::Sign, 1), (Technique::LineFit, 2)]
+            [
+                (Technique::Sign, 1),
+                (Technique::LineFit, 2),
+                (Technique::LongLineFit, 1)
+            ]
         );
         // A hand that is ruled out cannot be taken for one that is placed.
         assert_eq!(
             step_line(Hands::Three, 7, &steps[0]),
             "  7  line-fit           r2c3!=P r2c5=R"
+        );
+        assert_eq!(
+            step_line(Hands::Three, 12, &steps[2]),
+            " 12  long-line-fit      r2c3=P"
         );
         assert_eq!(name_width(Hands::Two), "equal-pair-capped".len());
         assert_eq!(name_width(Hands::Three), "chained-last-place".len());

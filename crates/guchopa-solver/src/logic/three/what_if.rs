@@ -612,6 +612,7 @@ impl Round {
         // The techniques of a chain list neither completions nor fits.
         let limits = Limits {
             completions: 0,
+            long_completions: 0,
             fits: 0,
         };
         let mut given = PerHand::default();
@@ -667,6 +668,7 @@ fn is_calm(sheet: &mut Sheet) -> bool {
     let Sheet { state, table } = sheet;
     let limits = Limits {
         completions: 0,
+        long_completions: 0,
         fits: 0,
     };
     let sign = scan(Technique::Sign, state, table, limits, &mut |_| {

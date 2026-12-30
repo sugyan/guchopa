@@ -106,7 +106,7 @@ fn compare(puzzle: &Puzzle, placed: &Grid, marks: &Marks, config: LogicConfig, s
     // Where the list is empty, a what-if may be the first step. These have
     // tests of their own.
     let config = LogicConfig {
-        max_tier: Difficulty::Hard,
+        max_tier: Difficulty::Expert,
         ..config
     };
     let solver = LogicSolver::new(config);
@@ -192,12 +192,24 @@ fn the_table_and_the_scans_follow_the_definition_on_many_boards() {
 
 #[test]
 fn the_limits_on_the_lists_of_a_reason_are_those_of_the_definition() {
-    let limits = [(0, 0), (1, 2), (2, 1), (5, 6), (40, 40), (255, 255)];
-    let configs = limits.map(|(max_completions, max_fits)| LogicConfig {
-        max_completions,
-        max_fits,
-        ..LogicConfig::default()
-    });
+    // The completions of a `line-fit` and of a `long-line-fit`, and the fits.
+    let limits = [
+        (0, 0, 0),
+        (0, 9, 3),
+        (1, 4, 2),
+        (2, 40, 1),
+        (5, 9, 6),
+        (40, 6, 40),
+        (255, 255, 255),
+    ];
+    let configs = limits.map(
+        |(max_completions, max_long_completions, max_fits)| LogicConfig {
+            max_completions,
+            max_long_completions,
+            max_fits,
+            ..LogicConfig::default()
+        },
+    );
     let seen = sweep(65, [120, 24, 6], &configs);
     assert_eq!(seen.boards, 300);
     assert!(
@@ -227,10 +239,9 @@ fn compare_lines(seed: u64, stride: usize, sampled: [usize; 2]) -> Seen {
 fn the_scans_follow_the_definition_on_a_line_alone() {
     let seen = compare_lines(66, 20_011, [20, 5]);
     assert!(seen.boards > 100, "{seen:?}");
-    assert!(
-        seen.instances[7..].iter().all(|&count| count > 30),
-        "{seen:?}"
-    );
+    // A line that has a `long-line-fit` is rare. The next test sees some.
+    let [.., line_count, hand_fit, line_fit, _] = seen.instances;
+    assert!(line_count.min(hand_fit).min(line_fit) > 30, "{seen:?}");
 }
 
 #[test]
@@ -238,6 +249,10 @@ fn the_scans_follow_the_definition_on_a_line_alone() {
 fn the_scans_follow_the_definition_on_many_lines_alone() {
     let seen = compare_lines(67, 211, [3_000, 500]);
     assert!(seen.boards > 10_000, "{seen:?}");
+    assert!(
+        seen.instances[7..].iter().all(|&count| count > 100),
+        "{seen:?}"
+    );
 }
 
 /// Compares every state on the way of the solver through `puzzle`, whose
@@ -282,7 +297,7 @@ fn the_states_of_a_solution_follow_the_definition() {
 #[test]
 fn a_cap_leaves_the_techniques_above_it_out() {
     let mut rng = Lcg(64);
-    let mut fewer = [0; 3];
+    let mut fewer = [0; 4];
     for _ in 0..40 {
         let solution = full_board_of(&mut rng, THREE, 6);
         let puzzle = cut(&mut rng, &solution, 25, 60);
@@ -307,9 +322,10 @@ fn a_cap_leaves_the_techniques_above_it_out() {
             *fewer += usize::from(expected.len() < all.len());
         }
     }
-    // The caps easy and medium leave something out, the cap hard nothing.
-    assert!(fewer[0] >= fewer[1] && fewer[1] > 0, "{fewer:?}");
-    assert_eq!(fewer[2], 0);
+    // The caps up to hard leave something out, the cap expert nothing.
+    assert!(fewer.is_sorted_by(|a, b| a >= b), "{fewer:?}");
+    assert!(fewer[2] > 0, "{fewer:?}");
+    assert_eq!(fewer[3], 0);
     assert_eq!(
         ON_BOARD.as_slice(),
         &Technique::THREE_HAND_LADDER[..ON_BOARD.len()]

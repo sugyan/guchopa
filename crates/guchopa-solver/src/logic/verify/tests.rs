@@ -13,7 +13,7 @@ use Hand::{Paper as P, Rock as R};
 /// A board without rules to break yet: the lines of the box of the text
 /// format from the top, without the frame. A line that is left out or empty
 /// holds no hand and no sign. The placed cells are the givens.
-fn board(lines: &[&str]) -> (Puzzle, Grid) {
+pub(super) fn board(lines: &[&str]) -> (Puzzle, Grid) {
     let n = lines[0].len().div_ceil(2);
     let mut text = format!("+{}+\n", "-".repeat(2 * n + 1));
     for index in 0..2 * n - 1 {
@@ -35,19 +35,19 @@ fn board(lines: &[&str]) -> (Puzzle, Grid) {
     (puzzle, placed)
 }
 
-fn cell(row: u8, col: u8) -> Cell {
+pub(super) fn cell(row: u8, col: u8) -> Cell {
     Cell::new(row, col)
 }
 
-fn right(row: u8, col: u8) -> Edge {
+pub(super) fn right(row: u8, col: u8) -> Edge {
     Edge::new(cell(row, col), Dir::Right)
 }
 
-fn down(row: u8, col: u8) -> Edge {
+pub(super) fn down(row: u8, col: u8) -> Edge {
     Edge::new(cell(row, col), Dir::Down)
 }
 
-fn put(row: u8, col: u8, hand: Hand) -> Action {
+pub(super) fn put(row: u8, col: u8, hand: Hand) -> Action {
     Action::Place {
         cell: cell(row, col),
         hand,
@@ -77,14 +77,14 @@ fn blocked(row: u8, col: u8, witness: Witness) -> Blocked {
 }
 
 #[track_caller]
-fn accept(result: Result<(), String>) {
+pub(super) fn accept(result: Result<(), String>) {
     if let Err(error) = result {
         panic!("a certificate that holds is refused: {error}");
     }
 }
 
 #[track_caller]
-fn refuse(result: Result<(), String>, cause: &str) {
+pub(super) fn refuse(result: Result<(), String>, cause: &str) {
     match result {
         Ok(()) => panic!("a certificate that is wrong is accepted; expected: {cause}"),
         Err(error) => assert!(error.contains(cause), "refused for another cause: {error}"),
@@ -1481,18 +1481,18 @@ fn the_capped_pairs_of_a_count_are_checked() {
     );
     refuse(
         check(&actions, &groups(P, &held, &[], &[(1, 3), (4, 5)], &[])),
-        "the cap (0, 5) is not next to its pair",
+        "the cap (0, 5) does not make three in a row with its pair",
     );
     refuse(
         check(&actions, &groups(P, &held, &[], &[(1, 3), (4, 0)], &[])),
-        "the cap (0, 0) is not next to its pair",
+        "the cap (0, 0) does not make three in a row with its pair",
     );
     refuse(
         check(&actions, &groups(P, &held, &[], &[(1, 3), (5, 7)], &[])),
         "the cell (0, 6) is not empty",
     );
-    // The two cells: one of them placed, not neighbours, shared by two
-    // pairs, and pairs in the wrong order.
+    // The two cells: one of them placed, not in the order of the line, shared
+    // by two pairs, and pairs in the wrong order.
     refuse(
         check(&actions, &groups(P, &held, &[], &[(1, 3), (2, 4)], &[])),
         "the cell (0, 3) is not empty",
@@ -1516,7 +1516,7 @@ fn the_capped_pairs_of_a_count_are_checked() {
     };
     refuse(
         check(&actions, &apart),
-        "the cell (0, 5) of a capped pair is not followed by its neighbour",
+        "the cells (0, 5) and (0, 4) of a capped pair are not in order",
     );
     refuse(
         check(&actions, &groups(P, &held, &[], &[(4, 3), (1, 3)], &[])),
@@ -1542,7 +1542,7 @@ fn the_capped_pairs_of_a_count_are_checked() {
             &actions,
             &groups(P, &[cell(0, 3), cell(0, 6)], &[], &[(1, 0), (4, 0)], &[]),
         ),
-        "the cap (0, 0) is not next to its pair",
+        "the cap (0, 0) does not make three in a row with its pair",
     );
     // An empty cell is no cap.
     let (puzzle, placed) = board(&["P . . . . . P ."]);
@@ -1558,7 +1558,88 @@ fn the_capped_pairs_of_a_count_are_checked() {
 }
 
 #[test]
-fn the_groups_of_a_count_need_not_be_the_ones_of_the_walks() {
+fn a_pair_around_its_cap_is_checked() {
+    let with = |cells: [u8; 2], cap: u8| Reason::GroupCount {
+        line: ROW,
+        hand: P,
+        cells: vec![cell(0, 3), cell(0, 7)],
+        pairs: vec![right(0, 0)],
+        capped: vec![CappedPair {
+            cells: cells.map(|col| cell(0, col)),
+            cap: cell(0, cap),
+        }],
+        triples: vec![],
+    };
+    // Rocks on both sides of the rock would make three in a row.
+    let (puzzle, placed) = board(&[".x. . P . R . P"]);
+    let actions = [put(0, 2, R)];
+    let check = |reason: &Reason| verify_reason(&puzzle, &placed, &actions, reason);
+    accept(check(&with([4, 6], 5)));
+
+    // The cap: a cell beside the two, one of the two, and a cell that is a
+    // neighbour of neither.
+    for cap in [3, 7, 4, 6, 1] {
+        let cause = format!("the cap (0, {cap}) does not make three in a row with its pair");
+        refuse(check(&with([4, 6], cap)), &cause);
+    }
+    // The two cells: in the wrong order, the same cell twice, and further apart
+    // than a cap.
+    for [first, second] in [[6, 4], [4, 4], [2, 6]] {
+        let cause = format!(
+            "the cells (0, {first}) and (0, {second}) of a capped pair are not in order with at \
+             most one cell between them"
+        );
+        refuse(check(&with([first, second], 5)), &cause);
+    }
+    // One of the two cells is placed.
+    refuse(check(&with([5, 7], 6)), "the cell (0, 5) is not empty");
+    refuse(check(&with([2, 3], 4)), "the cell (0, 3) is not empty");
+
+    // The cell between the two holds the hand itself, or nothing.
+    for (row, cause) in [
+        (".x. . P . P . P", "the cell (0, 5) holds paper, not rock"),
+        (
+            ".x. . P . . . P",
+            "the cell (0, 5) is empty and does not hold rock",
+        ),
+    ] {
+        let (puzzle, placed) = board(&[row]);
+        let mut reason = with([4, 6], 5);
+        if let Reason::GroupCount { cells, .. } = &mut reason {
+            cells.retain(|cell| placed.get(*cell) == Some(P));
+            if placed.get(cell(0, 5)) == Some(P) {
+                cells.insert(1, cell(0, 5));
+            }
+        }
+        refuse(verify_reason(&puzzle, &placed, &actions, &reason), cause);
+    }
+    // It shares a cell with another group.
+    let (puzzle, placed) = board(&["P . . R . . P ."]);
+    let shared = Reason::GroupCount {
+        line: ROW,
+        hand: P,
+        cells: vec![cell(0, 0), cell(0, 6)],
+        pairs: vec![],
+        capped: vec![
+            CappedPair {
+                cells: [cell(0, 1), cell(0, 2)],
+                cap: cell(0, 3),
+            },
+            CappedPair {
+                cells: [cell(0, 2), cell(0, 4)],
+                cap: cell(0, 3),
+            },
+        ],
+        triples: vec![],
+    };
+    refuse(
+        verify_reason(&puzzle, &placed, &[put(0, 5, R), put(0, 7, R)], &shared),
+        "the cell (0, 2) belongs to two of the groups",
+    );
+}
+
+#[test]
+fn the_groups_of_a_count_need_not_be_the_ones_of_the_solver() {
     // The solver takes the three cells behind the second paper and fills
     // the last cell. The three cells at the end of the row prove just as
     // well that the cell before them holds rock.
@@ -1590,9 +1671,34 @@ fn the_groups_of_a_count_need_not_be_the_ones_of_the_walks() {
         ));
     }
 
-    // The two ends of an `x` beside a rock are a capped pair as well. The
-    // solver names them as the pair of the `x`, which says more, and with
-    // no other group its step is a `cross-pair-count`.
+    // The two cells around a rock prove as well as the two behind it that
+    // another cell of the row holds rock.
+    let (puzzle, placed) = board(&[".x. . R . . P P"]);
+    let held = [cell(0, 6), cell(0, 7)];
+    let pairs = [right(0, 0)];
+    accept(verify_reason(
+        &puzzle,
+        &placed,
+        &[put(0, 2, R)],
+        &groups(P, &held, &pairs, &[(4, 3)], &[]),
+    ));
+    let around = Reason::GroupCount {
+        line: ROW,
+        hand: P,
+        cells: held.to_vec(),
+        pairs: pairs.to_vec(),
+        capped: vec![CappedPair {
+            cells: [cell(0, 2), cell(0, 4)],
+            cap: cell(0, 3),
+        }],
+        triples: vec![],
+    };
+    accept(verify_reason(&puzzle, &placed, &[put(0, 5, R)], &around));
+
+    // The two ends of an `x` beside a rock would make three rocks in a row
+    // with it, like a capped pair. The solver names them as the pair of the
+    // `x`, which says more, and with no other group its step is a
+    // `cross-pair-count`.
     let (puzzle, placed) = board(&["P .x. R P . P ."]);
     let held = [cell(0, 0), cell(0, 4), cell(0, 6)];
     accept(verify_reason(
@@ -3016,11 +3122,16 @@ fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
         &puzzle,
         &placed,
         &what_if(short),
-        &up_to(Difficulty::Expert),
+        &up_to(Difficulty::Master),
     ));
     refuse(
-        verify_step(&puzzle, &placed, &what_if(short), &up_to(Difficulty::Hard)),
-        "the technique what-if-short is expert, above the tier hard",
+        verify_step(
+            &puzzle,
+            &placed,
+            &what_if(short),
+            &up_to(Difficulty::Expert),
+        ),
+        "the technique what-if-short is master, above the tier expert",
     );
 
     // A line with more completions than a step may list.

@@ -11,7 +11,7 @@ use super::{techniques, three};
 ///
 /// The tiers and the limits below are the constants that a calibration of
 /// the difficulty sets. They are defined here and nowhere else.
-const TIERS: [(Technique, Difficulty); 23] = [
+const TIERS: [(Technique, Difficulty); 25] = [
     (Technique::Pair, Difficulty::Easy),
     (Technique::Sandwich, Difficulty::Easy),
     (Technique::Sign, Difficulty::Easy),
@@ -24,6 +24,7 @@ const TIERS: [(Technique, Difficulty); 23] = [
     (Technique::GroupCount, Difficulty::Hard),
     (Technique::BalancedBlock, Difficulty::Hard),
     (Technique::LineEnumeration, Difficulty::Hard),
+    (Technique::Rectangle, Difficulty::Expert),
     (Technique::LastHand, Difficulty::Easy),
     (Technique::LastPlace, Difficulty::Easy),
     (Technique::LinkedLastHand, Difficulty::Medium),
@@ -33,7 +34,8 @@ const TIERS: [(Technique, Difficulty); 23] = [
     (Technique::LineCount, Difficulty::Hard),
     (Technique::HandFit, Difficulty::Hard),
     (Technique::LineFit, Difficulty::Hard),
-    (Technique::WhatIfShort, Difficulty::Expert),
+    (Technique::LongLineFit, Difficulty::Expert),
+    (Technique::WhatIfShort, Difficulty::Master),
     (Technique::WhatIfLong, Difficulty::Master),
 ];
 
@@ -46,9 +48,13 @@ pub(crate) const SHORT_CHAIN: u8 = 4;
 pub(crate) const LONG_CHAIN: u8 = 12;
 
 /// The largest number of completions of a line that
-/// [`Technique::LineEnumeration`] and [`Technique::LineFit`] list, unless a
-/// configuration says otherwise.
+/// [`Technique::LineEnumeration`], [`Technique::Rectangle`] and
+/// [`Technique::LineFit`] list, unless a configuration says otherwise.
 pub(crate) const MAX_COMPLETIONS: u8 = 3;
+
+/// The largest number of completions of a line that
+/// [`Technique::LongLineFit`] lists, unless a configuration says otherwise.
+pub(crate) const MAX_LONG_COMPLETIONS: u8 = 6;
 
 /// The largest number of fits of a hand in a line that
 /// [`Technique::HandFit`] lists, unless a configuration says otherwise.
@@ -83,6 +89,10 @@ const _: () = {
         assert!((lower as usize) < upper as usize);
         rung += 1;
     }
+    // A cap on the tier allows both what-if techniques or neither of them.
+    let short = TIERS[Technique::WhatIfShort as usize].1;
+    let long = TIERS[Technique::WhatIfLong as usize].1;
+    assert!(short as usize == long as usize);
 };
 
 /// How hard a puzzle is: the hardest kind of reasoning that it asks for.
@@ -96,9 +106,12 @@ pub enum Difficulty {
     Medium,
     /// A whole line has to be thought through.
     Hard,
-    /// A hand has to be tried and followed for a few deductions.
+    /// A line has to be thought through with more to keep in view than for
+    /// [`Difficulty::Hard`]: with what three other lines say of two of its
+    /// cells, or with a longer list of the ways to complete it. Still no hand
+    /// has to be tried: every conclusion is drawn from the board as it is.
     Expert,
-    /// A hand has to be tried and followed for many deductions.
+    /// A hand has to be tried in a cell and followed until it fails.
     Master,
 }
 
@@ -148,12 +161,15 @@ impl fmt::Display for Difficulty {
 /// [`Technique::LineEnumeration`], A is one of the two hands and B is the
 /// other one, and a line holds each hand `h` times, where `h` is half the
 /// size of the board. Each of them looks at a single row or column.
+/// [`Technique::Rectangle`], which only the two-hand game has as well, puts
+/// four of them together.
 ///
-/// The techniques from [`Technique::LastHand`] to [`Technique::LineFit`]
-/// belong to the three-hand game, where knowing that a cell does not hold a
-/// hand still leaves two. They read what each empty cell cannot hold off an
-/// [`Exclusion`], which looks at the row, the column and the signs of the
-/// cell and has a *reach*: the number of signs that it looks through.
+/// The techniques from [`Technique::LastHand`] to
+/// [`Technique::LongLineFit`] belong to the three-hand game, where knowing
+/// that a cell does not hold a hand still leaves two. They read what each
+/// empty cell cannot hold off an [`Exclusion`], which looks at the row, the
+/// column and the signs of the cell and has a *reach*: the number of signs
+/// that it looks through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Technique {
     /// Two neighbouring cells of a line hold A. The empty cells next to the
@@ -187,11 +203,12 @@ pub enum Technique {
     /// hold B, and that breaks a rule. Both ends hold B.
     LastPair,
     /// *Groups* of empty cells that share no cell hold A at least once
-    /// each: the two ends of an `x`, two neighbouring cells next to a
-    /// placed B, and three cells in a row. When the groups and the placed
-    /// A add up to `h`, every other empty cell of the line holds B. At
-    /// least one group is not the two ends of an `x`: such pairs alone are
-    /// counted by [`Technique::CrossPairCount`].
+    /// each: the two ends of an `x`; two cells that make three in a row
+    /// together with a placed B before them, behind them or between them; and
+    /// three cells in a row. When the groups and the placed A add up to `h`,
+    /// every other empty cell of the line holds B. At least one group is not
+    /// the two ends of an `x`: such pairs alone are counted by
+    /// [`Technique::CrossPairCount`].
     GroupCount,
     /// An `=` with two empty ends whose two neighbours in the line are empty
     /// as well spans a block of four cells that hold two A and two B. When
@@ -201,6 +218,13 @@ pub enum Technique {
     /// The ways to complete a line are few enough to list, and some empty
     /// cell holds the same hand in all of them.
     LineEnumeration,
+    /// Two hands: four empty cells are the corners of a rectangle, and each
+    /// of three of its sides has a [`Link`], which says whether its two
+    /// cells hold the same hand or different hands. That settles the fourth
+    /// side, which lies in the line of the step, and rules out a way to
+    /// complete this line. The ways that are left are few enough to list, and
+    /// some empty cell holds the same hand in all of them.
+    Rectangle,
     /// Three hands: an empty cell cannot hold two of the hands, each for a
     /// reason that the placed cells of its lines or a placed neighbour show
     /// (reach 0). It holds the third.
@@ -235,6 +259,9 @@ pub enum Technique {
     /// cell that holds the same hand in all of them holds it, and a hand
     /// that a cell has in none of them is ruled out there.
     LineFit,
+    /// Like [`Technique::LineFit`], for a line that can be completed in more
+    /// ways than that technique lists, with a longer list.
+    LongLineFit,
     /// Assuming a hand in an empty cell forces a short chain of deductions
     /// that ends in a contradiction. The cell does not hold the hand: with
     /// two hands it holds the other one.
@@ -248,8 +275,8 @@ pub enum Technique {
 
 impl Technique {
     /// Every technique of either game, in the order of the type.
-    pub const ALL: [Technique; 23] = {
-        let mut all = [Technique::Pair; 23];
+    pub const ALL: [Technique; 25] = {
+        let mut all = [Technique::Pair; 25];
         let mut index = 0;
         while index < TIERS.len() {
             all[index] = TIERS[index].0;
@@ -260,7 +287,7 @@ impl Technique {
 
     /// The ladder of the two-hand game: its techniques in the order in
     /// which the solver tries them, the cheapest first.
-    pub const LADDER: [Technique; 14] = [
+    pub const LADDER: [Technique; 15] = [
         Technique::Pair,
         Technique::Sandwich,
         Technique::Sign,
@@ -273,13 +300,14 @@ impl Technique {
         Technique::GroupCount,
         Technique::BalancedBlock,
         Technique::LineEnumeration,
+        Technique::Rectangle,
         Technique::WhatIfShort,
         Technique::WhatIfLong,
     ];
 
     /// The ladder of the three-hand game: its techniques in the order in
     /// which the solver tries them, the cheapest first.
-    pub const THREE_HAND_LADDER: [Technique; 12] = [
+    pub const THREE_HAND_LADDER: [Technique; 13] = [
         Technique::Sign,
         Technique::LastHand,
         Technique::LastPlace,
@@ -290,6 +318,7 @@ impl Technique {
         Technique::LineCount,
         Technique::HandFit,
         Technique::LineFit,
+        Technique::LongLineFit,
         Technique::WhatIfShort,
         Technique::WhatIfLong,
     ];
@@ -310,6 +339,7 @@ impl Technique {
             Technique::GroupCount => "group-count",
             Technique::BalancedBlock => "balanced-block",
             Technique::LineEnumeration => "line-enumeration",
+            Technique::Rectangle => "rectangle",
             Technique::LastHand => "last-hand",
             Technique::LastPlace => "last-place",
             Technique::LinkedLastHand => "linked-last-hand",
@@ -319,6 +349,7 @@ impl Technique {
             Technique::LineCount => "line-count",
             Technique::HandFit => "hand-fit",
             Technique::LineFit => "line-fit",
+            Technique::LongLineFit => "long-line-fit",
             Technique::WhatIfShort => "what-if-short",
             Technique::WhatIfLong => "what-if-long",
         }
@@ -333,12 +364,13 @@ impl Technique {
     /// Whether a what-if follows the technique: whether the deductions of
     /// its chain can be of this technique. In the two-hand game a what-if
     /// follows the techniques of the ladder up to [`Technique::LastPair`];
-    /// it never lists the completions of a line, counts groups or blocks, or
-    /// makes another assumption. In the three-hand game it follows those up
-    /// to [`Technique::LinkedLastPlace`]; it never looks through more than
-    /// one sign, reasons about the units of a line, lists its completions or
-    /// makes another assumption. [`Technique::Sign`], which is on both
-    /// ladders, is followed in both games.
+    /// it never lists the completions of a line, counts groups or blocks,
+    /// looks for a rectangle or makes another assumption. In the three-hand
+    /// game it follows those up to [`Technique::LinkedLastPlace`]; it never
+    /// looks through more than one sign, reasons about the units of a line,
+    /// lists its completions or makes another assumption.
+    /// [`Technique::Sign`], which is on both ladders, is followed in both
+    /// games.
     pub fn is_followed(self) -> bool {
         techniques::IN_CHAIN.contains(&self) || three::techniques::IN_CHAIN.contains(&self)
     }
@@ -411,12 +443,17 @@ pub struct Step {
 /// cell and the cells that earlier links of the chain filled count as
 /// placed.
 ///
-/// The reasons from [`Reason::LastHand`] to [`Reason::LineFit`] belong to the
-/// three-hand game. [`Reason::LastHand`] and [`Reason::LastPlace`] serve
-/// three techniques each, which differ only in how far the [`Exclusion`]s of
-/// the reason reach: 0 for the technique with the name of the reason, 1 at
-/// most and at least once for its `linked-` form, and 2 or more at least
-/// once for its `chained-` form.
+/// [`Reason::Rectangle`] belongs to the two-hand game, and the reasons from
+/// [`Reason::LastHand`] to [`Reason::LineFit`] to the three-hand game.
+/// [`Reason::LastHand`] and [`Reason::LastPlace`] serve three techniques
+/// each, which differ only in how far the [`Exclusion`]s of the reason
+/// reach: 0 for the technique with the name of the reason, 1 at most and at
+/// least once for its `linked-` form, and 2 or more at least once for its
+/// `chained-` form. [`Reason::LineFit`] serves two, which
+/// differ only in the number of completions that the reason lists: a
+/// [`LogicConfig`](crate::logic::LogicConfig) says how many a step of
+/// [`Technique::LineFit`] has at most, and one with more of them is a step
+/// of [`Technique::LongLineFit`].
 ///
 /// Lists of cells are in the order of their positions in the line, and lists
 /// of edges, of capped pairs and of triples in the order of their first
@@ -555,8 +592,9 @@ pub enum Reason {
         cells: Vec<Cell>,
         /// The edges with an `x` and two empty ends, which hold one A each.
         pairs: Vec<Edge>,
-        /// The pairs of empty neighbours next to a placed B. Both of them
-        /// B would make three in a row.
+        /// The pairs of empty cells that make three in a row together with
+        /// a placed B, in the order of their first cells. Both of them B would
+        /// be three B in a row.
         capped: Vec<CappedPair>,
         /// The runs of three empty cells, which cannot all hold B. With
         /// `capped`, the list has at least one entry.
@@ -590,6 +628,38 @@ pub enum Reason {
         /// The number of completions.
         total: u16,
         /// The completions in lexicographic order, rock before paper. Each
+        /// lists the hands of the line in the order of their positions.
+        completions: Vec<Vec<Hand>>,
+    },
+    /// Two empty cells of the line hold the same hand or different hands,
+    /// because of what three other lines say.
+    ///
+    /// `cells` are the two, u and v. Another line that is parallel to `line`
+    /// crosses the line that goes through u at the cell a, and the one that
+    /// goes through v at the cell b; a and b are empty as well. The way from
+    /// u to v over a and b has three `sides`, and each of them has a
+    /// [`Link`], which gives the relation of its two cells. u and v hold the
+    /// same hand when none or two of the three sides are
+    /// [`Relation::Differ`], and different hands when one or all three are.
+    ///
+    /// `completions` lists every way to fill the line, as a
+    /// [`Reason::LineEnumeration`] describes them, in which u and v are in
+    /// `relation`. The line has more ways to fill it than these: the relation
+    /// of u and v rules the others out. The actions fill every empty cell that
+    /// holds the same hand in all of them, and there is at least one.
+    Rectangle {
+        /// The line that is completed.
+        line: Line,
+        /// The cells u and v, in the order of their positions in the line.
+        cells: [Cell; 2],
+        /// Whether u and v hold the same hand or different hands.
+        relation: Relation,
+        /// The sides of the rectangle in the order of the way from u to v:
+        /// u and a, a and b, b and v.
+        sides: [Side; 3],
+        /// The number of completions in which u and v are in `relation`.
+        total: u16,
+        /// These completions in lexicographic order, rock before paper. Each
         /// lists the hands of the line in the order of their positions.
         completions: Vec<Vec<Hand>>,
     },
@@ -705,6 +775,102 @@ pub enum Reason {
         chain: Vec<Implication>,
         /// What goes wrong at the end of the chain.
         contradiction: Contradiction,
+    },
+}
+
+/// What two empty cells of the two-hand game have to do with each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Relation {
+    /// The two cells hold the same hand.
+    Same,
+    /// The two cells hold different hands.
+    Differ,
+}
+
+impl Relation {
+    /// The name of the relation: `same` or `differ`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Relation::Same => "same",
+            Relation::Differ => "differ",
+        }
+    }
+}
+
+/// Writes the name of the relation, as [`Relation::name`] gives it.
+impl fmt::Display for Relation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(self.name())
+    }
+}
+
+/// One of the three sides of a [`Reason::Rectangle`] that show what the
+/// fourth one is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Side {
+    /// The two cells of the side in the order of the way from u to v, so the
+    /// second cell of a side is the first cell of the next one. Both are
+    /// empty, and they share a line.
+    pub cells: [Cell; 2],
+    /// Whether the two cells hold the same hand or different hands: what
+    /// `why` says.
+    pub relation: Relation,
+    /// Why the two cells are in this relation.
+    pub why: Link,
+}
+
+/// Why two empty cells that share a line hold the same hand or different
+/// hands: a certificate that a reader can check on the board.
+///
+/// Two cells can be linked in more than one way. The solver tries the kinds
+/// in the order in which they are declared here and gives the first one that
+/// joins the two cells.
+///
+/// In the descriptions, "the line" is the one that the two cells share, and
+/// it holds each hand `h` times, where `h` is half the size of the board.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Link {
+    /// The two cells are neighbours, and the edge between them carries a
+    /// sign. `=` gives [`Relation::Same`] and `x` gives
+    /// [`Relation::Differ`].
+    Sign {
+        /// The edge between the two cells.
+        edge: Edge,
+    },
+    /// Two empty neighbours of the line are joined by an `=`. One of the two
+    /// cells is an end of this pair, and the other one is the cell of the
+    /// line next to the pair. With the same hand in both, the three would be
+    /// three in a row: [`Relation::Differ`].
+    EqualPair {
+        /// The edge with the `=`. Of two such pairs, the solver gives the one
+        /// that comes first in the line.
+        edge: Edge,
+    },
+    /// The two cells are the only empty cells of the line outside the pairs
+    /// that a [`Reason::CrossPairCount`] counts, and beside these pairs the
+    /// line lacks each hand once. Every pair takes one of each hand, and so do
+    /// the two cells: [`Relation::Differ`].
+    Count {
+        /// The line of the two cells.
+        line: Line,
+        /// The pairs: edges with an `x` and two empty ends, chosen from the
+        /// start of the line, each as soon as it shares no cell with the one
+        /// before it. They are in the order of their first cells. Without a
+        /// pair, the two cells are the last two empty cells of the line.
+        pairs: Vec<Edge>,
+    },
+    /// The ways to fill the line, as a [`Reason::LineEnumeration`] describes
+    /// them, are few enough to list. The two cells hold the same hand in all
+    /// of them, [`Relation::Same`], or different hands in all of them,
+    /// [`Relation::Differ`].
+    List {
+        /// The line of the two cells.
+        line: Line,
+        /// The number of completions of the line.
+        total: u16,
+        /// The completions in lexicographic order, rock before paper. Each
+        /// lists the hands of the line in the order of their positions.
+        completions: Vec<Vec<Hand>>,
     },
 }
 
@@ -855,13 +1021,16 @@ pub struct Blocked {
     pub witness: Witness,
 }
 
-/// Two empty neighbours in a line and the placed cell next to them that
-/// keeps them from both holding its hand, in a [`Reason::GroupCount`].
+/// Two empty cells in a line and the placed cell that makes three in a row
+/// with them, which keeps them from both holding its hand, in a
+/// [`Reason::GroupCount`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CappedPair {
-    /// The two empty cells, in the order of their positions.
+    /// The two empty cells, in the order of their positions: neighbours, or
+    /// the two cells on both sides of the cap.
     pub cells: [Cell; 2],
-    /// The placed cell before or behind the two in the line. It holds B.
+    /// The placed cell before the two in the line, behind them or between them.
+    /// It holds B.
     pub cap: Cell,
 }
 
@@ -1037,6 +1206,7 @@ mod tests {
                 "group-count",
                 "balanced-block",
                 "line-enumeration",
+                "rectangle",
                 "what-if-short",
                 "what-if-long",
             ]
@@ -1119,7 +1289,8 @@ mod tests {
                 ("line-count", Hard),
                 ("hand-fit", Hard),
                 ("line-fit", Hard),
-                ("what-if-short", Expert),
+                ("long-line-fit", Expert),
+                ("what-if-short", Master),
                 ("what-if-long", Master),
             ]
         );
@@ -1198,7 +1369,7 @@ mod tests {
             tiers,
             [
                 Easy, Easy, Easy, Easy, Medium, Medium, Medium, Medium, Medium, Hard, Hard, Hard,
-                Expert, Master
+                Expert, Master, Master
             ]
         );
         // A technique further up the ladder is never easier.

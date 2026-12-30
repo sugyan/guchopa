@@ -5,13 +5,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use guchopa_core::{Board, Cell, Edge, Grid, Hand, HandSet, Hands, Puzzle, Rules, violations};
+use guchopa_core::{
+    Board, Cell, Edge, Grid, Hand, HandSet, Hands, Line, Puzzle, Rules, violations,
+};
 use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, capabilities, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::{
-    Action, Contradiction, Difficulty, Excluded, Exclusion, Hint, LogicConfig, LogicSolver, Marks,
-    Reason, Step, Technique, chain_length, deductions,
+    Action, Contradiction, Difficulty, Excluded, Exclusion, Hint, Link, LogicConfig, LogicSolver,
+    Marks, Reason, Step, Technique, chain_length, deductions,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
@@ -232,12 +234,21 @@ fn check_soundness(puzzle: &Puzzle, step: &Step) {
 }
 
 /// The hands of neighbouring cells that a step goes through one by one, as
-/// the page writes them: the ways to complete a line, and those to fill a
-/// group of three cells or more.
+/// the page writes them: the ways to complete a line, also the line of a
+/// side of a rectangle, and those to fill a group of three cells or more.
 fn ways(step: &Step) -> Vec<String> {
     let lists: Vec<&Vec<Hand>> = match &step.reason {
         Reason::LineEnumeration { completions, .. } | Reason::LineFit { completions, .. } => {
             completions.iter().collect()
+        }
+        Reason::Rectangle {
+            sides, completions, ..
+        } => {
+            let of_a_side = sides.iter().flat_map(|side| match &side.why {
+                Link::List { completions, .. } => completions.as_slice(),
+                _ => &[],
+            });
+            completions.iter().chain(of_a_side).collect()
         }
         Reason::LineCount { units, .. } | Reason::HandFit { units, .. } => units
             .iter()
@@ -309,14 +320,18 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
     }
 
     // The board is one that can come up in a game: it can be completed.
-    // Those of the what-ifs, and no others, have a single solution, which a
-    // hint asks for, and the technique is the hardest one that they need.
+    // Those of the techniques that look at more than one line at a time, and
+    // no others, have a single solution, which a hint asks for, and the
+    // technique is the hardest one that they need.
     let first = &steps[0];
-    let is_what_if = matches!(first.reason, Reason::WhatIf { .. });
+    let is_puzzle = matches!(
+        first.reason,
+        Reason::Rectangle { .. } | Reason::WhatIf { .. }
+    );
     let solutions = solutions(&puzzle);
     assert!(solutions > 0, "{heading}");
-    assert_eq!(solutions == 1, is_what_if, "{heading}");
-    if is_what_if {
+    assert_eq!(solutions == 1, is_puzzle, "{heading}");
+    if is_puzzle {
         let solved = solver.solve_with_difficulty(&puzzle);
         let rating = solved.expect("the solver knows the game").difficulty;
         assert_eq!(rating, Some(first.technique.difficulty()), "{heading}");
@@ -324,14 +339,20 @@ fn check_example(heading: &str, block: &[&str]) -> Vec<Step> {
 
     // Every clue has a part in the example: without it the solver takes
     // other steps or has other reasons for them, or the board has several
-    // solutions where it has to have one. Only the row of the `last-pair`
-    // has a hand more: a paper in a cell that would be paper anyway if the
-    // pair were rock.
+    // solutions where it has to have one. Of the puzzles with two hands the
+    // page says that the solution alone needs every clue. Only the row of
+    // the `last-pair` has a hand more: a paper in a cell that would be paper
+    // anyway if the pair were rock.
     for fewer in with_a_clue_less(&puzzle) {
-        let is_spare = first.technique != Technique::LastPair
-            && first_steps(&fewer, below.len()) == steps
-            && (!is_what_if || ExactSolver::new().count(&fewer, 2) == 1);
-        assert!(!is_spare, "{heading}: the board can do with less:\n{fewer}");
+        let is_needed = is_puzzle && ExactSolver::new().count(&fewer, 2) > 1;
+        let is_spare = !is_needed && first_steps(&fewer, below.len()) == steps;
+        assert!(
+            !is_spare || first.technique == Technique::LastPair,
+            "{heading}: the board can do with less:\n{fewer}"
+        );
+        if is_puzzle && puzzle.rules() == TWO {
+            assert!(is_needed, "{heading}: one solution is left:\n{fewer}");
+        }
     }
     steps
 }
@@ -394,11 +415,200 @@ fn check_techniques(game: &str, ladder: &[Technique]) -> Vec<Step> {
 
 #[test]
 fn every_example_of_the_techniques_is_the_step_of_the_solver() {
-    check_techniques("Two hands: ", &Technique::LADDER);
+    let page = document("techniques.md");
+    let [two, three] = ["Two hands", "Three hands"].map(|game| {
+        let heading = format!("\n## {game}: how to read this part\n");
+        between(&page, &heading, "\n## ")
+    });
+    check_told(
+        two,
+        "When a clue on one of them plays no part in the step, the puzzle would have more than \
+         one solution without it.",
+    );
+    check_told(
+        three,
+        "When a clue on one of them plays no part in the step, the puzzle needs it all the same. \
+         Without it, there would be more than one solution, or the solver would take another \
+         step first.",
+    );
+
+    let steps = check_techniques("Two hands: ", &Technique::LADDER);
+    // The rectangles have a side of every kind that the page tells about, and
+    // one of them leaves more than one way.
+    let rectangles = steps.iter().filter_map(|step| match &step.reason {
+        Reason::Rectangle { sides, total, .. } => Some((sides, *total)),
+        _ => None,
+    });
+    let (sides, totals): (Vec<_>, Vec<u16>) = rectangles.unzip();
+    let of_a_kind = |is_kind: fn(&Link) -> bool| {
+        let mut links = sides.iter().flat_map(|sides| sides.iter());
+        links.any(|side| is_kind(&side.why))
+    };
+    assert!(of_a_kind(|link| matches!(link, Link::Sign { .. })));
+    assert!(of_a_kind(|link| matches!(link, Link::EqualPair { .. })));
+    assert!(of_a_kind(
+        |link| matches!(link, Link::Count { pairs, .. } if !pairs.is_empty())
+    ));
+    assert!(of_a_kind(|link| matches!(link, Link::List { .. })));
+    assert!(totals.iter().any(|total| *total > 1), "{totals:?}");
+
     let steps = check_techniques("Three hands: ", &Technique::THREE_HAND_LADDER);
     // One of them needs what an earlier step has ruled out.
     let noted = |step: &Step| format!("{:?}", step.reason).contains("Noted");
     assert!(steps.iter().any(noted));
+}
+
+/// Three techniques count the hands that a row holds already. The example of
+/// each is still a step when a hand more stands in any other row.
+#[test]
+fn a_count_takes_the_hands_of_its_row_alone() {
+    let page = document("techniques.md");
+    let solver = LogicSolver::default();
+    for (heading, sentence) in [
+        (
+            "\n### 7. Counting x pairs (`cross-pair-count`)\n",
+            "When the rocks that the row holds already and the pairs together are all the rocks \
+             that it may hold,",
+        ),
+        (
+            "\n### 10. Counting groups (`group-count`)\n",
+            "When the papers that the row holds already and the groups together make as many \
+             papers as it may hold,",
+        ),
+        (
+            "\n### 11. Balanced block (`balanced-block`)\n",
+            "When the rocks that the row holds already, two for every block and one for every `x` \
+             pair beside it are all that it may hold,",
+        ),
+    ] {
+        let section = between(&page, heading, "\n##");
+        check_told(section, sentence);
+        for block in blocks(section) {
+            let (puzzle, _) = board_and_lines(&block);
+            let step = first_steps(&puzzle, 1).remove(0);
+            // The step is about the first row.
+            for cell in Cell::all(puzzle.size()).filter(|cell| cell.row > 0) {
+                for hand in TWO.hands {
+                    let more = with(&puzzle, cell, hand);
+                    let steps = solver.instances(&more, more.givens());
+                    let steps = steps.expect("the solver knows the game");
+                    assert!(steps.contains(&step), "{heading}:\n{more}");
+                }
+            }
+        }
+    }
+}
+
+/// The number of ways to fill the empty cells of a line without breaking a
+/// rule, found by trying every hand. No other line counts.
+fn ways_of_line(puzzle: &Puzzle, placed: &Grid, line: Line) -> usize {
+    fn count(puzzle: &Puzzle, cells: &mut Grid, line: Line) -> usize {
+        if !violations(puzzle, cells).is_empty() {
+            return 0;
+        }
+        let mut of_the_line = line.cells(puzzle.size());
+        let Some(empty) = of_the_line.find(|cell| cells.get(*cell).is_none()) else {
+            return 1;
+        };
+        let mut found = 0;
+        for hand in puzzle.rules().hands {
+            cells.set(empty, Some(hand));
+            found += count(puzzle, cells, line);
+        }
+        cells.set(empty, None);
+        found
+    }
+    let mut cells = Grid::new(puzzle.size());
+    for cell in line.cells(puzzle.size()) {
+        cells.set(cell, placed.get(cell));
+    }
+    count(puzzle, &mut cells, line)
+}
+
+/// For every rectangle among the steps of an expert puzzle, the number of
+/// ways that its row has without it.
+fn ways_without_the_rectangles(size: u8, style: Style, seed: u64) -> Vec<usize> {
+    let params = GeneratorParams {
+        style,
+        difficulty: Some(Difficulty::Expert),
+        ..GeneratorParams::new(TWO, size)
+    };
+    let made = generate_seeded(seed, &params).expect("the request is offered");
+    let solved = LogicSolver::default().solve_with_difficulty(&made.puzzle);
+    let mut placed = made.puzzle.givens().clone();
+    let mut ways = Vec::new();
+    for step in solved.expect("the solver knows the game").steps {
+        if let Reason::Rectangle { line, total, .. } = step.reason {
+            assert!(total <= LogicConfig::default().max_completions.into());
+            ways.push(ways_of_line(&made.puzzle, &placed, line));
+        }
+        for action in step.actions {
+            placed.set(action.cell(), Some(action.hand()));
+        }
+    }
+    ways
+}
+
+/// The list of ways that ends a rectangle is short, but the row can have many
+/// more ways without it. The page says how many they are on each of its
+/// boards, and that a long list is the usual case from 6x6 on.
+#[test]
+fn a_rectangle_makes_the_list_of_its_row_short() {
+    let page = document("techniques.md");
+    let section = between(&page, "\n### 13. Rectangle (`rectangle`)\n", "\n## ");
+    let mut before = Vec::new();
+    for part in section.split("\n```text\n").skip(1) {
+        let (block, below) = part.split_once("\n```\n").expect("a fence ends the block");
+        let (puzzle, _) = board_and_lines(&block.lines().collect::<Vec<&str>>());
+        let [step] = &first_steps(&puzzle, 1)[..] else {
+            panic!("the board has a step");
+        };
+        let Reason::Rectangle { line, total, .. } = step.reason else {
+            panic!("the step is a rectangle");
+        };
+        let ways = ways_of_line(&puzzle, puzzle.givens(), line);
+        assert!(ways > total.into(), "{puzzle}");
+        let named = ["no", "one", "two", "three", "four", "five", "six", "seven"][ways];
+        check_told(below, &format!("can be completed in {named} ways"));
+        before.push(ways);
+    }
+    assert!(before.iter().any(|ways| *ways > 3), "{before:?}");
+
+    // When a rectangle is needed, and what the limit of three is a limit of:
+    // all the ways of the row of a side, but only the ways that fit the
+    // rectangle for the row that is filled.
+    for sentence in [
+        "Go through the ways that respect it, as in [all \
+         completions](#12-all-completions-line-enumeration). A cell that is the same in all of \
+         them is certain. The solver does this only when there are at most three of them.",
+        "You need it when the row has too many ways to list without the sign, or when it has few \
+         and they agree on no empty cell.",
+        "It never goes around more than four cells, and it never uses a list of more than three \
+         ways. For a side that it knows from all completions, the list has all the ways of the row \
+         of this side. For the row that it fills, the list has only the ways that fit the \
+         rectangle. How many ways this row has without the rectangle makes no difference.",
+    ] {
+        check_told(section, sentence);
+    }
+    check_told(
+        section,
+        "This row had three ways from the start: a row of four that holds a hand never has more. \
+         On a board of 6x6 or larger, the row usually has more than three,",
+    );
+    // The seeds are few, and at 8x8 not the first ones, for the sake of time.
+    for (size, seeds) in [(4, 0..20), (6, 0..20), (8, 3..9), (10, 0..3)] {
+        let mut ways = Vec::new();
+        for style in [Style::Mixed, Style::SignHeavy] {
+            let of_a_puzzle = |seed| ways_without_the_rectangles(size, style, seed);
+            ways.extend(seeds.clone().flat_map(of_a_puzzle));
+        }
+        let long = ways.iter().filter(|ways| **ways > 3).count();
+        if size == 4 {
+            assert_eq!(long, 0, "{ways:?}");
+        } else {
+            assert!(2 * long > ways.len(), "{size}: {ways:?}");
+        }
+    }
 }
 
 /// What `docs/techniques.md` calls a reason why a cell cannot hold a hand.
@@ -483,14 +693,15 @@ fn the_easy_techniques_use_notes_in_a_harder_puzzle_only() {
     let document = document("techniques.md");
     let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
     assert!(words.contains(
-        "In an easy puzzle it needs only what stands on the board. In a hard or an expert one \
-         these techniques also use what you have written down."
+        "In an easy puzzle it needs only what stands on the board. In a hard, an expert or a \
+         master one these techniques also use what you have written down."
     ));
-    // The steps of the easy tier that rest on a note, in a few puzzles.
-    let noted = |difficulty| {
+    // The steps of the easy tier that rest on a note, in a few puzzles. Those
+    // that are expert are made on the larger board only.
+    let noted = |size, difficulty| {
         let params = GeneratorParams {
             difficulty: Some(difficulty),
-            ..GeneratorParams::new(THREE, 6)
+            ..GeneratorParams::new(THREE, size)
         };
         let steps = (0..10).flat_map(|seed| {
             let made = generate_seeded(seed, &params).expect("the request is offered");
@@ -502,17 +713,23 @@ fn the_easy_techniques_use_notes_in_a_harder_puzzle_only() {
             .filter(|step| format!("{:?}", step.reason).contains("Noted"))
             .count()
     };
-    assert_eq!(noted(Difficulty::Easy), 0);
-    assert!(noted(Difficulty::Hard) > 0);
-    assert!(noted(Difficulty::Expert) > 0);
+    assert_eq!(noted(6, Difficulty::Easy), 0);
+    assert_eq!(noted(9, Difficulty::Easy), 0);
+    assert!(noted(6, Difficulty::Hard) > 0);
+    assert!(noted(9, Difficulty::Expert) > 0);
+    assert!(noted(6, Difficulty::Master) > 0);
 }
 
-/// Plays a puzzle with nothing but hints after one right entry, and returns
-/// the techniques of the hints. What a hint rules out goes into the notes.
-fn hints_after(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Vec<Technique> {
+/// Plays a puzzle with nothing but hints, after one right entry if there is
+/// one, and returns the techniques of the hints. What a hint rules out goes
+/// into the notes.
+fn hints_after(puzzle: &Puzzle, entry: Option<(Cell, Hand)>) -> Vec<Technique> {
     let solver = LogicSolver::default();
     let mut board = Board::new(puzzle.givens().clone());
-    board.set(cell, Some(hand));
+    if let Some((cell, hand)) = entry {
+        assert_eq!(puzzle.givens().get(cell), None);
+        board.set(cell, Some(hand));
+    }
     let mut techniques = Vec::new();
     while let Ok(Hint::Step(step)) = solver.hint(puzzle, &board) {
         for action in &step.actions {
@@ -533,29 +750,95 @@ fn hints_after(puzzle: &Puzzle, cell: Cell, hand: Hand) -> Vec<Technique> {
     techniques
 }
 
+/// Checks that `docs/techniques.md` has a sentence in the section on the tier
+/// master of either game.
+fn check_told_of_both_games(sentence: &str) {
+    let document = document("techniques.md");
+    for section in ["Two hands: master", "Three hands: master"] {
+        let found = sections(&document, section);
+        assert_eq!(found.len(), 1, "{section}");
+        check_told(found[0].1, sentence);
+    }
+}
+
+/// Counts the steps of a technique among some of them.
+fn count_of(techniques: &[Technique], technique: Technique) -> usize {
+    techniques.iter().filter(|one| **one == technique).count()
+}
+
 #[test]
 fn a_hint_can_show_a_longer_chain_than_the_difficulty_lets_expect() {
-    let document = document("techniques.md");
-    let words = document.split_whitespace().collect::<Vec<&str>>().join(" ");
-    assert!(words.contains("A hint of the game can show a longer chain than the difficulty"));
-    assert!(words.contains("needs a long chain. But a hint can show one all the same."));
+    check_told_of_both_games(
+        "Every puzzle that the game makes has a way through it on which you need short chains \
+         only, and three of them at most.",
+    );
+    check_told_of_both_games(
+        "In a master puzzle, a hint can then be a *what if? with a long chain*, although the way \
+         of the solver has short ones only.",
+    );
     // One right entry that the solver would not have made yet.
     for (rules, seed, cell) in [
         (TWO, 119, Cell { row: 4, col: 1 }),
         (THREE, 295, Cell { row: 4, col: 1 }),
     ] {
         let params = GeneratorParams {
-            difficulty: Some(Difficulty::Expert),
+            difficulty: Some(Difficulty::Master),
             ..GeneratorParams::new(rules, 6)
         };
         let made = generate_seeded(seed, &params).expect("the request is offered");
-        assert_eq!(made.difficulty, Difficulty::Expert);
-        assert_eq!(made.puzzle.givens().get(cell), None);
-        let techniques = hints_after(&made.puzzle, cell, made.solution.get(cell));
+        assert_eq!(made.difficulty, Difficulty::Master);
+        // Without the entry the hints are the way of the solver.
+        let techniques = hints_after(&made.puzzle, None);
+        assert_eq!(count_of(&techniques, Technique::WhatIfLong), 0);
+        let short = count_of(&techniques, Technique::WhatIfShort);
+        assert!((1..=3).contains(&short), "{techniques:?}");
+
+        let entry = (cell, made.solution.get(cell));
+        let techniques = hints_after(&made.puzzle, Some(entry));
         assert!(
             techniques.contains(&Technique::WhatIfLong),
             "{techniques:?}"
         );
+    }
+}
+
+#[test]
+fn no_hint_is_harder_than_the_difficulty_as_far_as_is_known() {
+    check_told_of_both_games(
+        "In a puzzle from easy to expert, no hint that is harder than the difficulty is known \
+         there either.",
+    );
+    check_told(
+        &document("rules.md"),
+        "If you follow the hints of the app from the start, none of them is harder than the \
+         difficulty says. When you fill in cells of your own as well, no harder hint is known in an \
+         easy, a medium, a hard or an expert puzzle.",
+    );
+    // A small sample of what the sentences are about: puzzles of every such
+    // difficulty that is offered at a size, each played with hints alone and
+    // after each of a few right entries. The tests of the solver look at
+    // many more.
+    for (rules, size) in [(TWO, 6), (THREE, 6), (THREE, 9)] {
+        for difficulty in Difficulty::ALL {
+            let params = GeneratorParams {
+                difficulty: Some(difficulty),
+                ..GeneratorParams::new(rules, size)
+            };
+            if difficulty == Difficulty::Master || !params.is_offered() {
+                continue;
+            }
+            for seed in 0..4 {
+                let made = generate_seeded(seed, &params).expect("the request is offered");
+                let empty =
+                    Cell::all(size).filter(|cell| made.puzzle.givens().get(*cell).is_none());
+                let entries = empty.step_by(5).map(|cell| (cell, made.solution.get(cell)));
+                for entry in std::iter::once(None).chain(entries.map(Some)) {
+                    let techniques = hints_after(&made.puzzle, entry);
+                    let hardest = techniques.iter().map(|one| one.difficulty()).max();
+                    assert!(hardest <= Some(difficulty), "{entry:?}: {}", made.puzzle);
+                }
+            }
+        }
     }
 }
 
@@ -692,24 +975,26 @@ fn the_rules_list_what_the_generator_offers() {
 }
 
 #[test]
-fn a_puzzle_with_three_hands_of_any_difficulty_is_one_that_the_rules_list() {
-    let words = document("rules.md");
-    let words = words.split_whitespace().collect::<Vec<&str>>().join(" ");
-    assert!(words.contains(
-        "With three hands it is always one of those that stand in the table for its board and its \
-         clues."
-    ));
-    for entry in capabilities().iter().filter(|entry| entry.rules == THREE) {
-        // A board of 9x9 takes this test a while without optimisation.
-        let seeds = if entry.size < 9 { 0..12 } else { 0..2 };
-        for seed in seeds {
-            let params = GeneratorParams {
-                style: entry.style,
-                ..GeneratorParams::new(THREE, entry.size)
-            };
-            let made = generate_seeded(seed, &params).expect("the request is offered");
-            assert!(entry.difficulties.contains(&made.difficulty), "{params:?}");
-        }
+fn a_puzzle_of_any_difficulty_can_be_one_that_the_rules_do_not_list() {
+    check_told(
+        &document("rules.md"),
+        "Now and then it is one that the table does not have for its board and its clues.",
+    );
+    for (rules, size, style, seed, difficulty) in [
+        (TWO, 4, Style::Mixed, 44, Difficulty::Master),
+        (THREE, 9, Style::Classic, 8, Difficulty::Expert),
+    ] {
+        let any = GeneratorParams {
+            style,
+            ..GeneratorParams::new(rules, size)
+        };
+        let made = generate_seeded(seed, &any).expect("the request is offered");
+        assert_eq!(made.difficulty, difficulty);
+        let asked = GeneratorParams {
+            difficulty: Some(difficulty),
+            ..any
+        };
+        assert!(!asked.is_offered(), "{asked:?}");
     }
 }
 
@@ -760,6 +1045,107 @@ fn the_comfort_that_the_rules_promise_needs_a_request_for_it() {
     }
 }
 
+/// Whether a puzzle is comfortable in the words of `docs/rules.md`, where
+/// `places` counts the places to look that the steps on a board make.
+fn is_comfortable(puzzle: &Puzzle, solver: &LogicSolver, places: fn(&[Step]) -> usize) -> bool {
+    let steps_on = |placed: &Grid| {
+        let steps = solver.instances(puzzle, placed);
+        steps.expect("the solver knows the game")
+    };
+    let steps = steps_on(puzzle.givens());
+    let is_open = |cell: &Cell| {
+        let mut actions = steps.iter().flat_map(|step| &step.actions);
+        actions.any(|action| action.cell() == *cell)
+    };
+    if Cell::all(puzzle.size()).filter(is_open).count() < 3 {
+        return false;
+    }
+    // The one order takes the first step of every list, the other the last.
+    [true, false].into_iter().all(|is_first| {
+        let mut placed = puzzle.givens().clone();
+        while !placed.is_full() {
+            let steps = steps_on(&placed);
+            let empty = Cell::count(puzzle.size()) - placed.count();
+            let taken = if is_first {
+                steps.first()
+            } else {
+                steps.last()
+            };
+            let Some(step) = taken else {
+                return false;
+            };
+            if empty > 1 && places(&steps) == 1 {
+                return false;
+            }
+            for action in &step.actions {
+                placed.set(action.cell(), Some(action.hand()));
+            }
+        }
+        true
+    })
+}
+
+/// The page tells exactly what comfortable means, and the solver means the
+/// same. Many of the puzzles here have lost a clue, so not all of them are
+/// comfortable; some fail for the sole reason that steps which fill the same
+/// cells are one place.
+#[test]
+fn comfortable_means_what_the_rules_say() {
+    // The two points of the definition, which `is_comfortable` follows.
+    let page = document("rules.md");
+    check_told(
+        &page,
+        "At the start there are at least three cells that you can work out.",
+    );
+    check_told(
+        &page,
+        "There are two orders of play on which you never come to a board with only one place to \
+         look, as long as two or more cells are empty. A place is the cell, or the cells, that one \
+         step fills. Two steps that fill the same cells are one place, whatever their techniques \
+         are. The program that checks the puzzles keeps a list of all the steps that a technique \
+         of this difficulty, or an easier one, can take. One of the two orders always takes the \
+         first step on that list, and the other one always takes the last.",
+    );
+    let of_equal_cells = |steps: &[Step]| {
+        let mut places: Vec<String> = steps.iter().map(|step| cells(&step.actions)).collect();
+        places.sort();
+        places.dedup();
+        places.len()
+    };
+    for rules in [TWO, THREE] {
+        let (mut comfortable, mut others, mut by_equal_cells) = (0, 0, 0);
+        for asked in [Difficulty::Easy, Difficulty::Medium] {
+            let solver = LogicSolver::new(LogicConfig {
+                max_tier: asked,
+                ..LogicConfig::default()
+            });
+            let params = GeneratorParams {
+                difficulty: Some(asked),
+                ..GeneratorParams::new(rules, 6)
+            };
+            for seed in 0..16 {
+                let made = generate_seeded(seed, &params).expect("the request is offered");
+                let mut puzzles = with_a_clue_less(&made.puzzle);
+                puzzles.push(made.puzzle);
+                for puzzle in puzzles {
+                    let found = solver.comfortable(&puzzle) == Ok(true);
+                    assert_eq!(
+                        is_comfortable(&puzzle, &solver, of_equal_cells),
+                        found,
+                        "{asked}:\n{puzzle}"
+                    );
+                    comfortable += usize::from(found);
+                    others += usize::from(!found);
+                    let is_so = is_comfortable(&puzzle, &solver, <[Step]>::len);
+                    by_equal_cells += usize::from(is_so != found);
+                }
+            }
+        }
+        let counts = [comfortable, others, by_equal_cells];
+        assert!(!counts.contains(&0), "{rules:?}: {counts:?}");
+    }
+}
+
 #[test]
 fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
     let words = document("rules.md");
@@ -793,6 +1179,229 @@ fn one_kind_of_puzzle_is_comfortable_whatever_was_asked_for() {
     assert_eq!(solutions(&puzzle), 1);
     assert_eq!(solver.solvable(&puzzle), Ok(true));
     assert_eq!(solver.comfortable(&puzzle), Ok(false));
+}
+
+/// A percentage of a table.
+fn percentage(cell: &str) -> f64 {
+    let number = cell.strip_suffix(" %").expect("a share");
+    number.parse().expect("a number")
+}
+
+/// The counts and shares that `docs/rules.md` tells in words, each looked up
+/// in the very cells of the record that its sentence speaks of. They say how
+/// often the attempts of the generator reach a difficulty.
+#[test]
+fn the_reasons_for_the_missing_puzzles_are_in_the_record() {
+    let record = record();
+    let page = document("rules.md");
+    let [two, three] = record
+        .generated
+        .each_ref()
+        .map(|tables| Table::find(tables, &["Reached", "5 % or more", "Listed"]));
+    let share = |table: &Table, line: &[&str; 3]| percentage(table.cell("Reached", line));
+
+    check_told(
+        &page,
+        "A difficulty is on this list when at least one try in twenty reaches it.",
+    );
+    for table in [&two, &three] {
+        let reached = table.column("Reached", &[]).into_iter().map(percentage);
+        let listed = table.column("Listed", &[]).into_iter();
+        for (reached, listed) in reached.zip(listed) {
+            assert_eq!(reached >= 5.0, listed == "yes", "{reached}");
+        }
+    }
+
+    // About one try in so many, give or take a tenth.
+    for (sentence, table, line, tries) in [
+        (
+            "They exist, but only about one try in thirty makes one.",
+            &two,
+            ["4x4", "mixed", "master"],
+            30.0,
+        ),
+        (
+            "At 8x8 about one try in forty makes a hard puzzle,",
+            &two,
+            ["8x8", "classic", "hard"],
+            40.0,
+        ),
+        (
+            "and one in seventeen makes a master puzzle.",
+            &two,
+            ["8x8", "classic", "master"],
+            17.0,
+        ),
+        (
+            "At 12x12 about one try in thirty makes such a puzzle,",
+            &two,
+            ["12x12", "classic", "expert"],
+            30.0,
+        ),
+        (
+            "With mostly signs about one try in twenty-four makes such a puzzle,",
+            &three,
+            ["6x6", "sign-heavy", "expert"],
+            24.0,
+        ),
+        (
+            "At 9x9 about one try in twenty-six makes one,",
+            &three,
+            ["9x9", "classic", "expert"],
+            26.0,
+        ),
+    ] {
+        check_told(&page, sentence);
+        let found = 100.0 / share(table, &line);
+        assert!((found / tries - 1.0).abs() < 0.1, "{sentence}: {found}");
+    }
+
+    let sum = |table: &Table, names: &[&str], line: &[&str]| -> u32 {
+        let counts = names.iter().flat_map(|name| table.counts(name, line));
+        counts.sum()
+    };
+    check_told(
+        &page,
+        "Where the easy and the medium ones stop, only a rectangle or a \"what if?\" is left.",
+    );
+    assert_eq!(sum(&two, &["hard"], &["4x4"]), 0);
+    check_told(
+        &page,
+        "At 6x6 not even one try in fifty makes a puzzle that is harder than medium.",
+    );
+    for cap in ["hard", "expert", "master"] {
+        let line = ["6x6", "classic", cap];
+        let harder = sum(&two, &["hard", "expert", "master"], &line);
+        let all = harder + sum(&two, &["easy", "medium"], &line);
+        assert!(50 * harder < all, "{cap}: {harder} of {all}");
+    }
+    check_told(&page, "and hard puzzles come up often.");
+    for size in ["10x10", "12x12"] {
+        assert!(share(&two, &[size, "classic", "hard"]) > 20.0, "{size}");
+    }
+    check_told(&page, "and on smaller boards even fewer do.");
+    let without_signs = |size| share(&two, &[size, "classic", "expert"]);
+    let sizes = ["4x4", "6x6", "8x8", "10x10", "12x12"];
+    assert!(sizes.map(without_signs).is_sorted_by(|a, b| a < b));
+    check_told(&page, "and with mixed clues not even one in two hundred.");
+    assert!(share(&three, &["6x6", "mixed", "expert"]) < 0.5);
+    check_told(
+        &page,
+        "A harder one exists, but among thousands of puzzles not one came up.",
+    );
+    let line = ["6x6", "classic"];
+    let harder = ["medium", "hard", "expert", "master"];
+    assert_eq!(sum(&three, &harder, &line), 0);
+    assert!(sum(&three, &["easy"], &line) > 2_000);
+
+    // A request without a difficulty has the cap master, on every board that
+    // can have a master puzzle. The page names all boards where most of these
+    // attempts reach it.
+    check_told(
+        &page,
+        "On some boards it is a master puzzle more often than not. With mixed clues that is so at \
+         10x10 and 12x12 with two hands, and at 9x9 with three. With mostly signs it is so from \
+         8x8 on with two hands, and at both 6x6 and 9x9 with three.",
+    );
+    for (table, style, named) in [
+        (&two, "mixed", &["10x10", "12x12"][..]),
+        (&three, "mixed", &["9x9"]),
+        (&two, "sign-heavy", &["8x8", "10x10", "12x12"]),
+        (&three, "sign-heavy", &["6x6", "9x9"]),
+        (&two, "classic", &[]),
+        (&three, "classic", &[]),
+    ] {
+        let mut sizes = table.column("Size", &[style, "master"]);
+        sizes.retain(|size| share(table, &[*size, style, "master"]) > 50.0);
+        assert_eq!(sizes, named, "{style}");
+    }
+}
+
+/// The same for the numbers of the hardest steps in a puzzle, and for what
+/// both pages say of the hints after entries of the player.
+#[test]
+fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
+    let record = record();
+    let [two, three] = record.generated.each_ref();
+    let page = document("rules.md");
+
+    // Every expert puzzle has one such step at least, so an average below
+    // one and a half says that most have no other.
+    check_told(
+        &page,
+        "Most expert puzzles of 4x4 need just one rectangle, and one of 12x12 with mostly signs \
+         needs two on average.",
+    );
+    let texture = Table::find(two, &["Of the tier"]);
+    let rectangles = |size, style| -> f64 {
+        let cell = texture.cell("Of the tier", &[size, style, "expert"]);
+        cell.parse().expect("an average")
+    };
+    assert!(rectangles("4x4", "mixed") < 1.5);
+    assert!(rectangles("4x4", "sign-heavy") < 1.5);
+    assert!((rectangles("12x12", "sign-heavy") - 2.0).abs() < 0.1);
+    check_told(
+        &page,
+        "Most master puzzles of 6x6 ask \"what if?\" just once, and most of 12x12 with mostly \
+         signs do it three times.",
+    );
+    let what_ifs = Table::find(two, &["Mean", "Most", "None"]);
+    let asking =
+        |times, size, style| -> f64 { percentage(what_ifs.cell(times, &[size, style, "master"])) };
+    assert!(asking("1", "6x6", "mixed") > 50.0);
+    assert!(asking("1", "6x6", "sign-heavy") > 50.0);
+    assert!(asking("3", "12x12", "sign-heavy") > 50.0);
+
+    // Both games promise the same of a master puzzle.
+    let promise = "There is a way through every master puzzle on which you ask no more than three \
+                   times, and never need more than four steps of reasoning for it.";
+    for (tables, part) in [
+        (two, "The difficulties with two hands"),
+        (three, "The difficulties with three hands"),
+    ] {
+        let mut parts = page.split("\n### ").skip(1);
+        let text = parts.find_map(|text| text.strip_prefix(part));
+        check_told(text.expect("the heading is there"), promise);
+        let what_ifs = Table::find(tables, &["Mean", "Most", "None"]);
+        for (column, limit) in [("Most", 3), ("Longest", 4)] {
+            let counts = what_ifs.counts(column, &["master"]);
+            assert!(counts.len() > 3, "{part}");
+            assert!(
+                counts.iter().all(|count| *count <= limit),
+                "{column}: {counts:?}"
+            );
+        }
+    }
+
+    // The game with three hands has a table on the hints after entries. No
+    // hint on an expert puzzle is harder than the puzzle there, few games on
+    // a master puzzle have one, and one board has no hint.
+    check_told(
+        &page,
+        "In a master puzzle a hint can then ask for longer reasoning than the puzzle itself does. \
+         That is rare.",
+    );
+    let hints = Table::find(three, &["Entries", "Above", "Stuck"]);
+    let above = hints.counts("Above", &["expert"]);
+    assert!(above.iter().all(|games| *games == 0), "{above:?}");
+    let above = hints.counts("Above", &["master"]);
+    assert!(above.iter().any(|games| *games > 0));
+    let games = hints.counts("Games", &["master"]);
+    let mut lines = above.iter().zip(&games);
+    assert!(lines.all(|(above, games)| 100 * above < *games));
+    check_told(
+        &document("techniques.md"),
+        "And in the puzzles that the game makes, one single board is known, in a master puzzle of \
+         9x9, on which the solver finds no step at all.",
+    );
+    assert_eq!(hints.counts("Stuck", &[]).iter().sum::<u32>(), 1);
+    assert_eq!(
+        hints
+            .counts("Stuck", &["9x9", "master"])
+            .iter()
+            .sum::<u32>(),
+        1
+    );
 }
 
 /// The numbers in a text that were measured, as far as they can be told
@@ -923,16 +1532,24 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     let [two, three] = record.generated.each_ref().map(String::as_str);
 
     // The shares of the examples with their standard errors.
-    let others = ["10 %", "0.4", "0.5", "35 %", "1.5"];
-    assert!(check_numbers(&record.written[0], &[two], &others) > 140);
+    let others = ["10 %", "0.4", "0.5", "0.7", "35 %", "1.5"];
+    assert!(check_numbers(&record.written[0], &[two], &others) > 220);
     // The text on three hands compares some of its numbers with those of the
     // other game.
-    let of_two_hands = ["11.4 %", "14.7 %", "3.17", "5.54", "9.32"];
+    let of_two_hands = ["12.7 %", "17.0 %", "2.38", "4.02", "8.17"];
     check_numbers(&of_two_hands.join("\n"), &[two], &[]);
-    let mut others = vec!["50 %", "0.7", "0.9", "1.6", "2.2"];
+    let mut others = vec!["50 %", "0.3", "0.7", "0.9", "1.6", "2.2"];
     others.extend(of_two_hands);
-    assert!(check_numbers(&record.written[1], &[three], &others) > 150);
+    assert!(check_numbers(&record.written[1], &[three], &others) > 220);
     check_numbers(&record.shared, &[two, three], &[]);
+}
+
+/// The READMEs of the solver and of the generator quote tables of the record,
+/// and each number is looked up there as one of its text is.
+#[test]
+fn the_numbers_in_the_readmes_are_in_the_tables_of_the_record() {
+    let record = record();
+    let [two, three] = record.generated.each_ref().map(String::as_str);
 
     // The README of the generator quotes the tables on comfort, where the
     // others are differences of two means, and those on the yield.
@@ -949,8 +1566,262 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     let two_hands = between(&readme, "\n## Logic solver\n", "\n### What-if\n");
     assert!(check_numbers(two_hands, &[two], &[]) > 15);
     let three_hands = between(&readme, "\n### Three hands\n", "\n#### ");
-    let others = ["104712", "1308", "494718"];
+    let others = ["104712", "494718"];
     assert!(check_numbers(three_hands, &[three], &others) > 20);
+}
+
+/// The README of the generator says of both games that the share alone decides
+/// what is listed, and which times of the three-hand game show it.
+#[test]
+fn the_times_decide_no_list_of_the_readme() {
+    let record = record();
+    let [two, three] = record
+        .generated
+        .each_ref()
+        .map(|tables| Table::find(tables, &["Per puzzle", "The rule", "Listed"]));
+
+    // What is listed takes less time than the rule looks at twice, and what is
+    // not listed is too rare, whatever its time. A difficulty that no attempt
+    // reaches has none.
+    let time = |cell: &str| cell.parse().unwrap_or(f64::INFINITY);
+    for table in [&two, &three] {
+        for (index, listed) in table.column("Listed", &[]).into_iter().enumerate() {
+            let cell = |name| table.column(name, &[])[index];
+            let (time, share) = (time(cell("Per puzzle")), percentage(cell("Reached")));
+            let line = &table.lines[index];
+            match listed {
+                "yes" => assert!(share >= 5.0 && time < 320.0, "{line:?}"),
+                _ => assert!(share < 5.0, "{line:?}"),
+            }
+        }
+    }
+
+    let readme = text(&root().join("crates/guchopa-generator/README.md"));
+    let of_two_hands = between(&readme, "\n### The lists of two hands\n", "\n### ");
+    check_told(
+        of_two_hands,
+        "The share alone decides all of these lists: a difficulty that takes too long for the rule \
+         is reached too rarely for it as well.",
+    );
+
+    let of_three_hands = between(&readme, "\n### The lists of three hands\n", "\n## ");
+    let slowest = three.cell("Per puzzle", &["9x9", "mixed", "expert"]);
+    let too_long = three.cell("Per puzzle", &["6x6", "mixed", "expert"]);
+    let sentence = format!(
+        "The shares alone decide what is listed. No difficulty on the lists comes near the limit \
+         on the time: the slowest, an expert puzzle of size 9 in the mixed style, takes {slowest} \
+         milliseconds on average. Only an expert puzzle of size 6 in that style would take too \
+         long, with {too_long} milliseconds, and it is too rare for the rule as well."
+    );
+    check_told(of_three_hands, &sentence);
+    let listed = three.column("Per puzzle", &["yes"]).into_iter().map(time);
+    assert_eq!(listed.fold(0.0, f64::max), time(slowest));
+    assert!(10.0 * time(slowest) < 400.0);
+    let all = three.column("Per puzzle", &[]).into_iter().map(time);
+    let is_long = |time: &f64| time.is_finite() && *time > 320.0;
+    assert_eq!(all.filter(is_long).collect::<Vec<_>>(), [time(too_long)]);
+    assert!(time(too_long) > 480.0);
+}
+
+/// The README of this crate says how many attempts the rule of the capability
+/// table asks for where a share is close to its limit, and names the one line
+/// that has fewer.
+#[test]
+fn the_readme_names_the_line_that_rests_on_few_attempts() {
+    let record = record();
+    let mut few = Vec::new();
+    for tables in &record.generated {
+        let yields = Table::find(tables, &["Reached", "5 % or more"]);
+        for (index, share) in yields.column("Reached", &[]).into_iter().enumerate() {
+            let line = yields.lines[index][..3].to_vec();
+            let attempts = attempts_of(&yields, &line);
+            if (4.0..=6.0).contains(&percentage(share)) && attempts < 3_000 {
+                few.push((line, share, attempts));
+            }
+        }
+    }
+    let [(line, share, 1_000)] = &few[..] else {
+        panic!("not the one line: {few:?}");
+    };
+    assert_eq!(line[..], ["8x8", "classic", "master"]);
+
+    let readme = text(&root().join("crates/guchopa-analysis/README.md"));
+    let sentence = format!(
+        "from 4 to 6 %, the rule asks for 3,000 attempts or more. One line of the table rests on \
+         fewer so far: the master puzzles of 8x8 without signs are listed with {share} of 1,000 \
+         attempts."
+    );
+    check_told(&readme, &sentence);
+}
+
+/// The READMEs of the generator, of the module and of the tool have a table of
+/// what is offered, in which a line can be about several sizes and a cell can
+/// say *easy to master* for every difficulty.
+#[test]
+fn the_readmes_list_what_the_generator_offers() {
+    let named = |cell: &str| -> Vec<Difficulty> {
+        if cell == "easy to master" {
+            return Difficulty::ALL.to_vec();
+        }
+        let of_name = |name| Difficulty::ALL.into_iter().find(|tier| tier.name() == name);
+        let tiers = cell.split(", ").map(of_name);
+        tiers
+            .map(|tier| tier.unwrap_or_else(|| panic!("no list of difficulties: {cell}")))
+            .collect()
+    };
+    let offered: Vec<_> = capabilities()
+        .iter()
+        .map(|entry| {
+            let difficulties = entry.difficulties.to_vec();
+            (entry.rules, entry.size, entry.style, difficulties)
+        })
+        .collect();
+
+    for (name, column, games) in [
+        ("guchopa-generator", "Game", ["two hands", "three hands"]),
+        ("guchopa-wasm", "Hands", ["2", "3"]),
+        ("guchopa-cli", "Hands", ["2", "3"]),
+    ] {
+        let readme = text(&root().join("crates").join(name).join("README.md"));
+        let head = format!(
+            "\n| {column} | Size | `mixed` | `sign-heavy` | `classic` |\n|---|---|---|---|---|\n"
+        );
+        let mut listed = Vec::new();
+        for line in between(&readme, &head, "\n\n").lines() {
+            let cells: Vec<&str> = line.trim_matches(['|', ' ']).split(" | ").collect();
+            let [game, sizes, by_style @ ..] = &cells[..] else {
+                panic!("{name}: {line}");
+            };
+            let game = games.iter().position(|known| known == game);
+            let rules = [TWO, THREE][game.unwrap_or_else(|| panic!("{name}: {line}"))];
+            assert_eq!(by_style.len(), Style::ALL.len(), "{name}: {line}");
+            for size in sizes.split(", ") {
+                let size: u8 = size.parse().expect("a size is a number");
+                for (style, cell) in Style::ALL.into_iter().zip(by_style) {
+                    listed.push((rules, size, style, named(cell)));
+                }
+            }
+        }
+        assert_eq!(listed, offered, "{name}");
+    }
+}
+
+/// The numbers up to fifteen as the documents write them out.
+const WORDS: [&str; 16] = [
+    "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+    "twelve", "thirteen", "fourteen", "fifteen",
+];
+
+/// How many techniques a game has, and how many of them look at one line or
+/// are followed by a what-if, is told in words in many places, which a new
+/// technique makes untrue.
+#[test]
+fn the_numbers_of_techniques_are_those_of_the_ladders() {
+    let (two, three) = (&Technique::LADDER[..], &Technique::THREE_HAND_LADDER[..]);
+    let before = |ladder: &[Technique], next: Technique| {
+        let number = ladder.iter().position(|&technique| technique == next);
+        WORDS[number.expect("a technique of the game")]
+    };
+    let followed = |ladder: &[Technique]| {
+        let followed = ladder.iter().filter(|technique| technique.is_followed());
+        WORDS[followed.count()]
+    };
+    let [all_two, all_three] = [two, three].map(|ladder| WORDS[ladder.len()]);
+    let of_a_line = before(two, Technique::Rectangle);
+    let up_to_hard = before(three, Technique::LongLineFit);
+    let of_the_board = before(three, Technique::WhatIfShort);
+    let [followed_two, followed_three] = [two, three].map(followed);
+
+    let told = [
+        (
+            "README.md",
+            format!("{all_two} with two hands and {all_three} with three, each with a board"),
+        ),
+        (
+            "crates/guchopa-wasm/README.md",
+            format!(
+                "That of the two-hand game, with {all_two} techniques, stands at the top. That of \
+                 the three-hand game, with {all_three}, stands in the entry of the game,"
+            ),
+        ),
+        (
+            "crates/guchopa-solver/README.md",
+            format!("has an instance of one of the {of_the_board} techniques."),
+        ),
+        (
+            "crates/guchopa-solver/README.md",
+            format!("one of the first {up_to_hard} techniques, those up to the hard tier,"),
+        ),
+        (
+            "docs/techniques.md",
+            format!("(#two-hands-how-to-read-this-part), with {all_two} techniques;"),
+        ),
+        (
+            "docs/techniques.md",
+            format!("(#three-hands-how-to-read-this-part), with {all_three}."),
+        ),
+        (
+            "docs/logic-solver-analysis.md",
+            format!("| {all_two} techniques, see [The ladder](#the-ladder) |"),
+        ),
+        (
+            "docs/logic-solver-analysis.md",
+            format!("| {all_three} techniques, see [The ladder](#the-ladder-1) |"),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "`IN_LINE`, the {of_a_line} techniques that look at one line, in the order of the \
+                 ladder, and `IN_CHAIN`, the first {followed_two} of them,"
+            ),
+        ),
+        (
+            "CLAUDE.md",
+            format!("that the {of_a_line} techniques together find every cell"),
+        ),
+        (
+            "CLAUDE.md",
+            format!("A change to one of the first {followed_three} techniques,"),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "The solver applies all {all_two} techniques of the two-hand game and all \
+                 {all_three} of the three-hand game."
+            ),
+        ),
+        (
+            "CLAUDE.md",
+            format!(
+                "It explains the {all_two} techniques of the two-hand game and then the \
+                 {all_three} of the three-hand game,"
+            ),
+        ),
+    ];
+    for (name, sentence) in told {
+        check_told(&text(&root().join(name)), &sentence);
+    }
+
+    // The sections on the harder techniques say how many come before them,
+    // one of them twice.
+    let page = document("techniques.md");
+    let mut counts = 0;
+    for section in page.split("\n### ").skip(1) {
+        let words = section.split_whitespace().collect::<Vec<&str>>().join(" ");
+        let mut told: Vec<&str> = words.split(" techniques above").collect();
+        told.pop();
+        if told.is_empty() {
+            continue;
+        }
+        let (number, _) = section.split_once(". ").expect("a number is there");
+        let number: usize = number.parse().expect("the heading starts with it");
+        let count = format!(" {}", WORDS[number - 1]);
+        for above in told {
+            assert!(above.ends_with(&count), "{number}: not{count}");
+            counts += 1;
+        }
+    }
+    assert!(counts >= 5, "{counts} counts");
 }
 
 /// A table of the record: the names of its columns and the cells of its
@@ -1021,27 +1892,19 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     let record = record();
     let (text, tables) = (&record.written[0], &record.generated[0]);
 
-    // The cells that a chain fills: the least and the most, as in `(4–8)`.
-    let chains = Table::find(tables, &["Deductions", "4x4"]);
-    let range = |size: &str, length: &str| -> [u32; 2] {
-        let cell = chains.cell(size, &[length]);
-        let (_, range) = cell.split_once(" (").expect("the range is there");
-        let range = range.trim_end_matches(')').split_once('–');
-        let (least, most) = range.expect("a range has two ends");
-        [least, most].map(|end| end.parse().expect("a count"))
-    };
-    let ([least_4, most_4], [least_6, most_6]) = (range("6x6", "4"), range("6x6", "6"));
+    // The lengths of the chains that no limit has shaped.
+    let lengths = Table::find(tables, &["Above 4", "Longest"]);
+    let [
+        [mixed_4, mixed_5, mixed_6, mixed_7],
+        [many_4, many_5, many_6, many_7],
+    ] = ["mixed", "sign-heavy"]
+        .map(|style| ["4", "5", "6", "7"].map(|name| lengths.cell(name, &["6x6", style])));
     let sentence = format!(
-        "A chain of 4 deductions fills between {least_4} and {most_4} cells at 6x6, and one of 6 \
-         deductions between {least_6} and {most_6}."
+        "At 6x6 with mixed clues, {mixed_4} steps have chains of 4 deductions, and {mixed_5}, \
+         {mixed_6} and {mixed_7} have chains of 5, 6 and 7. With many signs it is {many_4}, and \
+         then {many_5}, {many_6} and {many_7}."
     );
     check_told(text, &sentence);
-    let (small, large) = (range("6x6", "12"), range("8x8", "12"));
-    let (least, most) = (small[0].min(large[0]), small[1].max(large[1]));
-    let sentence = format!("A chain of 12 deductions fills {least} to {most} cells");
-    check_told(text, &sentence);
-
-    let lengths = Table::find(tables, &["Above 4", "Longest"]);
     let [steps, more, longest] =
         ["Steps", "More", "Longest"].map(|name| lengths.cell(name, &["8x8", "sign-heavy"]));
     let sentence = format!(
@@ -1050,48 +1913,221 @@ fn the_small_counts_in_the_text_on_two_hands_are_in_their_cells() {
     );
     check_told(text, &sentence);
 
-    // The what-ifs in an expert puzzle of the largest board.
+    // The cells that a chain fills: the least and the most, as in `(4–8)`.
+    let chains = Table::find(tables, &["Deductions", "4x4"]);
+    let range = |size: &str| {
+        let (_, range) = chains
+            .cell(size, &["4"])
+            .split_once(" (")
+            .expect("the range is there");
+        let range = range.trim_end_matches(')').split_once('–');
+        range.expect("a range has two ends")
+    };
+    let ((least_6, most_6), (least_12, most_12)) = (range("6x6"), range("12x12"));
+    let sentence = format!(
+        "A chain of 4 deductions fills between {least_6} and {most_6} cells at 6x6 and between \
+         {least_12} and {most_12} at 12x12."
+    );
+    check_told(text, &sentence);
+
+    // The shortest chains in the puzzles that are made.
+    let made = Table::find(tables, &["Difficulty", "Steps", "1", "4"]);
+    for size in ["4x4", "6x6"] {
+        let short = ["1", "2"].map(|length| made.counts(length, &[size]));
+        assert!(short.concat().iter().all(|&count| count == 0), "{size}");
+    }
+    for size in ["8x8", "10x10", "12x12"] {
+        let short = made.counts("2", &[size, "master"]);
+        assert!(short.iter().any(|&count| count > 0), "{size}");
+        let single = made.counts("1", &[size, "mixed", "master"]);
+        assert_eq!(single, [u32::from(size == "10x10")], "{size}");
+    }
+    let sentence = "The tables have chains of two deductions from 8x8 on and at no smaller size, \
+                    and at 10x10 even a chain of one.";
+    check_told(text, sentence);
+
+    // The what-ifs of a master puzzle that nothing bounds.
+    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
+    let free = |size: &str, style: &str| {
+        let labels = [size, style, "any number of any length"];
+        ["Mean", "Most"].map(|name| limits.cell(name, &labels))
+    };
+    let [[mixed, most_mixed], [many, most_many]] =
+        ["mixed", "sign-heavy"].map(|style| free("12x12", style));
+    let sentence = format!(
+        "At 12x12 such a puzzle needs {mixed} what-ifs on average with mixed clues and {many} \
+         with many signs, and up to {most_mixed} and {most_many}."
+    );
+    check_told(text, &sentence);
+    let [mean, most] = free("6x6", "mixed");
+    let sentence =
+        format!("At 6x6 with mixed clues the average is {mean} and the most in the sample {most}.");
+    check_told(text, &sentence);
+
+    // The attempts that long what-ifs would add, next to those of today.
+    let [[short_6, both_6, today_6], [short_8, both_8, today_8]] = ["6x6", "8x8"].map(|size| {
+        ["any number", "any number of any length", "at most 3"]
+            .map(|number| limits.cell("Reached", &[size, "sign-heavy", number]))
+    });
+    let sentence = format!(
+        "At 6x6 with many signs, {short_6} of the attempts reach the difficulty in the first case \
+         and {both_6} in the second, and at 8x8 {short_8} and {both_8}. With the bounds of today \
+         it is {today_6} and {today_8},"
+    );
+    check_told(text, &sentence);
+
     let puzzles = Table::find(tables, &["Mean", "Most", "None"]);
-    let [mean, most] =
-        ["Mean", "Most"].map(|name| puzzles.cell(name, &["12x12", "mixed", "expert"]));
-    let sentence = format!("{mean} at 12x12, where one of the sample needs {most}.");
+    assert_eq!(puzzles.cell("Most", &["4x4", "sign-heavy", "master"]), "1");
+    check_told(text, "A master puzzle of 4x4 never had more than one.");
+
+    // A rating that comes up although the list of the boards lacks it.
+    let yields = Table::find(tables, &["Reached", "5 % or more"]);
+    let labels = ["12x12", "classic", "master"];
+    let expert = yields.cell("expert", &labels);
+    let sentence = format!(
+        "At 12x12 without signs, {expert} of the 3,000 attempts under the cap master are expert \
+         puzzles."
+    );
+    check_told(text, &sentence);
+    assert_eq!(attempts_of(&yields, &labels), 3_000);
+}
+
+/// The text on comfort says that a random order of play meets a board with a
+/// single place to look the more often the larger the board is, and names the
+/// one line on which that ends.
+#[test]
+fn the_shares_of_the_random_orders_grow_as_the_text_says() {
+    let record = record();
+    let (text, tables) = (&record.written[0], &record.generated[0]);
+
+    let orders = Table::find(tables, &["Orders", "Boards per order"]);
+    let mut ends = Vec::new();
+    for style in ["mixed", "sign-heavy", "classic"] {
+        for difficulty in ["easy", "medium"] {
+            let of_these = |name| orders.column(name, &[style, difficulty, "with"]);
+            let (sizes, shares) = (of_these("Size"), of_these("Orders"));
+            for larger in 1..sizes.len() {
+                if percent(shares[larger]) <= percent(shares[larger - 1]) {
+                    ends.push([sizes[larger], style, difficulty]);
+                }
+            }
+        }
+    }
+    assert_eq!(ends, [["12x12", "mixed", "easy"]]);
+    let of = |size: &str, style: &str| orders.cell("Orders", &[size, style, "easy", "with"]);
+    let [at_8, at_10, at_12] = ["8x8", "10x10", "12x12"].map(|size| of(size, "sign-heavy"));
+    let sentence = format!(
+        "with many signs it is {at_8} of them at 8x8, {at_10} at 10x10 and {at_12} at 12x12. Only \
+         with mixed clues does the share stop growing at 10x10, with {} there and {} at 12x12.",
+        of("10x10", "mixed"),
+        of("12x12", "mixed")
+    );
     check_told(text, &sentence);
 }
 
-/// The text on the limit of a short chain names the boards that give the
-/// fewest master puzzles of those for which they are offered. A share of any
-/// line is in the tables, so nothing else tells whether it is this one.
+/// The number of the attempts in a line of the table on the yield.
+fn attempts_of(yields: &Table<'_>, labels: &[&str]) -> u32 {
+    let ratings = ["easy", "medium", "hard", "expert", "master"];
+    let counts = ratings.map(|rating| yields.counts(rating, labels));
+    counts.concat().iter().sum()
+}
+
+/// The share in a cell like `5.8 %`.
+fn percent(share: &str) -> f64 {
+    let share = share.strip_suffix(" %").expect("a share");
+    share.parse().expect("a number")
+}
+
+/// The text on the rule names the lines of the capability table that come
+/// close to its limit, and the text on the limits what would push them below
+/// it. A share of any line is in the tables, so nothing else tells whether it
+/// is one of these.
 #[test]
 fn the_fewest_master_puzzles_are_where_the_text_says() {
     let record = record();
     let (text, tables) = (&record.written[0], &record.generated[0]);
+    // The two lines, as the tables label them.
+    let few = [
+        ["4x4", "sign-heavy", "master"],
+        ["8x8", "classic", "master"],
+    ];
 
     let yields = Table::find(tables, &["Reached", "5 % or more"]);
-    let [sizes, styles, shares, listed] =
-        ["Size", "Style", "Reached", "Listed"].map(|name| yields.column(name, &["master"]));
-    let percent = |line: usize| -> f64 {
-        let share = shares[line].strip_suffix(" %").expect("a share");
-        share.parse().expect("a number")
-    };
-    let offered = (0..listed.len()).filter(|&line| listed[line] == "yes");
-    let fewest = offered.min_by(|&a, &b| percent(a).total_cmp(&percent(b)));
-    let fewest = fewest.expect("master puzzles are offered");
-    let (size, style) = (sizes[fewest], styles[fewest]);
+    let close: Vec<_> = yields
+        .lines
+        .iter()
+        .filter(|line| line.contains(&"yes") && percent(line[3]) < 10.0)
+        .map(|line| [line[0], line[1], line[2]])
+        .collect();
     assert_eq!(
-        style, "classic",
-        "the text calls these boards those without signs"
+        yields.columns[..4],
+        ["Size", "Style", "Difficulty", "Reached"]
     );
-
-    let limits = Table::find(tables, &["`short_chain` 4", "`short_chain` 6"]);
-    let [now, five, six] = ["`short_chain` 4", "`short_chain` 5", "`short_chain` 6"]
-        .map(|name| limits.cell(name, &[size, style]));
-    assert_eq!(now, shares[fewest]);
+    assert_eq!(close, few);
+    let shares = few.map(|labels| yields.cell("Reached", &labels));
+    assert_eq!(shares[0], shares[1], "the text gives both the same share");
     let sentence = format!(
-        "Of the boards for which master puzzles are offered, those of {size} without signs give \
-         the fewest: {now} of the attempts are master puzzles now. A limit of 5 would leave \
-         {five}, and a limit of 6 only {six},"
+        "Two listed lines are close to the 5 %**, both with {}.",
+        shares[0]
     );
     check_told(text, &sentence);
+    assert_eq!(
+        few.map(|labels| attempts_of(&yields, &labels)),
+        [5_000, 1_000]
+    );
+    let [first, second] = few.map(|labels| yields.cell("master", &labels));
+    let sentence = format!(
+        "For the master puzzles of 4x4 with many signs that is {first} of 5,000 attempts, enough \
+         for the rule. For those of 8x8 without signs it is {second} of 1,000,"
+    );
+    check_told(text, &sentence);
+    let [[mean_4, most_4], [mean_8, most_8]] =
+        few.map(|labels| ["Attempts", "Most"].map(|name| yields.cell(name, &labels)));
+    let sentence = format!(
+        "They are also the lines with the most attempts for a puzzle, {mean_4} and {mean_8} on \
+         average, and {most_4} and {most_8} at most in the sample."
+    );
+    check_told(text, &sentence);
+    for (name, fewest) in [("Attempts", [mean_4, mean_8]), ("Most", [most_4, most_8])] {
+        let number = |cell: &str| cell.parse::<f64>().expect("a number");
+        let [first, second] = fewest.map(number);
+        let listed = yields.column(name, &["yes"]);
+        let more = |cell: &&&str| number(cell) >= first.min(second);
+        assert_eq!(listed.iter().filter(more).count(), 2, "{name}");
+    }
+
+    // A shorter limit on the chains would take both below the 5 %, and no
+    // other line; every other value keeps all of them.
+    let limits = Table::find(tables, &["Up to 3", "Up to 6"]);
+    let below = |table: &Table<'_>, name: &str, labels: &[&str]| -> Vec<usize> {
+        let shares = table.column(name, labels);
+        let below = |&line: &usize| percent(shares[line]) < 5.0;
+        (0..shares.len()).filter(below).collect()
+    };
+    let shares = few.map(|[size, style, _]| limits.cell("Up to 3", &[size, style]));
+    let sentence = format!(
+        "With a limit of 3, {} of them would give a master puzzle at 4x4 with many signs and {} \
+         at 8x8 without signs. Both are below the 5 %",
+        shares[0], shares[1]
+    );
+    check_told(text, &sentence);
+    assert_eq!(below(&limits, "Up to 3", &[]).len(), 2);
+    for name in ["Up to 4", "Up to 5", "Up to 6"] {
+        assert_eq!(below(&limits, name, &[]), [0; 0], "{name}");
+    }
+
+    // A single what-if would do the same to the second one.
+    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
+    let shares = ["at most 2", "at most 1"]
+        .map(|number| limits.cell("Reached", &["8x8", "classic", number]));
+    let sentence = format!(
+        "although closely at 8x8 without signs, with {} of 300 attempts. A limit of one would \
+         not: that line would have {}.",
+        shares[0], shares[1]
+    );
+    check_told(text, &sentence);
+    assert_eq!(below(&limits, "Reached", &["at most 1"]).len(), 1);
+    assert_eq!(below(&limits, "Reached", &["at most 2"]), [0; 0]);
 }
 
 /// The same for the text on the three-hand game, and the table that is
@@ -1101,13 +2137,14 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let record = record();
     let (text, tables) = (&record.written[1], &record.generated[1]);
 
-    // The what-ifs in an expert puzzle, without a limit and with one.
+    // The what-ifs in a master puzzle, without a bound on their number and
+    // with one.
     let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
     let [[mean_6, most_6], [mean_9, most_9]] = ["6x6", "9x9"]
         .map(|size| ["Mean", "Most"].map(|name| limits.cell(name, &[size, "mixed", "any number"])));
     let sentence = format!(
-        "would then need {mean_6} what-ifs on average and up to {most_6}, and one of 9x9 would \
-         need {mean_9} and up to {most_9}."
+        "With short what-ifs in any number it is still {mean_6} at 6x6 with mixed clues and up to \
+         {most_6}, and {mean_9} at 9x9 and up to {most_9}."
     );
     check_told(text, &sentence);
     for (size, style, clues) in [
@@ -1117,19 +2154,60 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
         ("9x9", "sign-heavy", "many signs"),
         ("9x9", "classic", "without signs"),
     ] {
+        let bounds = limits.column("What-ifs", &[size, style]);
+        let expected = [
+            "any number of any length",
+            "any number",
+            "at most 3",
+            "at most 2",
+            "at most 1",
+        ];
+        assert_eq!(bounds, expected, "{size}, {style}");
         let shares = limits.column("Reached", &[size, style]);
-        assert_eq!(shares.len(), 4, "{size}, {style}");
         let line = format!("| {size}, {clues} | {} |", shares.join(" | "));
         check_told(text, &line);
     }
 
-    // The ratings of the puzzles that are made without a difficulty.
-    let yields = Table::find(tables, &["Reached", "5 % or more"]);
-    let [easy, medium, hard, expert] = ["easy", "medium", "hard", "expert"]
-        .map(|rating| yields.cell(rating, &["6x6", "mixed", "expert"]));
-    let sentence =
-        format!("{expert} are expert puzzles, {hard} hard, {medium} medium and {easy} easy.");
+    // What the text compares with the other game.
+    let of_two_hands = Table::find(&record.generated[0], &["What-ifs", "Reached", "Mean"]);
+    let [small, middle, large] = ["6x6", "8x8", "12x12"]
+        .map(|size| of_two_hands.cell("Mean", &[size, "mixed", "any number of any length"]));
+    let sentence = format!(
+        "In the two-hand game it would be {small} at 6x6, {middle} at 8x8 and {large} at 12x12 \
+         with mixed clues."
+    );
     check_told(text, &sentence);
+    let of_two_hands = Table::find(&record.generated[0], &["A line decides"]);
+    let [mixed, many] =
+        ["mixed", "sign-heavy"].map(|style| of_two_hands.cell("Share", &["8x8", style, "master"]));
+    let sentence = format!("it is so at {mixed} and {many} of the what-ifs of 8x8.");
+    check_told(text, &sentence);
+
+    // The attempts for a puzzle of the narrow lines.
+    let yields = Table::find(tables, &["Reached", "5 % or more"]);
+    let attempts = |labels: [&str; 3]| ["Attempts", "Most"].map(|name| yields.cell(name, &labels));
+    let [mean, most] = attempts(["9x9", "mixed", "expert"]);
+    let sentence = format!("takes {mean} attempts on average and took {most} at most,");
+    check_told(text, &sentence);
+    let [mean, most] = attempts(["9x9", "classic", "master"]);
+    let sentence = format!("{mean} on average and {most} at most in the sample.");
+    check_told(text, &sentence);
+
+    // The ratings of the puzzles that are made without a difficulty.
+    let labels = ["6x6", "mixed", "master"];
+    let [easy, medium, hard, expert, master] =
+        ["easy", "medium", "hard", "expert", "master"].map(|rating| yields.cell(rating, &labels));
+    let sentence = format!(
+        "Of 5,000 such attempts at 6x6 with mixed clues, {master} are master puzzles, {expert} \
+         expert, {hard} hard, {medium} medium and {easy} easy."
+    );
+    check_told(text, &sentence);
+    assert_eq!(attempts_of(&yields, &labels), 5_000);
+    let labels = ["9x9", "classic", "master"];
+    let expert = yields.cell("expert", &labels);
+    let sentence = format!("at 9x9 without signs for {expert} of 3,000 attempts.");
+    check_told(text, &sentence);
+    assert_eq!(attempts_of(&yields, &labels), 3_000);
     let comfort = Table::find(tables, &["Not comfortable"]);
     let [medium, easy, other] = [
         ["6x6", "mixed", "medium"],
@@ -1146,24 +2224,45 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let not = comfort.column("Not comfortable", &["6x6", "mixed"]);
     assert_eq!(not, ["100.0 %"; 2]);
 
-    // The hints above the rating, on the notes and after moves of the player.
+    // The hints that are harder than the puzzle, on the notes and after
+    // moves of the player.
     let hints = Table::find(tables, &["Cells: above"]);
-    assert_eq!(hints.lines.len(), 10);
-    assert_eq!(hints.counts("Games", &["expert"]), [1000; 5]);
-    let above: u32 = hints.counts("Cells: above", &["expert"]).iter().sum();
-    let sentence = format!("And {above} of the 5,000 games on expert puzzles show a hint");
-    check_told(text, &sentence);
-    let games = Table::find(tables, &["Entries", "Stuck"]);
-    assert_eq!(games.counts("Games", &[]), [10_000; 15]);
-    assert_eq!(games.counts("Stuck", &[]), [0; 15]);
-    assert_eq!(games.counts("Above", &["classic"]), [0; 3]);
-    let above = games.counts("Above", &[]);
-    let most = above.iter().max().expect("the table has lines");
+    assert_eq!(hints.lines.len(), 12);
+    assert_eq!(hints.column("Notes: as rated", &[]), ["100.0 %"; 12]);
+    assert_eq!(hints.counts("Notes: above", &[]), [0; 12]);
+    check_told(text, "in all twelve lines of the table");
+    assert_eq!(hints.counts("Games", &["master"]), [1000; 5]);
+    let above = |rating: &str| -> u32 { hints.counts("Cells: above", &[rating]).iter().sum() };
+    assert_eq!([above("hard"), above("expert")], [0; 2]);
     let sentence = format!(
-        "No line has more than {most} of them in 10,000, and those without signs have none. No \
-         game came to a board without a hint."
+        "And {} of the 5,000 games on master puzzles show a `what-if-long`,",
+        above("master")
     );
     check_told(text, &sentence);
+    let games = Table::find(tables, &["Entries", "Stuck"]);
+    assert_eq!(games.counts("Games", &[]), [10_000; 21]);
+    assert_eq!(games.counts("Above", &["expert"]), [0; 6]);
+    check_told(
+        text,
+        "On the expert puzzles no hint was of a higher tier than the rating.",
+    );
+    let above = games.counts("Above", &["master"]);
+    let most = above.iter().max().expect("the table has lines");
+    let sentence = format!("No line has more than {most} such games in 10,000.");
+    check_told(text, &sentence);
+
+    // The one board without a hint.
+    let labels = ["9x9", "sign-heavy", "master", "5 %"];
+    assert_eq!(games.counts("Stuck", &labels), [1]);
+    assert_eq!(games.counts("Stuck", &[]).iter().sum::<u32>(), 1);
+    let sentence = "One game of 10,000, on a master puzzle of 9x9 with many signs and with entries \
+                    on 5 % of the turns, came to a board on which the solver finds nothing";
+    check_told(text, sentence);
+    check_told(
+        &record.written[0],
+        "**With two hands, no board without a hint is known on a puzzle with a rating.** With \
+         three hands [one is known on a puzzle of the generator]",
+    );
 
     // The rare steps of the easy tier.
     let rungs = Table::find(tables, &["Not easy"]);
@@ -1181,7 +2280,24 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
 #[test]
 fn the_record_of_the_calibration_is_that_of_this_engine() {
     let version = format!("with version {GENERATOR_VERSION} of the generator");
-    for (generated, (_, report)) in record().generated.iter().zip(GAMES) {
+    let record = record();
+    // The text names the version twice by hand, once with the one before it.
+    // Only the numbers are held, with the words next to them: the section on
+    // the seeds is written anew for every version and keeps these words.
+    let before = GENERATOR_VERSION - 1;
+    for sentence in [
+        format!("| that of version {GENERATOR_VERSION} of the generator | `GENERATOR_VERSION` in"),
+        format!("It is {GENERATOR_VERSION} since "),
+        format!(" in version {before}:"),
+    ] {
+        check_told(&record.written[0], &sentence);
+    }
+    check_told(
+        &record.shared,
+        "Make the tables of both games again, also when only one has changed, because both parts \
+         name the version.",
+    );
+    for (generated, (_, report)) in record.generated.iter().zip(GAMES) {
         let words = generated.split_whitespace().collect::<Vec<&str>>();
         assert!(words.join(" ").contains(&version), "{version}");
 
@@ -1197,6 +2313,70 @@ fn the_record_of_the_calibration_is_that_of_this_engine() {
         let report = String::from_utf8(output.stdout).expect("the report is text");
         let ladder = report.find("### The ladder").expect("the part is there");
         assert!(generated.contains(report[ladder..].trim_end()), "{report}");
+    }
+}
+
+/// The tables of the decisions name the files in which each one is set, and
+/// often what to look for there. Three things are checked here: that each of
+/// these files is there in some crate, whichever one the cell names; that
+/// each name in the columns *Decision* and *Set in*, as it is or in
+/// capitals, and of `A::b` only the `b`, stands in one of the files of its
+/// row; and that a name which is no technique is defined in one of them, as
+/// a constant or as a function. In which of the files that is, and whether
+/// the decision is made there, a reader of the code has to see.
+#[test]
+fn the_places_that_the_decisions_name_are_there() {
+    let entries = fs::read_dir(root().join("crates")).expect("the directory is there");
+    let crates: Vec<PathBuf> = entries
+        .map(|entry| entry.expect("the entry can be read").path().join("src"))
+        .collect();
+    let code = |cell: &str| -> Vec<String> {
+        let quoted = cell.split('`').skip(1).step_by(2);
+        quoted.map(String::from).collect()
+    };
+    for written in &record().written {
+        let head = "\n| Decision | As it is | Set in | What carries it |\n|---|---|---|---|\n";
+        let table = between(written, head, "\n\n");
+        assert!(table.lines().count() > 10);
+        let mut sources = Vec::new();
+        for line in table.lines() {
+            let cells: Vec<&str> = line.trim_matches(['|', ' ']).split(" | ").collect();
+            let [decision, _, place, _] = cells[..] else {
+                panic!("not four cells: {line}");
+            };
+            let (files, names): (Vec<String>, Vec<String>) = code(place)
+                .into_iter()
+                .partition(|name| name.ends_with(".rs"));
+            // *The same* are the files of the line above.
+            if files.is_empty() {
+                assert!(place.starts_with("the same"), "{line}");
+            } else {
+                sources.clear();
+            }
+            for file in &files {
+                let paths = crates.iter().map(|source| source.join(file));
+                let found = sources.len();
+                sources.extend(paths.filter(|path| path.is_file()).map(|path| text(&path)));
+                assert!(sources.len() > found, "no {file}: {line}");
+            }
+            // A limit is a field of the configuration in the text and a
+            // constant in the code, and `A::b` is a `b` there.
+            for name in names.iter().chain(&code(decision)) {
+                let name = name.rsplit("::").next().expect("a name has a last part");
+                let constant = name.to_uppercase();
+                let mut words = sources.iter().flat_map(|source| {
+                    source.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c)))
+                });
+                let is_there = words.any(|word| word == name || word == constant);
+                assert!(is_there, "no {name}: {line}");
+                let is_technique = Technique::ALL.iter().any(|one| one.to_string() == name);
+                let is_defined = sources.iter().any(|source| {
+                    let constant = format!("const {constant}:");
+                    source.contains(&constant) || source.contains(&format!("fn {name}("))
+                });
+                assert!(is_technique || is_defined, "not defined: {name}: {line}");
+            }
+        }
     }
 }
 

@@ -206,7 +206,7 @@ fn compare_path(puzzle: &Puzzle, seen: &mut Seen) -> usize {
     let mut what_ifs = 0;
     for step in &steps {
         compare(puzzle, &placed, &marks, &mut search, seen);
-        if step.technique.difficulty() >= Difficulty::Expert {
+        if step.technique.difficulty() == Difficulty::Master {
             what_ifs += 1;
             let defined = first_step_with_marks(puzzle, &placed, &marks, &solver.config());
             assert_eq!(defined.as_ref(), Some(step), "{placed:?}\nof\n{puzzle}");

@@ -5,6 +5,9 @@
 //! with every cell that follows from it, in a fixed order. The solver takes
 //! the first instance of the cheapest technique that has one; a caller that
 //! lets the scans run on gets all of them.
+//!
+//! The technique `rectangle`, which looks at four lines, is in a module of
+//! its own next to this one. What it asks of a single line is here.
 
 use std::ops::ControlFlow;
 
@@ -31,7 +34,10 @@ mod sign;
 #[cfg(test)]
 mod soundness;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
+
+pub(crate) use cross_pair_count::pairs as cross_pairs;
+pub(crate) use line_enumeration::Completions;
 
 /// What a scan calls with every instance that it finds. A scan stops as soon
 /// as the call returns [`ControlFlow::Break`].
@@ -85,7 +91,10 @@ pub(crate) fn scan_line(
         Technique::GroupCount => group_count::scan(view, visit),
         Technique::BalancedBlock => balanced_block::scan(view, visit),
         Technique::LineEnumeration => line_enumeration::scan(view, max_completions, visit),
-        Technique::WhatIfShort | Technique::WhatIfLong => ControlFlow::Continue(()),
+        // The techniques that look at more than one line.
+        Technique::Rectangle | Technique::WhatIfShort | Technique::WhatIfLong => {
+            ControlFlow::Continue(())
+        }
         // The techniques of the three-hand game.
         Technique::LastHand
         | Technique::LastPlace
@@ -95,7 +104,8 @@ pub(crate) fn scan_line(
         | Technique::ChainedLastPlace
         | Technique::LineCount
         | Technique::HandFit
-        | Technique::LineFit => ControlFlow::Continue(()),
+        | Technique::LineFit
+        | Technique::LongLineFit => ControlFlow::Continue(()),
     }
 }
 
@@ -239,16 +249,7 @@ impl Instance {
     /// Iterates over the cells that the instance fills, with their hands,
     /// in the order of their positions in the line.
     pub(crate) fn placements(&self) -> impl Iterator<Item = (Cell, Hand)> + use<> {
-        let line = self.view.line();
-        let [rock, paper] = self.place;
-        bits(rock | paper).map(move |pos| {
-            let hand = if rock >> pos & 1 != 0 {
-                Hand::Rock
-            } else {
-                Hand::Paper
-            };
-            (line.cell(pos), hand)
-        })
+        placements(self.view.line(), self.place)
     }
 
     /// Why the cells of the instance hold their hands, in the terms of the
@@ -355,6 +356,22 @@ fn placing(hand: Hand, positions: u16) -> [u16; 2] {
     }
 }
 
+/// Iterates over the cells of `line` that a set of positions with rock and
+/// one with paper fill, with their hands, in the order of their positions.
+pub(crate) fn placements(
+    line: Line,
+    [rock, paper]: [u16; 2],
+) -> impl Iterator<Item = (Cell, Hand)> + use<> {
+    bits(rock | paper).map(move |pos| {
+        let hand = if rock >> pos & 1 != 0 {
+            Hand::Rock
+        } else {
+            Hand::Paper
+        };
+        (line.cell(pos), hand)
+    })
+}
+
 /// Iterates over the positions of a set in ascending order.
 pub(crate) fn bits(set: u16) -> impl Iterator<Item = u8> {
     let mut rest = set;
@@ -373,6 +390,6 @@ pub(crate) fn cells(line: Line, positions: u16) -> Vec<Cell> {
 }
 
 /// The edges of `line` at the slots of a set, in ascending order.
-fn edges(line: Line, slots: u16) -> Vec<Edge> {
+pub(crate) fn edges(line: Line, slots: u16) -> Vec<Edge> {
     bits(slots).map(|pos| line.edge(pos)).collect()
 }

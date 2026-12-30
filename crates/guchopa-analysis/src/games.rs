@@ -11,7 +11,7 @@
 
 use guchopa_core::{Board, Cell, Hand, Puzzle, Solution};
 use guchopa_generator::{Draw, GameRng};
-use guchopa_solver::logic::{Action, LogicConfig, LogicSolver, Marks, Step};
+use guchopa_solver::logic::{Action, LogicConfig, LogicSolver, Marks, Step, Technique};
 
 use crate::profile::Position;
 
@@ -39,7 +39,8 @@ pub struct Followed {
     pub hints: u64,
     /// The games whose hints are the steps of the rating one by one.
     pub on_the_path: u64,
-    /// The games with a hint of a higher tier than the rating.
+    /// The games with a hint that is harder than the puzzle: of a higher tier
+    /// than the rating, or a long what-if where the solver needs none.
     pub above: u64,
     /// The games that ended on a board without a hint.
     pub stuck: u64,
@@ -119,8 +120,13 @@ impl Way<'_> {
     /// Plays the puzzle to the end. Before every hint, `entry` may name an
     /// empty cell that the player fills instead.
     fn play(&self, start: Start, mut entry: impl FnMut(&Board) -> Option<Cell>) -> Followed {
-        let tier = |step: &Step| step.technique.difficulty();
-        let rating = self.steps.iter().map(tier).max();
+        // The two kinds of a what-if are of one tier, and only the long one is
+        // more than the generator lets a puzzle ask for.
+        let hardness = |step: &Step| {
+            let technique = step.technique;
+            (technique.difficulty(), technique == Technique::WhatIfLong)
+        };
+        let hardest = self.steps.iter().map(hardness).max();
         let mut board = Board::new(self.puzzle.givens().clone());
         let mut hints = Vec::new();
         let mut is_above = false;
@@ -135,7 +141,7 @@ impl Way<'_> {
                 break;
             };
             accept(&mut board, &step);
-            is_above |= Some(tier(&step)) > rating;
+            is_above |= Some(hardness(&step)) > hardest;
             hints.push(step);
         }
         Followed {
@@ -233,7 +239,7 @@ mod tests {
         let solver = LogicSolver::default();
         let mut boards = 0;
         for seed in 0..12 {
-            let puzzle = puzzle(seed, Difficulty::Expert);
+            let puzzle = puzzle(seed, Difficulty::Master);
             let way = Way::through(&puzzle);
             let mut rng = GameRng::new(seed);
             for percent in ENTRIES {
@@ -258,7 +264,7 @@ mod tests {
     fn a_game_with_the_hints_of_the_solver_takes_the_steps_of_the_rating() {
         let (mut notes, mut cells) = (Followed::default(), Followed::default());
         for seed in 0..12 {
-            let puzzle = puzzle(seed, Difficulty::Expert);
+            let puzzle = puzzle(seed, Difficulty::Master);
             notes.add(follow(&puzzle, Start::Notes));
             cells.add(follow(&puzzle, Start::Cells));
         }
@@ -271,7 +277,7 @@ mod tests {
 
     #[test]
     fn the_games_of_a_seed_are_the_same_every_time() {
-        let puzzle = puzzle(3, Difficulty::Expert);
+        let puzzle = puzzle(3, Difficulty::Master);
         let followed = follow_with_entries(&puzzle, 30, 4, 3);
         assert_eq!(followed, follow_with_entries(&puzzle, 30, 4, 3));
         assert_eq!((followed.games, followed.stuck), (4, 0));

@@ -166,6 +166,37 @@ fn listed(rules: Rules, chosen: impl Fn(Difficulty) -> bool) -> usize {
         .count()
 }
 
+/// Checks that the attempts under other limits are those of the table on the
+/// yield where the limits are those of today. `limits` are the tables on the
+/// limits of an attempt: one on the lists of each of the difficulties `lists`,
+/// one on the number of what-ifs and one on their length. The report has as
+/// many attempts as puzzles.
+fn check_the_limits_of_today(
+    limits: &[Vec<Vec<String>>],
+    lists: &[Difficulty],
+    yields: &[Vec<String>],
+) {
+    let listed = yields[0].iter().position(|column| column == "Listed");
+    let listed = listed.expect("the yield tells what the table lists");
+    let reached = |difficulty: Difficulty| {
+        let is_listed = |row: &[String]| row[2] == difficulty.name() && row[listed] == "yes";
+        column(yields, "Reached", is_listed)
+    };
+    let (rest, [few, short]) = limits.split_at(lists.len()) else {
+        panic!("a table for each difficulty and two on what-ifs");
+    };
+    for (table, &difficulty) in rest.iter().zip(lists) {
+        let as_they_are = column(table, "Reached", |row| row[2] == "as they are");
+        assert_eq!(as_they_are, reached(difficulty), "{difficulty}");
+    }
+    let today = format!("at most {MAX_WHAT_IF_STEPS}");
+    let few = column(few, "Reached", |row| row[2] == today);
+    assert_eq!(few, reached(Difficulty::Master));
+    let up_to = format!("Up to {}", LogicConfig::default().short_chain);
+    let short = column(short, &up_to, |_| true);
+    assert_eq!(short, reached(Difficulty::Master));
+}
+
 #[test]
 fn the_quick_report_on_three_hands_has_every_table() {
     // As many attempts as puzzles, so that the tables on other limits are
@@ -214,7 +245,6 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let lines = table.count();
     let [easy, medium, hard, expert, master] =
         Difficulty::ALL.map(|tier| listed(THREE, |difficulty| difficulty == tier));
-    assert_eq!(master, 0);
     let rungs = Technique::THREE_HAND_LADDER.len();
     let followed = Technique::THREE_HAND_LADDER.into_iter();
     let followed = followed.filter(|technique| technique.is_followed()).count();
@@ -223,21 +253,23 @@ fn the_quick_report_on_three_hands_has_every_table() {
     assert_eq!(rows(minimal), [3 * sizes]);
     assert_eq!(
         rows(limits)[1..],
-        [3 * sizes, 9 * hard, 4 * expert, expert, lines]
+        [3 * sizes, 9 * hard, 6 * expert, 5 * master, master]
     );
-    assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
+    assert_eq!(rows(yields), [15 * sizes]);
     let mut expected = vec![rungs; sizes];
     expected.extend([easy, hard, hard]);
     assert_eq!(rows(techniques), expected);
-    let may_try = lines + expert;
+    // A request without a difficulty is made under the cap master where the
+    // line has it.
+    let may_try = 2 * master;
     assert_eq!(
         rows(what_ifs),
         [may_try, may_try, may_try, short, followed, 4 * sizes]
     );
     let played = 2 * (easy + medium + hard);
     assert_eq!(rows(comfort), [played, played, 2 * lines]);
-    assert_eq!(rows(texture), [lines + easy + medium + hard + expert]);
-    assert_eq!(rows(hints), [hard + expert, 3 * expert]);
+    assert_eq!(rows(texture), [lines + listed(THREE, |_| true)]);
+    assert_eq!(rows(hints), [hard + expert + master, 3 * (expert + master)]);
     assert_eq!(rows(times)[0], 15 * sizes);
 
     // Every combination that the generator offers is marked as listed.
@@ -248,26 +280,11 @@ fn the_quick_report_on_three_hands_has_every_table() {
         assert_eq!(marked, listed(THREE, |_| true));
     }
 
-    // With the limits of today, the attempts under other limits are those of
-    // the table on the yield.
-    let reached = |difficulty: Difficulty| {
-        let is_listed = |row: &[String]| row[2] == difficulty.name() && row[10] == "yes";
-        column(&yields.tables[0], "Reached", is_listed)
-    };
-    let as_they_are = column(&limits.tables[2], "Reached", |row| row[2] == "as they are");
-    assert_eq!(as_they_are, reached(Difficulty::Hard));
-    let today = format!("at most {MAX_WHAT_IF_STEPS}");
-    let few_what_ifs = column(&limits.tables[3], "Reached", |row| row[2] == today);
-    assert_eq!(few_what_ifs, reached(Difficulty::Expert));
-    let today = format!("`short_chain` {short}");
-    let short_ones = column(&limits.tables[4], &today, every);
-    assert_eq!(short_ones, reached(Difficulty::Expert));
-
-    // The master puzzles are those of the same table, although the generator
-    // makes none.
-    let masters = column(&limits.tables[5], "Reached", every);
-    let of_the_yield = column(&yields.tables[0], "Reached", |row| row[2] == "master");
-    assert_eq!(masters, of_the_yield);
+    check_the_limits_of_today(
+        &limits.tables[2..],
+        &[Difficulty::Hard, Difficulty::Expert],
+        &yields.tables[0],
+    );
 
     // With comfort, the givens of a puzzle open three cells or more, also
     // those of a hard one.
@@ -283,12 +300,9 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let above = column(&hints.tables[0], "Notes: above", every);
     assert!(above.iter().all(|games| games == "0"), "{above:?}");
 
-    // The rule is not asked about the master puzzles, which the game holds
-    // back.
-    let verdicts = column(&times.tables[0], "The rule", every).into_iter();
-    for (verdict, difficulty) in verdicts.zip(column(&times.tables[0], "Difficulty", every)) {
-        assert_eq!(verdict == "held back", difficulty == "master");
-    }
+    // The rule is asked about every difficulty of the sizes that are offered.
+    let verdicts = column(&times.tables[0], "The rule", every);
+    assert!(verdicts.iter().all(|verdict| verdict != "held back"));
     assert!(report.contains("at most 400 ms on average"));
 
     // Nothing in the report speaks of the other game: no technique that
@@ -304,13 +318,39 @@ fn the_quick_report_on_three_hands_has_every_table() {
 }
 
 #[test]
+fn a_column_on_the_techniques_names_the_style_when_only_one_has_the_difficulty() {
+    let columns = |arguments: &str| {
+        let arguments = format!("report techniques --puzzles 1 {arguments}");
+        let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+        let told = report.contains("only one of the two has");
+        let sections = sections(&report);
+        (sections[0].tables[0][0][2..].to_vec(), told)
+    };
+    // With many signs a puzzle of 4x4 can need a what-if, and with mixed
+    // clues hardly any does.
+    let (names, told) = columns("--sizes 4");
+    let of_4x4 = [
+        "easy",
+        "medium",
+        "expert",
+        "sign-heavy master",
+        "classic easy",
+    ];
+    assert_eq!(names, of_4x4);
+    assert!(told);
+    let (names, told) = columns("--sizes 6 --hands 3");
+    assert_eq!(names, ["easy", "medium", "hard", "master", "classic easy"]);
+    assert!(!told);
+}
+
+#[test]
 fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
     let arguments = "report yield techniques what-if comfort texture hints --hands 3 --sizes 12 \
                      --styles classic --attempts 1";
     let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
     let sections = sections(&report);
     let tables: Vec<usize> = sections.iter().map(|part| part.tables.len()).collect();
-    assert_eq!(tables, [2, 0, 0, 0, 0, 0]);
+    assert_eq!(tables, [1, 0, 0, 0, 0, 0]);
     let none = "The generator offers none of the sizes and the styles.";
     assert!(report.matches(none).count() >= 5, "{report}");
 }
@@ -355,6 +395,8 @@ fn the_quick_report_has_every_table() {
     let table = capabilities().iter().filter(|entry| entry.rules == TWO);
     let lines = table.count();
     let listed = |chosen: &dyn Fn(Difficulty) -> bool| listed(TWO, chosen);
+    let [expert, master] = [Difficulty::Expert, Difficulty::Master]
+        .map(|tier| listed(&|difficulty| difficulty == tier));
     let [
         ladder,
         minimal,
@@ -370,35 +412,61 @@ fn the_quick_report_has_every_table() {
     };
     assert_eq!(rows(ladder), [Technique::LADDER.len()]);
     assert_eq!(rows(minimal), [3 * sizes]);
-    assert_eq!(rows(limits).len(), 2);
     assert_eq!(rows(limits)[0] % sizes, 0);
-    assert_eq!(rows(limits)[1], 3 * sizes);
-    assert_eq!(rows(yields), [15 * sizes, 3 * sizes]);
+    assert_eq!(
+        rows(limits)[1..],
+        [3 * sizes, 5 * expert, 5 * master, master]
+    );
+    assert_eq!(rows(yields), [15 * sizes]);
     assert_eq!(rows(techniques), vec![Technique::LADDER.len(); sizes]);
-    let hard = lines + listed(&|difficulty| difficulty >= Difficulty::Expert);
+    let may_try = lines + master;
     let followed = Technique::LADDER.into_iter();
     let followed = followed.filter(|technique| technique.is_followed()).count();
-    let long = usize::from(LogicConfig::default().long_chain);
-    assert_eq!(rows(what_ifs), [hard, hard, hard, long, followed]);
+    let short = usize::from(LogicConfig::default().short_chain);
+    assert_eq!(rows(what_ifs), [may_try, may_try, may_try, short, followed]);
     let low = 2 * listed(&|difficulty| difficulty <= Difficulty::Medium);
     // The third table is about the easy and the medium puzzles that were
     // made without a difficulty.
     assert_eq!(rows(comfort), [low, low, 2 * lines]);
     assert_eq!(rows(texture), [lines + listed(&|_| true)]);
 
-    // Under the limit as it is, the master puzzles of the second table are
-    // those of the first.
-    let short = LogicConfig::default().short_chain;
-    let name = format!("`short_chain` {short}");
-    let masters = column(&yields.tables[1], &name, |_| true);
-    let reached = column(&yields.tables[0], "Reached", |row| row[2] == "master");
-    assert_eq!(masters, reached);
-
     // Every combination that the generator offers is marked as listed.
     let marked = yields.tables[0][1..]
         .iter()
         .filter(|row| row[row.len() - 3] == "yes");
     assert_eq!(marked.count(), listed(&|_| true));
+}
+
+#[test]
+fn the_limits_of_today_give_the_yield_of_the_two_hand_game() {
+    // As many attempts as puzzles, so that the tables are about the same ones,
+    // and enough of them that the difficulties differ in what they reach.
+    let arguments = "report limits yield --sizes 4,6 --minimal 1 --attempts 20 --puzzles 20";
+    let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+    let sections = sections(&report);
+    let [limits, yields] = &sections[..] else {
+        panic!("two sections");
+    };
+    check_the_limits_of_today(
+        &limits.tables[2..],
+        &[Difficulty::Expert],
+        &yields.tables[0],
+    );
+}
+
+#[test]
+fn the_times_of_a_size_that_is_held_back_ask_for_no_listing() {
+    let arguments = "report times --hands 3 --sizes 12 --styles classic --attempts 1 --timed 1";
+    let report = printed(&arguments.split(' ').collect::<Vec<_>>());
+    let sections = sections(&report);
+    let [times] = &sections[..] else {
+        panic!("one section");
+    };
+    let verdicts = column(&times.tables[0], "The rule", |_| true);
+    assert_eq!(verdicts, ["held back"; 5]);
+    let listed = column(&times.tables[0], "Listed", |_| true);
+    assert_eq!(listed, ["no"; 5]);
+    assert!(report.contains("contradicts the capability table on no line"));
 }
 
 #[test]
@@ -533,11 +601,12 @@ fn a_puzzle_is_described_with_every_chain() {
     for (rules, seed, difficulty) in [
         (TWO, 1, Difficulty::Easy),
         (TWO, 1, Difficulty::Expert),
+        (TWO, 1, Difficulty::Master),
         (TWO, 2, Difficulty::Master),
         (THREE, 1, Difficulty::Easy),
         (THREE, 1, Difficulty::Hard),
-        (THREE, 2, Difficulty::Expert),
-        (THREE, 9, Difficulty::Expert),
+        (THREE, 2, Difficulty::Master),
+        (THREE, 9, Difficulty::Master),
     ] {
         let puzzle = puzzle(rules, 6, seed, difficulty);
         let output = run(&["puzzle"], &puzzle.to_string());
@@ -574,7 +643,7 @@ fn a_puzzle_is_described_with_every_chain() {
             .collect();
         let told: Vec<&str> = text.split("\nStep ").skip(1).collect();
         assert_eq!(told.len(), chains.len(), "{text}");
-        assert_eq!(told.is_empty(), difficulty < Difficulty::Expert);
+        assert_eq!(told.is_empty(), difficulty < Difficulty::Master);
         for (told, (count, length)) in told.iter().zip(chains) {
             assert!(
                 told.contains(&format!("fails after {count} deduction")),
@@ -601,14 +670,14 @@ fn a_puzzle_is_described_with_every_chain() {
 #[test]
 fn the_examples_of_the_readme_are_what_the_program_prints() {
     let readme = include_str!("../README.md");
-    let two = puzzle(TWO, 4, 3, Difficulty::Expert).to_string();
+    let two = puzzle(TWO, 6, 3, Difficulty::Master).to_string();
     assert!(readme.contains(&two), "{two}");
     let output = run(&["puzzle"], &two);
     let text = String::from_utf8(output.stdout).expect("the description is text");
     assert!(readme.contains(&text), "{text}");
 
     // The second example is told without its tables.
-    let three = puzzle(THREE, 6, 9, Difficulty::Expert).to_string();
+    let three = puzzle(THREE, 6, 9, Difficulty::Master).to_string();
     assert!(readme.contains(&three), "{three}");
     let output = run(&["puzzle"], &three);
     let text = String::from_utf8(output.stdout).expect("the description is text");
