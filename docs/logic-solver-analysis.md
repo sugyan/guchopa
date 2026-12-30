@@ -2901,8 +2901,8 @@ With the notes none does. The hints from the filled cells alone take no [look of
 resort](#why-a-board-can-need-a-hint-of-last-resort), so these games end there.
 
 So the column *Cells: stuck* does not count boards on which the solver has no hint. A run outside
-the repository asked for one on about four hundred thousand boards of master puzzles without a
-single note, from all five lines: the boards on which these games end, the filled cells at every
+the repository asked it for one on about four hundred thousand boards without a single note, on all
+five lines that have master puzzles: the boards on which these games end, the filled cells at every
 point of the solver's way, and right entries at random. Every one had a hint. A board that keeps
 some notes and lacks others [can be without one](#the-three-hand-game-the-limits-of-the-method).
 
@@ -3119,7 +3119,7 @@ cargo run --release -p guchopa-analysis -- report yield times --hands 3 --times 
 ```
 
 Single calls of the two-hand run in the file were disturbed as well: some of its *Longest* cells are
-far too high, and some of its averages a little.
+far too high, and some of its averages a little too high.
 
 The samples are larger than the usual ones, which are small on the boards above 8x8. All tables but
 the times come out the same on every machine. A single part can be printed on its own, on the same
