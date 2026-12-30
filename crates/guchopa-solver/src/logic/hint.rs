@@ -209,15 +209,15 @@ impl LogicSolver {
     ///
     /// # A look of last resort with three hands
     ///
-    /// The solver keeps a table of the hands that the filled cells and the
-    /// signs rule out in the empty cells of a board, each with the number of
-    /// signs that one has to look through to see it. No step says once more
-    /// what the table has, and a technique uses only what is near enough for
-    /// it. So a hand that a step has ruled out on the way from the givens can
-    /// be in the table already on a board on which the player has filled
-    /// another cell. No step says it there, and a later what-if that needs it
-    /// can be out of reach. This is how a player can come from a puzzle that
-    /// the solver solves to a board on which it has no step.
+    /// The solver keeps a table of the hands that the filled cells, the signs
+    /// and the eliminations that are in force rule out in the empty cells of a
+    /// board, each with the number of signs that one has to look through to see
+    /// it. No step says once more what the table has, and a technique uses only
+    /// what is near enough for it. So a hand that a step has ruled out on the
+    /// way from the givens can be in the table already on a board on which the
+    /// player has filled another cell. No step says it there, and a later
+    /// what-if that needs it can be out of reach. This is how a player can come
+    /// from a puzzle that the solver solves to a board on which it has no step.
     ///
     /// There, and only there, the hint is looked for once more. The solver
     /// goes through the puzzle from its givens again, as
