@@ -932,7 +932,10 @@ larger one scrolls there. Not every window has room for the whole game:
   with "Solved!". With two hands that line is in view from 396 pixels of height on for 4x4 and from 72
   more for every larger size, which makes 684 for 12x12. With three hands it is in view from 576 on
   for 6x6 and from 684 on for 9x9. The buttons end 68 pixels above it, so they are in view in windows
-  that are as much lower.
+  that are as much lower. These are the heights for cells of 2rem, for which the window has to be
+  wide enough: 456 pixels for 12x12, 384 for 10x10, 348 for 9x9, and no more than 320 for a smaller
+  board. In a narrower window the width makes the board smaller, and its line is in view in lower
+  windows too.
 
 The pictures in the rules ("How to play") take the same property: while a game of 4x4 is open in a
 window lower than 471 pixels, or one of 6x6 with three hands in one lower than 684, their cells are
