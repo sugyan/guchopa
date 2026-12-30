@@ -716,22 +716,31 @@ itself.
   is a `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
 - `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
 - `src/limits.rs`: `Limit`, a limit of the solver or of the removal with a value, and the other
-  values of the limits that the minimal puzzles are rated with. A new limit joins the tables here,
-  and its value stands in the text of the part `ladder` (`src/report/ladder.rs`).
-- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal with other limits,
-  without the comfort condition or with it under a cap that does not ask for it (`Demands`). That
-  removal is written a second time here, on the public parts of the generator, so that the generator
-  needs no switch for a measurement; the tests hold it to `reduce_within` in both games.
+  values of the limits that the minimal puzzles are rated with. A what-if has no limit, neither on
+  its length nor on the number that a puzzle needs, so the tables show what one would do (`LENGTHS`
+  and `NUMBERS`). A new limit joins the tables here and those on attempts in `src/samples.rs`, and
+  its value stands in the text of the part `ladder` (`src/report/ladder.rs`).
+- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal with other limits of the
+  solver, with a limit on the number of what-ifs, without the comfort condition or with it under a
+  cap that does not ask for it (`Demands`). That removal is written a second time here, on the
+  public parts of the generator, so that the generator needs no switch for a measurement; the tests
+  hold it to `reduce_within` under every cap in both games.
 - `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
   width of the boards, and random orders of play. Both go from board to board with `Position`,
   which carries the marks of the three-hand game along.
 - `src/rungs.rs`: which puzzles of the three-hand game would have another rating if a technique
   stood on another rung of the ladder, found out with the instances of the solver.
-- `src/games.rs`: games with hints on puzzles of the three-hand game, with hints that read the
-  notes and with hints that do not. The way to a hint is written a second time here for the
-  comparison, and a test holds the first kind to `LogicSolver::hint`.
+- `src/games.rs`: games with hints on puzzles of the three-hand game, with the hints of the solver,
+  which read the notes, and with hints that start from the filled cells alone, which nobody else
+  needs. The way to a hint is written a second time here for the comparison, and a test holds the
+  first kind to `LogicSolver::hint`. The look of last resort is not written again: where the way
+  leads to no step, a game with the hints of the solver asks `LogicSolver::hint`, and a game from
+  the filled cells alone ends (the column *Cells: stuck*). A hint counts as above the rating when
+  its tier is higher, so no hint on a master puzzle does. A game that changes nothing in a turn, or
+  comes to a step a second time, stops the program, and so does a game with hints of the solver
+  alone that ends without a hint (`src/report/hints.rs`).
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
-  table asks for it.
+  table asks for it, and the other limits with which attempts are made.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
   tables. `changed.rs` has what the generator would make with other limits, and `rungs.rs` tables
   that only the three-hand game has. The texts state what was measured and how; what follows from it
