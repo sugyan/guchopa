@@ -87,11 +87,11 @@ Of those that were expert then, most are master puzzles now from 8x8 on, and wit
 all. At 4x4 most of them are still expert.
 
 **The word master says little about one puzzle.** A tier names the hardest kind of step in a puzzle
-and not the amount of work. Up to expert the size of a step is bound. That of a what-if is not, and
-neither is the number of what-ifs, so a puzzle with a single short one and a puzzle with more than
-thirty of any length have the same rating. What the word promises is that the solver can explain
-every step. [The section on master puzzles](#what-a-master-puzzle-may-ask) has the reasons, and it
-tells how far these puzzles spread.
+and not the amount of work. Up to expert the size of a step is bounded. That of a what-if is not,
+and neither is the number of what-ifs, so a puzzle with a single short one and a puzzle with more
+than thirty of any length have the same rating. What the word promises is that the solver can
+explain every step. [The section on master puzzles](#what-a-master-puzzle-may-ask) has the reasons,
+and it tells how far these puzzles spread.
 
 What would speak for another border is a player: somebody who finds a what-if of two or three
 deductions easier than a rectangle, time and again. No player was measured. The tiers stand in one
@@ -187,10 +187,10 @@ section on [other limits](#ratings-under-other-limits). Each of its lines is a r
 clue where the puzzle would otherwise go beyond the bound, and *at most 3 short ones* is the
 generator of before. On every line the bounds cost attempts. At 6x6 with many signs 24.5 % of them
 give a master puzzle with these bounds and 50.3 % without any, at 8x8 with many signs it is 56.7 %
-and 84.7 %, and at 12x12 with mixed clues 78.3 % and 93.3 %. The lines do not tell how many of the
-puzzles of today keep a bound. At 12x12 with mixed clues 68.7 % of the attempts reach the difficulty
-when one what-if is allowed, and without a bound only 3.6 % of the master puzzles have a single one:
-the removal goes as far as it may.
+and 84.7 %, and at 12x12 with mixed clues 78.3 % and 93.3 %. The share on a line with a bound does
+not tell how many of the puzzles of today keep that bound. At 12x12 with mixed clues 68.7 % of the
+attempts reach the difficulty when one what-if is allowed, and without a bound only 3.6 % of the
+master puzzles have a single one: the removal goes as far as it may.
 
 **What would speak for a bound** is somebody who wants to know beforehand how much a master puzzle
 asks for. The attempts would be enough for one. But a bound needs a number, and no argument gives
