@@ -1767,9 +1767,10 @@ more to say here. (What is said of a row holds for a column as well.)
   cell behind a sign: the hand that this cell would then have to hold is out there, or the two would
   break a rule together. Such a look can go on from sign to sign.
 
-[What the tiers mean](#what-the-tiers-mean) and [the bounds of a master
-puzzle](#what-a-master-puzzle-may-ask) were decided for both games and stand in the first part. This
-table has what belongs to this game, and what the tables of this game say about the rest.
+[What the tiers mean](#what-the-tiers-mean), [what a master puzzle may
+ask](#what-a-master-puzzle-may-ask) and [what a hint shows](#what-a-rating-says-about-a-hint) were
+decided for both games and stand in the first part. This table has what belongs to this game, and
+what the tables of this game say about the rest.
 
 | Decision | As it is | Set in | What carries it |
 |---|---|---|---|
@@ -1778,15 +1779,15 @@ table has what belongs to this game, and what the tables of this game say about 
 | `long-line-fit` | expert, the one technique of that tier | the tier in `logic/step.rs`, the technique in `logic/three/techniques/line_fit.rs` | [the argument](#why-long-line-fit-is-the-expert-technique), [Yield](#yield-of-every-difficulty-1), [Use of the techniques](#use-of-the-techniques-1) |
 | `max_completions` of a `line-fit` and `max_fits` of a `hand-fit` | 3 each | `logic/step.rs` | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1) |
 | `max_long_completions` of a `long-line-fit` | 6 | the same | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1) |
-| `short_chain`, the longest what-if in a puzzle that is made | a length of 4 | the same | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1) |
-| `long_chain`, the border between master and unrated | a length of 12 | the same | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits-1) |
-| `MAX_WHAT_IF_STEPS`, the what-ifs in a master puzzle that is made | at most 3 on the way of the solver, each of them short | the number in `lib.rs` of the generator, the test in `reduce.rs` | [the argument](#master-puzzles-with-three-hands), [Ratings under other limits](#ratings-under-other-limits-1), [What-ifs](#what-ifs-1) |
+| `short_chain`, the border between a `what-if-short` and a `what-if-long` | a length of 4 | the same | it decides a name, [no rating and no puzzle](#the-limits-of-a-step-with-three-hands) |
+| `long_chain`, a limit on the length of a what-if | none | the default in `logic/step.rs`, the option in `logic.rs` | [the argument](#what-a-master-puzzle-may-ask) for both games, no table; [Ratings under other limits](#ratings-under-other-limits-1) shows what a limit would take away |
 | Comfort | asked of a puzzle that is requested as easy or medium, and of no harder one | `logic/three/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort-1); it does not carry the decision for [hard puzzles with many signs](#comfort-with-three-hands) |
 | The signs of a puzzle that is made | `=`, `<` and `>`, never an `x` | `Sign::exact` in `sign.rs` of the core, which `solution.rs` applies to every edge | [an argument](#why-no-puzzle-that-is-made-has-an-x), no table |
 | What is offered | the capability table, with a rule as its reason | `capability.rs` of the generator | [the rule](#the-rule-with-three-hands), [Yield](#yield-of-every-difficulty-1), [Times](#times-1) |
 | The largest boards | 9x9; those of 12x12 are held back | `capability.rs` of the generator, `rule.rs` of the analysis program | [what is not known of them](#the-three-hand-game-the-limits-of-the-method), no table |
 | A request without a difficulty | made under the last difficulty of its line in the table | `GeneratorParams::cap` in `lib.rs` of the generator | [the argument](#a-request-without-a-difficulty), [Yield](#yield-of-every-difficulty-1) |
 | What a hint takes for known | what the notes of the player show | `logic/three/hint.rs` of the solver | [Hints](#hints) |
+| The hint of last resort, for a board on which the solver has no step | the first hidden elimination on its way from the givens that has a what-if on the board | `hidden_elimination` in `logic/three/hint.rs` of the solver | [the argument](#why-a-board-can-need-a-hint-of-last-resort), [Hints](#hints) |
 
 ### The tiers with three hands
 
@@ -1829,25 +1830,15 @@ hand is wrong in one cell, and one or two are left there.
 
 ### The limits of a step with three hands
 
-**A short what-if has a length of at most 4.** That is the value of the two-hand game, but here no
-table singles it out. In the two-hand game the number of chains drops behind 4. In this game the
-numbers mostly go down step by step, and the step behind 4 does not stand out. In the minimal
-puzzles of 6x6 with mixed clues, 2359, 1744, 1093 and 692 what-ifs have the lengths 3 to 6. With
-many signs these numbers are 1833, 1954, 1637 and 1442, and at 9x9 with mixed clues 3796, 3345, 2757
-and 2117. Many what-ifs are shorter: 643 and 2446 of those at 6x6 with mixed clues have the lengths
-1 and 2. So here too a master step is not always harder to follow than a hard one.
+**A what-if has no limit here either.** `short_chain` is 4 and `long_chain` is not set, as in [the
+two-hand game](#the-three-limits). The first value decides which of its two names a what-if has. Of
+the what-ifs in the minimal puzzles, 30.5 % at 6x6 with mixed clues and 59.7 % with many signs are
+long ones. At 9x9 it is 55.4 % and 63.9 %, and 13.9 % without signs.
 
-What the tables can tell is what another value would do to the master puzzles. With mixed clues it
-is little: 46.9 % of the attempts at 6x6 reach the difficulty, 44.3 % would with a limit of 3 and
-47.9 % with a limit of 5. It is most at 6x6 with many signs: 77.4 % do, and 67.9 % or 81.6 % would.
-So there would be master puzzles with every value from 3 to 6. That a puzzle asks for no more than 4
-is a judgement about readers, and the two games share it.
-
-**A long what-if has a length of at most 12.** This limit only touches ratings, because no puzzle
-with such a step is made. It is the value of the two-hand game as well. At 6x6 it leaves 17.3 % of
-the minimal puzzles of all styles unrated. With 10 it would be 20.4 %, with 14 it would be 14.9 %,
-and without a limit 11.7 %. At 9x9 these numbers are 54.1 %, 55.5 %, 52.9 % and 49.6 %. So at 9x9 it
-is mostly not this limit that keeps a puzzle without a rating.
+A limit on the length would take ratings away. Without one, 11.7 % of the minimal puzzles of 6x6
+have no rating, all styles taken together. With a limit of 12, the one of before, it would be
+17.3 %, and with short what-ifs alone 36.5 %. At 9x9 these numbers are 49.6 %, 54.1 % and 62.7 %. So
+at 9x9 it is mostly not the length of a chain that keeps a puzzle without a rating.
 
 **A hard step lists at most 3 ways.** A `hand-fit` lists the ways to put one hand into a row, a
 `line-fit` the ways to complete the row. Two or three of them can be gone through one by one. At 6x6
@@ -1872,48 +1863,43 @@ A shorter list would make the steps of the tier easier and its puzzles rarer.
 
 **What is too long for a list is left to the what-if.** At 9x9 a row with more ways can still agree
 on something, and then a what-if stands where a single row or column tells more. In the master
-puzzles with mixed clues that is so at 7.3 % of the what-ifs, with many signs at 8.0 % and without
-signs at 5.3 %. In 3.4 %, 2.6 % and 4.6 % of these puzzles it is so at every what-if. In the
-two-hand game, where no list is longer than three, it is so at 12.7 % and 17.0 % of the what-ifs of
-8x8. At 6x6 it never happened in the tables.
+puzzles with mixed clues that is so at 3.7 % of the what-ifs, with many signs at 3.8 % and without
+signs at 4.5 %. In 0.7 % of the puzzles with mixed clues and in 3.7 % of those without signs it is
+so at every what-if, and in none of those with many signs. In the two-hand game, where no list is
+longer than three, it is so at 7.3 % and 7.0 % of the what-ifs of 8x8. At 6x6 it never happened in
+the tables.
 
 ### Master puzzles with three hands
 
-Before, this game made no master puzzles. A master step was a long what-if then, and most puzzles
-that needed one needed many what-ifs. The game held these puzzles back for what they would ask of a
-player, although enough attempts would have reached them. The expert puzzles were the ones with
-what-ifs, and at most three. With [the new meaning of the tiers](#what-the-tiers-mean) nearly all of
-these became the master puzzles, with the same bound and for the same reason. The fourth what-if is
-no harder idea than the first one, only more of the same.
+A master puzzle of this game [has no bounds](#what-a-master-puzzle-may-ask), as in the other one.
+The game came to that in three steps. At first it made no master puzzles, because most of them need
+many what-ifs. With [the new meaning of the tiers](#what-the-tiers-mean) it made those that the
+solver finishes with at most three short ones. Then these bounds went as well.
 
-A what-if of this game takes one hand away from one cell, so a spot can take several of them. That
-makes the bound more important here than with two hands. Without a bound on the number and on the
-length, a master puzzle of 6x6 needs 5.92 what-ifs on average with mixed clues and 7.18 with many
-signs, and one of 9x9 needs 14.17 and 15.17. In the two-hand game it would be 2.38 at 6x6, 4.02 at
-8x8 and 8.17 at 12x12 with mixed clues. With short what-ifs in any number it is still 4.32 at 6x6
-with mixed clues and up to 16, and 7.20 at 9x9 and up to 26. More than five are in 30.2 % and in
-58.1 % of these puzzles.
+**These puzzles ask for more what-ifs than those of two hands.** A what-if of this game takes one
+hand away from one cell, so a spot can take several of them. A master puzzle of 6x6 needs 5.94 on
+average with mixed clues and 7.67 with many signs. At 9x9 it is 16.09 and 15.96, with 41 and 37 at
+most in the sample, and about two puzzles in three need 13 or more (65.4 % and 65.9 %). Without
+signs the average is 6.21 and the most is 29. In the two-hand game the average with mixed clues is
+2.19 at 6x6, 4.15 at 8x8 and 10.29 at 12x12. With mixed clues a single what-if is enough for 15.7 %
+of the puzzles of 6x6 and for 1.9 % of those of 9x9. The longest what-if of these puzzles has a
+length of 21 at 6x6 with mixed clues and of 25 with many signs, and at 9x9 of 38, 64 and, without
+signs, 19.
 
-The bounds cost attempts, and there are enough of them:
+**What bounds would cost** is in the tables on [other limits](#ratings-under-other-limits-1), as in
+the two-hand game. The last column has the bounds of before:
 
-| Attempts that give a master puzzle | any number of any length | any number of short ones | at most 3 | at most 2 | at most 1 |
+| Attempts that give a master puzzle | any number of any length | at most 3 | at most 2 | at most 1 | at most 3 short ones |
 |---|---|---|---|---|---|
-| 6x6, mixed clues | 60.6 % | 56.0 % | 46.9 % | 40.9 % | 30.1 % |
-| 6x6, many signs | 94.0 % | 82.4 % | 77.4 % | 71.9 % | 58.0 % |
-| 9x9, mixed clues | 96.1 % | 91.3 % | 80.4 % | 73.7 % | 58.6 % |
-| 9x9, many signs | 99.6 % | 95.7 % | 92.3 % | 89.0 % | 79.8 % |
-| 9x9, without signs | 20.1 % | 19.4 % | 11.9 % | 9.6 % | 6.5 % |
+| 6x6, mixed clues | 60.6 % | 48.6 % | 42.1 % | 30.7 % | 46.9 % |
+| 6x6, many signs | 94.4 % | 85.7 % | 79.8 % | 64.6 % | 77.4 % |
+| 9x9, mixed clues | 96.9 % | 84.2 % | 75.8 % | 60.1 % | 80.4 % |
+| 9x9, many signs | 99.8 % | 99.1 % | 97.1 % | 89.7 % | 92.3 % |
+| 9x9, without signs | 20.1 % | 12.1 % | 9.7 % | 6.6 % | 11.9 % |
 
-Every column passes the 5 % of the capability table, so the rule does not decide between them. That
-it is three is a judgement. The puzzles of 6x6 with mixed clues then need one, two and three
-what-ifs about equally often: 35.4 %, 32.5 % and 32.1 % of them. At 9x9 all three are needed in
-about half of the puzzles with mixed clues (49.5 %), in 59.9 % of those with many signs and in
-33.1 % of those without signs. Whoever finds that too long would look at the columns for two and for
-one. Whoever wants to allow more of them, under a difficulty of its own, would have to say what the
-fifth what-if asks that the fourth did not.
-
-The solver knows the long what-if all the same. It rates a puzzle that comes from somewhere else,
-and it explains one when a hint needs it.
+Every column passes the 5 % of the capability table on every line, so the rule would not stand in
+the way of a bound. [The first part](#what-a-master-puzzle-may-ask) tells what would speak for one
+and where it would be set.
 
 ## The three-hand game: the measurements
 
@@ -2714,10 +2700,10 @@ four to six ways instead of two or three. A player who solves hard puzzles knows
 hint can explain it in the same words.
 
 **It carries a tier at 9x9 with signs.** Of the attempts there, 19.7 % reach it with mixed clues and
-44.8 % with many signs. An expert puzzle has 1.38 such steps on average, and a master puzzle with
-signs has one about every second time (50.5 %). So a puzzle of the tier turns on one or two long
-lists. A request for one with mixed clues takes 4.90 attempts on average and took 42 at most, which
-is the price of a narrow tier.
+44.8 % with many signs. An expert puzzle has 1.38 such steps on average, and more than half of the
+master puzzles with signs have one (58.7 %). So a puzzle of the tier turns on one or two long lists.
+A request for one with mixed clues takes 4.90 attempts on average and took 42 at most, which is the
+price of a narrow tier.
 
 **At 6x6 it is too rare.** A row of six cells seldom has four to six ways that agree on something.
 The share is 0.4 % with mixed clues and 4.2 % with many signs, so the list goes from hard to master
@@ -2801,8 +2787,8 @@ It gives the seeds of the hard puzzles other puzzles and needs a new version of 
 
 **A puzzle that is made without a difficulty is held to the condition only where its line of the
 capability table ends at easy**, which is so at 6x6 without signs. Elsewhere it is made under a
-higher cap. Of 1,000 such puzzles of 6x6 with mixed clues, 250 are rated medium and 4 easy, and not
-one of them is comfortable. At 9x9 without signs 222 are easy, and 72.1 % of these are not
+higher cap. Of 1,000 such puzzles of 6x6 with mixed clues, 202 are rated medium and 3 easy, and not
+one of them is comfortable. At 9x9 without signs 208 are easy, and 70.2 % of these are not
 comfortable.
 
 ### The rule with three hands
@@ -2810,17 +2796,18 @@ comfortable.
 The rule behind the lines of this game is the one of [the two-hand
 game](#the-rule-of-the-capability-table), with the same numbers: at least 5 % of the attempts under
 the cap reach the difficulty, and a puzzle takes at most 400 milliseconds on average in a native
-release build, which is about one second in a browser. The margin goes from 320 to 480 milliseconds,
-and within it at least 10 % of the attempts have to reach the difficulty.
+release build. The margin goes from 320 to 480 milliseconds, and within it at least 10 % of the
+attempts have to reach the difficulty.
 
 **The share alone decides every line.** In the table of times no listed difficulty needs more than
-33.91 milliseconds, less than a tenth of the time that the rule allows. The lowest share of a listed
-difficulty is 11.5 %, for the master puzzles of 9x9 without signs. They also take the most attempts,
-9.07 on average and 77 at most in the sample. Of what is left out, the expert puzzles of 6x6 with
-many signs come closest, with 4.2 %, and those of 9x9 without signs next, with 3.9 %. The standard
-error of the first is 0.3 points on 5,000 attempts, so a larger sample would hardly bring it to 5 %.
-The rule and the capability table agree on every line, and a test of the analysis program holds the
-table to the share. The boards of 12x12 are held back by decision.
+the 89.96 milliseconds of the master puzzles of 9x9 with many signs, less than a quarter of the time
+that the rule allows. The lowest share of a listed difficulty is 18.8 %, for the master puzzles of
+9x9 without signs. They also take the most attempts on average, 5.18, and took 39 at most in the
+sample. Of what is left out, the expert puzzles of 6x6 with many signs come closest, with 4.2 %, and
+those of 9x9 without signs next, with 3.9 %. The standard error of the first is 0.3 points on 5,000
+attempts, so a larger sample would hardly bring it to 5 %. The rule and the capability table agree
+on every line, and a test of the analysis program holds the table to the share. The boards of 12x12
+are held back by decision.
 
 ### Why puzzles without signs are never medium
 
@@ -2834,22 +2821,25 @@ the tests of the solver have such a puzzle that is rated master. But a difficult
 the sample reaches cannot be offered. So a text must not say that every one of these puzzles is
 easy, and the list must not offer another difficulty.
 
-At 9x9 there is enough to be hard about: 74.7 % of the attempts reach hard and 11.5 % master. With
+At 9x9 there is enough to be hard about: 74.7 % of the attempts reach hard and 18.8 % master. With
 3.9 % expert is left out, so the list has two gaps and holds easy, hard and master.
 
 ### A request without a difficulty
 
 The cap is the last difficulty that the capability table lists for the size and the clues. That is
 master on every line but that of 6x6 without signs. The puzzle is the first attempt, and its rating
-is that difficulty or an easier one. Of 5,000 such attempts at 6x6 with mixed clues, 2293 are master
-puzzles, 5 expert, 1476 hard, 1203 medium and 23 easy. So such a puzzle has now and then a rating
-that its list lacks. That is so for the few expert puzzles of 6x6, and at 9x9 without signs for 86
-of 3,000 attempts.
+is that difficulty or an easier one. Of 5,000 such attempts at 6x6 with mixed clues, 3057 are master
+puzzles, 1 expert, 986 hard, 935 medium and 21 easy. So such a puzzle has now and then a rating that
+its list lacks. That is so for the few expert puzzles of 6x6, and at 9x9 without signs for 75 of
+3,000 attempts.
 
 The last difficulty of a line is therefore part of what a seed means. When a line gets another one,
-the seeds of its requests without a difficulty can give other puzzles. When the lines got their
-master puzzles, many stayed the same all the same, and at 6x6 nearly all did. The cap expert of
-before already allowed three short what-ifs, so mostly the rating changed and not the puzzle.
+or when the removal under it allows something else, the seeds of its requests without a difficulty
+can give other puzzles. Since a master puzzle has no bounds many do. In the comparison that [the
+first part](#which-puzzles-a-seed-gives) tells about, six seeds in ten kept their puzzle at 6x6 with
+mixed clues, one in eight with many signs, and every one without signs, where the cap is easy. At
+9x9 it was one in fourteen with mixed clues, hardly any with many signs, and seven in eight without
+signs.
 
 ### Why no puzzle that is made has an `x`
 
@@ -2877,10 +2867,12 @@ of its own way through the puzzle that the notes show hold from the start.
 With the notes, every game with hints alone takes the steps of the rating one by one, in all twelve
 lines of the table, and no hint is harder than the puzzle. From the filled cells alone the hints of
 most games on puzzles with signs leave that way. The hard puzzles of 6x6 with mixed clues do best,
-and there 30.2 % of the games stay on it. In the master puzzles with many signs it is 2.6 % at 6x6
-and 0.1 % at 9x9. The hard puzzles without signs have hardly a step that only rules hands out, and
-there 88.6 % of the games stay on the way. On the master puzzles without signs 41.3 % do. And 12 of
-the 5,000 games on master puzzles show a `what-if-long`, which none of these puzzles needs.
+and there 30.2 % of the games stay on it. In the master puzzles with many signs it is 0.7 % at 6x6
+and 0.4 % at 9x9. The hard puzzles without signs have hardly a step that only rules hands out, and
+there 88.6 % of the games stay on the way. On the master puzzles without signs 19.0 % do. Some games
+from the filled cells alone even come to a board on which the solver has no step: 40 of 1,000 on the
+master puzzles of 9x9 with many signs, 11 with mixed clues, and 2 on those of 6x6 with many signs.
+With the notes none does.
 
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
 of them the player has. So a note is read in two places and nowhere else: where a step of the
@@ -2905,12 +2897,69 @@ under *Above*, one is there for an unread note alone. With hints alone, no note 
 hint of these games had a chain beyond `long_chain`. Such a hint was seen on puzzles without a
 rating and, very rarely, on rated master puzzles that the generator does not make.
 
+### Why a board can need a hint of last resort
+
+On a master puzzle a right entry of the player can leave the solver without a step, although it
+solves the puzzle from its givens. The cause is known. On that way the solver rules a hand out of a
+cell and leaves a mark there, and a later what-if rests on that mark. After the entry the board can
+show the same hand as ruled out by itself, through one sign or several at empty neighbours. No step
+is made of what the board shows by itself, so the mark never comes. A chain looks through one sign
+at most, so it does not see the hand as ruled out either, and the later what-if comes to nothing.
+Before, one such board was known on a puzzle of the generator, and it was left without a hint. With
+master puzzles that need many what-ifs a prototype found many more, so the gap was closed.
+
+**Where the solver has no step, a hint takes a last look.** The board has to be without a mistake
+and not full, and the configuration has to allow a what-if. Then the hint goes through the puzzle
+from its givens once more and takes the eliminations of that way in their order. It looks for one
+that is **hidden** on the board: the cell is empty, and the hand is ruled out there, but not
+directly. Directly means by a mark of the cell, by its row or column, which holds the hand as often
+as it may, by two equal filled cells next to it that would become three in a row, or by a filled
+neighbour across an `x` that holds the hand. So a hidden elimination takes a look through one sign
+or more at an empty neighbour, behind an `=` or a sign that names the winner. The first hidden one
+that has a what-if on the board is the hint. It is an ordinary `what-if-short` or `what-if-long`
+that rules this one hand out. Once the player has noted it, the next hint takes it for known.
+
+**What carries it** is an argument: it is sound, and it moves nothing else. It refutes what it
+supposes, as every what-if does. The ratings, the way of the solver, the generator and every puzzle
+are what they would be without it. A hint on a board on which the solver has a step is that step.
+
+**How often it comes** is in the second table on [hints](#hints), in the column *Last resort*. Of
+10,000 games on master puzzles of 9x9 with many signs, 23, 21 and 6 had such a hint, with entries of
+the player on 5 %, 15 % and 30 % of the turns. With mixed clues it was in 5, 1 and 1 of them, and at
+6x6 in a single one, with many signs and entries on 5 % of the turns. The other lines have none. And
+no game of the table ended without a hint.
+
+These were tried with a prototype, on boards without a hint that it had collected, and not adopted.
+No table here shows them:
+
+- **A chain that starts with everything that the board rules out.** It comes with a guarantee: on a
+  puzzle that the solver solves from the start, no board with right entries is without a step. But
+  such a step rests on "ruled out by the signs of the board", which the format of a step cannot say
+  today, and it took about twice as many extra hints to finish the same games.
+- **A what-if on any hand that the board rules out through a sign,** where a hint finds nothing. The
+  format stays, but it takes several times as many extra hints, because it does not know which
+  elimination the solver waits for. The way from the givens knows.
+- **Every chain with a look through any number of signs,** in the solver itself. It gives the
+  guarantee as well and moves nothing below master. But nearly every master puzzle would be solved
+  by other steps, and every such step would need the new format.
+- **A chain that ends where it puts a hand into a cell whose note rules it out.** That closes a
+  second and rarer loss of the same kind and would make some of these hints much shorter. It would
+  be a new kind of contradiction in the format, and alone it gave a hint on none of the boards.
+- **Every note of the player as a mark.** It gave a hint on one of the boards only, and it breaks
+  the rule that [a note is no premise](#why-a-hint-reads-the-notes).
+
+Whoever wants the guarantee would start with the first of these and with the format of a step. The
+look itself is `hidden_elimination` in `logic/three/hint.rs` of the solver. It changes no puzzle, so
+a change to it needs no new version of the generator. The table to look at is the second one on
+[hints](#hints), where *Stuck* counts the games that end without a hint.
+
 ## The three-hand game: what was tried and not adopted
 
 What was tried for the expert tier stands with [its
-technique](#why-long-line-fit-is-the-expert-technique). This is the rest. The solver has one ladder,
-and for the first three of these the program counts, in the puzzles that are made, what another
-place for a technique would move.
+technique](#why-long-line-fit-is-the-expert-technique), and what was tried for a board on which the
+solver has no step with [the hint of last resort](#why-a-board-can-need-a-hint-of-last-resort). This
+is the rest. The solver has one ladder, and for the first three of these the program counts, in the
+puzzles that are made, what another place for a technique would move.
 
 - **A `last-place` for several cells as a medium step.** A row can have exactly two or three places
   left for a hand that it still needs as often. The step then fills them all, and in the easy
@@ -2935,12 +2984,12 @@ place for a technique would move.
   But the `line-fit` would have to do the work. At 9x9 with mixed clues 76.3 % of the hard puzzles
   would have one instead of 24.5 %, and without signs every one would. A list of places for one hand
   is easier to go through than a list of whole rows, so the technique has a rung of its own.
-- **Another `short_chain`, another `long_chain`, other limits on the lists, and another number of
-  what-ifs in a master puzzle.** See [the limits of a step](#the-limits-of-a-step-with-three-hands)
-  and [the master puzzles](#master-puzzles-with-three-hands).
-- **Long what-ifs in the puzzles that are made.** See [the two-hand
-  game](#the-two-hand-game-what-was-tried-and-not-adopted): the reasons are the same, and the
-  numbers here speak against them more clearly.
+- **Bounds on a master puzzle, and a longer limit in place of none.** See [the two-hand
+  game](#the-two-hand-game-what-was-tried-and-not-adopted): the reasons are the same. With a limit
+  of 12 on the length the share of the attempts that give a master puzzle would be nearly the same
+  here too, 94.0 % instead of 94.4 % at 6x6 with many signs and 96.1 % instead of 96.9 % at 9x9 with
+  mixed clues.
+- **Other limits on the lists.** See [the limits of a step](#the-limits-of-a-step-with-three-hands).
 - **Comfort for hard puzzles.** See [above](#comfort-with-three-hands). For those with many signs
   the tables speak in favour of it.
 - **Hints that start from the filled cells alone.** See [above](#why-a-hint-reads-the-notes).
@@ -2958,40 +3007,39 @@ day. The others are these:
   request for it is refused, although a puzzle that is made without a difficulty can turn out to be
   one. Most of what lies between a hard step and a what-if has no name in this game.
 - **Many puzzles are beyond the techniques.** A minimal puzzle has only the clues that its single
-  solution needs. At 6x6, 3.7 % of them are unrated with mixed clues and 48.2 % with many signs. At
-  9x9 it is 62.6 % and 99.3 %. Without signs it is none at 6x6 and 0.4 % at 9x9. No player meets one
-  of them, because the removal of the generator asks the solver as well and keeps the clue. But the
-  puzzles of this game are those that keep enough clues for the techniques, and not all puzzles with
-  one solution. Longer what-ifs would not change that: without a limit on the length, 49.6 % of the
-  minimal puzzles of 9x9 are still unrated.
+  solution needs. At 6x6, 2.3 % of them are unrated with mixed clues and 32.7 % with many signs. At
+  9x9 it is 50.0 % and 98.5 %. Without signs it is none at 6x6 and 0.4 % at 9x9. They need more than
+  the techniques and one what-if at a time, whatever its length. No player meets one of them,
+  because the removal of the generator asks the solver as well and keeps the clue. But the puzzles
+  of this game are those that keep enough clues for the solver, and not all puzzles with one
+  solution.
 - **A rating promises nothing about the hints after an entry of the player.** It belongs to the way
   of the solver, and a game with hints alone never leaves it. When the player fills cells too, the
   solver starts from another board. The second table on [hints](#hints) is about such games on
   expert and master puzzles. On the expert puzzles no hint was of a higher tier than the rating.
   None is known on easy, medium and hard puzzles either, from the tests of the solver and from
-  larger runs outside the repository. That is measured and not proven. While a short what-if was an
-  expert step, a longer one could come up on an expert puzzle and was above its rating. Both are
-  master steps now. On a master puzzle a right hand more can still make the shortest what-if longer,
-  and then the hint is a `what-if-long`, which a puzzle of the generator never needs itself. No line
-  has more than 17 such games in 10,000. A rated puzzle from elsewhere can need long what-ifs
-  itself, and then the chain of a hint can even be longer than `long_chain`. In a run outside the
-  repository, on minimal puzzles of 6x6 that need a what-if of nearly that length, a few right
-  entries led to such a hint on fewer than two boards of a thousand.
+  larger runs outside the repository. That is measured and not proven. On a master puzzle no hint
+  can be above the rating. But a right hand more can make the shortest what-if longer than any on
+  the way of the solver, and no table counts how often.
 - **A hint does not read every note.** It reads a note where the solver comes to its elimination
   itself, as told [above](#why-a-hint-reads-the-notes). After an entry of the player, a note of an
   earlier hint can stay unread, and now and then a hint is harder than the notes would allow: in
   about one game in twenty-three of the second table on hints, counted in a run outside the
   repository. No table here shows it, and it was not repaired.
-- **One board without a hint is known on a puzzle of the generator.** One game of 10,000, on a
-  master puzzle of 9x9 with many signs and with entries on 5 % of the turns, came to a board on
-  which the solver finds nothing: no technique applies, and no what-if of any length ends in a
-  contradiction. That was after many hints and a single right entry, with the notes that they left,
-  and every one of these notes was read.
-  The solver of before is stuck on the same board, so the new tiers did not bring it. It was not
-  repaired. The board is not on the way of the solver, where nothing is promised, and `Hint::Stuck`
-  is the answer for it. A game can then offer to show the hand of a cell. Rated puzzles that the
-  generator does not make come to such boards as well: a run outside the repository found one on a
-  master puzzle of 6x6, after a single right entry and six hints.
+- **A hint of last resort is not always there.** [A hidden
+  elimination](#why-a-board-can-need-a-hint-of-last-resort) need not have a what-if: a chain that
+  puts a hand into a cell whose note rules it out goes on and does not notice. Boards are known on
+  which no hidden elimination has one. All of them lack notes that a game of hints would have left,
+  because the player erased them or because a page does not keep them. The answer is `Hint::Stuck`
+  there, and a test of the solver holds such a board. On a puzzle with a rating, no board without a
+  hint is known that has the notes of every hint before.
+- **A hint of last resort leads no further than the solver.** On a puzzle without a rating the way
+  of the solver ends, and a player who has noted every elimination of it has none left that is
+  hidden. Hints alone end with `Hint::Stuck` there.
+- **A hint of last resort can say in many words what the board shows in a few.** Its chain can be
+  long where the signs rule the hand out within a few cells. And it supposes a hand that is no
+  candidate of its cell, which the solver itself never does. A program that reads hints must not
+  take the supposed hand for a candidate.
 - **The games with entries play in one way.** An empty cell is drawn at random on a fixed share of
   the turns and gets its right hand. A player who fills whole rows, or who writes notes of their
   own, comes to other boards.

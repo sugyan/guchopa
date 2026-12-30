@@ -1536,7 +1536,7 @@ fn the_numbers_in_the_text_of_the_record_are_in_its_tables() {
     assert!(check_numbers(&record.written[0], &[two], &others) > 220);
     // The text on three hands compares some of its numbers with those of the
     // other game.
-    let of_two_hands = ["12.7 %", "17.0 %", "2.38", "4.02", "8.17"];
+    let of_two_hands = ["7.3 %", "7.0 %", "2.19", "4.15", "10.29"];
     check_numbers(&of_two_hands.join("\n"), &[two], &[]);
     let mut others = vec!["50 %", "0.3", "0.7", "0.9", "1.6", "2.2"];
     others.extend(of_two_hands);
@@ -2137,44 +2137,73 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let record = record();
     let (text, tables) = (&record.written[1], &record.generated[1]);
 
-    // The what-ifs in a master puzzle, without a bound on their number and
-    // with one.
-    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
-    let [[mean_6, most_6], [mean_9, most_9]] = ["6x6", "9x9"]
-        .map(|size| ["Mean", "Most"].map(|name| limits.cell(name, &[size, "mixed", "any number"])));
+    // The what-ifs in a master puzzle that is made.
+    let puzzles = Table::find(tables, &["Mean", "Most", "None"]);
+    let made = |name, size, style| puzzles.cell(name, &[size, style, "master"]);
     let sentence = format!(
-        "With short what-ifs in any number it is still {mean_6} at 6x6 with mixed clues and up to \
-         {most_6}, and {mean_9} at 9x9 and up to {most_9}."
+        "A master puzzle of 6x6 needs {} on average with mixed clues and {} with many signs. At \
+         9x9 it is {} and {}, with {} and {} at most in the sample, and about two puzzles in \
+         three need 13 or more ({} and {}). Without signs the average is {} and the most is {}.",
+        made("Mean", "6x6", "mixed"),
+        made("Mean", "6x6", "sign-heavy"),
+        made("Mean", "9x9", "mixed"),
+        made("Mean", "9x9", "sign-heavy"),
+        made("Most", "9x9", "mixed"),
+        made("Most", "9x9", "sign-heavy"),
+        made("13 and more", "9x9", "mixed"),
+        made("13 and more", "9x9", "sign-heavy"),
+        made("Mean", "9x9", "classic"),
+        made("Most", "9x9", "classic"),
     );
     check_told(text, &sentence);
-    for (size, style, clues) in [
+    let sentence = format!(
+        "With mixed clues a single what-if is enough for {} of the puzzles of 6x6 and for {} of \
+         those of 9x9. The longest what-if of these puzzles has a length of {} at 6x6 with mixed \
+         clues and of {} with many signs, and at 9x9 of {}, {} and, without signs, {}.",
+        made("1", "6x6", "mixed"),
+        made("1", "9x9", "mixed"),
+        made("Longest", "6x6", "mixed"),
+        made("Longest", "6x6", "sign-heavy"),
+        made("Longest", "9x9", "mixed"),
+        made("Longest", "9x9", "sign-heavy"),
+        made("Longest", "9x9", "classic"),
+    );
+    check_told(text, &sentence);
+
+    // The attempts for one, without a bound on what it may ask and with some.
+    let limits = Table::find(tables, &["What-ifs", "Reached", "Mean"]);
+    let bounds = [
+        "any number of any length",
+        "at most 3",
+        "at most 2",
+        "at most 1",
+        "at most 3 short ones",
+    ];
+    let head = "| Attempts that give a master puzzle |";
+    check_told(text, &format!("{head} {} |", bounds.join(" | ")));
+    let lines = [
         ("6x6", "mixed", "mixed clues"),
         ("6x6", "sign-heavy", "many signs"),
         ("9x9", "mixed", "mixed clues"),
         ("9x9", "sign-heavy", "many signs"),
         ("9x9", "classic", "without signs"),
-    ] {
-        let bounds = limits.column("What-ifs", &[size, style]);
-        let expected = [
-            "any number of any length",
-            "any number",
-            "at most 3",
-            "at most 2",
-            "at most 1",
-        ];
-        assert_eq!(bounds, expected, "{size}, {style}");
-        let shares = limits.column("Reached", &[size, style]);
+    ];
+    for (size, style, clues) in lines {
+        let shares = bounds.map(|bound| limits.cell("Reached", &[size, style, bound]));
+        assert!(shares.iter().all(|share| percent(share) >= 5.0));
         let line = format!("| {size}, {clues} | {} |", shares.join(" | "));
         check_told(text, &line);
     }
+    let of_a_bound = limits.column("Reached", &["at most 3 short ones"]);
+    assert_eq!(of_a_bound.len(), lines.len());
 
     // What the text compares with the other game.
-    let of_two_hands = Table::find(&record.generated[0], &["What-ifs", "Reached", "Mean"]);
-    let [small, middle, large] = ["6x6", "8x8", "12x12"]
-        .map(|size| of_two_hands.cell("Mean", &[size, "mixed", "any number of any length"]));
+    let of_two_hands = Table::find(&record.generated[0], &["Mean", "Most", "None"]);
+    let [small, middle, large] =
+        ["6x6", "8x8", "12x12"].map(|size| of_two_hands.cell("Mean", &[size, "mixed", "master"]));
     let sentence = format!(
-        "In the two-hand game it would be {small} at 6x6, {middle} at 8x8 and {large} at 12x12 \
-         with mixed clues."
+        "In the two-hand game the average with mixed clues is {small} at 6x6, {middle} at 8x8 and \
+         {large} at 12x12."
     );
     check_told(text, &sentence);
     let of_two_hands = Table::find(&record.generated[0], &["A line decides"]);
@@ -2190,8 +2219,15 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let sentence = format!("takes {mean} attempts on average and took {most} at most,");
     check_told(text, &sentence);
     let [mean, most] = attempts(["9x9", "classic", "master"]);
-    let sentence = format!("{mean} on average and {most} at most in the sample.");
+    let sentence = format!(
+        "They also take the most attempts on average, {mean}, and took {most} at most in the \
+         sample."
+    );
     check_told(text, &sentence);
+
+    let number = |cell: &str| cell.parse::<f64>().expect("a number");
+    let averages = yields.column("Attempts", &["yes"]).into_iter().map(number);
+    assert_eq!(averages.fold(0.0, f64::max), number(mean));
 
     // The ratings of the puzzles that are made without a difficulty.
     let labels = ["6x6", "mixed", "master"];
@@ -2224,45 +2260,64 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     let not = comfort.column("Not comfortable", &["6x6", "mixed"]);
     assert_eq!(not, ["100.0 %"; 2]);
 
-    // The hints that are harder than the puzzle, on the notes and after
-    // moves of the player.
-    let hints = Table::find(tables, &["Cells: above"]);
+    // The games with hints alone, on the notes and from the filled cells.
+    let hints = Table::find(tables, &["Cells: stuck"]);
     assert_eq!(hints.lines.len(), 12);
     assert_eq!(hints.column("Notes: as rated", &[]), ["100.0 %"; 12]);
     assert_eq!(hints.counts("Notes: above", &[]), [0; 12]);
     check_told(text, "in all twelve lines of the table");
-    assert_eq!(hints.counts("Games", &["master"]), [1000; 5]);
-    let above = |rating: &str| -> u32 { hints.counts("Cells: above", &[rating]).iter().sum() };
-    assert_eq!([above("hard"), above("expert")], [0; 2]);
+    assert_eq!(hints.counts("Games", &[]), [1000; 12]);
+    let stuck = |size, style| hints.cell("Cells: stuck", &[size, style, "master"]);
+    let [many_9, mixed_9, many_6] = [
+        ("9x9", "sign-heavy"),
+        ("9x9", "mixed"),
+        ("6x6", "sign-heavy"),
+    ]
+    .map(|(size, style)| stuck(size, style));
     let sentence = format!(
-        "And {} of the 5,000 games on master puzzles show a `what-if-long`,",
-        above("master")
+        "Some games from the filled cells alone even come to a board on which the solver has no \
+         step: {many_9} of 1,000 on the master puzzles of 9x9 with many signs, {mixed_9} with \
+         mixed clues, and {many_6} on those of 6x6 with many signs."
     );
     check_told(text, &sentence);
-    let games = Table::find(tables, &["Entries", "Stuck"]);
+    let told = [many_9, mixed_9, many_6].map(|cell| cell.parse::<u32>().expect("a count"));
+    let all: u32 = hints.counts("Cells: stuck", &[]).iter().sum();
+    assert_eq!(told.iter().sum::<u32>(), all, "the other lines have none");
+
+    // The games with entries of the player: no hint above the rating, and no
+    // board without one.
+    let games = Table::find(tables, &["Entries", "Last resort"]);
     assert_eq!(games.counts("Games", &[]), [10_000; 21]);
-    assert_eq!(games.counts("Above", &["expert"]), [0; 6]);
+    assert_eq!(games.counts("Above", &[]), [0; 21]);
     check_told(
         text,
         "On the expert puzzles no hint was of a higher tier than the rating.",
     );
-    let above = games.counts("Above", &["master"]);
-    let most = above.iter().max().expect("the table has lines");
-    let sentence = format!("No line has more than {most} such games in 10,000.");
-    check_told(text, &sentence);
+    assert_eq!(games.counts("Stuck", &[]), [0; 21]);
+    check_told(text, "And no game of the table ended without a hint.");
 
-    // The one board without a hint.
-    let labels = ["9x9", "sign-heavy", "master", "5 %"];
-    assert_eq!(games.counts("Stuck", &labels), [1]);
-    assert_eq!(games.counts("Stuck", &[]).iter().sum::<u32>(), 1);
-    let sentence = "One game of 10,000, on a master puzzle of 9x9 with many signs and with entries \
-                    on 5 % of the turns, came to a board on which the solver finds nothing";
-    check_told(text, sentence);
-    check_told(
-        &record.written[0],
-        "**With two hands, no board without a hint is known on a puzzle with a rating.** With \
-         three hands [one is known on a puzzle of the generator]",
+    // The hints of last resort.
+    let entries = ["5 %", "15 %", "30 %"];
+    let last = |size, style| {
+        entries.map(|share| games.cell("Last resort", &[size, style, "master", share]))
+    };
+    let [many, mixed] = ["sign-heavy", "mixed"].map(|style| last("9x9", style));
+    let sentence = format!(
+        "Of 10,000 games on master puzzles of 9x9 with many signs, {}, {} and {} had such a hint, \
+         with entries of the player on 5 %, 15 % and 30 % of the turns. With mixed clues it was \
+         in {}, {} and {} of them, and at 6x6 in a single one, with many signs and entries on 5 % \
+         of the turns. The other lines have none.",
+        many[0], many[1], many[2], mixed[0], mixed[1], mixed[2]
     );
+    check_told(text, &sentence);
+    assert_eq!(last("6x6", "sign-heavy"), ["1", "0", "0"]);
+    let told = [many, mixed].concat();
+    let told: u32 = told
+        .iter()
+        .map(|cell| cell.parse::<u32>().expect("a count"))
+        .sum();
+    let all: u32 = games.counts("Last resort", &[]).iter().sum();
+    assert_eq!(told + 1, all, "the other lines have none");
 
     // The rare steps of the easy tier.
     let rungs = Table::find(tables, &["Not easy"]);
