@@ -1309,8 +1309,10 @@ So row 6, column 2 is scissors.
         "2 entries are wrong: row 1, column 1; row 6, column 6.\n"
     );
 
-    // Of a board only the hands are read: it may be drawn without its signs
-    // and without the line that names the game.
+    // Of a board only the hands are read: it may be drawn without its signs.
+    // Without the line that names the game it is read as a board of two hands.
+    // That serves for this one, which has no scissors. A board with scissors is
+    // refused then, and so is one of 9x9, a size that two hands do not have.
     let unrated = file("three-hands-unrated.txt", THREE_HANDS_UNRATED);
     let unrated = unrated.to_str().expect("the path is text");
     let plain = THREE_HANDS_UNRATED.replace(['=', '>', '<', 'v', '^'], " ");
