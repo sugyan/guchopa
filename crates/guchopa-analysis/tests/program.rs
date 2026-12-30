@@ -8,12 +8,10 @@ use std::process::{Command, Output, Stdio};
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::{
-    GameRng, GeneratorParams, MAX_WHAT_IF_STEPS, Style, capabilities, generate_seeded, reduce,
-    sample_solution, supported_sizes,
+    GameRng, GeneratorParams, Style, capabilities, generate_seeded, reduce, sample_solution,
+    supported_sizes,
 };
-use guchopa_solver::logic::{
-    Difficulty, LogicConfig, LogicSolver, Reason, Technique, chain_length, deductions,
-};
+use guchopa_solver::logic::{Difficulty, LogicSolver, Reason, Technique, chain_length, deductions};
 
 /// The rules of the two-hand game.
 const TWO: Rules = Rules { hands: Hands::Two };
@@ -189,12 +187,66 @@ fn check_the_limits_of_today(
         let as_they_are = column(table, "Reached", |row| row[2] == "as they are");
         assert_eq!(as_they_are, reached(difficulty), "{difficulty}");
     }
-    let today = format!("at most {MAX_WHAT_IF_STEPS}");
-    let few = column(few, "Reached", |row| row[2] == today);
-    assert_eq!(few, reached(Difficulty::Master));
-    let up_to = format!("Up to {}", LogicConfig::default().short_chain);
-    let short = column(short, &up_to, |_| true);
-    assert_eq!(short, reached(Difficulty::Master));
+    // The two tables on what-ifs have the line without a limit in common.
+    let without = |row: &[String]| row[2] == "any number of any length";
+    assert_eq!(column(few, "Reached", without), reached(Difficulty::Master));
+    assert_eq!(column(short, "Any", |_| true), reached(Difficulty::Master));
+}
+
+/// The columns of a table of what-ifs by their number, and those of one by
+/// their length.
+const NUMBERS: [&str; 6] = ["1", "2", "3", "4–6", "7–12", "13 and more"];
+const LENGTHS: [&str; 6] = ["1–4", "5–8", "9–12", "13–20", "21–40", "41 and more"];
+
+/// The number in a cell, without the sign of a share.
+fn number(cell: &str) -> f64 {
+    let number = cell.trim_end_matches(" %").parse();
+    number.unwrap_or_else(|_| panic!("no number: {cell}"))
+}
+
+/// Checks that a table on what-ifs has `columns` one after the other and that
+/// they leave none out: in every row that has numbers, their sum is what
+/// `whole` tells.
+fn check_the_sums(table: &[Vec<String>], columns: &[&str], whole: impl Fn(&[String]) -> f64) {
+    let start = table[0].iter().position(|name| name == columns[0]);
+    let start = start.unwrap_or_else(|| panic!("no column {}: {:?}", columns[0], table[0]));
+    let place = start..start + columns.len();
+    assert_eq!(table[0][place.clone()], *columns);
+    for row in table[1..].iter().filter(|row| row[start] != "–") {
+        let sum: f64 = row[place.clone()].iter().map(|cell| number(cell)).sum();
+        // A share is rounded to one decimal.
+        assert!((sum - whole(row)).abs() < 0.5, "{row:?}");
+    }
+}
+
+/// Checks the columns of the tables on what-ifs: `chains` on their length in
+/// the minimal puzzles, `limits` on their number under a limit, and the first
+/// two of the section `what_ifs`.
+fn check_the_what_ifs(chains: &[Vec<String>], limits: &[Vec<String>], what_ifs: &Section) {
+    let [lengths, numbers, ..] = &what_ifs.tables[..] else {
+        panic!("two tables on every request");
+    };
+    for table in [chains, lengths] {
+        let steps = table[0].iter().position(|name| name == "Steps");
+        let steps = steps.expect("the table counts the steps");
+        check_the_sums(table, &LENGTHS, |row| number(&row[steps]));
+    }
+    check_the_sums(limits, &NUMBERS, |_| 100.0);
+    let with_none = [&["None"], &NUMBERS[..]].concat();
+    check_the_sums(numbers, &with_none, |_| 100.0);
+
+    // The puzzles of a line keep to the limit that its name tells.
+    let most = column(limits, "Most", |_| true);
+    let mut limited = 0;
+    for (name, most) in column(limits, "What-ifs", |_| true).iter().zip(&most) {
+        let limit = name.strip_prefix("at most ");
+        let limit = limit.and_then(|limit| limit.split(' ').next());
+        if let Some(limit) = limit.filter(|_| most != "–") {
+            assert!(number(most) <= number(limit), "{name}: {most}");
+            limited += 1;
+        }
+    }
+    assert!(limited > 0);
 }
 
 #[test]
@@ -248,12 +300,11 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let rungs = Technique::THREE_HAND_LADDER.len();
     let followed = Technique::THREE_HAND_LADDER.into_iter();
     let followed = followed.filter(|technique| technique.is_followed()).count();
-    let short = usize::from(LogicConfig::default().short_chain);
     assert_eq!(rows(ladder), [rungs]);
     assert_eq!(rows(minimal), [3 * sizes]);
     assert_eq!(
         rows(limits)[1..],
-        [3 * sizes, 9 * hard, 6 * expert, 5 * master, master]
+        [3 * sizes, 9 * hard, 6 * expert, 7 * master, master]
     );
     assert_eq!(rows(yields), [15 * sizes]);
     let mut expected = vec![rungs; sizes];
@@ -264,8 +315,16 @@ fn the_quick_report_on_three_hands_has_every_table() {
     let may_try = 2 * master;
     assert_eq!(
         rows(what_ifs),
-        [may_try, may_try, may_try, short, followed, 4 * sizes]
+        [
+            may_try,
+            may_try,
+            may_try,
+            LENGTHS.len(),
+            followed,
+            4 * sizes
+        ]
     );
+    check_the_what_ifs(&limits.tables[1], &limits.tables[4], what_ifs);
     let played = 2 * (easy + medium + hard);
     assert_eq!(rows(comfort), [played, played, 2 * lines]);
     assert_eq!(rows(texture), [lines + listed(THREE, |_| true)]);
@@ -299,6 +358,17 @@ fn the_quick_report_on_three_hands_has_every_table() {
     assert!(on_the_path.iter().all(|share| share == "100.0 %"));
     let above = column(&hints.tables[0], "Notes: above", every);
     assert!(above.iter().all(|games| games == "0"), "{above:?}");
+    // On a master puzzle no hint can be above the rating.
+    let is_master = |row: &[String]| row[2] == "master";
+    for (table, name) in hints.tables.iter().zip(["Cells: above", "Above"]) {
+        let above = column(table, name, is_master);
+        assert!(!above.is_empty(), "{name}");
+        assert!(above.iter().all(|games| games == "0"), "{name}: {above:?}");
+    }
+
+    // And no game with entries of the player ends on a board without a hint.
+    let stuck = column(&hints.tables[1], "Stuck", every);
+    assert!(stuck.iter().all(|games| games == "0"), "{stuck:?}");
 
     // The rule is asked about every difficulty of the sizes that are offered.
     let verdicts = column(&times.tables[0], "The rule", every);
@@ -353,6 +423,37 @@ fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
     assert_eq!(tables, [1, 0, 0, 0, 0, 0]);
     let none = "The generator offers none of the sizes and the styles.";
     assert!(report.matches(none).count() >= 5, "{report}");
+}
+
+#[test]
+fn the_games_from_the_filled_cells_that_end_without_a_hint_are_in_the_last_column() {
+    // With hints that start from the filled cells alone, the games on two of
+    // the three master puzzles end so.
+    let arguments = "report hints --hands 3 --sizes 9 --styles sign-heavy --first-seed 333 \
+                     --puzzles 3 --played 1 --orders 1";
+    let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
+    let sections = sections(&report);
+    let games = &sections[0].tables[0];
+    let last = games[0].last().map(String::as_str);
+    assert_eq!(last, Some("Cells: stuck"));
+    let every = |_: &[String]| true;
+    let lines = column(games, "Difficulty", every);
+    assert_eq!(lines, ["hard", "expert", "master"]);
+    assert_eq!(column(games, "Cells: stuck", every), ["0", "0", "2"]);
+}
+
+#[test]
+fn the_games_with_a_hint_of_last_resort_have_a_column_of_their_own() {
+    // One of the three games on this puzzle has a hint of last resort.
+    let arguments = "report hints --hands 3 --sizes 9 --styles sign-heavy --first-seed 213 \
+                     --puzzles 1 --played 1 --orders 1";
+    let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
+    let sections = sections(&report);
+    let games = &sections[0].tables[1];
+    let on_master = |name| column(games, name, |row| row[2] == "master");
+    assert_eq!(on_master("Entries"), ["5 %", "15 %", "30 %"]);
+    assert_eq!(on_master("Last resort"), ["1", "0", "0"]);
+    assert_eq!(on_master("Stuck"), ["0", "0", "0"]);
 }
 
 #[test]
@@ -415,15 +516,18 @@ fn the_quick_report_has_every_table() {
     assert_eq!(rows(limits)[0] % sizes, 0);
     assert_eq!(
         rows(limits)[1..],
-        [3 * sizes, 5 * expert, 5 * master, master]
+        [3 * sizes, 5 * expert, 7 * master, master]
     );
     assert_eq!(rows(yields), [15 * sizes]);
     assert_eq!(rows(techniques), vec![Technique::LADDER.len(); sizes]);
     let may_try = lines + master;
     let followed = Technique::LADDER.into_iter();
     let followed = followed.filter(|technique| technique.is_followed()).count();
-    let short = usize::from(LogicConfig::default().short_chain);
-    assert_eq!(rows(what_ifs), [may_try, may_try, may_try, short, followed]);
+    assert_eq!(
+        rows(what_ifs),
+        [may_try, may_try, may_try, LENGTHS.len(), followed]
+    );
+    check_the_what_ifs(&limits.tables[1], &limits.tables[3], what_ifs);
     let low = 2 * listed(&|difficulty| difficulty <= Difficulty::Medium);
     // The third table is about the easy and the medium puzzles that were
     // made without a difficulty.

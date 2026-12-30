@@ -2976,17 +2976,28 @@ fn the_length_of_a_chain_is_the_number_of_its_deductions() {
         &puzzle,
         &placed,
         &step(long, &needed),
-        &limits(4, 12),
+        &limits(4, Some(12)),
     ));
     accept(verify_step(
         &puzzle,
         &placed,
         &step(short, &needed),
-        &limits(5, 12),
+        &limits(5, Some(12)),
     ));
     refuse(
-        verify_step(&puzzle, &placed, &step(long, &needed), &limits(4, 4)),
+        verify_step(&puzzle, &placed, &step(long, &needed), &limits(4, Some(4))),
         "the chain has 5 deductions, more than the 4",
+    );
+    // Without a limit it may have any length.
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(long, &needed),
+        &limits(4, None),
+    ));
+    refuse(
+        verify_step(&puzzle, &placed, &step(short, &needed), &limits(4, None)),
+        "its reason is one of what-if-long",
     );
 
     // Three rocks in a row behind a paper: the `=` next to the paper gives
@@ -3026,15 +3037,25 @@ fn the_length_of_a_chain_is_the_number_of_its_deductions() {
         actions: vec![put(0, 0, R)],
         reason: reason.clone(),
     };
-    accept(verify_step(&puzzle, &placed, &step(short), &limits(2, 12)));
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(short),
+        &limits(2, Some(12)),
+    ));
     refuse(
-        verify_step(&puzzle, &placed, &step(long), &limits(2, 12)),
+        verify_step(&puzzle, &placed, &step(long), &limits(2, Some(12))),
         "its reason is one of what-if-short",
     );
-    accept(verify_step(&puzzle, &placed, &step(long), &limits(1, 2)));
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &step(long),
+        &limits(1, Some(2)),
+    ));
     for technique in [short, long] {
         refuse(
-            verify_step(&puzzle, &placed, &step(technique), &limits(1, 1)),
+            verify_step(&puzzle, &placed, &step(technique), &limits(1, Some(1))),
             "the chain has 2 deductions, more than the 1",
         );
     }
@@ -3099,20 +3120,25 @@ fn a_step_names_the_technique_of_its_reason_and_keeps_the_configuration() {
         &puzzle,
         &placed,
         &what_if(short),
-        &limits(4, 12),
+        &limits(4, Some(12)),
     ));
     refuse(
-        verify_step(&puzzle, &placed, &what_if(long), &limits(4, 12)),
+        verify_step(&puzzle, &placed, &what_if(long), &limits(4, Some(12))),
         "its reason is one of what-if-short",
     );
-    accept(verify_step(&puzzle, &placed, &what_if(long), &limits(3, 4)));
+    accept(verify_step(
+        &puzzle,
+        &placed,
+        &what_if(long),
+        &limits(3, Some(4)),
+    ));
     refuse(
-        verify_step(&puzzle, &placed, &what_if(short), &limits(3, 4)),
+        verify_step(&puzzle, &placed, &what_if(short), &limits(3, Some(4))),
         "its reason is one of what-if-long",
     );
     for technique in [short, long] {
         refuse(
-            verify_step(&puzzle, &placed, &what_if(technique), &limits(2, 3)),
+            verify_step(&puzzle, &placed, &what_if(technique), &limits(2, Some(3))),
             "the chain has 4 deductions, more than the 3",
         );
     }

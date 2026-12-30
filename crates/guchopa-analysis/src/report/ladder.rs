@@ -34,14 +34,13 @@ pub fn part(rules: Rules) -> String {
 fn two_hands() -> String {
     let LogicConfig {
         short_chain,
-        long_chain,
         max_completions,
         ..
     } = LogicConfig::default();
     format!(
         "The techniques in the order in which the solver tries them. A puzzle has the highest \
          tier among the techniques of its steps as its rating. A `{}` has a chain of at most \
-         {short_chain} deductions and a `{}` one of at most {long_chain}. A `{}` lists at most \
+         {short_chain} deductions and a `{}` a longer one. A `{}` lists at most \
          {max_completions} completions of the line. A `{}` lists at most as many of every line of \
          which it lists some: of the line that it fills, and of a side that rests on such a list.",
         Technique::WhatIfShort,
@@ -55,7 +54,6 @@ fn two_hands() -> String {
 fn three_hands() -> String {
     let LogicConfig {
         short_chain,
-        long_chain,
         max_completions,
         max_long_completions,
         max_fits,
@@ -68,8 +66,8 @@ fn three_hands() -> String {
          forms look through one sign at most, and the `chained-` forms through two or more. A \
          `{}` lists at most {max_fits} ways to put a hand into the line, a `{}` at most \
          {max_completions} completions of it, and a `{}` more than these and at most \
-         {max_long_completions}. A `{}` has a length of at most {short_chain} and a `{}` one of at \
-         most {long_chain}. The length is the number of the deductions, and one more when the \
+         {max_long_completions}. A `{}` has a length of at most {short_chain} and a `{}` a greater \
+         one. The length is the number of the deductions, and one more when the \
          what-if ends in a cell without a hand or in a line without enough places for one. The \
          techniques up to `{}` fill cells. Those from `{}` to `{}` can also rule a hand out in a \
          cell and leave it empty, and a what-if never does more than that.",

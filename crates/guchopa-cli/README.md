@@ -54,8 +54,8 @@ A request outside this table fails with a message that lists what is offered for
 No difficulty below master asks a player to suppose a hand. An expert puzzle needs a line to be
 thought through with more in view than a hard one does: with two hands the four sides of a rectangle
 of empty cells, and with three hands a row or column that can still be completed in four to six
-ways. In a master puzzle a hand has to be tried and followed until it fails, at most three times and
-with a short chain each time.
+ways. In a master puzzle a hand has to be tried and followed until it fails. Nothing limits how often
+a puzzle asks for that or how many deductions it takes.
 
 Without `--difficulty`, a puzzle has whatever rating it happens to get, which can be one that its
 line of the table does not list. With three hands it is made under the last difficulty of its line,
@@ -101,19 +101,19 @@ With three hands the puzzle starts with the line `hands=3`, and `S` stands for s
 
 ```text
 $ guchopa generate --hands 3 --size 6 --seed 1
-difficulty: hard
+difficulty: master
 hands=3
 +-------------+
 | . .<. .>.<. |
 |   =     ^   |
-| . . . . . . |
+| . . . P . . |
 |             |
 | . S .<. . . |
-| v           |
+|             |
 | R . .<. . . |
 |   =         |
 | . . . . P . |
-|         ^   |
+|         ^ = |
 | P . . . . . |
 +-------------+
 ```
@@ -199,7 +199,7 @@ counted from 1. A what-if, which tries a hand and follows what it forces to a co
 also shows how many deductions its chain has:
 
 ```text
-$ cat beyond.txt
+$ cat what-if.txt
 +-------------+
 | . . . .=. . |
 |             |
@@ -213,17 +213,51 @@ $ cat beyond.txt
 | =           |
 | . . . . . . |
 +-------------+
-$ guchopa rate --steps beyond.txt
+$ guchopa rate --steps what-if.txt | head -n 13
+difficulty: master
+steps: 30
+  pair               14
+  sandwich            2
+  sign                3
+  quota-full          7
+  equal-pair-capped   2
+  what-if-long        2
+
+  1  what-if-long      r4c5=P  (chain of 6)
+  2  what-if-long      r2c3=P  (chain of 15)
+  3  equal-pair-capped r3c3=R r4c3=R
+  4  pair              r4c2=P
+```
+
+A puzzle that the techniques do not solve is `unrated`:
+
+```text
+$ cat unrated.txt
++-------------+
+| .x. . . . . |
+|         x = |
+| . . . . . . |
+| x           |
+| . . . . P . |
+|   =         |
+| . . . . . . |
+|             |
+| . . . . . . |
+|             |
+| .=. .=. . . |
++-------------+
+$ guchopa rate --steps unrated.txt
 difficulty: unrated
 steps: 1 (34 cells left empty)
   what-if-long        1
 
-  1  what-if-long      r4c5=P  (chain of 6)
+  1  what-if-long      r4c5=R  (chain of 15)
 ```
 
-This puzzle is `unrated`: it has one solution, but the techniques do not find it. The steps are
-the ones that the solver found before it stopped, and the command still succeeds. `generate`
-never prints such a puzzle. A puzzle without exactly one solution fails as it does for `solve`.
+It has one solution, but on the board after this step no technique applies, and no what-if of any
+length does. The steps are the ones that the solver found before it stopped, and the command still
+succeeds. `generate` never prints such a puzzle. A puzzle without exactly one solution fails as it
+does for `solve`.
 
 The three-hand game has techniques of its own, which the README of
 [`guchopa-solver`](../guchopa-solver) describes. A step of that game can rule a hand out in a cell
@@ -275,7 +309,7 @@ the logic solver takes first there.
 
 | Option | Values | Meaning |
 |---|---|---|
-| `--board` | a file, or `-` for standard input | The board of the player in the text format: the given hands of the puzzle together with the entries. Only its hands are read, so the signs may be left out, and the output of `guchopa solve` is a board. Without the option, the board holds the givens alone. |
+| `--board` | a file, or `-` for standard input | The board of the player in the text format: the given hands of the puzzle together with the entries. Only its hands are read, so the signs may be left out, and the output of `guchopa solve` is a board. With three hands it starts with the line `hands=3`, like the puzzle. Without the option, the board holds the givens alone. |
 | `--notes` | a file, or `-` for standard input | With three hands: the hands that the player still holds possible in the empty cells, as described [below](#notes-with-three-hands). |
 | `--format` | `text` (default), `json` | How the hint is printed. |
 
@@ -300,7 +334,7 @@ hands for one cell, neither hand is told as a fact: the last statement gives bot
 rests on.
 
 ```text
-$ guchopa hint beyond.txt
+$ guchopa hint what-if.txt
 what-if-long (master), a chain of 6 deductions
 Suppose row 4, column 5 holds rock. That forces:
   - In row 4, columns 1 and 3 are paper and column 2 is rock: row 4 needs exactly one more rock; its other empty cells will be paper. The rock cannot go into column 1: that would break the x sign between columns 2 and 3. It cannot go into column 3: columns 3 to 5 would then hold rock three times in a row. It cannot go into column 6: columns 1 to 3 would then hold paper three times in a row. That leaves column 2 for it.
@@ -380,12 +414,8 @@ So in column 1, row 1 is rock and rows 3 and 4 are paper.
 A player who only follows the hints meets no step that is harder than what `rate` prints. After
 right entries of their own the board is another one than the solver goes through. No hint of a
 higher tier than the rating is known there for a puzzle that is rated easy, medium, hard or expert.
-On a master puzzle of `generate`, whose rating rests on short what-ifs alone, a hint can then be a
-`what-if-long`, which is rare.
-
-A hint can even show a longer chain than `rate` ever counts. The solver follows a what-if for 12
-deductions at most, and a puzzle is rated by what the solver does. On a board where every what-if is
-longer, `hint` prints the shortest of them as a `what-if-long` all the same.
+Nothing is rated above master, but a hint on a master puzzle can then have a longer chain than any
+that `rate --steps` lists for it.
 
 ### Hints with three hands
 
@@ -515,8 +545,15 @@ more. Somebody who starts at the givens, makes every step and writes down what t
 the way that `guchopa rate --steps` lists. With entries of one's own in between, and on an unrated
 puzzle, it can be otherwise: a hint can then rule a hand out by a step that the solver comes to
 neither on its way from the givens nor on a later board. The note of it is not read then, and a
-later hint can be harder than the notes would allow. In the two-hand game a hand that is ruled out
-fills the cell with the other one. The option is accepted there as well, but the file is not read.
+later hint can be harder than the notes would allow.
+
+An entry of one's own can also leave the solver without a step on a board of a puzzle that it
+solves. The hint can then be one of last resort: it rules a hand out that the board and the notes
+rule out already, though only by a look through a sign at an empty neighbour. It is told as a
+what-if like any other, and its note counts like those of the solver's own steps.
+
+In the two-hand game a hand that is ruled out fills the cell with the other one. The option is
+accepted there as well, but the file is not read.
 
 ### Other hints
 
@@ -526,7 +563,7 @@ There are three other hints, each one line:
 |---|---|---|
 | mistakes | `2 entries are wrong: row 1, column 2; row 6, column 1.` | Entries of the board differ from the solution. They are listed and no step is looked for. |
 | solved | `The board is solved.` | The board is full and right. |
-| stuck | `No technique finds a step on this board.` | The techniques do not reach any further and no what-if of any length does. This can come up on an unrated puzzle. With three hands it can also come up on a rated puzzle after right entries of the player: one such board is known on a puzzle that `generate` makes, and rated puzzles from elsewhere come to such boards as well. |
+| stuck | `No technique finds a step on this board.` | No technique applies, no what-if of any length does, and there is no hint of last resort. This comes up on an unrated puzzle. With three hands it can also come up on a rated one, after right entries of the player and where the notes lack what earlier hints would have ruled out. |
 
 All of them are answers, and the command succeeds. It fails for a puzzle without exactly one
 solution, for a board that does not belong to the puzzle, which is one of another size or one that

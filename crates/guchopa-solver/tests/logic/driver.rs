@@ -254,13 +254,14 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
     // Other limits for the chains and for the completions of a line, a cap
     // on the tier among them that leaves no what-if, and limits that leave
     // nothing to a short what-if or to an enumeration and to a rectangle.
-    // Where the short chain is the longer one, every what-if is short.
+    // Where the short chain is the longer one, every what-if is short, and
+    // where there is no limit on the long one, a chain has any length.
     let limits = [
-        (Difficulty::Master, 4, 6, 3),
-        (Difficulty::Master, 0, 4, 0),
-        (Difficulty::Master, 9, 6, 8),
-        (Difficulty::Master, 1, 30, 30),
-        (Difficulty::Expert, 7, 30, 1),
+        (Difficulty::Master, 4, Some(6), 3),
+        (Difficulty::Master, 0, Some(4), 0),
+        (Difficulty::Master, 9, Some(6), 8),
+        (Difficulty::Master, 1, None, 30),
+        (Difficulty::Expert, 7, None, 1),
     ];
     let mut seen = Seen::default();
     // The what-if steps: the short chain of the solver, the technique and
@@ -292,7 +293,8 @@ fn the_limits_of_the_configuration_are_the_ones_of_the_definition() {
                     _ => continue,
                 };
                 let short = length <= usize::from(short_chain);
-                assert!(short || length <= usize::from(long_chain), "{step:?}");
+                let within = |limit: u8| length <= usize::from(limit);
+                assert!(short || long_chain.is_none_or(within), "{step:?}");
                 let technique = if short {
                     Technique::WhatIfShort
                 } else {
@@ -395,8 +397,8 @@ fn check_caps(sizes: &[(u8, u64)]) -> ([usize; 5], usize) {
 
 #[test]
 fn a_cap_cuts_the_steps_and_solvable_agrees_with_the_solution() {
-    let (rated, unrated) = check_caps(&[(4, 10), (6, 16), (8, 2)]);
-    assert_eq!(rated.iter().sum::<usize>() + unrated, 84);
+    let (rated, unrated) = check_caps(&[(4, 10), (6, 16), (8, 4)]);
+    assert_eq!(rated.iter().sum::<usize>() + unrated, 90);
     // Every answer occurs: each tier as a rating, and no rating at all.
     assert!(rated.iter().all(|&count| count > 0), "{rated:?}");
     assert!(unrated > 0);

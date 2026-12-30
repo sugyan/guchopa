@@ -671,17 +671,19 @@ fn the_length_decides_between_the_two_techniques() {
     };
     // Four deductions and the cell without a hand.
     let (board, step) = long();
-    assert_eq!(read(&board, &step, 4, 12), Ok(()));
-    assert_eq!(read(&board, &step, 4, 5), Ok(()));
+    assert_eq!(read(&board, &step, 4, Some(12)), Ok(()));
+    assert_eq!(read(&board, &step, 4, Some(5)), Ok(()));
+    assert_eq!(read(&board, &step, 4, None), Ok(()));
     refused(
-        read(&board, &step, 3, 4),
+        read(&board, &step, 3, Some(4)),
         "the what-if has the length 5, more than the 4",
     );
-    refused(read(&board, &step, 5, 12), "is one of what-if-short");
+    refused(read(&board, &step, 5, Some(12)), "is one of what-if-short");
     let mut short = step.clone();
     short.technique = Technique::WhatIfShort;
-    assert_eq!(read(&board, &short, 5, 5), Ok(()));
-    refused(read(&board, &short, 4, 12), "is one of what-if-long");
+    assert_eq!(read(&board, &short, 5, Some(5)), Ok(()));
+    refused(read(&board, &short, 4, Some(12)), "is one of what-if-long");
+    refused(read(&board, &short, 4, None), "is one of what-if-long");
 
     // Two deductions, which end in two hands for one cell.
     let (board, reason) = conflict();
@@ -690,8 +692,11 @@ fn the_length_decides_between_the_two_techniques() {
         actions: vec![eliminate(1, 0, S)],
         reason,
     };
-    assert_eq!(read(&board, &step, 2, 2), Ok(()));
+    assert_eq!(read(&board, &step, 2, Some(2)), Ok(()));
     step.technique = Technique::WhatIfLong;
-    assert_eq!(read(&board, &step, 1, 2), Ok(()));
-    refused(read(&board, &step, 1, 1), "the length 2, more than the 1");
+    assert_eq!(read(&board, &step, 1, Some(2)), Ok(()));
+    refused(
+        read(&board, &step, 1, Some(1)),
+        "the length 2, more than the 1",
+    );
 }

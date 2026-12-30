@@ -3,12 +3,13 @@
 //! the solver through a puzzle shows here first.
 
 use guchopa_core::{Puzzle, violations};
+use guchopa_solver::logic::verify::first_step_with_marks;
 use guchopa_solver::logic::{
     Action, Difficulty, LogicConfig, LogicSolver, Reason, Step, Technique, chain_length,
 };
 use guchopa_solver::{ExactSolver, Uniqueness};
 
-use super::TECHNIQUES;
+use super::{Progress, TECHNIQUES};
 
 /// A puzzle and what the solver makes of it.
 struct Rated {
@@ -26,7 +27,7 @@ struct Rated {
 
 /// Two puzzles or more of every tier and one that the solver does not rate,
 /// each with one solution. Between them every technique makes a step.
-const RATED: [Rated; 15] = [
+const RATED: [Rated; 16] = [
     Rated {
         text: "
             +-------------+
@@ -335,16 +336,42 @@ const RATED: [Rated; 15] = [
             |     ^       |
             | . . .>.>. . |
             +-------------+",
+        difficulty: Some(Difficulty::Master),
+        steps: 53,
+        uses: [11, 17, 2, 3, 0, 0, 0, 2, 0, 1, 0, 4, 13],
+        lengths: &[8, 8, 8, 9, 11, 12, 13, 8, 8, 8, 3, 3, 4, 6, 7, 3, 6],
+    },
+    Rated {
+        text: "
+            +-------------+
+            | .>. . . .>. |
+            | v v         |
+            | . . . . . . |
+            |           ^ |
+            | . . .=. . . |
+            |             |
+            | . .<. .<. . |
+            |           v |
+            | . .<. . .>P |
+            | v     v     |
+            | .<. .<. .<. |
+            +-------------+",
         difficulty: None,
-        steps: 9,
-        uses: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 6],
-        lengths: &[8, 8, 8, 9, 11, 12],
+        steps: 17,
+        uses: [4, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 7],
+        lengths: &[2, 6, 5, 13, 12, 4, 4, 5, 7, 11],
     },
 ];
 
 fn puzzle(rated: &Rated) -> Puzzle {
     let text = format!("hands=3{}", rated.text);
     text.parse().expect("the text is a puzzle")
+}
+
+/// The one of the puzzles that the solver does not rate.
+pub fn beyond_the_ladder() -> Puzzle {
+    let beyond = RATED.iter().find(|rated| rated.difficulty.is_none());
+    puzzle(beyond.expect("one of the puzzles has no rating"))
 }
 
 #[test]
@@ -417,22 +444,47 @@ fn the_rated_puzzles_cover_the_tiers_and_the_techniques() {
 
 #[test]
 fn a_puzzle_beyond_the_ladder_ends_where_no_technique_helps() {
-    let beyond = RATED.iter().find(|rated| rated.difficulty.is_none());
-    let puzzle = puzzle(beyond.expect("one of the puzzles has no rating"));
-    let result = LogicSolver::default()
+    let puzzle = beyond_the_ladder();
+    let solver = LogicSolver::default();
+    let result = solver.solve_with_difficulty(&puzzle).unwrap();
+    // The steps up to there are listed all the same. They leave cells empty,
+    // and no hand in any of these leads to a contradiction, however far it is
+    // followed.
+    let mut end = Progress::new(puzzle.givens());
+    for step in &result.steps {
+        end.apply(step);
+    }
+    let Progress { placed, marks } = &end;
+    assert!(!placed.is_full());
+    let next = solver.next_step_with_marks(&puzzle, placed, marks);
+    assert_eq!(next, Ok(None));
+    let defined = first_step_with_marks(&puzzle, placed, marks, &solver.config());
+    assert_eq!(defined, None);
+}
+
+#[test]
+fn a_limit_on_a_what_if_ends_the_way_at_the_first_one_that_is_longer() {
+    // The seventh what-if of this puzzle has the length 13, and none has a
+    // greater one.
+    let long = RATED
+        .iter()
+        .find(|rated| rated.difficulty.is_some() && rated.lengths.contains(&13));
+    let puzzle = puzzle(long.expect("one of the puzzles has such a what-if"));
+    let all = LogicSolver::default()
         .solve_with_difficulty(&puzzle)
         .unwrap();
-    // The steps up to there are listed all the same. The next what-if of
-    // this puzzle is longer than the limit of the solver, and one with more
-    // room goes on from there.
-    let patient = LogicSolver::new(LogicConfig {
-        long_chain: u8::MAX,
-        ..LogicConfig::default()
-    });
-    let further = patient.solve_with_difficulty(&puzzle).unwrap();
-    assert_eq!(further.difficulty, Some(Difficulty::Master));
-    assert!(further.steps.len() > result.steps.len());
-    assert_eq!(&further.steps[..result.steps.len()], result.steps);
+    let limited = |limit| {
+        let solver = LogicSolver::new(LogicConfig {
+            long_chain: Some(limit),
+            ..LogicConfig::default()
+        });
+        solver.solve_with_difficulty(&puzzle).unwrap()
+    };
+    assert_eq!(limited(13), all);
+    let hasty = limited(12);
+    assert_eq!((hasty.solution, hasty.difficulty), (None, None));
+    assert_eq!(hasty.steps, all.steps[..9]);
+    assert_eq!(all.steps[9].technique, Technique::WhatIfLong);
 }
 
 #[test]

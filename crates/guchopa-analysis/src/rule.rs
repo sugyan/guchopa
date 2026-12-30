@@ -11,8 +11,9 @@ use guchopa_core::{Hands, Rules};
 /// that have to be rated with it.
 pub const SHARE: u64 = 5;
 
-/// The time in milliseconds that a puzzle may take on average, which is about
-/// one second in a browser: the mean time of an attempt divided by the share.
+/// The time in milliseconds that a puzzle may take on average, which is less
+/// than a second in a browser on the same machine: the mean time of an attempt
+/// divided by the share.
 pub const TIME: f64 = 400.0;
 
 /// The times in milliseconds between which the rule looks at the share once

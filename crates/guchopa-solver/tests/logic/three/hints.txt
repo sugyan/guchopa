@@ -435,7 +435,7 @@ board: RR..../.S..../....../....../..S.../......
 notes: 4,4:PS;5,1:RP;5,2:PS;5,4:RS
 {"kind":"step","step":{"technique":"line-count","actions":[{"kind":"place","cell":{"row":1,"col":2},"hand":0},{"kind":"eliminate","cell":{"row":2,"col":2},"hand":2},{"kind":"eliminate","cell":{"row":3,"col":2},"hand":1}],"reason":{"kind":"line-count","line":{"col":2},"hand":0,"need":2,"cells":[],"units":[{"cells":[{"row":0,"col":2}],"states":[{"hands":[0],"count":1,"status":"dead","dead":{"cell":{"row":0,"col":2},"hand":0,"why":{"kind":"quota","line":{"row":0},"cells":[{"row":0,"col":0},{"row":0,"col":1}]}}},{"hands":[1],"count":0,"status":"kept"},{"hands":[2],"count":0,"status":"kept"}]},{"cells":[{"row":1,"col":2}],"states":[{"hands":[0],"count":1,"status":"kept"},{"hands":[1],"count":0,"status":"refuted"},{"hands":[2],"count":0,"status":"refuted"}]},{"cells":[{"row":2,"col":2},{"row":3,"col":2}],"states":[{"hands":[0,2],"count":1,"status":"kept"},{"hands":[1,0],"count":1,"status":"kept"},{"hands":[2,1],"count":0,"status":"refuted"}]},{"cells":[{"row":5,"col":2}],"states":[{"hands":[0],"count":1,"status":"dead","dead":{"cell":{"row":5,"col":2},"hand":0,"why":{"kind":"noted"}}},{"hands":[1],"count":0,"status":"kept"},{"hands":[2],"count":0,"status":"kept"}]}]}}}
 
-# where the rating gives up, a what-if of any length
+# a what-if of the length thirteen
 hands=3
 +-------------+
 | . . . . .>. |
@@ -453,3 +453,53 @@ hands=3
 board: ....../....../...R../...R../S...../......
 notes: 1,5:PS;2,1:PS;2,2:PS;2,4:PS;3,0:PS;3,1:RP;3,2:PS;3,4:PS;4,1:RP;4,4:RP
 {"kind":"step","step":{"technique":"what-if-long","actions":[{"kind":"eliminate","cell":{"row":0,"col":4},"hand":1}],"reason":{"kind":"what-if","cell":{"row":0,"col":4},"assumed":1,"chain":[{"round":1,"action":{"kind":"place","cell":{"row":0,"col":5},"hand":0},"reason":{"kind":"sign","edge":{"row":0,"col":4,"dir":"right"},"sign":"first-wins","from":{"row":0,"col":4},"hand":1}},{"round":2,"action":{"kind":"place","cell":{"row":2,"col":5},"hand":2},"reason":{"kind":"last-hand","cell":{"row":2,"col":5},"hand":2,"excluded":[{"cell":{"row":2,"col":5},"hand":0,"why":{"kind":"pair-quota","edge":{"row":2,"col":5,"dir":"down"},"line":{"col":5},"cells":[{"row":0,"col":5}]}},{"cell":{"row":2,"col":5},"hand":1,"why":{"kind":"linked","edge":{"row":2,"col":4,"dir":"right"},"via":{"row":2,"col":4},"hand":0,"why":{"kind":"noted"}}}]}},{"round":2,"action":{"kind":"place","cell":{"row":2,"col":0},"hand":0},"reason":{"kind":"last-place","line":{"row":2},"hand":0,"cells":[{"row":2,"col":3}],"blocked":[{"cell":{"row":2,"col":1},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":2,"col":2},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":2,"col":4},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":2,"col":5},"hand":0,"why":{"kind":"pair-quota","edge":{"row":2,"col":5,"dir":"down"},"line":{"col":5},"cells":[{"row":0,"col":5}]}}]}},{"round":2,"action":{"kind":"place","cell":{"row":3,"col":1},"hand":0},"reason":{"kind":"last-place","line":{"row":3},"hand":0,"cells":[{"row":3,"col":3}],"blocked":[{"cell":{"row":3,"col":0},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":3,"col":2},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":3,"col":4},"hand":0,"why":{"kind":"noted"}},{"cell":{"row":3,"col":5},"hand":0,"why":{"kind":"pair-quota","edge":{"row":2,"col":5,"dir":"down"},"line":{"col":5},"cells":[{"row":0,"col":5}]}}]}},{"round":3,"action":{"kind":"place","cell":{"row":2,"col":4},"hand":1},"reason":{"kind":"sign","edge":{"row":2,"col":4,"dir":"right"},"sign":"second-wins","from":{"row":2,"col":5},"hand":2}},{"round":3,"action":{"kind":"place","cell":{"row":3,"col":2},"hand":1},"reason":{"kind":"sign","edge":{"row":3,"col":1,"dir":"right"},"sign":"second-wins","from":{"row":3,"col":1},"hand":0}},{"round":3,"action":{"kind":"place","cell":{"row":1,"col":0},"hand":0},"reason":{"kind":"sign","edge":{"row":1,"col":0,"dir":"down"},"sign":"same","from":{"row":2,"col":0},"hand":0}},{"round":4,"action":{"kind":"place","cell":{"row":5,"col":3},"hand":1},"reason":{"kind":"last-hand","cell":{"row":5,"col":3},"hand":1,"excluded":[{"cell":{"row":5,"col":3},"hand":0,"why":{"kind":"quota","line":{"col":3},"cells":[{"row":2,"col":3},{"row":3,"col":3}]}},{"cell":{"row":5,"col":3},"hand":2,"why":{"kind":"linked","edge":{"row":5,"col":3,"dir":"right"},"via":{"row":5,"col":4},"hand":1,"why":{"kind":"quota","line":{"col":4},"cells":[{"row":0,"col":4},{"row":2,"col":4}]}}}]}},{"round":5,"action":{"kind":"place","cell":{"row":5,"col":2},"hand":2},"reason":{"kind":"sign","edge":{"row":5,"col":2,"dir":"right"},"sign":"first-wins","from":{"row":5,"col":3},"hand":1}},{"round":6,"action":{"kind":"place","cell":{"row":4,"col":2},"hand":1},"reason":{"kind":"sign","edge":{"row":4,"col":2,"dir":"down"},"sign":"second-wins","from":{"row":5,"col":2},"hand":2}},{"round":7,"action":{"kind":"place","cell":{"row":2,"col":1},"hand":1},"reason":{"kind":"last-place","line":{"row":2},"hand":1,"cells":[{"row":2,"col":4}],"blocked":[{"cell":{"row":2,"col":2},"hand":1,"why":{"kind":"quota","line":{"col":2},"cells":[{"row":3,"col":2},{"row":4,"col":2}]}}]}},{"round":7,"action":{"kind":"place","cell":{"row":1,"col":2},"hand":0},"reason":{"kind":"last-place","line":{"col":2},"hand":0,"cells":[],"blocked":[{"cell":{"row":2,"col":2},"hand":0,"why":{"kind":"noted"}}]}},{"round":8,"action":{"kind":"place","cell":{"row":1,"col":1},"hand":0},"reason":{"kind":"sign","edge":{"row":1,"col":1,"dir":"down"},"sign":"second-wins","from":{"row":2,"col":1},"hand":1}}],"contradiction":{"kind":"rule","violation":{"kind":"triple","line":{"row":1},"start":0,"hand":0}}}}}
+
+# no step of the solver: the look of last resort
+hands=3
++-------------------+
+| . .<. . .=.<. . . |
+|                 = |
+| . . . . . .>. . . |
+|       =     ^ v   |
+| . . . .>. . . .=. |
+| =                 |
+| . .<. .<. .<. . . |
+|         ^ ^       |
+| . .=. . . . .<. . |
+|       = =     ^   |
+| . .>. .<. . .<.<. |
+|     v           ^ |
+| . . . P<.<.<. . . |
+|             ^     |
+| . . . . . . . . . |
+|         = =     v |
+| . . . .>. .<. . . |
++-------------------+
+board: ...PRRP../...RP..../...RS..../.SRPS..../.PPSR..../...SR..../...PSRP../...RP.S../...SP....
+notes: 3,0:RP;3,5:PS;3,7:RP;3,8:RP;4,6:RS;4,8:PS
+{"kind":"step","step":{"technique":"what-if-short","actions":[{"kind":"eliminate","cell":{"row":4,"col":7},"hand":2}],"reason":{"kind":"what-if","cell":{"row":4,"col":7},"assumed":2,"chain":[{"round":1,"action":{"kind":"place","cell":{"row":4,"col":6},"hand":1},"reason":{"kind":"sign","edge":{"row":4,"col":6,"dir":"right"},"sign":"second-wins","from":{"row":4,"col":7},"hand":2}},{"round":1,"action":{"kind":"place","cell":{"row":4,"col":8},"hand":1},"reason":{"kind":"last-place","line":{"row":4},"hand":1,"cells":[{"row":4,"col":1},{"row":4,"col":2}],"blocked":[{"cell":{"row":4,"col":0},"hand":1,"why":{"kind":"triple","cells":[{"row":4,"col":1},{"row":4,"col":2}]}},{"cell":{"row":4,"col":5},"hand":1,"why":{"kind":"linked","edge":{"row":3,"col":5,"dir":"down"},"via":{"row":3,"col":5},"hand":0,"why":{"kind":"noted"}}},{"cell":{"row":4,"col":6},"hand":1,"why":{"kind":"noted"}}]}}],"contradiction":{"kind":"rule","violation":{"kind":"quota","line":{"row":4},"hand":1,"count":4}}}}}
+
+# the same board with that elimination shown has the next what-if of the rating
+hands=3
++-------------------+
+| . .<. . .=.<. . . |
+|                 = |
+| . . . . . .>. . . |
+|       =     ^ v   |
+| . . . .>. . . .=. |
+| =                 |
+| . .<. .<. .<. . . |
+|         ^ ^       |
+| . .=. . . . .<. . |
+|       = =     ^   |
+| . .>. .<. . .<.<. |
+|     v           ^ |
+| . . . P<.<.<. . . |
+|             ^     |
+| . . . . . . . . . |
+|         = =     v |
+| . . . .>. .<. . . |
++-------------------+
+board: ...PRRP../...RP..../...RS..../.SRPS..../.PPSR..../...SR..../...PSRP../...RP.S../...SP....
+notes: 3,0:RP;3,5:PS;3,7:RP;3,8:RP;4,6:RS;4,7:RP;4,8:PS
+{"kind":"step","step":{"technique":"what-if-short","actions":[{"kind":"eliminate","cell":{"row":5,"col":5},"hand":0}],"reason":{"kind":"what-if","cell":{"row":5,"col":5},"assumed":0,"chain":[{"round":1,"action":{"kind":"place","cell":{"row":5,"col":7},"hand":2},"reason":{"kind":"last-hand","cell":{"row":5,"col":7},"hand":2,"excluded":[{"cell":{"row":5,"col":7},"hand":0,"why":{"kind":"linked","edge":{"row":4,"col":7,"dir":"down"},"via":{"row":4,"col":7},"hand":2,"why":{"kind":"noted"}}},{"cell":{"row":5,"col":7},"hand":1,"why":{"kind":"linked","edge":{"row":5,"col":6,"dir":"right"},"via":{"row":5,"col":6},"hand":0,"why":{"kind":"triple","cells":[{"row":5,"col":4},{"row":5,"col":5}]}}}]}},{"round":2,"action":{"kind":"place","cell":{"row":5,"col":6},"hand":1},"reason":{"kind":"sign","edge":{"row":5,"col":6,"dir":"right"},"sign":"second-wins","from":{"row":5,"col":7},"hand":2}}],"contradiction":{"kind":"no-hand","cell":{"row":1,"col":6},"excluded":[{"cell":{"row":1,"col":6},"hand":0,"why":{"kind":"linked","edge":{"row":1,"col":6,"dir":"down"},"via":{"row":2,"col":6},"hand":1,"why":{"kind":"quota","line":{"col":6},"cells":[{"row":0,"col":6},{"row":5,"col":6},{"row":6,"col":6}]}}},{"cell":{"row":1,"col":6},"hand":1,"why":{"kind":"quota","line":{"col":6},"cells":[{"row":0,"col":6},{"row":5,"col":6},{"row":6,"col":6}]}},{"cell":{"row":1,"col":6},"hand":2,"why":{"kind":"linked","edge":{"row":1,"col":5,"dir":"right"},"via":{"row":1,"col":5},"hand":0,"why":{"kind":"quota","line":{"col":5},"cells":[{"row":0,"col":5},{"row":5,"col":5},{"row":6,"col":5}]}}}]}}}}

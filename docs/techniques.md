@@ -648,15 +648,16 @@ is counted. If a cell can be reached in two ways, the way that gives more of the
 counts, once.
 
 - Up to **four** deductions make a *what if?*.
-- **Five to twelve** make a *what if? with a long chain*.
+- **Five or more** make a *what if? with a long chain*.
 
-Both are master steps. The difference is still good to know. Every puzzle that the game makes has a
-way through it on which you need short chains only, and three of them at most. A long chain can come
-up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
+Both are master steps, and the name only tells how much there is to follow. A master puzzle can ask
+for either, as often as it takes. A long chain has no upper end: on boards of 10x10 and 12x12 with
+signs, chains of more than forty deductions come up.
 
 The solver looks at both hands in every empty cell and takes the shortest chain that it finds on the
-whole board. Inside a chain it uses the techniques 1 to 9 only, so neither the hard ones nor the
-rectangle. It never supposes a second thing inside the first.
+whole board. So when its chain is long, it has found no shorter one. Inside a chain it uses the
+techniques 1 to 9 only, so neither the hard ones nor the rectangle. It never supposes a second thing
+inside the first.
 
 Here is a longer one. It ends in yet another way: one cell would have to be two hands at once.
 
@@ -704,9 +705,9 @@ contradiction: r4c3=R and r4c3=P at once
 solver takes. If you follow the hints from the start, you go this way, and no hint is harder than
 the difficulty. When you fill in cells of your own in another order, you can come to a board that is
 not on this way. In a puzzle from easy to expert, no hint that is harder than the difficulty is
-known there either. In a master puzzle, a hint can then be a *what if? with a long chain*, although
-the way of the solver has short ones only. That is rare. It is the shortest chain that the solver
-finds on your board.
+known there either. In a master puzzle no hint can be harder: a "what if?" is the hardest step there
+is, however long its chain is. After cells of your own, the chain of a hint can be longer than any
+on the way of the solver. It is still the shortest one that the solver finds on your board.
 
 ## Three hands: how to read this part
 
@@ -1449,14 +1450,15 @@ places, you still have to see that, and it counts as one more deduction. So the 
 length of three: two deductions that fill a cell, and the end.
 
 - A length of up to **four** makes a *what if?*.
-- A length of **five to twelve** makes a *what if? with a long chain*.
+- A length of **five or more** makes a *what if? with a long chain*.
 
-Both are master steps. The difference is still good to know. Every puzzle that the game makes has a
-way through it on which you need short chains only, and three of them at most. A long chain can come
-up in a puzzle from somewhere else and, rarely, in a hint. The end of this section says when.
+Both are master steps, and the name only tells how much there is to follow. A master puzzle can ask
+for either, as often as it takes. A long chain has no upper end: on boards of 9x9 with mostly signs,
+lengths of more than forty come up.
 
 The solver tries every hand that an empty cell can still hold, in every empty cell, and takes the
-shortest chain that it finds on the whole board.
+shortest chain that it finds on the whole board. So when its chain is long, it has found no shorter
+one.
 
 Here is a longer one:
 
@@ -1508,11 +1510,26 @@ contradiction: paper 3 times in row 1, more than the quota allows
 solver takes. If you follow the hints from the start and write down what they rule out, you go this
 way, and no hint is harder than the difficulty. When you fill in cells of your own in another order,
 you can come to a board that is not on this way. In a puzzle from easy to expert, no hint that is
-harder than the difficulty is known there either. In a master puzzle, a hint can then be a *what if?
-with a long chain*, although the way of the solver has short ones only. That is rare. It is the
-shortest chain that the solver finds on your board. And in the puzzles that the game makes, one
-single board is known, in a master puzzle of 9x9, on which the solver finds no step at all. There is
-no hint for it.
+harder than the difficulty is known there either. In a master puzzle no hint can be harder: a "what
+if?" is the hardest step there is, however long its chain is. After cells of your own, the chain of
+a hint can be longer than any on the way of the solver. It is still the shortest one that the solver
+finds on your board, except in the case that comes next.
+
+**A "what if?" about a hand that is out already.** In a master puzzle, after cells of your own, you
+can come to a board on which the solver has no step, even with what a hint reads off your notes.
+That is rare. The hint is then a "what if?" about a hand that its cell cannot hold anyway. The board
+and your notes in other cells show that already, by a pair or by a look through one sign or more, as
+explained [above](#three-hands-why-a-cell-cannot-hold-a-hand).
+
+This is no mistake. On its own way the solver ruled this hand out with a step, before the board
+showed it, and a later "what if?" can rest on that. On your board the solver has no such step,
+because the board and your other notes show it already. So the hint proves it once more, with a
+chain, and asks you to write it down. With that note, and with those of the earlier hints, the hints
+can go on.
+
+Keep the notes that the hints ask for. As long as you do, no board without a hint is known in a
+puzzle that the game makes. Where some of them are missing, a board of a master puzzle can be
+without any hint.
 
 **Does a hint use all my notes?** Not always. It uses a note when the solver comes to the same step
 itself, and in a puzzle that the game makes, that is always so when you go by the hints alone. After

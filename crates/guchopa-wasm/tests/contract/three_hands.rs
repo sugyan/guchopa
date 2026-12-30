@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use guchopa_core::{Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Puzzle, Sign, Signs};
 use guchopa_generator::{GameRng, Style, capabilities, reduce_within, sample_solution};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Technique, chain_length,
+    Action, Difficulty, Hint, LogicSolver, Marks, Reason, Technique, chain_length,
 };
 use guchopa_wasm::api::{ErrorCode, GenerateResult};
 use serde_json::{Value, json};
@@ -37,6 +37,31 @@ hands=3
 +-------------+
 ";
 
+/// A master puzzle with many signs. The solver solves it from the givens and
+/// has no step on the board of [`without_a_step`].
+const MASTER: &str = "\
+hands=3
++-------------------+
+| . .<. . .=.<. . . |
+|                 = |
+| . . . . . .>. . . |
+|       =     ^ v   |
+| . . . .>. . . .=. |
+| =                 |
+| . .<. .<. .<. . . |
+|         ^ ^       |
+| . .=. . . . .<. . |
+|       = =     ^   |
+| . .>. .<. . .<.<. |
+|     v           ^ |
+| . . . P<.<.<. . . |
+|             ^     |
+| . . . . . . . . . |
+|         = =     v |
+| . . . .>. .<. . . |
++-------------------+
+";
+
 /// Boards for a step of every technique, of every kind of reason and of
 /// exclusion, and with every end of a what-if, found by a search through the
 /// puzzles of the first seeds; each is one with a short answer on the smallest
@@ -52,28 +77,28 @@ const STEPS: [StepCase; 31] = [
     // Both hands are out because a line is full of them.
     StepCase::new(
         "last-hand",
-        (6, Style::Mixed, None, 167),
-        12,
+        (6, Style::Classic, Some(Difficulty::Easy), 0),
+        0,
         Technique::LastHand,
     ),
     // One of the two hands is out because the note of the cell shows it.
     StepCase::new(
         "last-hand-with-a-note",
-        (6, Style::Mixed, Some(Difficulty::Master), 169),
-        18,
+        (6, Style::Mixed, Some(Difficulty::Hard), 4),
+        10,
         Technique::LastHand,
     ),
     // One of the two hands would be the third in a row.
     StepCase::new(
         "last-hand-with-three-in-a-row",
-        (9, Style::Classic, Some(Difficulty::Master), 26),
-        20,
+        (9, Style::Mixed, Some(Difficulty::Expert), 3),
+        30,
         Technique::LastHand,
     ),
     StepCase::new(
         "last-place",
-        (6, Style::Mixed, Some(Difficulty::Master), 149),
-        7,
+        (6, Style::Mixed, Some(Difficulty::Hard), 185),
+        8,
         Technique::LastPlace,
     ),
     // A win sign leads to a neighbour that cannot hold the hand it asks for.
@@ -99,22 +124,22 @@ const STEPS: [StepCase; 31] = [
     ),
     StepCase::new(
         "linked-last-place",
-        (6, Style::Mixed, None, 89),
-        13,
+        (6, Style::Mixed, Some(Difficulty::Hard), 148),
+        21,
         Technique::LinkedLastPlace,
     ),
     // The way to the cell that rules a hand out has three signs.
     StepCase::new(
         "chained-last-hand",
-        (6, Style::SignHeavy, None, 32),
-        6,
+        (6, Style::SignHeavy, Some(Difficulty::Hard), 183),
+        3,
         Technique::ChainedLastHand,
     ),
     // Here it has two.
     StepCase::new(
         "chained-last-place",
-        (6, Style::Mixed, Some(Difficulty::Master), 90),
-        15,
+        (6, Style::Mixed, Some(Difficulty::Hard), 177),
+        8,
         Technique::ChainedLastPlace,
     ),
     // A step of a whole line can rule hands out, fill cells or do both.
@@ -126,21 +151,21 @@ const STEPS: [StepCase; 31] = [
     ),
     StepCase::new(
         "line-count-that-fills",
-        (6, Style::SignHeavy, None, 80),
-        6,
+        (6, Style::SignHeavy, Some(Difficulty::Hard), 105),
+        2,
         Technique::LineCount,
     ),
     StepCase::new(
         "line-count-that-does-both",
-        (6, Style::Mixed, Some(Difficulty::Master), 3),
-        6,
+        (6, Style::SignHeavy, Some(Difficulty::Hard), 194),
+        7,
         Technique::LineCount,
     ),
     // Signs tie cells together, and there are two ways to place the hand.
     StepCase::new(
         "hand-fit",
-        (6, Style::SignHeavy, None, 28),
-        2,
+        (6, Style::SignHeavy, Some(Difficulty::Hard), 28),
+        4,
         Technique::HandFit,
     ),
     // One way is left, which fills its cells.
@@ -158,14 +183,14 @@ const STEPS: [StepCase; 31] = [
     ),
     StepCase::new(
         "line-fit",
-        (6, Style::Mixed, Some(Difficulty::Master), 117),
-        6,
+        (6, Style::SignHeavy, Some(Difficulty::Hard), 34),
+        2,
         Technique::LineFit,
     ),
     StepCase::new(
         "line-fit-that-does-both",
-        (6, Style::SignHeavy, None, 5),
-        6,
+        (6, Style::Mixed, Some(Difficulty::Hard), 168),
+        9,
         Technique::LineFit,
     ),
     // A longer list of ways is another technique with the same kind of
@@ -179,7 +204,7 @@ const STEPS: [StepCase; 31] = [
     ),
     StepCase::new(
         "long-line-fit-with-five-ways",
-        (9, Style::Mixed, None, 6),
+        (9, Style::Mixed, Some(Difficulty::Expert), 6),
         20,
         Technique::LongLineFit,
     ),
@@ -193,8 +218,8 @@ const STEPS: [StepCase; 31] = [
     // a place for one: the chain is empty.
     StepCase::new(
         "what-if-without-a-hand-at-once",
-        (6, Style::Mixed, None, 73),
-        15,
+        (6, Style::Mixed, Some(Difficulty::Master), 3),
+        1,
         Technique::WhatIfShort,
     ),
     StepCase::new(
@@ -206,8 +231,8 @@ const STEPS: [StepCase; 31] = [
     // The same two ends after a chain.
     StepCase::new(
         "what-if-without-a-hand",
-        (6, Style::SignHeavy, None, 20),
-        8,
+        (6, Style::Mixed, Some(Difficulty::Master), 181),
+        10,
         Technique::WhatIfShort,
     ),
     StepCase::new(
@@ -219,15 +244,15 @@ const STEPS: [StepCase; 31] = [
     // The chain ends with two hands for one cell.
     StepCase::new(
         "what-if-with-a-conflict",
-        (6, Style::Mixed, Some(Difficulty::Master), 35),
-        14,
+        (6, Style::Mixed, Some(Difficulty::Master), 56),
+        6,
         Technique::WhatIfShort,
     ),
     // The chains of the next three end with a broken rule of each kind.
     StepCase::new(
         "what-if-with-three-in-a-row",
-        (6, Style::Mixed, Some(Difficulty::Master), 95),
-        12,
+        (6, Style::SignHeavy, Some(Difficulty::Master), 118),
+        1,
         Technique::WhatIfShort,
     ),
     StepCase::new(
@@ -247,8 +272,8 @@ const STEPS: [StepCase; 31] = [
     // looks through no sign.
     StepCase::new(
         "what-if-with-many-techniques-in-the-chain",
-        (6, Style::Mixed, None, 179),
-        9,
+        (6, Style::SignHeavy, Some(Difficulty::Master), 120),
+        13,
         Technique::WhatIfShort,
     ),
 ];
@@ -273,6 +298,49 @@ fn with_a_differ() -> (Puzzle, usize) {
     (puzzle, 16)
 }
 
+/// A board of [`MASTER`] with the notes of someone who has followed the hints
+/// and who has filled one cell rightly without one, the second of the fourth
+/// row. That entry has cost the solver its next step. The solver of the hints
+/// has none with everything that the notes show, so a hint for the board is one
+/// of last resort.
+fn without_a_step() -> (Puzzle, Board) {
+    let puzzle: Puzzle = MASTER.parse().expect("a puzzle in the text format");
+    let rows = [
+        "...PRRP..",
+        "...RP....",
+        "...RS....",
+        ".SRPS....",
+        ".PPSR....",
+        "...SR....",
+        "...PSRP..",
+        "...RP.S..",
+        "...SP....",
+    ];
+    let mut board = Board::new(puzzle.givens().clone());
+    for (cell, letter) in Cell::all(9).zip(rows.concat().chars()) {
+        board.set(cell, Hand::from_letter(letter));
+    }
+    let (rock, paper, scissors) = (Hand::Rock, Hand::Paper, Hand::Scissors);
+    let notes = [
+        (Cell::new(3, 0), [rock, paper]),
+        (Cell::new(3, 5), [paper, scissors]),
+        (Cell::new(3, 7), [rock, paper]),
+        (Cell::new(3, 8), [rock, paper]),
+        (Cell::new(4, 6), [rock, scissors]),
+        (Cell::new(4, 8), [paper, scissors]),
+    ];
+    let mut marks = Marks::new(9);
+    for (cell, hands) in notes {
+        board.set_note(cell, HandSet::from_iter(hands));
+        for hand in Hand::ALL.into_iter().filter(|hand| !hands.contains(hand)) {
+            marks.insert(cell, hand);
+        }
+    }
+    let step = LogicSolver::default().next_step_with_marks(&puzzle, board.cells(), &marks);
+    assert_eq!(step, Ok(None));
+    (puzzle, board)
+}
+
 /// An easy puzzle of the largest size, which the generator does not offer. It
 /// is made from the parts of the generator.
 fn of_size_12() -> Puzzle {
@@ -287,7 +355,7 @@ pub(crate) fn generate_calls() -> Vec<Call> {
     let requests = [
         (6, Style::Mixed, Difficulty::Medium, "0"),
         // The first attempt gives a puzzle of another tier.
-        (6, Style::SignHeavy, Difficulty::Master, "0"),
+        (6, Style::SignHeavy, Difficulty::Master, "6"),
         (6, Style::Classic, Difficulty::Easy, "2"),
         (9, Style::Mixed, Difficulty::Easy, "1"),
         (9, Style::SignHeavy, Difficulty::Expert, "4"),
@@ -386,14 +454,14 @@ pub(crate) fn hint_calls() -> Vec<Call> {
     let (board, _) = follow(&puzzle, followed);
     add("last-hand-with-a-differ", &puzzle, &board);
 
-    // The generator makes no puzzle that needs a long chain, so this one comes
-    // from its parts.
+    // Like those of the two-hand game, the boards for a long chain come from
+    // puzzles without a clue to spare.
     let puzzle = minimal(THREE, 6, Style::Mixed, 591);
     let (board, _) = follow(&puzzle, 4);
     assert_eq!(step(&puzzle, &board).technique, Technique::WhatIfLong);
     add("what-if-long", &puzzle, &board);
 
-    // A what-if that is longer than the solver follows when it rates a puzzle.
+    // A what-if can have any length.
     let puzzle = minimal(THREE, 6, Style::SignHeavy, 110);
     let (board, _) = follow(&puzzle, 4);
     let step = step(&puzzle, &board);
@@ -405,11 +473,19 @@ pub(crate) fn hint_calls() -> Vec<Call> {
     else {
         panic!("the hint is a what-if: {step:?}");
     };
-    let limit = usize::from(LogicConfig::default().long_chain);
     let length = chain_length(chain, contradiction);
-    assert!(length > limit, "{length}");
+    assert!(length > 12, "{length}");
     assert_eq!(step.technique, Technique::WhatIfLong);
-    add("what-if-beyond-the-limit-of-the-solver", &puzzle, &board);
+    let long = "what-if-long-with-more-than-twelve-deductions";
+    add(long, &puzzle, &board);
+
+    // Where the solver has no step, a hint can still be a what-if, for a hand
+    // that the board and its notes rule out already.
+    let (puzzle, board) = without_a_step();
+    let found = super::step(&puzzle, &board);
+    assert_eq!(found.technique, Technique::WhatIfShort);
+    assert!(matches!(found.actions[..], [Action::Eliminate { .. }]));
+    add("of-last-resort", &puzzle, &board);
 
     // A puzzle with one solution that the techniques do not find.
     let puzzle = minimal(THREE, 6, Style::Mixed, 150);

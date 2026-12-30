@@ -6,6 +6,9 @@
 //! where cheaper techniques still apply, so that an assumption can break a
 //! rule by itself, on boards with wrong marks and hands, and for every limit
 //! on the length.
+//!
+//! It answers for a single hand in a cell as well, and there the hands that
+//! the board excludes count too.
 
 use guchopa_core::{Cell, Grid, Hand, Puzzle, violations};
 
@@ -32,11 +35,15 @@ struct Seen {
     kinds: [usize; 4],
     /// Those of them whose chain takes several cells from a deduction.
     reused: usize,
+    /// The hands that the table excludes through a sign alone and that lead
+    /// to a contradiction all the same.
+    hidden: usize,
 }
 
 /// Compares the search with the definition on the board of `puzzle` with the
-/// cells of `placed` and with `marks`: for every assumption, and for the
-/// shortest what-if under several limits.
+/// cells of `placed` and with `marks`: for every assumption, for the
+/// shortest what-if under several limits, and for the hands that are no
+/// assumption, because the table excludes them.
 fn compare(
     puzzle: &Puzzle,
     placed: &Grid,
@@ -55,6 +62,10 @@ fn compare(
     for cell in known.empty_cells() {
         for assumed in Hand::ALL {
             if table.excludes(cell, assumed, usize::MAX) {
+                let is_hidden = !table.excludes(cell, assumed, 0);
+                let what_if = known.refute(cell, assumed);
+                seen.hidden += usize::from(is_hidden && what_if.is_some());
+                compare_alone(search, &sheet, (cell, assumed), what_if.as_ref());
                 continue;
             }
             let found = search.explain(&sheet, cell, assumed);
@@ -95,6 +106,37 @@ fn compare(
         assert_eq!(found, expected, "{limit}\n{}", context());
         if let (Some(found), Some(what_if)) = (found, shortest) {
             assert_eq!(search.reason(&sheet, &found), what_if.reason);
+        }
+    }
+}
+
+/// Compares what the search says of one hand in one cell of the board of
+/// `sheet` with the what-if of the definition: as it is, and under limits
+/// just below its length, at it and without one.
+fn compare_alone(
+    search: &mut Search<'_>,
+    sheet: &Sheet,
+    (cell, assumed): (Cell, Hand),
+    what_if: Option<&Refuted>,
+) {
+    let context = || format!("{cell:?} {assumed} on\n{sheet:?}");
+    let length = what_if.map_or(4, |what_if| what_if.length);
+    for limit in [length.saturating_sub(1), length, usize::MAX] {
+        let expected = what_if.filter(|what_if| what_if.length <= limit);
+        let found = search.refutation(sheet, cell, assumed, limit);
+        let of_definition = expected.map(|what_if| Refutation {
+            cell,
+            assumed,
+            length: what_if.length,
+        });
+        assert_eq!(found, of_definition, "{limit}: {}", context());
+        if let (Some(found), Some(what_if)) = (found, expected) {
+            assert_eq!(
+                search.reason(sheet, &found),
+                what_if.reason,
+                "{}",
+                context()
+            );
         }
     }
 }
@@ -181,6 +223,7 @@ fn the_search_agrees_with_the_definition_for_every_assumption() {
     assert!(seen.lengths.iter().all(|&count| count > 0), "{seen:?}");
     assert!(seen.kinds.iter().all(|&count| count > 20), "{seen:?}");
     assert!(seen.reused > 20, "{seen:?}");
+    assert!(seen.hidden > 100, "{seen:?}");
 }
 
 #[test]

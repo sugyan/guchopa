@@ -36,13 +36,13 @@ guchopa-analysis report [PART]... [--hands <2|3>] [--times] [--write <FILE>] [--
 |---|---|
 | `ladder` | The techniques with their tiers, whether a what-if follows them, and the limits of the solver. |
 | `minimal` | How the solver rates puzzles that the removal made for a single solution and nothing else, unrated ones included. |
-| `limits` | The same ratings with one limit of the solver changed at a time, and the lengths of the chains in these puzzles without a limit. The attempts for expert puzzles with other limits on the ways to fill a line that a step lists. The attempts for master puzzles with other limits on the number and on the length of the what-ifs. |
+| `limits` | The same ratings with one limit of the solver changed at a time, which for a what-if is one on its length, and the lengths of the chains in these puzzles. The attempts for expert puzzles with other limits on the ways to fill a line that a step lists. The attempts for master puzzles with a limit on the number or on the length of the what-ifs, next to those of the generator, which has neither. |
 | `yield` | For every size, style and difficulty the share of the attempts that reach the difficulty, next to the capability table, and the number of attempts of `generate`. |
 | `techniques` | The steps of every technique in the puzzles of every difficulty. |
-| `what-if` | The lengths of the chains, in deductions, the number of what-if steps in a puzzle, how many of them stand on a board where a single line decides a cell but has too many completions to list, the cells that a chain fills, and the techniques of the deductions. |
+| `what-if` | The what-if steps in the puzzles that were made under the cap `master`: how long their chains are, how many a puzzle needs, how many of them stand on a board where a single line decides a cell but has too many completions to list, how many cells a chain fills, and the techniques of the deductions. Lengths and numbers have a column for each of a few groups. |
 | `comfort` | The easy and the medium puzzles with the comfort condition and without it: what it costs, how often a random order of play still meets a board with a single place to look, and how many of the easy and the medium puzzles that were made without a difficulty are not comfortable. |
 | `texture` | Clues, steps and places to look on the way of the solver, for every request. |
-| `hints` | Three hands only: games with the hints of the solver, which read the notes, and with hints that do not, and what a hint is after moves of the player. |
+| `hints` | Three hands only: games with hints alone, once with the hints of the solver, which read the notes, and once with hints that start from the filled cells, and [games with entries of the player](#games-with-hints). |
 | `times` | The times, and the whole rule of the capability table, which asks for one. |
 
 Without a part, the report has all that the game has but `times`, which `--times` adds. It is about
@@ -104,12 +104,12 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-The full report takes about twenty minutes of processor time, which the threads share: on four cores
-it was there after five minutes. The times are taken on one thread and add three. The quick report
-takes a few seconds.
+With the defaults the report takes about 35 minutes of processor time, which the threads share: on
+four cores it was there after about nine minutes. The times are taken on one thread after that and
+add about three and a half. The quick report takes a few seconds.
 
-With the defaults the samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five
-points off. This is the report with samples in which it is good to a point or two, those of the
+The default samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five points off.
+This is the report with samples in which it is good to between one and three points, those of the
 record:
 
 ```bash
@@ -118,7 +118,8 @@ cargo run --release -p guchopa-analysis -- report --times \
     --timed 200,100
 ```
 
-It was there after 24 minutes on four cores that nothing else used.
+On four cores that nothing else used, it was there after 32 minutes in one run and after 42 in
+another.
 
 ### Three hands
 
@@ -146,9 +147,33 @@ cargo run --release -p guchopa-analysis -- report --hands 3 --times \
     --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100
 ```
 
-With the defaults the report takes about a quarter of an hour of processor time, which the threads
-share: on four cores it was there after four minutes, and the times, which are taken on one thread,
-add one. With these samples it was there after 13 minutes, the times included.
+With the defaults the report takes about 23 minutes of processor time, which the threads share: on
+four cores it was there after about six minutes, and the times, which are taken on one thread, add
+one. With these samples it was there after 21 to 27 minutes in three runs, the times included.
+
+#### Games with hints
+
+The part `hints` plays the puzzles that were asked for as hard, expert or master. A game starts at
+the givens and goes on until the board is full or there is no hint for it. The player does what
+every hint says and writes down in the notes what it rules out.
+
+The first table is about games with hints alone. One game on each puzzle takes the hints of the
+solver, `LogicSolver::hint`. The columns under *Notes* tell how many of these games go through the
+steps of the rating one by one and how many have a hint of a higher tier than the rating. A second
+game takes other hints, which know nothing but the filled cells and only leave out a step that the
+notes show already. They take no
+[look of last resort](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands). The
+columns under *Cells* tell the same of these games, and *Cells: stuck* counts those that end on a
+board without such a hint. There is no such column for the hints of the solver: the program stops
+with an error if a game with them alone ends so.
+
+The second table is about games on the expert and the master puzzles in which the player, on a share
+of the turns, fills an empty cell rightly without a hint. The hints are those of the solver. *Above*
+counts the games with a hint of a higher tier than the rating, *Last resort* those with a
+[hint of last resort](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands), and
+*Stuck* those that end on a board without a hint. `--played` says how many puzzles of a line are
+played like this, which are never more than there are in the first table, and `--orders` how often
+each of them is for every share.
 
 ## `guchopa-analysis puzzle`
 
@@ -261,8 +286,9 @@ Step 14 is a `what-if-short`: r3c2=P fails after 2 deductions in 1 round, so r3c
 ## The rule of the capability table
 
 The generator lists a difficulty for a size and a style when at least 5 % of the attempts reach it
-and a puzzle takes at most 400 ms on average, which is about one second in a browser. The rule is
-the same in both games. The time depends on the machine, so the limit has a margin around it:
+and a puzzle takes at most 400 ms on average, which is less than a second in a browser on the same
+machine. The rule is the same in both games. The time depends on the machine, so the limit has a
+margin around it:
 
 | A puzzle takes | The difficulty is listed |
 |---|---|
@@ -272,10 +298,8 @@ the same in both games. The time depends on the machine, so the limit has a marg
 
 The part `yield` shows the first half of the rule and the part `times` both. A small sample cannot
 decide on a share close to the limit: from 4 to 6 %, the rule asks for 3,000 attempts or more. One
-line of the table rests on fewer so far: the master puzzles of 8x8 without signs are listed with
-5.8 % of 1,000 attempts. [The record of the
-calibration](../../docs/logic-solver-analysis.md#the-rule-of-the-capability-table) says what speaks
-for them all the same, and it asks for more attempts there when its tables are made again.
+share in the tables of the record is so close to the limit, that of the expert puzzles of 6x6 with
+many signs in the three-hand game: 4.2 % of 5,000 attempts, which is too few for the list.
 
 For each game, a test holds the table to the first half, which does not depend on the machine, and
 names what is left out for its time alone, which is nothing so far. The two tests are slow, so they
@@ -295,7 +319,8 @@ for [three](../../docs/logic-solver-analysis.md#the-rule-with-three-hands).
 The removal of the generator asks for comfort under the caps `easy` and `medium` and has no switch
 to turn that off. The puzzles without it come from a removal of this crate, which makes the same
 tests but this one, on the same boards and with the same random numbers. It takes what it asks for
-as an argument: the limits of the solver, the number of what-ifs, and comfort or none. So the hard
-puzzles of the three-hand game with comfort and the tables of that game with other limits come from
-it as well. The tests compare it with the removal of the generator, in both games: when it asks for
-the same, the two give the same puzzles under every cap.
+as an argument: the limits of the solver, how many what-ifs a puzzle may need, and comfort or none.
+So the hard puzzles of the three-hand game with comfort come from it as well, and so do the attempts
+with other limits in the part `limits`. The tests compare it with the removal of the generator, in
+both games: when it asks for the same, which is any number of what-ifs of any length, the two give
+the same puzzles under every cap.

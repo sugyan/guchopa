@@ -16,9 +16,11 @@
 //! GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract
 //! ```
 //!
-//! The boards of the hints are not written by hand: each is the board of a
-//! puzzle that the generator, or a part of it, makes, after a number of hints
-//! were followed from the givens.
+//! The boards of the hints are not written by hand: each comes from a puzzle
+//! that the generator, or a part of it, makes, most of them by following a
+//! number of hints from the givens. Only the one with a hint of last resort, in
+//! the three-hand game, is written out in the source, because a game rarely
+//! comes to such a board.
 //!
 //! The calls below are those of the two-hand game, and `contract/three_hands.rs`
 //! has those of the three-hand game. In the file, the calls of one kind stand
@@ -31,7 +33,7 @@ use std::{env, fs};
 use guchopa_core::{Board, Cell, Grid, Hand, HandSet, Hands, Puzzle, Rules, Signs};
 use guchopa_generator::{GameRng, Style, reduce, sample_solution};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, LogicConfig, LogicSolver, Reason, Step, Technique, deductions,
+    Action, Difficulty, Hint, LogicSolver, Reason, Step, Technique, deductions,
 };
 use guchopa_wasm::api::{
     self, ErrorCode, GenerateRequest, GenerateResult, HintRequest, serve_generate, serve_hint,
@@ -323,8 +325,8 @@ const STEPS: [StepCase; 28] = [
     // follows: it gives the cell of the conflict one of its two hands.
     StepCase::new(
         "what-if-with-a-last-pair-in-the-chain",
-        (6, Style::SignHeavy, Some(Difficulty::Master), 38),
-        6,
+        (6, Style::SignHeavy, Some(Difficulty::Master), 512),
+        3,
         Technique::WhatIfShort,
     ),
 ];
@@ -431,8 +433,7 @@ fn beyond_the_techniques() -> Puzzle {
 
 /// A puzzle from which no clue can go without a second solution, made from
 /// the parts of the generator, which on its own makes puzzles that the
-/// techniques solve without a long what-if and that are no harder than it
-/// offers.
+/// techniques solve and that are no harder than it offers.
 fn minimal(rules: Rules, size: u8, style: Style, seed: u64) -> Puzzle {
     let mut rng = GameRng::new(seed);
     let full = sample_solution(&mut rng, rules, size).expect("the size is drawn");
@@ -515,9 +516,10 @@ fn hint_calls() -> Vec<Call> {
         calls.push(call_after(name, &puzzle, case.followed, case.technique));
     }
 
-    // The generator makes no puzzle that needs a long chain, so these two
-    // come from its parts. The second is on the largest board that is
-    // offered, where rows and columns have numbers of two digits.
+    // The boards for a long chain come from puzzles without a clue to spare,
+    // which do not depend on what a master puzzle may ask for. The second is
+    // on the largest board that is offered, where rows and columns have
+    // numbers of two digits.
     let long = Technique::WhatIfLong;
     let puzzle = minimal(TWO, 4, Style::SignHeavy, 711);
     calls.push(call_after("hint-what-if-long".into(), &puzzle, 0, long));
@@ -562,11 +564,9 @@ fn hint_calls() -> Vec<Call> {
         hint_params(&puzzle, &board),
     ));
 
-    // An entry of the player can put every what-if of a board beyond the
-    // number of deductions that the solver follows. The hint is then the
-    // what-if with the shortest chain all the same. Here the player has
-    // filled one cell of a puzzle whose first step is a chain of twelve
-    // deductions, the most that the solver follows.
+    // A chain can be of any length. The first step of this puzzle has one of
+    // twelve deductions, and after an entry of the player even the shortest
+    // chain that is left has more.
     let puzzle = minimal(TWO, 6, Style::SignHeavy, 2108);
     let rating = LogicSolver::default()
         .solve_with_difficulty(&puzzle)
@@ -580,12 +580,11 @@ fn hint_calls() -> Vec<Call> {
     let Reason::WhatIf { chain, .. } = &step.reason else {
         panic!("the hint is a what-if: {step:?}");
     };
-    let limit = usize::from(LogicConfig::default().long_chain);
     let length = deductions(chain).count();
-    assert!(length > limit, "{length}");
+    assert!(length > 12, "{length}");
     assert_eq!(step.technique, Technique::WhatIfLong);
     calls.push(Call::new(
-        "hint-what-if-beyond-the-limit-of-the-solver",
+        "hint-what-if-long-with-more-than-twelve-deductions",
         "hint",
         hint_params(&puzzle, &board),
     ));

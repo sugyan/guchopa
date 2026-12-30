@@ -152,7 +152,9 @@
 //! empty cells, so that the other empty cells are too few. The last two count
 //! as one more deduction. Unlike with two hands the reader does not ask
 //! whether every move is needed: a line can be short of places by more than
-//! one, and then it does not take all that the chain shows.
+//! one, and then it does not take all that the chain shows. Nor does it ask
+//! whether the assumed hand has a certificate against it on the board. The
+//! solver assumes no such hand, but a hint can.
 //!
 //! A cell can have several certificates for the same hand. The reader
 //! accepts every valid one and cannot tell whether it is the one that the
@@ -264,15 +266,15 @@ pub fn verify_step_with_marks(
         | Reason::LineFit { .. } => return Err(of_three_hands()),
         Reason::WhatIf { chain, .. } => {
             let length = length(chain);
-            if length <= usize::from(config.short_chain) {
-                Technique::WhatIfShort
-            } else if length <= usize::from(config.long_chain) {
-                Technique::WhatIfLong
-            } else {
-                return Err(format!(
-                    "the chain has {length} deductions, more than the {} that a step may have",
-                    config.long_chain
-                ));
+            match config.long_chain {
+                _ if length <= usize::from(config.short_chain) => Technique::WhatIfShort,
+                Some(limit) if length > usize::from(limit) => {
+                    return Err(format!(
+                        "the chain has {length} deductions, more than the {limit} that a step \
+                         may have"
+                    ));
+                }
+                _ => Technique::WhatIfLong,
             }
         }
     };

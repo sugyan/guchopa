@@ -129,7 +129,10 @@ pub fn first_step_with_marks(
     let (length, actions, reason) = shortest(puzzle, placed)?;
     let technique = if length <= usize::from(config.short_chain) {
         Technique::WhatIfShort
-    } else if length <= usize::from(config.long_chain) {
+    } else if config
+        .long_chain
+        .is_none_or(|limit| length <= usize::from(limit))
+    {
         Technique::WhatIfLong
     } else {
         return None;

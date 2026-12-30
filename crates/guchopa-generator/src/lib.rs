@@ -37,7 +37,7 @@ use capability::capability;
 /// the boards of 10x10 and 12x12 that is the chain of [`sample_solution`]:
 /// the board it starts from, its moves, the order of the draws of a proposal
 /// and the number of its proposals.
-pub const GENERATOR_VERSION: u32 = 4;
+pub const GENERATOR_VERSION: u32 = 5;
 
 /// The largest number of attempts that [`generate`] makes at a puzzle of a
 /// chosen difficulty before it gives up.
@@ -47,21 +47,6 @@ pub const GENERATOR_VERSION: u32 = 4;
 /// next to impossible for a request that the table allows: fewer than one
 /// request in a million does.
 pub const MAX_ATTEMPTS: u32 = 300;
-
-/// The largest number of steps of the technique
-/// [`WhatIfShort`](guchopa_solver::logic::Technique::WhatIfShort) that the
-/// logic solver may take on its way through a puzzle that is made under the
-/// cap master, in either game.
-///
-/// To try a hand and follow it is the most tiring step that a puzzle can ask
-/// for, and without a limit a master puzzle can need many of them, one after
-/// the other. [`reduce_within`] keeps the clues that it takes to get along
-/// with this number, and also those that it takes to need no
-/// [`WhatIfLong`](guchopa_solver::logic::Technique::WhatIfLong) at all. A
-/// puzzle under a lower cap has no what-if in the first place. The limit is no
-/// part of the rating: a puzzle from elsewhere that needs more of these
-/// steps, or a long one, is a master puzzle as well.
-pub const MAX_WHAT_IF_STEPS: u32 = 3;
 
 /// The board sizes that [`generate`] offers for `rules` in at least one
 /// style, in ascending order: the sizes of the [capability
@@ -378,7 +363,7 @@ fn count(clues: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use guchopa_core::Sign;
-    use guchopa_solver::logic::{LogicConfig, Step, Technique};
+    use guchopa_solver::logic::{LogicConfig, Reason, Step, Technique, chain_length};
     use guchopa_solver::{ExactSolver, Uniqueness};
 
     use super::*;
@@ -460,18 +445,19 @@ mod tests {
             let differ = |(_, sign)| sign == Sign::Differ;
             assert!(!puzzle.signs().placed().any(differ), "{context}:\n{puzzle}");
         }
-        // The what-ifs are few and short.
-        let [short, long] = what_ifs(&rated.steps);
-        let few = short <= MAX_WHAT_IF_STEPS as usize && long == 0;
-        assert!(few, "{context}, {short} and {long}:\n{puzzle}");
     }
 
-    /// How many of `steps` are a short what-if and how many a long one.
-    fn what_ifs(steps: &[Step]) -> [usize; 2] {
-        [Technique::WhatIfShort, Technique::WhatIfLong].map(|technique| {
-            let steps = steps.iter().filter(|step| step.technique == technique);
-            steps.count()
-        })
+    /// The lengths of the what-ifs among `steps`.
+    fn what_ifs(steps: &[Step]) -> Vec<usize> {
+        let lengths = steps.iter().filter_map(|step| match &step.reason {
+            Reason::WhatIf {
+                chain,
+                contradiction,
+                ..
+            } => Some(chain_length(chain, contradiction)),
+            _ => None,
+        });
+        lengths.collect()
     }
 
     #[test]
@@ -572,23 +558,44 @@ mod tests {
     }
 
     #[test]
-    fn a_master_puzzle_needs_one_to_three_short_what_ifs_and_no_long_one() {
-        let mut most = [0; 2];
+    fn a_master_puzzle_is_rated_master_and_needs_a_what_if() {
+        let expert = LogicSolver::new(LogicConfig {
+            max_tier: Difficulty::Expert,
+            ..LogicConfig::default()
+        });
+        let mut puzzles = [0; 2];
         for (params, puzzle) in of_difficulty(Difficulty::Master) {
-            // This solver follows long chains as well, so what it does with
-            // the puzzle is what the puzzle needs.
             let rated = LogicSolver::default()
                 .solve_with_difficulty(&puzzle)
                 .unwrap();
             assert_eq!(rated.difficulty, Some(Difficulty::Master), "{params:?}");
-            let [short, long] = what_ifs(&rated.steps);
-            assert!((1..=3).contains(&short), "{params:?}, {short}:\n{puzzle}");
-            assert_eq!(long, 0, "{params:?}:\n{puzzle}");
-            let game = usize::from(params.rules == THREE);
-            most[game] = most[game].max(short);
+            assert!(!what_ifs(&rated.steps).is_empty(), "{params:?}:\n{puzzle}");
+            assert_eq!(expert.solvable(&puzzle), Ok(false), "{params:?}:\n{puzzle}");
+            puzzles[usize::from(params.rules == THREE)] += 1;
         }
-        // Both games have puzzles that use the limit up.
-        assert_eq!(most, [3, 3]);
+        assert!(puzzles.iter().all(|&count| count >= 20), "{puzzles:?}");
+    }
+
+    #[test]
+    fn a_master_puzzle_can_need_many_what_ifs_and_a_very_long_one() {
+        // Nothing bounds the number of the what-ifs or their length. The
+        // puzzle of each of these seeds needs more than three of them, and one
+        // of these has more than twelve deductions.
+        for (rules, seed) in [(TWO, 6), (THREE, 0)] {
+            let params = GeneratorParams {
+                rules,
+                ..params(6, Style::SignHeavy, Some(Difficulty::Master))
+            };
+            let puzzle = generate_seeded(seed, &params).unwrap().puzzle;
+            let rated = LogicSolver::default()
+                .solve_with_difficulty(&puzzle)
+                .unwrap();
+            assert_eq!(rated.difficulty, Some(Difficulty::Master), "{params:?}");
+            let lengths = what_ifs(&rated.steps);
+            assert!(lengths.len() > 3, "{params:?}, {lengths:?}:\n{puzzle}");
+            let longest = lengths.iter().max();
+            assert!(longest > Some(&12), "{params:?}, {lengths:?}:\n{puzzle}");
+        }
     }
 
     #[test]
@@ -603,7 +610,7 @@ mod tests {
                 .solve_with_difficulty(&puzzle)
                 .unwrap();
             assert_eq!(rated.difficulty, Some(Difficulty::Expert), "{params:?}");
-            assert_eq!(what_ifs(&rated.steps), [0, 0], "{params:?}:\n{puzzle}");
+            assert!(what_ifs(&rated.steps).is_empty(), "{params:?}:\n{puzzle}");
             let technique = match params.rules.hands {
                 Hands::Two => Technique::Rectangle,
                 Hands::Three => Technique::LongLineFit,
@@ -629,17 +636,13 @@ mod tests {
                     max_tier: cap,
                     ..LogicConfig::default()
                 });
-                // One solution within the tier, a comfortable puzzle under
-                // the caps easy and medium, and few and short what-ifs, which
-                // only the cap master has.
+                // One solution within the tier, and a comfortable puzzle
+                // under the caps easy and medium.
                 let comfort = matches!(cap, Difficulty::Easy | Difficulty::Medium);
                 let within = |puzzle: &Puzzle| {
-                    let counts = capped.count_steps(puzzle).unwrap();
                     exact.count(puzzle, 2) == 1
-                        && counts.solved
+                        && capped.solvable(puzzle) == Ok(true)
                         && (!comfort || capped.comfortable(puzzle) == Ok(true))
-                        && counts.of(Technique::WhatIfShort) <= MAX_WHAT_IF_STEPS
-                        && counts.of(Technique::WhatIfLong) == 0
                 };
                 assert!(within(&puzzle), "{params:?}");
                 for (cell, _) in puzzle.givens().filled() {

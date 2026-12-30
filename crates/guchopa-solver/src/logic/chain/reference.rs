@@ -14,10 +14,10 @@ use std::ops::ControlFlow;
 use guchopa_core::{Cell, Grid, Hand, Puzzle, Violation, violations};
 
 use super::{Search, is_steady};
+use crate::logic::LogicSolver;
 use crate::logic::state::{State, other};
 use crate::logic::step::{Action, Contradiction, Implication, Reason, Step, Technique, deductions};
 use crate::logic::techniques::{IN_CHAIN, Instance, bits, scan_line};
-use crate::logic::{LogicConfig, LogicSolver};
 use crate::testing::{Lcg, cut, full_board, minimal_puzzle};
 
 /// A cell with a hand that a round puts into it.
@@ -232,7 +232,7 @@ fn shortest(puzzle: &Puzzle, placed: &Grid, limit: usize) -> Option<Reason> {
                 continue;
             }
             if let Some(reason) = explain(puzzle, placed, cell, assumed) {
-                let bound = best.as_ref().map_or(limit + 1, length);
+                let bound = best.as_ref().map_or(limit.saturating_add(1), length);
                 if length(&reason) < bound {
                     best = Some(reason);
                 }
@@ -289,7 +289,7 @@ fn compare(puzzle: &Puzzle, placed: &Grid, seen: &mut Seen) {
             }
         }
     }
-    for limit in [0, 2, 4, 12, usize::MAX - 1] {
+    for limit in [0, 2, 4, 12, usize::MAX] {
         let expected = shortest(puzzle, placed, limit);
         let found = search.shortest(&state, limit).map(|refutation| {
             let reason = search.reason(&state, &refutation);
@@ -309,10 +309,11 @@ fn apply(placed: &mut Grid, step: &Step) {
 
 #[test]
 fn the_search_agrees_with_the_definition_where_the_solver_needs_a_what_if() {
+    // The solver follows a chain of any length.
     let solver = LogicSolver::default();
-    let limit = usize::from(LogicConfig::default().long_chain);
+    let limit = usize::MAX;
     let mut rng = Lcg(21);
-    let (mut short, mut long) = (0, 0);
+    let (mut short, mut long, mut longest) = (0, 0, 0);
     for (n, puzzles) in [(4, 20), (6, 100), (8, 12)] {
         for _ in 0..puzzles {
             let solution = full_board(&mut rng, n);
@@ -339,17 +340,21 @@ fn the_search_agrees_with_the_definition_where_the_solver_needs_a_what_if() {
                     assert_eq!(step.technique, technique);
                     short += usize::from(is_short);
                     long += usize::from(!is_short);
+                    longest = longest.max(length(&step.reason));
                 }
                 apply(&mut placed, &step);
             }
             if !placed.is_full() {
                 // Where the solver gives up, the definition has no what-if
-                // within the limit either.
+                // either.
                 assert_eq!(shortest(&puzzle, &placed, limit), None);
             }
         }
     }
-    assert!(short > 20 && long > 10, "{short} {long}");
+    assert!(
+        short > 20 && long > 10 && longest > 12,
+        "{short} {long} {longest}"
+    );
 }
 
 #[test]
@@ -721,6 +726,6 @@ fn the_search_agrees_with_the_definition_on_the_way_through_a_puzzle() {
         }
     }
     assert!(seen.refuted > 500, "{seen:?}");
-    // Some chains are longer than the solver follows them.
+    // Some chains have more than twelve deductions.
     assert!(seen.lengths[13] > 0 && seen.reused > 100, "{seen:?}");
 }

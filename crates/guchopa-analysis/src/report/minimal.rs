@@ -3,11 +3,11 @@
 
 use guchopa_core::Hands;
 use guchopa_generator::Style;
-use guchopa_solver::logic::{Difficulty, LogicConfig};
+use guchopa_solver::logic::{Difficulty, LogicConfig, Technique};
 
 use super::{changed, first_seed};
-use crate::limits::{Limit, limits};
-use crate::markdown::{Align, NOTHING, Table, board, enumerated, percent, wrapped};
+use crate::limits::{LENGTHS, Limit, limits};
+use crate::markdown::{Align, Group, NOTHING, Table, board, enumerated, percent, wrapped};
 use crate::samples::{Minimal, Samples};
 
 /// Two columns with the given names and the columns of the ratings.
@@ -34,9 +34,9 @@ pub fn ratings(samples: &Samples<'_>) -> String {
     let text = wrapped(&format!(
         "Puzzles that were made without asking the solver: the removal (`reduce`) takes away \
          every clue that the puzzle does not need for its single solution. The table shows how \
-         the solver rates them. An unrated puzzle is beyond the techniques; the generator never \
-         returns one, because its own removal asks the solver as well. The sample has {} in \
-         every style. {}",
+         the solver rates them. An unrated puzzle is beyond the techniques, a what-if of any \
+         length among them; the generator never returns one, because its own removal asks the \
+         solver as well. The sample has {} in every style. {}",
         scope.amounts.minimal.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
     ));
@@ -81,9 +81,10 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
     let text = wrapped(&format!(
         "The same minimal puzzles, those of the styles {} together ({} in every style, from the \
          seed {} on), rated with the limits of the solver as they are and with one of them \
-         changed at a time. The limit `long_chain` separates master from unrated: with the value \
-         {}, which is that of `short_chain`, only the short what-ifs are left. And {lists}. The \
-         largest value that a limit can have, {}, stands for no limit{more_than_all}.",
+         changed at a time. As they are, a what-if can have any length. With a value of \
+         `long_chain`, a puzzle that needs a longer one is unrated, and with the value {}, which \
+         is that of `short_chain`, only the short what-ifs are left. And {lists}. The largest \
+         value that a limit on a list can have, {}, stands for no limit{more_than_all}.",
         enumerated(&styles.collect::<Vec<String>>()),
         scope.amounts.minimal.describe(&scope.sizes, "puzzles"),
         scope.first_seed,
@@ -97,14 +98,10 @@ pub fn other_limits(samples: &Samples<'_>) -> String {
     )
 }
 
-/// The lengths of the chains in the minimal puzzles when no limit ends
-/// them.
+/// The lengths of the chains in the minimal puzzles.
 fn chains(all: &[Minimal], hands: Hands) -> String {
-    let limits = LogicConfig::default();
-    let (short, long) = (
-        usize::from(limits.short_chain),
-        usize::from(limits.long_chain),
-    );
+    let short = usize::from(LogicConfig::default().short_chain);
+    let groups = Group::up_to_each(&LENGTHS);
     let mut table = Table::new(
         [
             (String::from("Size"), Align::Left),
@@ -113,20 +110,20 @@ fn chains(all: &[Minimal], hands: Hands) -> String {
             (format!("Above {short}"), Align::Right),
         ]
         .into_iter()
-        .chain((1..=long).map(|length| (length.to_string(), Align::Right)))
-        .chain(["More", "Longest"].map(|name| (String::from(name), Align::Right))),
+        .chain(Group::columns(&groups))
+        .chain([(String::from("Longest"), Align::Right)]),
     );
     for minimal in all {
-        let beyond = |length: usize| minimal.chains.iter().skip(length + 1).sum::<u64>();
         let steps: u64 = minimal.chains.iter().sum();
+        let long: u64 = minimal.chains.iter().skip(short + 1).sum();
         let mut row = vec![board(minimal.size), minimal.style.to_string()];
         row.push(steps.to_string());
-        row.push(percent(beyond(short), steps));
-        row.extend((1..=long).map(|length| {
-            let count = minimal.chains.get(length).copied();
-            count.unwrap_or(0).to_string()
+        row.push(percent(long, steps));
+        row.extend(groups.iter().map(|group| {
+            let of_it = (0..).zip(&minimal.chains);
+            let of_it = of_it.filter(|&(length, _)| group.contains(length));
+            of_it.map(|(_, count)| count).sum::<u64>().to_string()
         }));
-        row.push(beyond(long).to_string());
         // The list ends with the longest chain.
         row.push(match minimal.chains.len().checked_sub(1) {
             Some(longest) => longest.to_string(),
@@ -134,23 +131,18 @@ fn chains(all: &[Minimal], hands: Hands) -> String {
         });
         table.row(row);
     }
-    let (by, chain, longer) = match hands {
+    let (by, longer) = match hands {
         Hands::Two => (
             "the number of deductions in their chains",
-            "a chain of any length",
             format!("with a chain of more than {short} deductions"),
         ),
-        Hands::Three => (
-            "their length",
-            "a what-if of any length",
-            format!("that are longer than {short}"),
-        ),
+        Hands::Three => ("their length", format!("that are longer than {short}")),
     };
     let text = wrapped(&format!(
-        "The what-if steps of the same puzzles by {by}, for a solver that follows {chain}. No \
-         limit has shaped these lengths, neither one of the removal nor one of the solver. \
-         *Above {short}* is the share of the steps {longer}, which no puzzle of the generator \
-         needs."
+        "The what-if steps of the same puzzles by {by}, with the limits as they are. Of an unrated \
+         puzzle, these are the steps up to where the solver gives up. *Above {short}* is the share \
+         of the steps {longer}, which are those of `{}`.",
+        Technique::WhatIfLong,
     ));
     format!("{text}\n{table}")
 }
@@ -162,9 +154,7 @@ pub fn name_of(limit: Limit) -> String {
         Limit::MaxCompletions(value) => format!("`max_completions` {value}"),
         Limit::MaxLongCompletions(value) => format!("`max_long_completions` {value}"),
         Limit::MaxFits(value) => format!("`max_fits` {value}"),
-        Limit::WhatIfs(None) => String::from("any number"),
-        Limit::WhatIfs(Some(value)) => format!("at most {value}"),
-        Limit::WhatIfsUpTo(value) => format!("up to the length {value}"),
-        Limit::AnyWhatIfs => String::from("any number of any length"),
+        Limit::WhatIfs(value) => format!("at most {value}"),
+        Limit::ShortWhatIfs(value) => format!("at most {value} short ones"),
     }
 }

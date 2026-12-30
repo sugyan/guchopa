@@ -66,6 +66,11 @@
 //! assumed. On any other board every assumption ends in round 0, with a chain
 //! that need not have anything to do with it.
 //!
+//! A hint can ask for the what-if of one assumption that is none of point 1,
+//! a hand that the table excludes through a sign: [`Search::refutation`],
+//! which the [look of last resort](super::hint#the-look-of-last-resort) uses.
+//! Points 2 to 7 hold for it as they stand. The solver never asks for one.
+//!
 //! # What the search leaves out
 //!
 //! [`Search::shortest`] finds the what-if of the definition with less work.
@@ -130,6 +135,9 @@
 //! for every round. A cell that takes several hands needs two deductions of
 //! the last round, since an instance gives a cell one hand, and the last two
 //! kinds of contradictions count one more.
+//!
+//! None of this asks what kind of a hand is assumed, so it holds for an
+//! assumption that is no candidate as well.
 //!
 //! ## Hands that break a rule by themselves
 //!
@@ -347,8 +355,30 @@ impl<'a> Search<'a> {
         self.solution
     }
 
+    /// The what-if that rules `assumed` out in the empty cell `cell` of the
+    /// board of `sheet`, or `None` when the assumption leads to no
+    /// contradiction with a length of at most `limit`.
+    ///
+    /// The hand need not be a candidate of the cell, so this also shows by a
+    /// what-if what the exclusion table has already.
+    pub(crate) fn refutation(
+        &mut self,
+        sheet: &Sheet,
+        cell: Cell,
+        assumed: Hand,
+        limit: usize,
+    ) -> Option<Refutation> {
+        let bound = limit.saturating_add(1);
+        let end = self.follow(&sheet.state, cell, assumed, bound, false)?;
+        Some(Refutation {
+            cell,
+            assumed,
+            length: end.length,
+        })
+    }
+
     /// The reason of the step that `refutation` makes on the board of
-    /// `sheet`, where [`Search::shortest`] found it.
+    /// `sheet`, where the search found it.
     pub(crate) fn reason(&mut self, sheet: &Sheet, refutation: &Refutation) -> Reason {
         self.explain(sheet, refutation.cell, refutation.assumed)
             .expect("the assumption was refuted on this board")
