@@ -225,13 +225,13 @@ of its sides rests on. With three hands, one more sign can be what rules a hand 
 from there through two signs or more. No step says so then, because the board shows it, and a
 what-if, which looks through one sign at most, goes on without it and can miss the contradiction. So
 a clue that could not go at first can sometimes go later. Under the caps above `medium` this is
-rare: a later pass takes another clue in about one attempt in a hundred under the cap `master` at
+rare: a later pass takes another clue in one or two attempts in a hundred under the cap `master` at
 9x9 with three hands and many signs, and in hardly any elsewhere.
 
 The condition of comfort makes it common: a clue more can take a place to look away, by giving a
-cell that was one. Under the caps `easy` and `medium` a later pass takes a clue in a few attempts in
-a hundred or none on the smallest boards, and in more of them on larger ones. With two hands and
-many signs it does so in two of three attempts for an easy puzzle of 10x10 or 12x12.
+cell that was one. Under the caps `easy` and `medium` a later pass takes a clue in at most one
+attempt in six at 4x4, and as a rule in more of them the larger the board is. With two hands and
+many signs it does so in two of three attempts or more for an easy puzzle of 10x10 or 12x12.
 
 ### Comfort
 
