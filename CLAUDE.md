@@ -469,20 +469,22 @@ never add `rand` or `getrandom` to it.
   removal when the exact solver still counts one solution; it works for both games, and its puzzles
   can be beyond the techniques. `reduce_within` also asks the logic solver with the techniques up to
   a tier, the *cap*, whether it still solves the puzzle, after the cheaper test of the uniqueness,
-  and repeats its passes over the clues until one removes nothing. Under the caps `easy` and
-  `medium` it asks for a comfortable puzzle as well (`LogicSolver::comfortable`); such a puzzle with
-  one solution is solved by the solver, so the test under these caps is one solution and comfort.
-  Under the cap `master` of either game the solver of the removal follows no chain beyond
-  `short_chain`, so that no puzzle needs a `what-if-long`, and its path may have at most
-  `MAX_WHAT_IF_STEPS` steps of `what-if-short` (`LogicSolver::count_steps_up_to`). Neither condition
-  draws a random number or changes anything about the order or the passes. The repetition is needed
-  for a result that is minimal under the cap: a what-if counts the deductions up to the first
-  contradiction, and a side of a `rectangle` can rest on what the signs pair up, so one clue more
-  can make a puzzle harder for the solver, and one clue more can take a place to look away; a clue
-  that could not go at first can therefore go later, rarely under the caps above `medium` and often
-  under the two with comfort. Both functions share `Removal` and serve both games at every size; the
-  test of `reduce_within` is the function `acceptable`, which the unit tests hold to its definition,
-  and a further condition on a removal belongs there.
+  and repeats its passes over the clues until one removes nothing. That solver has the default
+  limits (`solver_of`). Under the caps `easy` and `medium` the function asks for a comfortable
+  puzzle as well (`LogicSolver::comfortable`); such a puzzle with one solution is solved by the
+  solver, so the test under these caps is one solution and comfort. The caps `hard`, `expert` and
+  `master` have no condition of their own. A puzzle made under `master` can therefore need any
+  number of what-ifs of any length, and the unit tests look for puzzles with many and with long ones
+  in both games. The passes are repeated for a result that is minimal under the cap, because a clue
+  more can take a step of the solver or a place to look away. A sign can change the pairs that a
+  side of a `rectangle` rests on. With three hands a sign can also rule a hand out through two signs
+  or more: no step says so, since the board shows it, and a what-if, which looks through one sign at
+  most, does not know of it and can miss its contradiction. So a clue that could not go at first can
+  sometimes go once others are gone, rarely under the caps above `medium` and often under the two
+  with comfort. `one_pass_under_a_cap_is_not_always_enough` has a board for each of the two reasons
+  with a sign. Both functions share `Removal` and serve both games at every size; the test of
+  `reduce_within` is the function `acceptable`, which the unit tests hold to its definition, and a
+  further condition on a removal belongs there.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for every
   game, size and style. The table is a decision, and a rule is its reason: at least 5 % of the
   attempts have to reach a difficulty, and a puzzle of it must take at most 400 ms on average, in
@@ -495,25 +497,26 @@ never add `rand` or `getrandom` to it.
   need not have every difficulty between the first and the last of a line: the rule decides on each
   of them alone.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
-  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS`, `MAX_WHAT_IF_STEPS` and
-  `GENERATOR_VERSION`. A request that the table does not list is refused before a random number is
-  drawn (`GeneratorParams::is_offered`), which includes the larger boards that `sample_solution`
-  draws. `generate` makes attempts, each from where the random numbers of the one before stopped:
-  a full board, the removal under the cap and the rating by the logic solver with its default
-  limits. The cap is the difficulty of the request; without one it is `master` with two hands and
-  the last difficulty of the line of the table with three (`GeneratorParams::cap`). Without a
-  difficulty the first attempt is the puzzle; with one, the first attempt whose rating is that
-  difficulty. After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
-  `supported_sizes` lists the sizes of a game that the table has.
+  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that the
+  table does not list is refused before a random number is drawn (`GeneratorParams::is_offered`),
+  which includes the larger boards that `sample_solution` draws. `generate` makes attempts, each
+  from where the random numbers of the one before stopped: a full board, the removal under the cap
+  and the rating by the logic solver with its default limits. The cap is the difficulty of the
+  request; without one it is `master` with two hands and the last difficulty of the line of the
+  table with three (`GeneratorParams::cap`). Without a difficulty the first attempt is the puzzle;
+  with one, the first attempt whose rating is that difficulty. After `MAX_ATTEMPTS` the error is
+  `TargetNotReached` with the ratings that were seen. `supported_sizes` lists the sizes of a game
+  that the table has.
 - What a seed means is fixed in both games. For two hands it is made of the draws of the board (rows
   up to 8x8; at 10x10 and 12x12 the start of the chain, its moves, the order of its draws and the
   number of its proposals), the order of the removal and its test, which rests on the techniques of
-  `LADDER`, the limits of `LogicConfig`, the comfort condition and `MAX_WHAT_IF_STEPS`. For three
-  hands it is made of the draws of the board (rows at 6x6, squares at 9x9), the order of the removal
-  and its test, which rests on the techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig`,
-  the comfort condition and `MAX_WHAT_IF_STEPS`. A change to any of them needs a new
-  `GENERATOR_VERSION`, and so does a new last difficulty of a three-hand line of the table, because
-  it moves the puzzles without a difficulty. A request that was refused before needs none.
+  `LADDER`, the limits of `LogicConfig` and the comfort condition. For three hands it is made of the
+  draws of the board (rows at 6x6, squares at 9x9), the order of the removal and its test, which
+  rests on the techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig` and the comfort
+  condition. `short_chain` moves no puzzle: it decides between two names of the same tier. A change
+  to any of the others needs a new `GENERATOR_VERSION`, and so does a new last difficulty of a
+  three-hand line of the table, because it moves the puzzles without a difficulty. A request that
+  was refused before needs none.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
   read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
   crate, this crate lists itself as a dev-dependency with the feature.
@@ -521,14 +524,17 @@ never add `rand` or `getrandom` to it.
   generators, among them one that repeats its first numbers, so that no attempt of `generate`
   differs from the first.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each with
-  its rating and its number of attempts; for two hands there is one of every size and one of every
-  style at 10x10 and at 12x12, and for three hands one for every request that the table offers, and
-  tests ask for them. A change that gives a seed another puzzle raises `GENERATOR_VERSION` and
-  replaces these texts; any other change must leave them alone. A change to the ladder of the logic
-  solver, to a technique, to a limit of `LogicConfig` or to the comfort condition moves the puzzles
-  as well, because the removal asks the solver. A few seeds are a small sample: a change of that
-  kind that leaves these texts alone can still move others, so compare a few thousand seeds of every
-  request with the tool from before the change.
+  its rating, its numbers of clues and its number of attempts. For two hands there is one of every
+  size and of every difficulty, and at 10x10 and at 12x12 one of every style; for three hands there
+  is one for every request that the table offers, with and without a difficulty. Tests ask for all
+  of these. They also ask that a pinned puzzle of each game has a what-if with a chain of more than
+  40 deductions, so that a search which gives up on long chains shows here. A change that gives a
+  seed another puzzle raises `GENERATOR_VERSION` and replaces these texts, and the long chains may
+  then need another seed; any other change must leave the texts alone. A change to the ladder of the
+  logic solver, to a technique, to a limit of `LogicConfig` or to the comfort condition moves the
+  puzzles as well, because the removal asks the solver. A few seeds are a small sample: a change of
+  that kind that leaves these texts alone can still move others, so compare a few thousand seeds of
+  every request with the tool from before the change.
 - `examples/sampler_stats/`: the measurements behind the large boards. `main.rs` has the sections
   for two hands: connectivity and exact mixing on the small boards, comparisons with all boards of
   8x8, the decay of the agreement with an earlier board, diagnostics at 10x10 to 16x16, the boards
