@@ -587,8 +587,14 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   second test holds the file to all of that. The calls of the three-hand game are in
   `tests/contract/three_hands.rs`: they cover every kind of exclusion, of contradiction and of
   action as well, and the notes of a board, which a hint can cite and which can make the engine pass
-  a step over. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the
-  file anew after a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
+  a step over. Both games have a what-if with more than twelve deductions, and three hands a hint of
+  last resort; assertions where these calls are made hold them to that. The boards of the hints come
+  from puzzles of fixed seeds, most of them by following a number of hints. Only the hint of last
+  resort has its puzzle and its board written out in the source (`without_a_step`), because a game
+  rarely comes to such a one. A change that moves puzzles or steps can leave a call without what it
+  is there for; a test fails then, and another seed or another number of hints has to be looked for.
+  `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the file anew after
+  a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
 - `tests/node/`: the tests of the built module, which need Node.js and no package.
   `contract.test.mjs` replays `contract.json` on it, so the puzzle of a seed is the same natively and
   in a browser. `requests.test.mjs` has the requests that only JavaScript can make, on which `check`
