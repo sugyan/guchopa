@@ -333,7 +333,7 @@ cell in column 2 is not scissors either. In your note only the paper is left: th
 
 You need notes for hard, expert and master puzzles only. In an easy or a medium puzzle there is
 always a step that fills a cell. The app has notes for this game, and its hints read them: a hint
-does not repeat a step that your notes show already.
+does not repeat a step that your notes show already. So keep the notes that a hint asks for.
 
 ## What every puzzle promises
 
