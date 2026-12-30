@@ -35,7 +35,9 @@
 //! generator only asks it for that answer, which does not depend on the
 //! order. The tests of the solver pin its search order. The ladder of the
 //! logic solver and its limits are among them: a puzzle is kept or dropped
-//! by its rating.
+//! by its rating. A what-if has no limit on the length of its chain. One master
+//! puzzle of each game needs a chain of 49 deductions, so that these tests notice
+//! a search that gives up on long chains.
 
 use guchopa_core::{Hands, Puzzle, Rules};
 use guchopa_generator::capabilities;
@@ -43,7 +45,7 @@ use guchopa_generator::{
     GENERATOR_VERSION, GeneratorParams, Style, exact_sizes, generate_seeded, supported_sizes,
 };
 use guchopa_solver::logic::Difficulty::{self, Easy, Expert, Hard, Master, Medium};
-use guchopa_solver::logic::LogicSolver;
+use guchopa_solver::logic::{LogicSolver, Reason, Step, chain_length};
 
 /// A pinned puzzle: what was asked for and what came of it.
 struct Case {
@@ -62,7 +64,7 @@ struct Case {
     attempts: u32,
 }
 
-const CASES: [Case; 17] = [
+const CASES: [Case; 18] = [
     Case {
         size: 4,
         style: Style::Mixed,
@@ -389,6 +391,38 @@ const CASES: [Case; 17] = [
     },
     Case {
         size: 10,
+        style: Style::SignHeavy,
+        // The seventh step of the solver has a chain of 49 deductions.
+        target: Some(Master),
+        seed: 4,
+        text: "\
++---------------------+
+| . . .=. . . . . . . |
+| x             x     |
+| . . . . .x. . . .x. |
+|       x             |
+| . .=. . . . . . .=. |
+|               =   = |
+| . . . . . . . . . . |
+|       =     x       |
+| . . . . .=. . . . . |
+|                     |
+| . . .=. . . . . . . |
+|                     |
+| . . .=. . . . . . . |
+|         x         x |
+| . .xR . . . . . . . |
+|                     |
+| . . . . . . . . .=. |
+|     =             = |
+| . . .=. .x. . .x. . |
++---------------------+",
+        rating: Master,
+        clues: (1, 24),
+        attempts: 1,
+    },
+    Case {
+        size: 10,
         style: Style::Classic,
         target: Some(Master),
         seed: 2,
@@ -525,6 +559,20 @@ const CASES: [Case; 17] = [
     },
 ];
 
+/// The length of the longest chain of a what-if among `steps`, or 0 when none
+/// of them is a what-if.
+fn longest_chain(steps: &[Step]) -> usize {
+    let lengths = steps.iter().filter_map(|step| match &step.reason {
+        Reason::WhatIf {
+            chain,
+            contradiction,
+            ..
+        } => Some(chain_length(chain, contradiction)),
+        _ => None,
+    });
+    lengths.max().unwrap_or(0)
+}
+
 #[test]
 fn the_puzzles_of_the_pinned_seeds_did_not_change() {
     assert_eq!(
@@ -533,6 +581,7 @@ fn the_puzzles_of_the_pinned_seeds_did_not_change() {
     );
     let rules = Rules { hands: Hands::Two };
     let rater = LogicSolver::default();
+    let mut longest = 0;
     for case in &CASES {
         let Case {
             size,
@@ -563,7 +612,9 @@ fn the_puzzles_of_the_pinned_seeds_did_not_change() {
         assert!(generated.solution.satisfies(&puzzle));
         let rated = rater.solve_with_difficulty(&puzzle).expect("two hands");
         assert_eq!(rated.difficulty, Some(case.rating), "{context}");
+        longest = longest.max(longest_chain(&rated.steps));
     }
+    assert!(longest > 40, "no puzzle has a long chain: {longest}");
 }
 
 #[test]
@@ -595,8 +646,9 @@ fn every_style_and_every_difficulty_is_pinned_at_least_once() {
 }
 
 /// The pinned puzzles of the three-hand game, in the order of the capability
-/// table, for each of its lines first the one without a difficulty.
-const THREE_HANDS: [Case; 28] = [
+/// table, for each of its lines first the one without a difficulty. One request
+/// is here with two seeds.
+const THREE_HANDS: [Case; 29] = [
     Case {
         size: 6,
         style: Style::Mixed,
@@ -1247,6 +1299,37 @@ hands=3
     },
     Case {
         size: 9,
+        style: Style::SignHeavy,
+        // The seventh step of the solver has a chain of 49 deductions.
+        target: Some(Master),
+        seed: 8,
+        text: "\
+hands=3
++-------------------+
+| . .<. . . . . . . |
+|       ^ =         |
+| . .=. . . . .=.>. |
+|               =   |
+| . . . . . . . . . |
+|                   |
+| .<.<. .<. . .>.=. |
+| ^       ^   =   = |
+| . R . . .=. . . . |
+|     v       ^     |
+| .>. .<. . . . . . |
+|         =         |
+| . . .<. .=. .<. . |
+| = v     ^         |
+| .>. . . . . . . . |
+| ^       ^ ^   ^   |
+| . . . . . . .=. . |
++-------------------+",
+        rating: Master,
+        clues: (1, 34),
+        attempts: 1,
+    },
+    Case {
+        size: 9,
         style: Style::Classic,
         target: None,
         seed: 2,
@@ -1374,6 +1457,7 @@ fn the_puzzles_of_three_hands_did_not_change() {
         hands: Hands::Three,
     };
     let rater = LogicSolver::default();
+    let mut longest = 0;
     for case in &THREE_HANDS {
         let params = GeneratorParams {
             rules,
@@ -1395,15 +1479,19 @@ fn the_puzzles_of_three_hands_did_not_change() {
         assert!(generated.solution.satisfies(&puzzle));
         let rated = rater.solve_with_difficulty(&puzzle).expect("three hands");
         assert_eq!(rated.difficulty, Some(case.rating), "{context}");
+        longest = longest.max(longest_chain(&rated.steps));
     }
+    assert!(longest > 40, "no puzzle has a long chain: {longest}");
 }
 
 #[test]
 fn everything_that_is_offered_of_three_hands_is_pinned() {
-    let pinned: Vec<_> = THREE_HANDS
+    let mut pinned: Vec<_> = THREE_HANDS
         .iter()
         .map(|case| (case.size, case.style, case.target))
         .collect();
+    // The two puzzles of one request stand next to each other.
+    pinned.dedup();
     let mut offered = Vec::new();
     for entry in capabilities() {
         if entry.rules.hands == Hands::Three {
