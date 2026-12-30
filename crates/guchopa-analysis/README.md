@@ -104,10 +104,13 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-The threads share the work for everything but the times, which are taken on one thread after it. The
-quick report takes a few seconds. With the defaults the samples of 10x10 and 12x12 are small: a
-share of 100 puzzles can be five points off. This is the report with samples in which it is good to
-between one and three points, those of the record:
+With the defaults the report takes about 35 minutes of processor time, which the threads share: on
+four cores it was there after about nine minutes. The times are taken on one thread after that and
+add about three and a half. The quick report takes a few seconds.
+
+The default samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five points off.
+This is the report with samples in which it is good to between one and three points, those of the
+record:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times \
@@ -144,7 +147,9 @@ cargo run --release -p guchopa-analysis -- report --hands 3 --times \
     --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100
 ```
 
-On four cores it was there after 21 to 27 minutes in three runs, the times included.
+With the defaults the report takes about 23 minutes of processor time, which the threads share: on
+four cores it was there after about six minutes, and the times, which are taken on one thread, add
+one. With these samples it was there after 21 to 27 minutes in three runs, the times included.
 
 #### Games with hints
 
