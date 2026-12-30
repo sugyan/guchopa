@@ -173,8 +173,8 @@ impl Way<'_> {
     }
 
     /// The hint for a board without a wrong hand where it is a step of the
-    /// solver, or `None` where the solver has none with what `start` says is
-    /// known.
+    /// solver, or `None` where the solver, with what `start` says is known,
+    /// has no step but those that the notes show already.
     fn step(&self, board: &Board, start: Start) -> Option<Step> {
         let mut marks = Marks::new(self.puzzle.size());
         if start == Start::Notes {
