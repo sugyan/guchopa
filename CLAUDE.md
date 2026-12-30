@@ -867,8 +867,9 @@ it leaves such a board just the room that it needs in a window of 360 pixels, wi
 larger one scrolls there. Not every window has room for the whole game:
 
 - In one that is narrower than 360 pixels a board of 12x12 scrolls in its frame. It is the only one
-  that does. A swipe that goes on past the end of the board is left to the browser, since a rule
-  against that would have to select the frame of the player, for one board in one width.
+  that does in a window of 320 pixels and more; one of 10x10 scrolls in a window narrower than 304. A
+  swipe that goes on past the end of the board is left to the browser, since a rule against that would
+  have to select the frame of the player, for one board in one width.
 - In one that is too low for the least board and what stands around it, the page scrolls to the line
   with "Solved!". With two hands that line is in view from 396 pixels of height on for 4x4 and from 72
   more for every larger size, which makes 684 for 12x12. With three hands it is in view from 576 on
