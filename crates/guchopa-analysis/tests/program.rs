@@ -366,6 +366,10 @@ fn the_quick_report_on_three_hands_has_every_table() {
         assert!(above.iter().all(|games| games == "0"), "{name}: {above:?}");
     }
 
+    // And no game ends on a board without a hint.
+    let stuck = column(&hints.tables[1], "Stuck", every);
+    assert!(stuck.iter().all(|games| games == "0"), "{stuck:?}");
+
     // The rule is asked about every difficulty of the sizes that are offered.
     let verdicts = column(&times.tables[0], "The rule", every);
     assert!(verdicts.iter().all(|verdict| verdict != "held back"));
@@ -419,6 +423,21 @@ fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
     assert_eq!(tables, [1, 0, 0, 0, 0, 0]);
     let none = "The generator offers none of the sizes and the styles.";
     assert!(report.matches(none).count() >= 5, "{report}");
+}
+
+#[test]
+fn the_games_with_a_hint_of_last_resort_have_a_column_of_their_own() {
+    // One of the three games on this puzzle comes to a board on which the
+    // solver has no step.
+    let arguments = "report hints --hands 3 --sizes 9 --styles sign-heavy --first-seed 213 \
+                     --puzzles 1 --played 1 --orders 1";
+    let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
+    let sections = sections(&report);
+    let games = &sections[0].tables[1];
+    let on_master = |name| column(games, name, |row| row[2] == "master");
+    assert_eq!(on_master("Entries"), ["5 %", "15 %", "30 %"]);
+    assert_eq!(on_master("Last resort"), ["1", "0", "0"]);
+    assert_eq!(on_master("Stuck"), ["0", "0", "0"]);
 }
 
 #[test]

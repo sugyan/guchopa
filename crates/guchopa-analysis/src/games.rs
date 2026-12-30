@@ -8,10 +8,15 @@
 //! which nobody else needs. So the way to a hint is written down here once
 //! more, for both, on the public parts of the solver; the tests hold the
 //! first of the two to [`LogicSolver::hint`].
+//!
+//! Where the solver has no step, [`LogicSolver::hint`] takes a look of last
+//! resort, which can still find a what-if. That look is not written down
+//! again: a game with the hints of the solver asks for the hint itself there,
+//! and a game that starts from the filled cells alone ends.
 
 use guchopa_core::{Board, Cell, Hand, Puzzle, Solution};
 use guchopa_generator::{Draw, GameRng};
-use guchopa_solver::logic::{Action, LogicSolver, Marks, Step};
+use guchopa_solver::logic::{Action, Hint, LogicSolver, Marks, Step};
 
 use crate::profile::Position;
 
@@ -42,6 +47,9 @@ pub struct Followed {
     /// The games with a hint that is harder than the puzzle: of a higher tier
     /// than the rating.
     pub above: u64,
+    /// The games with at least one hint of last resort: a what-if for a board
+    /// on which the solver has no step, which [`LogicSolver::hint`] describes.
+    pub last_resort: u64,
     /// The games that ended on a board without a hint.
     pub stuck: u64,
 }
@@ -53,6 +61,7 @@ impl Followed {
         self.hints += other.hints;
         self.on_the_path += other.on_the_path;
         self.above += other.above;
+        self.last_resort += other.last_resort;
         self.stuck += other.stuck;
     }
 }
@@ -122,13 +131,19 @@ impl Way<'_> {
         let mut board = Board::new(self.puzzle.givens().clone());
         let mut hints = Vec::new();
         let mut is_above = false;
+        let mut is_last_resort = false;
         let mut is_stuck = false;
         while !board.cells().is_full() {
             if let Some(cell) = entry(&board) {
                 board.set(cell, Some(self.solution.get(cell)));
                 continue;
             }
-            let Some(step) = self.hint(&board, start) else {
+            let mut hint = self.step(&board, start);
+            if hint.is_none() && start == Start::Notes {
+                hint = self.last_resort(&board);
+                is_last_resort |= hint.is_some();
+            }
+            let Some(step) = hint else {
                 is_stuck = true;
                 break;
             };
@@ -141,12 +156,14 @@ impl Way<'_> {
             hints: hints.len() as u64,
             on_the_path: u64::from(hints == self.steps),
             above: u64::from(is_above),
+            last_resort: u64::from(is_last_resort),
             stuck: u64::from(is_stuck),
         }
     }
 
-    /// The hint for a board without a wrong hand.
-    fn hint(&self, board: &Board, start: Start) -> Option<Step> {
+    /// The hint for a board without a wrong hand where it is a step of the
+    /// solver, or `None` where the solver has none.
+    fn step(&self, board: &Board, start: Start) -> Option<Step> {
         let mut marks = Marks::new(self.puzzle.size());
         if start == Start::Notes {
             for action in self.steps.iter().flat_map(|step| &step.actions) {
@@ -163,6 +180,16 @@ impl Way<'_> {
                 return Some(step);
             }
             position.apply(&step);
+        }
+    }
+
+    /// The hint of last resort for a board without a wrong hand on which the
+    /// solver has no step, if there is one.
+    fn last_resort(&self, board: &Board) -> Option<Step> {
+        let hint = self.solver.hint(self.puzzle, board);
+        match hint.expect("a board of a puzzle with one solution") {
+            Hint::Step(step) => Some(step),
+            _ => None,
         }
     }
 }
@@ -210,10 +237,35 @@ fn accept(board: &mut Board, step: &Step) {
 #[cfg(test)]
 mod tests {
     use guchopa_generator::{GeneratorParams, Style};
-    use guchopa_solver::logic::{Difficulty, Hint, Technique};
+    use guchopa_solver::logic::{Difficulty, Technique};
 
     use super::*;
     use crate::making::{THREE, generated};
+
+    /// A master puzzle of 9x9 with many signs. A player who fills the second
+    /// cell of the sixth row after twelve hints comes to two boards on which
+    /// the solver has no step.
+    const TWICE_WITHOUT_A_STEP: &str = "
+        hands=3
+        +-------------------+
+        | .>. . . . .>. .<. |
+        |       ^   v ^     |
+        | . . . . . . . . . |
+        |     ^         v   |
+        | . . . . . . . . . |
+        | ^ ^   =       v   |
+        | .<. .>.>. . . . . |
+        |   ^     ^         |
+        | .=.>. . . . . . . |
+        |     ^ ^     v ^   |
+        | . . . . . . . . . |
+        |       v   ^     ^ |
+        | . . S>.>. .<.<.<. |
+        |             =     |
+        | . . . .=. . . . . |
+        | =   ^     v       |
+        | . . . .=. .<. . . |
+        +-------------------+";
 
     /// The puzzle of a seed at 6x6 with many signs.
     fn puzzle(seed: u64, difficulty: Difficulty) -> Puzzle {
@@ -236,7 +288,7 @@ mod tests {
             let mut rng = GameRng::new(seed);
             for percent in ENTRIES {
                 let mut board = Board::new(puzzle.givens().clone());
-                while let Some(step) = way.hint(&board, Start::Notes) {
+                while let Some(step) = way.step(&board, Start::Notes) {
                     let hint = solver.hint(&puzzle, &board);
                     assert_eq!(hint, Ok(Hint::Step(step.clone())), "seed {seed}: {board:?}");
                     boards += 1;
@@ -253,6 +305,68 @@ mod tests {
     }
 
     #[test]
+    fn a_hint_of_last_resort_is_that_of_the_solver_and_counts_for_its_game() {
+        let puzzle = TWICE_WITHOUT_A_STEP.parse();
+        let puzzle: Puzzle = puzzle.expect("the text draws a puzzle");
+        let way = Way::through(&puzzle);
+        let mut boards = Vec::new();
+        let game = way.play(Start::Notes, |board| {
+            boards.push(board.clone());
+            (boards.len() == 13).then_some(Cell::new(5, 1))
+        });
+        // The game has two hints of last resort and is one game with such
+        // hints. It ends with the solution.
+        let expected = Followed {
+            games: 1,
+            hints: 94,
+            on_the_path: 0,
+            above: 0,
+            last_resort: 1,
+            stuck: 0,
+        };
+        assert_eq!(game, expected);
+
+        // The hints of the solver for the first boards after the entry and for
+        // the last board of the game lead to the same boards.
+        let solver = LogicSolver::default();
+        let mut without_a_step = 0;
+        for (board, next) in boards[13..23].iter().zip(&boards[14..]) {
+            without_a_step += u32::from(way.step(board, Start::Notes).is_none());
+            assert_eq!(&after_the_hint(&solver, &puzzle, board), next);
+        }
+        assert_eq!(without_a_step, 2);
+        let last = boards.last().expect("the game has boards");
+        let end = after_the_hint(&solver, &puzzle, last);
+        assert_eq!(end.cells(), &way.solution.to_grid());
+
+        // Another game without such a hint is counted next to it.
+        let mut games = follow(&puzzle, Start::Notes);
+        assert_eq!((games.last_resort, games.stuck), (0, 0));
+        games.add(game);
+        assert_eq!((games.games, games.last_resort, games.stuck), (2, 1, 0));
+    }
+
+    /// The board that a player has who does what the hint of `solver` for
+    /// `board` says. The hint has to be a step.
+    fn after_the_hint(solver: &LogicSolver, puzzle: &Puzzle, board: &Board) -> Board {
+        let step = match solver.hint(puzzle, board) {
+            Ok(Hint::Step(step)) => step,
+            hint => panic!("{hint:?}: {board:?}"),
+        };
+        let mut next = board.clone();
+        accept(&mut next, &step);
+        next
+    }
+
+    #[test]
+    fn a_game_from_the_filled_cells_alone_has_no_hint_of_last_resort() {
+        let puzzle = TWICE_WITHOUT_A_STEP.parse();
+        let puzzle: Puzzle = puzzle.expect("the text draws a puzzle");
+        let game = follow(&puzzle, Start::Cells);
+        assert_eq!((game.games, game.last_resort, game.stuck), (1, 0, 1));
+    }
+
+    #[test]
     fn a_game_with_the_hints_of_the_solver_takes_the_steps_of_the_rating() {
         let (mut notes, mut cells) = (Followed::default(), Followed::default());
         for seed in 0..12 {
@@ -261,7 +375,7 @@ mod tests {
             cells.add(follow(&puzzle, Start::Cells));
         }
         assert_eq!((notes.games, notes.on_the_path), (12, 12));
-        assert_eq!((notes.above, notes.stuck), (0, 0));
+        assert_eq!((notes.above, notes.last_resort, notes.stuck), (0, 0, 0));
         // Without the notes most games go another way.
         assert_eq!((cells.games, cells.stuck), (12, 0));
         assert!(cells.on_the_path < 6, "{cells:?}");
@@ -277,7 +391,7 @@ mod tests {
         assert!(!way.steps.iter().any(is_long));
         let mut board = Board::new(master.givens().clone());
         let mut long = 0;
-        while let Some(step) = way.hint(&board, Start::Cells) {
+        while let Some(step) = way.step(&board, Start::Cells) {
             long += u32::from(is_long(&step));
             accept(&mut board, &step);
         }

@@ -24,7 +24,7 @@ pub fn part(samples: &Samples<'_>) -> String {
         "Cells: as rated",
         "Cells: above",
     ]);
-    let mut entries = table(&["Entries", "Games", "Hints", "Above", "Stuck"]);
+    let mut entries = table(&["Entries", "Games", "Hints", "Above", "Last resort", "Stuck"]);
     for hinted in &hinted {
         let [notes, cells] = &hinted.alone;
         let mut row = request_cells(&hinted.request);
@@ -41,6 +41,7 @@ pub fn part(samples: &Samples<'_>) -> String {
                 followed.games.to_string(),
                 mean(followed.hints, followed.games),
                 followed.above.to_string(),
+                followed.last_resort.to_string(),
                 followed.stuck.to_string(),
             ]);
             entries.row(row);
@@ -69,7 +70,9 @@ pub fn part(samples: &Samples<'_>) -> String {
          also makes moves without a hint: on the given share of the turns, an empty cell that is \
          drawn at random gets its right hand. The hints are those of the solver. There are {} \
          games on each of the first {} of every line. *Above* counts the games with a hint that is \
-         harder than the puzzle, as before, and *Stuck* those that came to a board without a hint.",
+         harder than the puzzle, as before. *Last resort* counts those with a hint for a board on \
+         which the solver has no step: a what-if for a hand that the signs of the board rule out \
+         already. *Stuck* counts those that came to a board without a hint.",
         scope.amounts.orders,
         played.describe(&scope.sizes, "puzzles"),
     ));
