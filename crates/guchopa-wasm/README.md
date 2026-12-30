@@ -130,11 +130,11 @@ accepted elimination is that elimination again. In a game that is played by hint
 are then the steps by which the puzzle is rated, one by one.
 
 After an entry of the player, the solver can be without a step on a board of a three-hand puzzle
-that it solves from the givens. A *hint of last resort* then rules out a hand that the board rules
-out already, though only by a look through a sign at an empty neighbour. It is an ordinary step, a
-`what-if-short` or a `what-if-long` with one action, and a page writes the elimination down like any
-other. Only the assumption is unusual: it is a hand that the board does not allow in its cell. The
-README of `guchopa-solver` has the
+that it solves from the givens. A *hint of last resort* can then rule out a hand that the board
+rules out already, though only by a look through a sign at an empty neighbour. It is an ordinary
+step, a `what-if-short` or a `what-if-long` with one action, and a page writes the elimination down
+like any other. Only the assumption is unusual: it is a hand that the board does not allow in its
+cell. The README of `guchopa-solver` has the
 [definition](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands).
 
 The engine reads a note in these two places and nowhere else. After an entry of the player, and on a
