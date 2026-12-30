@@ -2910,17 +2910,17 @@ hand out that no step of the way rules out. When the solver finds another step f
 board, the note of that elimination is not read, and the hint can be harder than the notes would
 allow.
 
-A run outside the repository counted that in the games of the second table on [hints](#hints),
-which are games on rated puzzles with entries of the player. About one game in seven had a hint that
-left a note of an earlier hint unread. In about one game in twenty-three a hint was then harder than
-the hint that the same notes in force would have given, on a later rung of the ladder or a longer
-what-if: three games in a thousand on the line with the fewest, and one in eight on the line with
-the most. Most often it was a `linked-last-hand` where the notes allow a `last-hand`. About a
-hundred of the ten million hints were a what-if where the notes allow an easy step. No hint was of a
-higher tier than the rating of its puzzle for that reason, and of the games that the table counts
-under *Above*, one is there for an unread note alone. With hints alone, no note was left unread. No
-hint of these games had a chain beyond `long_chain`. Such a hint was seen on puzzles without a
-rating and, very rarely, on rated master puzzles that the generator does not make.
+A run outside the repository counted that in the games of the second table on [hints](#hints), which
+are games on rated puzzles with entries of the player. About one game in four had a hint that left a
+note of an earlier hint unread. In about one game in eleven a hint was then harder than the hint
+that the same notes in force would have given, on a later rung of the ladder or a longer what-if.
+That was so in about one game in nineteen on the expert puzzles and one in nine on the master
+puzzles, in one of a hundred on the line with the fewest and in nearly one of three on the line with
+the most. Most often it was a `linked-last-hand` where the notes allow a `last-hand`. Of the more
+than ten million hints, fewer than three thousand were a what-if where the notes allow an easy step.
+No hint was of a higher tier than the rating of its puzzle. Five of the games that the table counts
+under *Last resort* are there for an unread note alone: with the notes in force the solver would
+have had a step on their boards. With hints alone, no note was left unread.
 
 ### Why a board can need a hint of last resort
 
@@ -3049,8 +3049,8 @@ day. The others are these:
 - **A hint does not read every note.** It reads a note where the solver comes to its elimination
   itself, as told [above](#why-a-hint-reads-the-notes). After an entry of the player, a note of an
   earlier hint can stay unread, and now and then a hint is harder than the notes would allow: in
-  about one game in twenty-three of the second table on hints, counted in a run outside the
-  repository. No table here shows it, and it was not repaired.
+  about one game in eleven of the second table on hints, counted in a run outside the repository. No
+  table here shows it, and it was not repaired.
 - **A hint of last resort is not always there.** [A hidden
   elimination](#why-a-board-can-need-a-hint-of-last-resort) need not have a what-if: a chain that
   puts a hand into a cell whose note rules it out goes on and does not notice. Boards are known on
