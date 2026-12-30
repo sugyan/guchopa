@@ -7,7 +7,9 @@ export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [react()],
   // The script is built without the license comments of the packages in it, such
-  // as React's. Their licenses go into a file that is published with it.
+  // as React's. Their licenses go into a file that is published with it. By
+  // default that is .vite/license.md, and the upload to GitHub Pages leaves out
+  // what starts with a dot.
   build: { license: { fileName: "licenses.txt" } },
   // guchopa-wasm looks for its .wasm file beside itself, where a bundle would
   // not have it.
