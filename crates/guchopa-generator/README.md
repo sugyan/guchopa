@@ -111,11 +111,11 @@ The steps behind `generate` reach further than the table. `sample_solution`, `re
 
 The table is a decision with a rule behind it, the same one in both games. A difficulty is listed
 for a size and a style when at least five in a hundred attempts under that cap are rated with it and
-a puzzle of it takes at most 400 milliseconds on average, which is about one second in a browser.
-The time of a puzzle is the mean time of an attempt divided by the share of the attempts that reach
-the difficulty. It depends on the machine, so the limit on it has a margin: below 320 milliseconds a
-difficulty is listed, above 480 it is not, and in between it is listed when at least ten in a
-hundred attempts reach it.
+a puzzle of it takes at most 400 milliseconds on average, which is less than a second in a browser
+on the same machine. The time of a puzzle is the mean time of an attempt divided by the share of the
+attempts that reach the difficulty. It depends on the machine, so the limit on it has a margin:
+below 320 milliseconds a difficulty is listed, above 480 it is not, and in between it is listed when
+at least ten in a hundred attempts reach it.
 
 The command `report yield --times` of `guchopa-analysis`, with `--hands 3` for the three-hand game,
 measures both numbers and names every line on which the rule and the table disagree; so far there is
