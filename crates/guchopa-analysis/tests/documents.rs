@@ -1562,6 +1562,14 @@ fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
     let games = hints.counts("Games", &["master"]);
     let mut lines = last_resort.iter().zip(&games);
     assert!(lines.all(|(last_resort, games)| 100 * last_resort < *games));
+    // What such a hint is about, and that it leads on, is held by the tests of
+    // the solver in `logic/three/hint/tests.rs`, on boards of such games.
+    check_told(
+        &techniques,
+        "The board and your notes show that already, by a pair or by a look through one sign or \
+         more, as explained",
+    );
+    check_told(&techniques, "With that note the hints can go on.");
     check_told(
         &techniques,
         "Keep the notes that the hints ask for. As long as you do, no board without a hint is known \

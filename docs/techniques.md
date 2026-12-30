@@ -1518,13 +1518,13 @@ finds on your board, except in the case that comes next.
 **A "what if?" about a hand that is out already.** In a master puzzle, after cells of your own, you
 can come to a board on which the solver has no step, even with what a hint reads off your notes.
 That is rare. The hint is then a "what if?" about a hand that its cell cannot hold anyway. The board
-shows that already, by a pair or by a look through one sign or more, as explained
+and your notes show that already, by a pair or by a look through one sign or more, as explained
 [above](#three-hands-why-a-cell-cannot-hold-a-hand).
 
 This is no mistake. On its own way the solver ruled this hand out with a step, before the board
 showed it, and a later "what if?" can rest on that. On your board the solver has no such step,
-because the board shows it by itself. So the hint proves it once more, with a chain, and asks you to
-write it down. With that note the hints can go on.
+because the board and your notes show it already. So the hint proves it once more, with a chain, and
+asks you to write it down. With that note the hints can go on.
 
 Keep the notes that the hints ask for. As long as you do, no board without a hint is known in a
 puzzle that the game makes. Where some of them are missing, a board of a master puzzle can be
