@@ -805,8 +805,12 @@ technique or its tier, to the order of a list or to `GENERATOR_VERSION`:
 2. Bring the change to the player. The repository sugyan/rizume pins this one by a commit in its
    `Cargo.toml`, which can be one of a branch, and when that pin moves, its own tests play a puzzle
    of every combination that `info` offers to the end by hints.
-3. When the player there has learned the change, move `puzzle-players` in `packages/web/package.json`
-   to the tag of a build that has it, and the lock file with it (`npm install`).
+3. When the player there has learned the change, install a build that has it by its tag, in
+   `packages/web`: `npm install github:sugyan/rizume#players-<8 digits>`. That moves `package.json`
+   and the lock file. A plain `npm install` after an edit of `package.json` is not enough: the npm of
+   Node.js 22 keeps the commit of the old tag in the lock file and installs the old player. That npm
+   also takes the `libc` lines out of the lock file; put them back. In the end `npm ci` has to accept
+   both files.
 
 From the first step to the third `npm test` fails for every shape and every name that the installed
 player does not know. The workflows `web` and `deploy-web` run it, so the page is not published with
