@@ -168,28 +168,32 @@ caller comes in as a callback, so the crate needs no random number generator.
   `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
   lists the filled cells that differ from the solution, in row-major order, or says that the
   full board is solved, or returns the first step of the solver on the filled cells, or says
-  that the solver is stuck. Where the solver has no step because every what-if of the board
-  is longer than `long_chain`, which right entries of a player can bring about on a rated
-  puzzle, the hint is the shortest what-if of any length as a `what-if-long`
-  (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
-  a given of the puzzle is an error, checked before anything that would panic on it. Nothing is
-  concluded from the notes of a board. With two hands they are not read; with three,
-  `logic/three/hint.rs` finds the step. The documentation of `hint` says what the rating of a puzzle
-  promises about its hints: a player who only follows them gets none that is harder; after right
-  entries of their own, no hint of a higher tier than the rating is known up to expert, which is
-  measured and not proven; and on a master puzzle a what-if can then be longer than any of the
-  rating. A document or a README that speaks of this says no more than that.
+  that the solver is stuck. A configuration that sets `long_chain` limits a hint as it limits a
+  rating: a longer what-if is no step and no hint. A board of another size or without a given of
+  the puzzle is an error, checked before anything that would panic on it. Nothing is concluded
+  from the notes of a board. With two hands they are not read; with three, `logic/three/hint.rs`
+  finds the step. Where the solver has none, it takes a look of last resort before the answer is
+  stuck; a rating and `next_step_with_marks` know nothing of that look. The documentation of
+  `hint` says what the rating of a puzzle promises about its hints. A player who only follows them
+  gets none that is harder. After right entries of their own, no hint of a higher tier than the
+  rating is known up to expert, which is looked for in many games and not proven. No hint is above
+  master, the last tier, but on a master puzzle a what-if can then have a longer chain than any step
+  on the way of the solver. And on such a board there can be no hint at all: with the default
+  configuration such boards of generated puzzles are known with three hands, and all of them lack
+  notes that the hints up to there would have left. A document or a README that speaks of this says
+  no more than that.
 - `logic/step.rs`, shared by the two games: `Difficulty`, `Technique` with its name, its tier,
   `LADDER` for two hands, `THREE_HAND_LADDER`, `ALL` and the question whether a what-if follows it
   (`is_followed`, answered by the `IN_CHAIN` of either game), `Action`, `Step` and `Reason` with its
   parts (`Blocked`, `CappedPair`, `Witness`, `Side` with its `Relation` and its `Link`,
   `Implication`, `Contradiction`, and for three hands `Excluded`, `Exclusion`, `Unit`, `UnitState`
   and `UnitStatus`). The types follow the engine contract field by field, in both games. A new
-  technique is declared where both ladders keep ascending. The tiers (`TIERS`), the default limits
-  of `LogicConfig` (`SHORT_CHAIN`, `LONG_CHAIN`, `MAX_COMPLETIONS`, `MAX_LONG_COMPLETIONS` and
-  `MAX_FITS`) and the reach that a technique of the medium tier looks at (`NEAR_REACH`) are
-  constants at the top of this file and nowhere else. The compiler checks there that both ladders
-  ascend and that the two what-ifs stand on one tier.
+  technique is declared where both ladders keep ascending. The tiers (`TIERS`), the defaults of
+  `LogicConfig` (`SHORT_CHAIN`, `LONG_CHAIN`, which is `None` for no limit, `MAX_COMPLETIONS`,
+  `MAX_LONG_COMPLETIONS` and `MAX_FITS`) and the reach that a technique of the medium tier and a
+  what-if with three hands look at (`NEAR_REACH`, which is no setting) are constants at the top of
+  this file and nowhere else. The compiler checks there that both ladders ascend and that the two
+  what-ifs stand on one tier.
 - `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
   empty.
 - `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of `Difficulty`,
@@ -280,7 +284,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   sign, and nothing else is carried from round to round. An `Instance` tells its premises, and
   `Table::named` the placed cells that a certificate names. A change to one of the first five
   techniques, to their premises or to the length has to keep the arguments true.
-  `what_if/tests.rs` has a board for each point of the definition.
+  `what_if/tests.rs` has a board for each point of the definition. `Search::shortest` finds the
+  what-if of a board, and `Search::refutation` follows one assumption alone, which may be a hand
+  that the table excludes already. The solver never asks for such a one, only the look of last
+  resort does.
 - `logic/three/comfort.rs`: the condition of `logic/comfort.rs` for the three-hand game, whose
   instances can rule a hand out: a place to look is the set of cells to which an instance does
   something. Its tests hold the search to the list of all instances, and
@@ -292,7 +299,16 @@ caller comes in as a callback, so the crate needs no random number generator.
   game with hints alone equal to the steps of the rating, which a page relies on; the module
   documentation tells why the filled cells alone would not do. A note is read at these two points
   alone, so after an entry of the player a note of an earlier hint can stay unread; the record says
-  what that costs.
+  what that costs. Where this leads to no step and the configuration allows a what-if,
+  `hidden_elimination` takes the *look of last resort*, whose definition is the third point of the
+  module documentation. The solver goes through the puzzle from the givens again, and the first
+  elimination on its way that is *hidden* on the board and has a what-if there is the hint: the
+  table excludes the hand (`Level::Full`), but not directly (`Level::Direct`). The hint is a
+  `what-if-short` or a `what-if-long` like any other and does nothing but rule the hand out. It is
+  sound, but it does not reach every board: one that lacks notes which earlier hints would have left
+  can have no hint. `hint/tests.rs` has boards of rated puzzles on which the solver has no step:
+  five with a hint of last resort, four of which it plays on to the solution by hints alone, and one
+  that lacks notes, on which no hidden elimination has a what-if and the answer is stuck.
 - `logic/three/techniques/*.rs`: `sign`, the two families `last_hand` and `last_place`, and the
   techniques of a whole line. `units.rs` has the units of a line with the states that are left
   for them and the rule that turns refuted states into actions, which `line_count.rs` and
@@ -340,34 +356,45 @@ caller comes in as a callback, so the crate needs no random number generator.
   its order, to it. `verify/three/chain.rs` replays a what-if, and `definition/what_if.rs` follows
   every assumption to its end, with every round written down; its tests hold the search to it for
   every assumption, on the boards of a solver, on parts of a solution with right and wrong marks
-  and on boards that make no sense. All of this has to stay free of the code of `logic/three/`.
+  and on boards that make no sense. They do so as well for the hands that the table excludes, which
+  no step assumes but a hint of last resort can. All of this has to stay free of the code of
+  `logic/three/`.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact solver
-  judge every step; `examples.rs` holds the example puzzles of the documentation and `ratings.rs`
-  two or more puzzles of every tier with their rating and their steps, with a step of every
-  technique among them. `rectangle.rs` brings every rectangle of a board before the exact solver,
-  and not only the one that the driver takes. `certificates.rs` follows the solver on puzzles of the
-  generator in every style, from the givens and from boards with a part of the solution: every
-  action has to agree with the solution, every step has to pass the reader, and the reader has to
-  refuse every copy of a step with one wrong detail. `driver.rs` compares every step with
-  `first_step`, under every cap on the tier and under other limits, and checks what a cap does to
-  the steps, to the rating and to `solvable`. `hints.rs` plays generated puzzles from the givens to
-  the end by following the hints, with the solution and the reader as judges of every step, and
-  shows every board of a game with wrong entries and with notes as well. It also plays them on from
-  boards with right entries of the player and asks that no hint is of a higher tier than the rating,
-  and pins a master puzzle on which such an entry leaves a longer what-if than any of the rating.
-  `comfort.rs` is described with the module above. The generator is a dev-dependency for these
-  tests; it depends on this crate itself, which a dev-dependency may do. `three.rs` and `three/`
-  test the three-hand game: `three/examples.txt` has a board for every technique of the ladder and
-  for every kind of contradiction with its first step as JSON, `three/ratings.rs` has puzzles of
-  every tier with their steps, `three/driver.rs` compares the solver with the definition under every
-  cap and other limits on a what-if, `three/hints.txt` has boards with notes and their hints, which
-  `three/hints.rs` checks before it plays games with hints alone and with entries and notes of the
-  player, in which it asks the same of the tiers, and `three/certificates.rs` brings every instance
-  and every what-if of every board on the way through a puzzle before the solution, the reader and
-  the definition, and copies of it that are wrong in one detail before the reader. `common.rs` makes
-  the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`, and not
-  with `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
-  techniques, which the tests need and which `generate` never returns.
+  judge every step; `examples.rs` holds the example puzzles of the documentation, a puzzle that
+  needs a what-if of 13 deductions and one that has no rating, and `ratings.rs` two or more puzzles
+  of every tier with their rating and their steps, with a step of every technique among them.
+  `rectangle.rs` brings every rectangle of a board before the exact solver, and not only the one
+  that the driver takes. `certificates.rs` follows the solver on puzzles of the generator in every
+  style, from the givens and from boards with a part of the solution: every action has to agree with
+  the solution, every step has to pass the reader, and the reader has to refuse every copy of a step
+  with one wrong detail. `driver.rs` compares every step with `first_step`, under every cap on the
+  tier and under other limits, and checks what a cap does to the steps, to the rating and to
+  `solvable`. `hints.rs` plays generated puzzles from the givens to the end by following the hints,
+  with the solution and the reader as judges of every step, and shows every board of a game with
+  wrong entries and with notes as well. It also plays puzzles of `generate` from boards with right
+  entries of the player and asks that hints alone lead on to the solution and that none is of a
+  higher tier than the rating. It pins a master puzzle on which such an entry leaves a longer
+  what-if than any of the rating, and a board whose step and whose hint have a chain of 49
+  deductions; a limit of 48 takes both away. `comfort.rs` is described with the module above. The
+  generator is a dev-dependency for these tests; it depends on this crate itself, which a
+  dev-dependency may do. `three.rs` and `three/` test the three-hand game: `three/examples.txt` has
+  a board for every technique of the ladder and for every kind of contradiction with its first step
+  as JSON, `three/ratings.rs` has puzzles of every tier with their steps and one without a rating,
+  `three/driver.rs` compares the solver with the definition under every cap and other limits on the
+  completions and on a what-if, and `three/certificates.rs` brings every instance and every what-if
+  of every board on the way through a puzzle before the solution, the reader and the definition, and
+  copies of it that are wrong in one detail before the reader. `three/hints.txt` has boards with
+  notes, each with its hint as JSON or with its error, a hint of last resort among them.
+  `three/hints.rs` checks them, pins a chain of 49 deductions as `hints.rs` does, and plays games:
+  with hints alone, where every hint has to be the step of the rating, and with entries and notes of
+  the player, where it asks the same of the tiers. After a change to the solver, to the notes or to
+  a hint, run the ignored tests of both files as well. Those whose names start with
+  `hints_never_leave` play puzzles of every size that the two-hand game offers, with entries, and
+  `no_game_with_right_entries_on_a_master_puzzle_ends_without_a_hint` plays master puzzles of 9x9,
+  some of which are known to need a hint of last resort. `common.rs` makes the puzzles of a seed
+  from the parts of the generator, `sample_solution` and `reduce`, and not with `generate`: they are
+  minimal for the uniqueness alone, so some of them are beyond the techniques, which the tests need
+  and which `generate` never returns.
 - `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or its
   hints for the boards of another file, or compares them with such lines of another
   implementation. After a change to the three-hand solver, compare it on many puzzles.
@@ -375,10 +402,15 @@ caller comes in as a callback, so the crate needs no random number generator.
 The solver applies all fifteen techniques of the two-hand game and all thirteen of the three-hand
 game. A puzzle is rated expert when it needs the last technique before the what-ifs, a `rectangle`
 or a `long-line-fit`, and master when it needs a what-if of any length, so every puzzle up to expert
-is solved without supposing a hand. The limits of `LogicConfig` are a short chain of at most 4
-deductions, a long chain of at most 12, at most 3 completions in a `line-enumeration`, in a
-`line-fit` and in each list of a `rectangle`, at most 6 in a `long-line-fit`, and at most 3 fits in
-a `hand-fit`. `chain_length` in `logic/step.rs` is the length that the limits are about: the
+is solved without supposing a hand. The solver takes as many what-ifs as a puzzle needs, one
+assumption at a time, and a chain can have any length. A puzzle has no rating when the solver comes
+to a board on which no technique has a step and no single assumption ends in a contradiction. The
+limits of `LogicConfig` are at most 3 completions in a `line-enumeration`, in a `line-fit` and in
+each list of a `rectangle`, at most 6 in a `long-line-fit`, and at most 3 fits in a `hand-fit`.
+`long_chain` can set a limit on a what-if as well and has none by default: with one, a chain that is
+longer than it and than `short_chain` makes no step. `short_chain`, which is 4, is the longest chain
+of a `what-if-short`. It decides which of the two names a what-if has and moves no rating, since both
+are master. `chain_length` in `logic/step.rs` is the length that these two fields are about: the
 deductions of a chain, and one more for a what-if with three hands that ends in a cell without a
 hand or in a line without enough places.
 
