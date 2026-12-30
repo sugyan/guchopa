@@ -16,11 +16,11 @@
 //! GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract
 //! ```
 //!
-//! The boards of the hints are not written by hand: each is the board of a
-//! puzzle that the generator, or a part of it, makes, after a number of hints
-//! were followed from the givens. Only the one on which the solver of the
-//! three-hand game has no step is drawn, because a game rarely comes to such a
-//! board.
+//! The boards of the hints are not written by hand: each comes from a puzzle
+//! that the generator, or a part of it, makes, most of them by following a
+//! number of hints from the givens. Only the one with a hint of last resort, in
+//! the three-hand game, is written out in the source, because a game rarely
+//! comes to such a board.
 //!
 //! The calls below are those of the two-hand game, and `contract/three_hands.rs`
 //! has those of the three-hand game. In the file, the calls of one kind stand
