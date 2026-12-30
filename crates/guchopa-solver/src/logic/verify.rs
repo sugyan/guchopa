@@ -152,7 +152,9 @@
 //! empty cells, so that the other empty cells are too few. The last two count
 //! as one more deduction. Unlike with two hands the reader does not ask
 //! whether every move is needed: a line can be short of places by more than
-//! one, and then it does not take all that the chain shows.
+//! one, and then it does not take all that the chain shows. Nor does it ask
+//! whether the assumed hand has a certificate against it on the board. The
+//! solver assumes no such hand, but a hint can.
 //!
 //! A cell can have several certificates for the same hand. The reader
 //! accepts every valid one and cannot tell whether it is the one that the
