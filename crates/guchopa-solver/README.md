@@ -663,7 +663,7 @@ nor on a puzzle without a rating once the way has ended: a hint can then be foun
 the way does not pass. It can rule a hand out that no step of the way rules out, and when the solver
 finds another step first on a later board, that elimination is not in force. The hint can then be
 harder than the notes would allow: most often a `linked-last-hand` where they allow a `last-hand`,
-and rarely a what-if where they allow an easy step. The
+and sometimes a what-if where they allow an easy step. The
 [record](../../docs/logic-solver-analysis.md#why-a-hint-reads-the-notes) says how often that was
 seen.
 

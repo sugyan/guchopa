@@ -139,7 +139,7 @@ README of `guchopa-solver` has the
 The engine reads a note in these two places and nowhere else. After an entry of the player, and on a
 puzzle that the solver does not rate, a hint can rule a hand out that neither of them brings back on
 a later board. The note of it is then not taken as known, and the hint can be harder than the notes
-would allow: most often a `linked-last-hand` where they allow a `last-hand`, and rarely a what-if
+would allow: most often a `linked-last-hand` where they allow a `last-hand`, and sometimes a what-if
 where they allow an easy step. The
 [record](../../docs/logic-solver-analysis.md#why-a-hint-reads-the-notes) says how often that was
 seen in games with such entries. The answer does not tell that a note was not read.
