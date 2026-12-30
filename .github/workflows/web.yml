@@ -89,6 +89,7 @@ jobs:
         run: npm run build
 
       # The hands of the player are under a license whose notices go with them.
-      - name: Check that the page passes on the notices of the player
+      # The licenses of React and its scheduler go with the script of the page.
+      - name: Check that the page passes on the notices and licenses
         working-directory: packages/web
         run: npm run test:build

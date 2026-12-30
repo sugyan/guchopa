@@ -35,4 +35,4 @@ for (const name of ["react", "react-dom", "scheduler"]) {
 }
 
 console.log(`The page passes on the notices of the player as ${address}`);
-console.log("and the licenses of React and the other packages in its script as licenses.txt");
+console.log("and the licenses of react, react-dom and scheduler as licenses.txt");
