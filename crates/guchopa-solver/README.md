@@ -224,7 +224,7 @@ The solver answers seven questions:
   reasons and stops at the first board where no technique applies.
 - `count_steps(puzzle)`: the same, and how often each technique makes a step on the way, also as
   cheap as that. `count_steps_up_to(puzzle, technique, most)` gives up as soon as the technique
-  makes more than `most` steps, for a generator that asks a puzzle to do with few of them.
+  makes more than `most` steps, for a caller that wants puzzles with few of them.
 - `next_step(puzzle, placed)`: the first step on a board in progress.
 - `instances(puzzle, placed)`: every place on a board in progress where one of the techniques
   1 to 12 applies, each as the step that it would make, in the search order. The first of them
@@ -235,11 +235,13 @@ The solver answers seven questions:
 - `hint(puzzle, board)`: what a player should do next; see [Hints](#hints).
 
 A `LogicConfig` limits the solver to the techniques up to a tier, so `solvable` also tells
-whether a puzzle is at most that hard. The configuration also holds the two limits on the length
-of a chain, `short_chain` and `long_chain`, and the largest number of completions that a step
-lists, `max_completions`. Two more limits are for three hands alone: `max_long_completions`, the
-larger number of completions that a `long-line-fit` may list, and `max_fits`, the largest number of
-fits. All questions are answered for both games.
+whether a puzzle is at most that hard. The configuration also holds the largest number of
+completions that a step lists, `max_completions`. Two more limits are for three hands alone:
+`max_long_completions`, the larger number of completions that a `long-line-fit` may list, and
+`max_fits`, the largest number of fits. Two numbers are about the chain of a what-if. `short_chain`
+decides which of its two names a what-if has and nothing else. `long_chain` is a limit on the length
+and an option: by default it is `None`, and a chain can have any length. All questions are answered
+for both games.
 
 The program `guchopa-analysis` measures the solver on puzzles of both games: how it rates puzzles
 from which no clue can be removed, how often each technique makes a step, how long the chains of
@@ -251,21 +253,19 @@ for two-hand puzzles with hands and signs that were made without asking the solv
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
-| 6x6 | 7.6 % | 55.2 % | 6.5 % | 9.9 % | 20.0 % | 0.8 % |
-| 8x8 | 0.2 % | 29.5 % | 10.4 % | 7.3 % | 45.5 % | 7.1 % |
+| 6x6 | 7.6 % | 55.2 % | 6.5 % | 9.9 % | 20.4 % | 0.4 % |
+| 8x8 | 0.2 % | 29.5 % | 10.4 % | 7.3 % | 50.5 % | 2.1 % |
 
-Its command `report limits` counts the deductions in the chains of these puzzles, for a solver that
-follows a chain of any length. At 6x6 no what-if step has a chain of fewer than three deductions:
-292, 501, 209 and 146 steps have chains of 3 to 6, and 43.4 % of all steps have more than 4. At 8x8,
-164, 358, 552, 254 and 210 steps have chains of 2 to 6 deductions, and 48.3 % have more than 4. The
-limit of a short chain, 4 deductions, lies where the numbers fall off.
+Its command `report limits` counts the deductions in the chains of these puzzles. At 6x6, 793 of the
+what-if steps have a chain of 1 to 4 deductions, 521 one of 5 to 8, 73 one of 9 to 12 and 15 a
+longer one, of 17 at most. At 8x8 the numbers are 1,074, 713, 202 and 87, and the longest chain has
+30 deductions. So 43.4 % of the steps at 6x6 and 48.3 % of those at 8x8 are a `what-if-long`.
 
-The part `times` of the report has the time of a call. A puzzle of these two sizes that needs no
-what-if takes up to some thirty microseconds. A master puzzle takes less than two hundred on average
-at 6x6 and less than four hundred at 8x8, and the slowest at 8x8 took two milliseconds. On the
-larger boards a call takes longer: at 12x12 it is some tens of microseconds without a what-if and a
-little more than one millisecond on average for a master puzzle, and the slowest that was seen took
-four and a half.
+The part `times` of the report has the time of a call, on such puzzles of all styles. At these two
+sizes a rating takes less than twenty-five microseconds on average when no what-if is needed. For a
+master puzzle it takes less than two hundred at 6x6 and about four hundred and fifty at 8x8. On the
+larger boards a call takes longer: at 12x12 it is thirty to fifty microseconds on average without a
+what-if and a little less than two milliseconds for a master puzzle.
 
 ### Rectangle
 
@@ -352,9 +352,10 @@ step and another implementation of the definition finds the same one:
    come first, in row-major order, and then the broken rules in the order of
    `guchopa_core::violations`.
 7. The step is the assumption with the shortest chain, and of equal ones the first. A chain of
-   at most `short_chain` deductions, 4 by default, makes it a `what-if-short`, one of at most
-   `long_chain` deductions, 12 by default, a `what-if-long`. A longer chain is no step of the
-   solver and never counts for a rating; only a hint shows one, as described below.
+   at most `short_chain` deductions, 4 by default, makes it a `what-if-short`, and a longer one a
+   `what-if-long`. The chain can have any length, unless the configuration sets the limit
+   `long_chain`. A chain that is longer than this limit and than `short_chain` is no step then,
+   neither for a rating nor for a hint.
 
 The reason `Reason::WhatIf` names the cell and the assumed hand, lists the chain and ends with
 the contradiction. The chain lists moves, not deductions: each `Implication` fills one cell and
@@ -452,28 +453,25 @@ The answer is found in this order:
    wrong board can conclude anything. An entry can be wrong without breaking a rule.
 3. If the board is full, the hint is `Hint::Solved`.
 4. Otherwise the hint is `Hint::Step` with the step that the solver takes first when every
-   filled cell is known, as `next_step` returns it.
-5. If the solver has no step there and may use `what-if-long`, the hint is the what-if with the
-   shortest chain of the board, however long, as a step of `what-if-long`. Its chain has more
-   than `long_chain` deductions, which is how a caller can tell it from a step of the solver.
-6. Otherwise the hint is `Hint::Stuck`: no technique applies and no assumption leads to a
-   contradiction by forced moves alone, or the solver is limited to the lower tiers.
+   filled cell is known, as `next_step` returns it. With three hands the notes of the board count
+   as well, as described [below](#hints-and-notes-with-three-hands).
+5. If the solver has no step there and may use a what-if, it takes a look of last resort in the
+   three-hand game. What that finds is a `Hint::Step` too, with one more what-if: a
+   [hint of last resort](#a-hint-of-last-resort-with-three-hands).
+6. Otherwise the hint is `Hint::Stuck`.
 
-The fifth case exists because the length of a chain is not monotone in the board. A chain is not
-the shortest proof of its contradiction: the first round with a contradiction decides, and of
-the instances of a round that make as many of the needed moves the first in the search order is
-taken, not the one that rests on the fewest cells. When the player has filled a cell that the
-solver would have come to later, the rounds hold other instances, and the chain of an assumption
-can grow although the board shows more. So a puzzle that is rated master by a chain of 11 or 12
-deductions can have boards on which every chain has 13 or more, although every entry on them is
-right. The limit `long_chain` says what a rating means; it is not meant to leave a player
-without a hint, so a hint ignores it where nothing else is left.
+The answer `Hint::Stuck` comes where no technique applies and no single assumption leads to a
+contradiction by forced moves alone, and from a solver whose configuration allows less than the
+default one. Every puzzle with one solution that has no rating has such a board. A puzzle with a
+rating can have one as well, once the player has filled cells that the solver would have come to
+later. With the default configuration such boards of generated puzzles are known in the three-hand
+game, and all of them lack notes that the hints up to there would have left. With two hands none is
+known, but nothing rules one out. A caller should keep an answer for it, such as revealing a cell.
 
-A puzzle with a rating can also come to a board with the answer `Hint::Stuck`, because a what-if
-can stop leading to a contradiction as well. One such board of a generated puzzle is known, in the
-three-hand game: a game on a master puzzle came to it after many hints and a single right entry. No
-such board is known with two hands, but nothing rules one out. A caller should keep an answer for
-it, such as revealing a cell.
+A chain does not notice everything that is impossible on the board that it comes to. In the two-hand
+game, a `cross-pair-count` asks for just as many pairs of cells joined by `x` as the line has room
+for. A line with more of them cannot be completed, but the technique says nothing about it, so a
+chain can go on there. No board without a hint is known from this.
 
 The rating of a puzzle speaks of the order in which the solver fills the board. A player who only
 follows the hints keeps to that order and gets no hint that is harder than the rating. Right entries
@@ -483,22 +481,24 @@ is no promise about the hints, in either game:
 - On a puzzle that is rated easy, medium, hard or expert, no hint of a higher tier than the rating
   is known. The tests of this crate look for one in many games with such entries and find none. That
   is a measurement and no proof.
-- Master is the last tier, so no hint is above that rating by its tier. But a hint on a master
-  puzzle can be a what-if with a longer chain than any step on the way of the solver. For example,
-  `guchopa-generator` only makes master puzzles that the solver finishes with a few steps of
-  `what-if-short` and none of `what-if-long`, and in a few games of a thousand with such entries a
-  hint on one of them is a `what-if-long` all the same. On a puzzle with a rating, a chain beyond
-  `long_chain`, the case of item 5, has been seen only where this generator does not make the
-  puzzle.
+- Master is the last tier, so no hint is above that rating. But a hint on a master puzzle can be a
+  what-if with a longer chain than any step on the way of the solver.
+
+The second point is so because the length of a chain is not monotone in the board. A chain is not
+the shortest proof of its contradiction: the first round with a contradiction decides, and of
+the instances of a round that make as many of the needed moves the first in the search order is
+taken, not the one that rests on the fewest cells. When the player has filled a cell that the
+solver would have come to later, the rounds hold other instances, and the chain of an assumption
+can grow although the board shows more. A test of this crate has a master puzzle of 6x6 whose only
+what-if has a chain of 4 deductions. After one right entry the hint is a what-if with a chain of 5.
 
 The notes of the board tell what the player thinks, and nothing is concluded from them. In the
-two-hand game they are not read at all; what they do with three hands is described
-[below](#hints-and-notes-with-three-hands). A board of another size, or one that does not hold every
+two-hand game they are not read at all. A board of another size, or one that does not hold every
 given of the puzzle, is refused with `HintError::InvalidBoard` before the puzzle is solved.
 
 The hints of a game that starts at the givens and follows every hint are the steps of
-`solve_with_difficulty`, for as long as the solver has a step. On a puzzle that it does not
-rate they can go on where its steps end.
+`solve_with_difficulty`. With three hands, following a hint includes writing down what it rules out.
+On a puzzle without a rating the hints end where the steps end, and the answer is `Hint::Stuck`.
 
 ### Three hands
 
@@ -591,7 +591,9 @@ else. A solution carries the eliminations along as *marks*, `logic::Marks`, and
 A what-if is defined like the one of the two-hand game, with these differences:
 
 - The assumptions are the hands that the table does not exclude: the empty cells in row-major order,
-  and in each cell rock before paper before scissors.
+  and in each cell rock before paper before scissors. Only a
+  [hint of last resort](#a-hint-of-last-resort-with-three-hands) assumes a hand that the table
+  excludes.
 - The rounds follow the techniques 1 to 5, so no exclusion inside a what-if looks through more than
   one sign. Every round makes the table anew from its own board. The marks stay in force.
 - The contradictions are looked for on the board with the assumed hand alone as well, before the
@@ -609,7 +611,9 @@ The search gives an assumption up as soon as its what-if can be no shorter than 
 That is always safe here: a contradiction at the end of round `r` makes a length of at least `r`.
 It skips the hands of a solution as with two hands, as long as the marks are true in it.
 
-A puzzle that needs a what-if longer than `long_chain`, or one inside another, is unrated.
+A puzzle is unrated when the solver comes to a board on which no technique has a step and no single
+what-if ends in a contradiction, however long its chain may be. What-ifs are never put inside one
+another.
 
 With `--hands 3`, the program `guchopa-analysis` measures the solver on puzzles of this game. The
 [record of the calibration](../../docs/logic-solver-analysis.md#the-three-hand-game-the-decisions)
@@ -618,13 +622,13 @@ signs from which no clue can be removed, 3,000 of each size:
 
 | Size | easy | medium | hard | expert | master | unrated |
 |---|---|---|---|---|---|---|
-| 6x6 | 0.4 % | 19.6 % | 19.6 % | 0.0 % | 56.7 % | 3.7 % |
-| 9x9 | 0.0 % | 0.1 % | 2.9 % | 0.7 % | 33.6 % | 62.6 % |
+| 6x6 | 0.4 % | 19.6 % | 19.6 % | 0.0 % | 58.0 % | 2.3 % |
+| 9x9 | 0.0 % | 0.1 % | 2.9 % | 0.7 % | 46.2 % | 50.0 % |
 
-With many signs 48.2 % of such puzzles are unrated at 6x6 and 99.3 % at 9x9, and without signs none
-at 6x6 and 0.4 % at 9x9. The what-if steps of the puzzles with hands and signs at 6x6 have the
-lengths 1 to 5 in 643, 2,446, 2,359, 1,744 and 1,093 cases and fewer after that, for a solver that
-follows a what-if of any length. This command prints these tables:
+With many signs 32.7 % of such puzzles are unrated at 6x6 and 98.5 % at 9x9, and without signs none
+at 6x6 and 0.4 % at 9x9. Of the what-if steps of the puzzles with hands and signs at 6x6, 7,192 have
+a length of 1 to 4, 2,593 one of 5 to 8, 462 one of 9 to 12 and 95 a greater one, of 21 at most.
+This command prints these tables:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report minimal limits --hands 3 --minimal 3000
@@ -633,7 +637,7 @@ cargo run --release -p guchopa-analysis -- report minimal limits --hands 3 --min
 The part `times` of the report has the time of a call, on such puzzles of all styles. The record has
 its table. When no what-if is needed, a rating takes about ten to twenty microseconds on average at
 6x6 and about twenty to fifty at 9x9; the one expert puzzle of that sample took some eighty. A
-master puzzle takes a little less than one millisecond at 6x6 and a little less than two at 9x9.
+master puzzle takes about one millisecond at 6x6 and a little more than two and a half at 9x9.
 
 #### Hints and notes with three hands
 
@@ -648,10 +652,9 @@ eliminations itself, and the notes only decide which of them the player has:
 1. The solver goes through the puzzle from its givens, as for a rating. The eliminations of these
    steps that the notes show are in force from the start. They are marks like those of a
    solution.
-2. On the board with these marks the solver looks for its first step, or failing that for the
-   shortest what-if of any length. When all actions of the step are eliminations that the notes
-   show, it is applied and not returned, and the solver looks again. Every other step is the
-   hint, also when the notes show a part of it.
+2. On the board with these marks the solver looks for its first step. When all actions of the step
+   are eliminations that the notes show, it is applied and not returned, and the solver looks again.
+   Every other step is the hint, also when the notes show a part of it.
 
 So a note is read where the solver comes to its elimination itself: at a step of its way from the
 givens, or with its next step on the board of the hint. On a rated puzzle, in a game with hints
@@ -662,9 +665,7 @@ finds another step first on a later board, that elimination is not in force. The
 harder than the notes would allow: most often a `linked-last-hand` where they allow a `last-hand`,
 and rarely a what-if where they allow an easy step. The
 [record](../../docs/logic-solver-analysis.md#why-a-hint-reads-the-notes) says how often that was
-seen. A what-if with a chain beyond `long_chain`, which only a hint shows, is never a step of that
-way. It has been seen on puzzles without a rating and, very rarely, on rated master puzzles that the
-generator does not make.
+seen.
 
 ```rust
 use guchopa_core::{Board, Cell, Hand, HandSet, Puzzle};
@@ -711,6 +712,42 @@ empty, to the two other hands. In a game with hints alone the hints are then the
 notes are candidates that the program keeps itself, as long as these leave out only what the
 filled cells rule out. For a game with entries of the player that the solver would have made later,
 [Hints](#hints) says what is known.
+
+#### A hint of last resort with three hands
+
+A right entry of the player can leave the solver without a step on a board of a puzzle that it
+solves from the givens. On its way a step has ruled a hand out of a cell, and a later what-if rests
+on that mark. After the entry the exclusion table has the same hand there, with a reach of 1 or
+more. No step says once more what the table has, so the mark never comes. A chain looks through one
+sign at most, so the what-if can be lost.
+
+So the two points above are followed by a third, the look of last resort. It applies only where the
+second one has found no hint, and only if the configuration allows a what-if:
+
+3. The solver goes through the puzzle from its givens once more, with the same configuration, as far
+   as it gets. An elimination of one of these steps is *hidden* on the board that the second point
+   has come to when its cell is empty there and the table excludes the hand with a reach of 1 or
+   more. The hand is then no mark, and it takes a look through one sign or more at an empty
+   neighbour to see that it is ruled out. The hint is the what-if of the first hidden elimination,
+   in the order of the steps and of their actions, that leads to a contradiction on that board with
+   a chain that is no longer than the configuration allows.
+
+This is an ordinary step of `what-if-short` or `what-if-long`, by its length, and its one action
+rules the hand out. Its rounds, its chain and its contradiction are those of every other what-if.
+Only the assumption is one that the solver itself never makes, so a program that reads hints must
+not expect that the assumed hand of a what-if is still possible in its cell by the signs of the
+board. Once the player has noted the elimination, it is in force by the first point.
+
+`next_step_with_marks` and `solve_with_difficulty` know nothing of this look, so it changes no
+rating.
+
+Such a hint says nothing that is wrong, but the look need not find one. A chain that runs into the
+cell of a mark can put the hand there that the mark rules out, and goes on, so a hidden elimination
+need not have a what-if. Boards of puzzles with a rating are known on which none has. They hold
+right entries and lack notes that a game of hints would have left, because the player has erased
+them or the page does not keep them; a test of this crate has one. Nor does the look lead any
+further than the solver. Where its way ends without a solution, a player who has written down all of
+its eliminations has none that is hidden.
 
 #### Comparing two implementations
 
