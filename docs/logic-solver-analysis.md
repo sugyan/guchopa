@@ -3118,6 +3118,9 @@ cargo run --release -p guchopa-analysis -- report yield times --hands 3 --times 
     --attempts 5000,1000,3000 --timed 200,100
 ```
 
+Single calls of the two-hand run in the file were disturbed as well: some of its *Longest* cells are
+far too high, and some of its averages a little.
+
 The samples are larger than the usual ones, which are small on the boards above 8x8. All tables but
 the times come out the same on every machine. A single part can be printed on its own, on the same
 or on other samples:
