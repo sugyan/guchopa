@@ -7,13 +7,13 @@ no source of entropy and builds for WebAssembly.
 A generated puzzle has exactly one solution, and the techniques of the logic solver find it, so
 every puzzle has a rating: `easy`, `medium`, `hard`, `expert` or `master`. A puzzle can be asked
 for by its difficulty. A master puzzle is one in which a hand has to be tried and followed until it
-fails, a *what-if*. It asks for at most three of them, all of them short, and no puzzle of another
-difficulty asks for any. A puzzle keeps no clue that it can do without: when any one of its clues
-is removed, it has several solutions, or it needs more than it was allowed. A puzzle that is asked
-for as easy or medium is also [*comfortable*](#comfort): it opens with at least three cells that
-can be deduced and does not lead a player from one single place to look to the next, and it keeps
-the clues that this takes. A puzzle that is made without a difficulty can be rated easy or medium
-as well, but as a rule nothing makes it comfortable.
+fails, a *what-if*. It can ask for any number of them, each with a chain of any length, and no
+puzzle of another difficulty asks for any. A puzzle keeps no clue that it can do without: when any
+one of its clues is removed, it has several solutions, or the techniques that it was allowed no
+longer solve it. A puzzle that is asked for as easy or medium is also [*comfortable*](#comfort): it
+opens with at least three cells that can be deduced and does not lead a player from one single
+place to look to the next, and it keeps the clues that this takes. A puzzle that is made without a
+difficulty can be rated easy or medium as well, but as a rule nothing makes it comfortable.
 
 ## Example
 
@@ -66,7 +66,6 @@ assert_eq!(generated.stats.attempts, 3);
 | `capabilities`, `Capability` | What `generate` offers: the difficulties for every game, board size and style. |
 | `supported_sizes` | The board sizes that `generate` offers for a rule set. |
 | `MAX_ATTEMPTS` | How many puzzles `generate` makes at most for one request. |
-| `MAX_WHAT_IF_STEPS` | How many what-ifs the solver may need at most for a master puzzle. |
 | `GENERATOR_VERSION` | Grows whenever a seed starts to give a different puzzle. |
 | `sample_solution`, `NotSampled` | The first step on its own: a random full board, and the error for a size that is not drawn. |
 | `sampled_sizes`, `exact_sizes` | The sizes at which full boards are drawn, and those among them at which the boards are exactly uniformly distributed. |
@@ -132,7 +131,7 @@ has the rule and the numbers of every line of the two-hand game.
 They are why some lists have a gap or stop early. No attempt at size 4 is rated hard, although some
 need a `rectangle` or a what-if, and a what-if is needed by three attempts in a hundred in the
 mixed style, which is too few, and by six with many signs. Without signs few puzzles of the small
-boards need a technique above `medium` at all: one or two in a hundred at size 6. At size 8 six in
+boards need a technique above `medium` at all: one or two in a hundred at size 6. At size 8 seven in
 a hundred are master puzzles, which is enough, and hard and expert ones stay too rare. From size 10
 on every difficulty is reached often enough in the styles with signs. Without signs an expert
 puzzle stays rare there as well: about three attempts in a hundred give one. The share alone
@@ -155,21 +154,21 @@ at size 9 for every cap:
 
 | Size | Style | `easy` | `medium` | `hard` | `expert` | `master` |
 |---|---|---|---|---|---|---|
-| 6 | `mixed` | 100.0 % | 94.6 % | 61.3 % | 0.4 % | 45.9 % |
-| 6 | `sign-heavy` | 100.0 % | 99.1 % | 89.7 % | 4.2 % | 77.3 % |
+| 6 | `mixed` | 100.0 % | 94.6 % | 61.3 % | 0.4 % | 61.1 % |
+| 6 | `sign-heavy` | 100.0 % | 99.1 % | 89.7 % | 4.2 % | 94.1 % |
 | 6 | `classic` | 100.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| 9 | `mixed` | 100.0 % | 99.8 % | 98.1 % | 19.7 % | 79.8 % |
-| 9 | `sign-heavy` | 100.0 % | 100.0 % | 99.9 % | 44.8 % | 93.1 % |
-| 9 | `classic` | 100.0 % | 0.0 % | 74.7 % | 3.9 % | 11.5 % |
+| 9 | `mixed` | 100.0 % | 99.8 % | 98.1 % | 19.7 % | 95.8 % |
+| 9 | `sign-heavy` | 100.0 % | 100.0 % | 99.9 % | 44.8 % | 99.9 % |
+| 9 | `classic` | 100.0 % | 0.0 % | 74.7 % | 3.9 % | 18.8 % |
 
-The shares alone decide what is listed. No difficulty on the lists comes near the limit on the time:
-the slowest, an expert puzzle of size 9 in the mixed style, takes 33.91 milliseconds on average. Only
-an expert puzzle of size 6 in that style would take too long, with 581.51 milliseconds, and it is too
-rare for the rule as well. Without a sign no attempt is medium, because every technique of that tier
-looks through a sign. At size 6 none of these classic attempts was harder than easy; such puzzles
-exist, but they are very rare. The table has no expert puzzle at that size, although it has master
-ones: hardly any puzzle of the small board needs a `long-line-fit`, a line with four to six ways
-left, and no what-if.
+The shares alone decide what is listed. No difficulty on the lists takes as much as a quarter of the
+limit on the time: the slowest, a master puzzle of size 9 with many signs, takes 89.96 milliseconds
+on average. Only an expert puzzle of size 6 in the mixed style would take too long, with 589.24
+milliseconds, and it is too rare for the rule as well. Without a sign no attempt is medium, because
+every technique of that tier looks through a sign. At size 6 none of these classic attempts was
+harder than easy; such puzzles exist, but they are very rare. The table has no expert puzzle at that
+size, although it has master ones: hardly any puzzle of the small board needs a `long-line-fit`, a
+line with four to six ways left, and no what-if.
 
 A three-hand puzzle that is made without a difficulty is never harder than the last difficulty of
 its list. It can have a rating in between that the list lacks, as an expert puzzle of size 6 has.
@@ -196,17 +195,14 @@ stopped:
    put back otherwise:
    - it still has exactly one solution, which the exact solver decides by counting up to two.
      This test is the cheapest one and comes first;
-   - the logic solver with the techniques up to the cap still solves it (`LogicSolver::solvable`).
-     It has the default limits except for one: it follows no `what-if-long`. Both kinds of a
-     what-if are of the tier `master`, so under every other cap it follows none at all;
+   - the logic solver with its default limits and the techniques up to the cap still solves it
+     (`LogicSolver::solvable`). Both kinds of a what-if are of the tier `master`. Under every other
+     cap the solver tries none, and under this one it takes as many as the puzzle needs, each with
+     a chain of any length;
    - under the caps `easy` and `medium` only: it is comfortable for that solver
      (`LogicSolver::comfortable`), which the next section describes. A comfortable puzzle with
      one solution is solved by the solver, so under these caps this test answers the one
-     before it as well;
-   - under the cap `master` only: the solver takes at most `MAX_WHAT_IF_STEPS` steps of
-     `what-if-short`, which is 3, on its way (`LogicSolver::count_steps_up_to`). To try a hand and
-     follow it is the most tiring step that a puzzle can ask for, and without this test a master
-     puzzle can ask for many of them.
+     before it as well.
 
    The clues that are left are then tried again in the same order, pass after pass, until a
    pass takes none. At least one given hand always remains: without one, renaming the hands
@@ -224,23 +220,25 @@ The result is *minimal under the cap*: without any one of its clues, the puzzle 
 tests. The repeated passes are what guarantees this. For the first test one pass would do, because
 a clue that a puzzle needs for its single solution stays needed when even more clues are gone. The
 tests that ask the solver are different: a clue more nearly always makes a puzzle easier, but not
-always. A what-if counts the deductions up to the first contradiction, and one more sign can bring
-an earlier contradiction that rests on more deductions than the solver follows. With one more clue
-the solver can also take another way, on which it needs a what-if more. And one more sign can change
-the pairs that a `rectangle` counts with, and so take away what one of its sides rests on. So a clue
-that could not go at first can sometimes go later. Under the caps above `medium` this is rare. A
-later pass takes another clue in fewer than one attempt in a hundred with two hands at size 6, and
-in a few of a hundred under the cap `master` with three. The condition of comfort makes it common: a
-clue more can take a place to look away, by giving a cell that was one. Under the caps `easy` and
-`medium` a later pass takes a clue in one attempt in ten up to two in three with signs, by the size
-and the style.
+always. One more sign can change the pairs that a `rectangle` counts with, and so take away what one
+of its sides rests on. With three hands, one more sign can be what rules a hand out in a cell, seen
+from there through two signs or more. No step says so then, because the board shows it, and a
+what-if, which looks through one sign at most, goes on without it and can miss the contradiction. So
+a clue that could not go at first can sometimes go later. Under the caps above `medium` this is
+rare: a later pass takes another clue in about one attempt in a hundred under the cap `master` at
+9x9 with three hands and many signs, and in hardly any elsewhere.
+
+The condition of comfort makes it common: a clue more can take a place to look away, by giving a
+cell that was one. Under the caps `easy` and `medium` a later pass takes a clue in a few attempts in
+a hundred or none on the smallest boards, and in more of them on larger ones. With two hands and
+many signs it does so in two of three attempts for an easy puzzle of 10x10 or 12x12.
 
 ### Comfort
 
 This section is about the puzzles that are asked for as easy or medium. A two-hand puzzle that is
 made without a difficulty is made under the cap `master` and is not held to the condition, whatever
-its rating: of 1,000 mixed puzzles of size 6 that were made this way, 74 were rated easy and 604
-medium, and 91.9 % and 83.9 % of these are not comfortable.
+its rating: of 1,000 mixed puzzles of size 6 that were made this way, 72 were rated easy and 565
+medium, and 91.7 % and 83.0 % of these are not comfortable.
 
 This and the numbers below are about the two-hand game. The condition is the same with three hands,
 and there it also holds for a request without a difficulty where the list of the table ends at
@@ -298,13 +296,13 @@ The `Style` sets the order of the removal:
 | Style | Name | Order | Clues left at 6x6 |
 |---|---|---|---|
 | `Style::Mixed` | `mixed` | hands and signs in one random order | about 4 hands and 6 signs |
-| `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 10 signs |
+| `Style::SignHeavy` | `sign-heavy` | all hands in random order, then all signs | 1 hand and about 9 signs |
 | `Style::Classic` | `classic` | the signs are all removed, then the hands are tried | about 9 hands |
 
 The numbers are those of a two-hand request without a difficulty. An easy puzzle keeps the most
 clues, as the section on comfort tells, and a medium one keeps fewer. Above that the difficulty says
-little about their number: a hard, an expert and a master puzzle of the mixed style at 6x6 all have
-about 4 hands and 6 or 7 signs.
+little about their number: hard, expert and master puzzles of the mixed style at 6x6 all have
+between 3 and 4 hands and between 6 and 7 signs on average.
 
 A style is an order, not a promise about the clues. A mixed puzzle usually keeps hands and
 signs, but on a small board the signs can all turn out to be spare: about 2 in a hundred mixed
@@ -319,26 +317,30 @@ Nothing in an attempt is approximated or cut short to save time: every removal i
 described, and the measured times leave room. The record of the calibration has a [table of
 times](../../docs/logic-solver-analysis.md#times) for the two-hand game, taken on one thread of one
 machine. An attempt took less than 2 milliseconds on average there at 4x4 and 6x6. At 8x8 it took 8
-to 13 milliseconds, of which about 7 went into drawing the full board, at 10x10 it took 6 to 27 and
-at 12x12 14 to 74. On these two largest boards the attempts under the cap `master` with many signs
+to 19 milliseconds, of which about 7 went into drawing the full board, at 10x10 it took 6 to 60 and
+at 12x12 14 to 188. On these two largest boards the attempts under the cap `master` with many signs
 take longest: the solver is asked after every removal whether it still gets through, and where that
-takes a what-if, the answer takes it many times as long as elsewhere. Next come the attempts for a
-medium puzzle with many signs, which are asked for comfort as well.
+takes a what-if, the answer takes it many times as long as elsewhere. Far behind them come the
+attempts for a medium puzzle with many signs, which are asked for comfort as well, and at 12x12
+those under the cap `master` in the mixed style.
 
-A whole call of `generate` took some 130 milliseconds or less on average for every request. The
-slowest is the one for a master puzzle of 8x8 without signs, which takes about fourteen attempts.
-The next slowest is the one for a master puzzle of 12x12 with many signs, which is nearly always one
-attempt and takes some 80 milliseconds. The longest attempt of the sample took a quarter of a
-second. The longest calls took 557 milliseconds, for a master puzzle of 8x8 without signs, and 363,
-for an expert puzzle of 12x12 in the mixed style. A seed can take longer still.
+A call of `generate` without a difficulty is one attempt under the cap `master`. Of the calls with a
+difficulty, the slowest are those for a master puzzle of 12x12 with many signs. They are nearly
+always one attempt as well and took some 190 milliseconds on average. Next come those for a master
+puzzle of 8x8 without signs, with about twelve attempts and some 120 milliseconds. All others took
+less than 70 milliseconds on average. The slowest single call of that run took 670 milliseconds, for
+a master puzzle of 8x8 without signs. A seed can take longer still.
 
 The [table of times](../../docs/logic-solver-analysis.md#times-1) of the three-hand game was made in
-the same way. An attempt under a cap that is offered took 2 to 6 milliseconds on average at 6x6 and
-2 to 31 at 9x9. The slowest requests are those for a master puzzle of 9x9 with many signs and for an
-expert puzzle of 9x9 in the mixed style. A whole call of `generate` took some 30 to 35 milliseconds
-on average for either, with hardly more than one attempt for the former and about five for the
-latter, which also had the longest call of the sample with 114 milliseconds. The first board of 9x9
-that a process draws takes about 0.08 seconds more, once: the squares of that size are counted then.
+the same way. An attempt under a cap that is offered took 2 to 9 milliseconds on average at 6x6 and
+2 to 90 at 9x9, where those for a master puzzle with many signs are the slowest. A call without a
+difficulty is one attempt under the last difficulty of its line. Of the calls with a difficulty,
+those for a master puzzle of 9x9 with many signs took some 90 milliseconds on average, nearly always
+with one attempt. A master puzzle of 9x9 in the mixed style took some 37 and an expert puzzle some
+33, the latter with about five attempts, and all others took less than 30. The slowest single call
+of that run took 229 milliseconds, for a master puzzle of 9x9 with many signs. The first board of
+9x9 that a process draws takes about 0.08 seconds more, once: the squares of that size are counted
+then.
 
 ## Full boards
 
@@ -697,13 +699,13 @@ the sampler relies on two things about the chain that nothing above proves.
 The same seed, the same parameters and the same `GENERATOR_VERSION` give the same puzzle on every
 platform, natively and in WebAssembly. What a seed means is therefore made of everything that a
 puzzle comes out of, in either game: the draws of the full board, the order of the removal, the
-tests of the removal, and with them the techniques of the logic solver, their limits, the comfort
-condition and `MAX_WHAT_IF_STEPS`. For the two-hand boards of 10x10 and 12x12, the draws of the full
-board are those of the chain, so the board that it starts from, its moves, the order of its draws
-and the number of its proposals must stay as they are. A change that gives one seed another puzzle
-raises the version. A difficulty that the table did not list and lists now does not, with one
-exception: when it is the last one of a line of the three-hand game, it is the new cap of a request
-without a difficulty, and these puzzles change.
+tests of the removal, and with them the techniques of the logic solver, their limits and the comfort
+condition. For the two-hand boards of 10x10 and 12x12, the draws of the full board are those of the
+chain, so the board that it starts from, its moves, the order of its draws and the number of its
+proposals must stay as they are. A change that gives one seed another puzzle raises the version. A
+difficulty that the table did not list and lists now does not, with one exception: when it is the
+last one of a line of the three-hand game, it is the new cap of a request without a difficulty, and
+these puzzles change.
 
 - `GameRng::new(seed)` is ChaCha with 20 rounds. The seed fills the first eight bytes of the key
   in little-endian order and the rest of the key is zero.

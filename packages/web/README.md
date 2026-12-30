@@ -52,8 +52,11 @@ a change to the engine, the player has to learn the change first; [CLAUDE.md](..
 way from there to the page.
 
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then
-stands still until the puzzle is there. That takes less than a tenth of a second for most requests.
-Where the generator needs many attempts, as for some master puzzles of 8x8 without signs, it can
-take more than a second on a desktop machine. A phone needs longer. The player offers "Cancel" when a
-puzzle takes longer than a second, but on this page only while a link waits for the WebAssembly to
-arrive: once the engine runs, it holds the thread, and no button could come up.
+stands still until the puzzle is there. In the [measured times of the
+module](../../crates/guchopa-wasm/README.md#time) that takes less than a tenth of a second for most
+requests. It takes longer where the generator needs many attempts, as for a master puzzle of 8x8
+without signs, and where a single attempt takes long, as for a master puzzle of 12x12 with many
+signs: about 0.2 and 0.3 seconds on average, and about a second for the slowest seeds. A slower
+device, such as a phone, needs longer. The player offers "Cancel" when a puzzle takes longer than a
+second, but on this page only while a link waits for the WebAssembly to arrive: once the engine runs,
+it holds the thread, and no button could come up.
