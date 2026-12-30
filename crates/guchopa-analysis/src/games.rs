@@ -9,10 +9,10 @@
 //! more, for both, on the public parts of the solver; the tests hold the
 //! first of the two to [`LogicSolver::hint`].
 //!
-//! Where the solver has no step, [`LogicSolver::hint`] takes a look of last
-//! resort, which can still find a what-if. That look is not written down
-//! again: a game with the hints of the solver asks for the hint itself there,
-//! and a game that starts from the filled cells alone ends.
+//! Where the way to a hint leads to no step, [`LogicSolver::hint`] takes a look
+//! of last resort, which can still find a what-if. That look is not written
+//! down again: a game with the hints of the solver asks for the hint itself
+//! there, and a game that starts from the filled cells alone ends.
 
 use guchopa_core::{Board, Cell, Hand, Puzzle, Solution};
 use guchopa_generator::{Draw, GameRng};
@@ -48,7 +48,8 @@ pub struct Followed {
     /// than the rating.
     pub above: u64,
     /// The games with at least one hint of last resort: a what-if for a board
-    /// on which the solver has no step, which [`LogicSolver::hint`] describes.
+    /// on which the solver, with what a hint reads off the notes, has no step.
+    /// [`LogicSolver::hint`] describes it.
     pub last_resort: u64,
     /// The games that ended on a board without a hint.
     pub stuck: u64,
@@ -123,8 +124,9 @@ impl Way<'_> {
         }
     }
 
-    /// Plays the puzzle to the end. Before every hint, `entry` may name an
-    /// empty cell that the player fills instead.
+    /// Plays the puzzle until the board is full or there is no hint for it.
+    /// Before every hint, `entry` may name an empty cell that the player fills
+    /// instead.
     fn play(&self, start: Start, mut entry: impl FnMut(&Board) -> Option<Cell>) -> Followed {
         let tier = |step: &Step| step.technique.difficulty();
         let rating = self.steps.iter().map(tier).max();
@@ -166,7 +168,8 @@ impl Way<'_> {
     }
 
     /// The hint for a board without a wrong hand where it is a step of the
-    /// solver, or `None` where the solver has none.
+    /// solver, or `None` where the solver has none with what `start` says is
+    /// known.
     fn step(&self, board: &Board, start: Start) -> Option<Step> {
         let mut marks = Marks::new(self.puzzle.size());
         if start == Start::Notes {
@@ -192,7 +195,8 @@ impl Way<'_> {
     }
 
     /// The hint of last resort for a board without a wrong hand on which the
-    /// solver has no step, if there is one.
+    /// solver, with what a hint reads off the notes, has no step, if there is
+    /// one.
     fn last_resort(&self, board: &Board) -> Option<Step> {
         let hint = self.solver.hint(self.puzzle, board);
         match hint.expect("a board of a puzzle with one solution") {
@@ -252,7 +256,7 @@ mod tests {
 
     /// A master puzzle of 9x9 with many signs. A player who fills the second
     /// cell of the sixth row after twelve hints comes to two boards on which
-    /// the solver has no step.
+    /// the solver, with what a hint reads off the notes, has no step.
     const TWICE_WITHOUT_A_STEP: &str = "
         hands=3
         +-------------------+

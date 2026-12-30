@@ -427,8 +427,7 @@ fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
 
 #[test]
 fn the_games_with_a_hint_of_last_resort_have_a_column_of_their_own() {
-    // One of the three games on this puzzle comes to a board on which the
-    // solver has no step.
+    // One of the three games on this puzzle has a hint of last resort.
     let arguments = "report hints --hands 3 --sizes 9 --styles sign-heavy --first-seed 213 \
                      --puzzles 1 --played 1 --orders 1";
     let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
