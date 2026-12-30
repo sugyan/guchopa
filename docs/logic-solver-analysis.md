@@ -1812,7 +1812,7 @@ what the tables of this game say about the rest.
 | What is offered | the capability table, with a rule as its reason | `capability.rs` of the generator | [the rule](#the-rule-with-three-hands), [Yield](#yield-of-every-difficulty-1), [Times](#times-1) |
 | The largest boards | 9x9; those of 12x12 are held back | `capability.rs` of the generator, `rule.rs` of the analysis program | [what is not known of them](#the-three-hand-game-the-limits-of-the-method), no table |
 | A request without a difficulty | made under the last difficulty of its line in the table | `GeneratorParams::cap` in `lib.rs` of the generator | [the argument](#a-request-without-a-difficulty), [Yield](#yield-of-every-difficulty-1) |
-| What a hint takes for known | what the notes of the player show | `logic/three/hint.rs` of the solver | [Hints](#hints) |
+| What a hint takes for known | only eliminations that the solver makes itself and that the notes of the player show | `logic/three/hint.rs` of the solver | [Hints](#hints) |
 | The hint of last resort, for a board on which the solver, with what a hint reads off the notes, has no step | the first hidden elimination on its way from the givens that has a what-if on the board | `hidden_elimination` in `logic/three/hint.rs` of the solver | [the argument](#why-a-board-can-need-a-hint-of-last-resort), [Hints](#hints) |
 
 ### The tiers with three hands
