@@ -4,8 +4,8 @@
 //! functions alone and plays whole games.
 //!
 //! All boards but the last one come from games in which a player followed the
-//! hints, wrote their eliminations into the notes and filled a few cells on
-//! their own.
+//! hints, wrote their eliminations into the notes and filled one cell or more
+//! on their own.
 
 use guchopa_core::Hand::{Paper as P, Rock as R, Scissors as S};
 use guchopa_core::{HandSet, Hands, Solution};
