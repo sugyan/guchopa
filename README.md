@@ -9,7 +9,8 @@ There are two games. The one with two hands, rock and paper, has puzzles of 4x4,
 12x12 cells. The [one with three hands](#the-three-hand-game) has scissors as well, and puzzles of
 6x6 and 9x9 cells. The puzzles of both come in up to five difficulties, from easy to master, with
 hints that explain every step. All but the master puzzles can be solved without ever supposing a hand
-to see where it leads.
+to see where it leads. A master puzzle asks for that, and nothing limits how often it does or how far
+such a hand has to be followed.
 
 | To read | What it is about |
 |---|---|
