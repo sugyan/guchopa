@@ -231,7 +231,8 @@ rare: a later pass takes another clue in one or two attempts in a hundred under 
 The condition of comfort makes it common: a clue more can take a place to look away, by giving a
 cell that was one. Under the caps `easy` and `medium` a later pass takes a clue in at most one
 attempt in six at 4x4, and as a rule in more of them the larger the board is. With two hands and
-many signs it does so in two of three attempts or more for an easy puzzle of 10x10 or 12x12.
+many signs it does so in two of three attempts or more for an easy puzzle of 10x10 or 12x12. All
+these shares were counted outside this repository, and no table of the record has them.
 
 ### Comfort
 
@@ -305,9 +306,10 @@ little about their number: hard, expert and master puzzles of the mixed style at
 between 3 and 4 hands and between 6 and 7 signs on average.
 
 A style is an order, not a promise about the clues. A mixed puzzle usually keeps hands and
-signs, but on a small board the signs can all turn out to be spare: about 2 in a hundred mixed
-puzzles of size 4 that are made without a difficulty show hands only, and about 9 in a hundred
-of the easy ones. No mixed puzzle of a larger board did in the samples of the record.
+signs, but on a small board the signs can all turn out to be spare. In counts outside this
+repository, about 2 in a hundred mixed puzzles of size 4 that were made without a difficulty showed
+hands only, and about 9 in a hundred of those that were asked for as easy. No mixed puzzle of a
+larger board did in the samples of the record.
 And a sign-heavy puzzle nearly always keeps a single hand, but an easy one now and then keeps
 two: about 5 in a hundred at size 4 and 1 in a hundred at size 6.
 

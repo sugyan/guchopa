@@ -104,10 +104,13 @@ ones. The last number of a shorter list holds for the rest.
 | `--orders` | orders of play for each of them | `20` | `2` |
 | `--timed` | seeds that are timed for every line, on one thread and twice each | `200,100,20` | `2,1` |
 
-The threads share the work for everything but the times, which are taken on one thread after it. The
-quick report takes a few seconds. With the defaults the samples of 10x10 and 12x12 are small: a
-share of 100 puzzles can be five points off. This is the report with samples in which it is good to
-a point or two, those of the record:
+With the defaults the report takes about 35 minutes of processor time, which the threads share: on
+four cores it was there after about nine minutes. The times are taken on one thread after that and
+add about three and a half. The quick report takes a few seconds.
+
+The default samples of 10x10 and 12x12 are small: a share of 100 puzzles can be five points off.
+This is the report with samples in which it is good to between one and three points, those of the
+record:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report --times \
@@ -144,7 +147,9 @@ cargo run --release -p guchopa-analysis -- report --hands 3 --times \
     --minimal 3000 --attempts 5000,1000,3000 --puzzles 1000 --played 500 --timed 200,100
 ```
 
-On four cores it was there after 21 to 27 minutes in three runs, the times included.
+With the defaults the report takes about 23 minutes of processor time, which the threads share: on
+four cores it was there after about six minutes, and the times, which are taken on one thread, add
+one. With these samples it was there after 21 to 27 minutes in three runs, the times included.
 
 #### Games with hints
 
@@ -156,9 +161,12 @@ The first table is about games with hints alone. One game on each puzzle takes t
 solver, `LogicSolver::hint`. The columns under *Notes* tell how many of these games go through the
 steps of the rating one by one and how many have a hint of a higher tier than the rating. A second
 game takes other hints, which know nothing but the filled cells and only leave out a step that the
-notes show already. The columns under *Cells* tell the same of these games, and *Cells: stuck*
-counts those that end on a board without such a hint. There is no such column for the hints of the
-solver: the program stops with an error if a game with them alone ends so.
+notes show already. They take no
+[look of last resort](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands), so the
+game ends where the solver has no step from the filled cells alone. The columns under *Cells* tell
+the same of these games, and *Cells: stuck* counts those that end on a board without such a hint.
+There is no such column for the hints of the solver: the program stops with an error if a game with
+them alone ends so.
 
 The second table is about games on the expert and the master puzzles in which the player, on a share
 of the turns, fills an empty cell rightly without a hint. The hints are those of the solver. *Above*

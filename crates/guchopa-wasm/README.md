@@ -102,8 +102,9 @@ The length of a chain is the number of its deductions: the runs of moves with th
 same reason, which stand together in the chain. With three hands, a cell that is left without a hand
 and a line that is left without a place for one count as one deduction more. A `what-if-short` has a
 length of 4 at most, and a `what-if-long` a greater one, without a limit. A master puzzle can need
-any number of what-ifs of either kind, and the tables on what-ifs in the
-[record](../../docs/logic-solver-analysis.md#what-ifs) tell how many and how long they are. On a
+any number of what-ifs of either kind, and the tables on what-ifs in the record, for
+[two hands](../../docs/logic-solver-analysis.md#what-ifs) and for
+[three](../../docs/logic-solver-analysis.md#what-ifs-1), tell how many and how long they are. On a
 large board an explanation can be a very long one.
 
 A player who only follows the hints gets none that is harder than the `difficulty` of the puzzle.
@@ -129,11 +130,11 @@ accepted elimination is that elimination again. In a game that is played by hint
 are then the steps by which the puzzle is rated, one by one.
 
 After an entry of the player, the solver can be without a step on a board of a three-hand puzzle
-that it solves from the givens. A *hint of last resort* then rules out a hand that the board rules
-out already, though only by a look through a sign at an empty neighbour. It is an ordinary step, a
-`what-if-short` or a `what-if-long` with one action, and a page writes the elimination down like any
-other. Only the assumption is unusual: it is a hand that the board does not allow in its cell. The
-README of `guchopa-solver` has the
+that it solves from the givens. A *hint of last resort* can then rule out a hand that the board
+rules out already, though only by a look through a sign at an empty neighbour. It is an ordinary
+step, a `what-if-short` or a `what-if-long` with one action, and a page writes the elimination down
+like any other. Only the assumption is unusual: it is a hand that the board does not allow in its
+cell. The README of `guchopa-solver` has the
 [definition](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands).
 
 The engine reads a note in these two places and nowhere else. After an entry of the player, and on a
@@ -250,14 +251,15 @@ anew.
 ## Time
 
 The module runs the same code as the native engine and takes one and a half to two times as long for
-most requests. The numbers of this section were measured with Node.js on one machine, over the seeds
-from 0 on: 400 for every request of the three-hand game and of the two-hand game up to size 8, and
-100 at the sizes 10 and 12. Every call was made three to five times, and its shortest time counts.
-The numbers are what these seeds took and no bounds. A call makes attempts until one has the
-difficulty that was asked for, the seed decides how many, and the time grows with their number. A
-single attempt can take long as well: with many signs at the sizes from 9 on, one for a master
-puzzle takes several times as long as one for a hard or an expert puzzle, because the solver gets
-through with what-ifs there. `generate` gives up after 300 attempts and no sooner.
+most requests, and less than one and a half times for those of size 9 with three hands. The numbers
+of this section were measured with Node.js on one machine, over the seeds from 0 on: 400 for every
+request of the three-hand game and of the two-hand game up to size 8, and 100 at the sizes 10 and
+12. Every call was made three to five times, and its shortest time counts. The numbers are what
+these seeds took and no bounds. A call makes attempts until one has the difficulty that was asked
+for, the seed decides how many, and the time grows with their number. A single attempt can take long
+as well: with many signs at the sizes from 9 on, one for a master puzzle takes several times as long
+as one for a hard or an expert puzzle, because the solver gets through with what-ifs there.
+`generate` gives up after 300 attempts and no sooner.
 
 With two hands on boards of size 4 and 6, `generate` takes less than 8 milliseconds on average for
 every request. The slowest are a hard, an expert and a master puzzle in the mixed style at size 6,
@@ -279,8 +281,8 @@ slowest requests of both sizes are a master puzzle with many signs and one witho
 that style. Nearly every one of their calls is a single attempt. They take about 0.1 seconds on
 average at size 10 and 0.3 for the slowest seed, and about 0.3 seconds on average at size 12 and 0.8
 for the slowest seed. Every other request takes less than 60 milliseconds on average at size 10 and
-about 120 or less at size 12. An easy or a medium puzzle is nearly always the first attempt there
-and takes much the same time for every seed: 14 to 47 milliseconds on average at size 10, 36 to
+about 120 or less at size 12. An easy or a medium puzzle is nearly always the first attempt there,
+and then takes much the same time for every seed: 14 to 47 milliseconds on average at size 10, 36 to
 about 120 at size 12, and about 0.14 seconds for the slowest seed. The slowest seed for an expert
 puzzle of size 12 in the mixed style took 17 attempts and about 0.7 seconds.
 
