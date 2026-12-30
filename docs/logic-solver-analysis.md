@@ -87,11 +87,11 @@ Of those that were expert then, most are master puzzles now from 8x8 on, and wit
 all. At 4x4 most of them are still expert.
 
 **The word master says little about one puzzle.** A tier names the hardest kind of step in a puzzle
-and not the amount of work. Up to expert the size of a step is bound. That of a what-if is not, and
-neither is the number of what-ifs, so a puzzle with a single short one and a puzzle with more than
-thirty of any length have the same rating. What the word promises is that the solver can explain
-every step. [The section on master puzzles](#what-a-master-puzzle-may-ask) has the reasons, and it
-tells how far these puzzles spread.
+and not the amount of work. Up to expert the size of a step is bounded. That of a what-if is not,
+and neither is the number of what-ifs, so a puzzle with a single short one and a puzzle with more
+than thirty of any length have the same rating. What the word promises is that the solver can
+explain every step. [The section on master puzzles](#what-a-master-puzzle-may-ask) has the reasons,
+and it tells how far these puzzles spread.
 
 What would speak for another border is a player: somebody who finds a what-if of two or three
 deductions easier than a rectangle, time and again. No player was measured. The tiers stand in one
@@ -113,8 +113,8 @@ made. No table here compares it with another value.
 `None`. Before, a rating followed a what-if up to 12 deductions, and a puzzle that needed a longer
 one had no rating. Why that limit was given up is told with [the master
 puzzles](#what-a-master-puzzle-may-ask). A limit can still be set, and only the tests and the
-program behind these tables do so. It then holds for a rating, for a hint and for the generator
-alike.
+program behind these tables do so. It then holds for a rating and for a hint alike. The generator
+always asks the solver with its default limits.
 
 The first table on [other limits](#ratings-under-other-limits) tells what a limit would take away.
 Without one, 1.1 % of the minimal puzzles of 6x6 have no rating, all styles taken together. With the
@@ -187,10 +187,10 @@ section on [other limits](#ratings-under-other-limits). Each of its lines is a r
 clue where the puzzle would otherwise go beyond the bound, and *at most 3 short ones* is the
 generator of before. On every line the bounds cost attempts. At 6x6 with many signs 24.5 % of them
 give a master puzzle with these bounds and 50.3 % without any, at 8x8 with many signs it is 56.7 %
-and 84.7 %, and at 12x12 with mixed clues 78.3 % and 93.3 %. The lines do not tell how many of the
-puzzles of today keep a bound. At 12x12 with mixed clues 68.7 % of the attempts reach the difficulty
-when one what-if is allowed, and without a bound only 3.6 % of the master puzzles have a single one:
-the removal goes as far as it may.
+and 84.7 %, and at 12x12 with mixed clues 78.3 % and 93.3 %. The share on a line with a bound does
+not tell how many of the puzzles of today keep that bound. At 12x12 with mixed clues 68.7 % of the
+attempts reach the difficulty when one what-if is allowed, and without a bound only 3.6 % of the
+master puzzles have a single one: the removal goes as far as it may.
 
 **What would speak for a bound** is somebody who wants to know beforehand how much a master puzzle
 asks for. The attempts would be enough for one. But a bound needs a number, and no argument gives
@@ -1812,7 +1812,7 @@ what the tables of this game say about the rest.
 | The largest boards | 9x9; those of 12x12 are held back | `capability.rs` of the generator, `rule.rs` of the analysis program | [what is not known of them](#the-three-hand-game-the-limits-of-the-method), no table |
 | A request without a difficulty | made under the last difficulty of its line in the table | `GeneratorParams::cap` in `lib.rs` of the generator | [the argument](#a-request-without-a-difficulty), [Yield](#yield-of-every-difficulty-1) |
 | What a hint takes for known | what the notes of the player show | `logic/three/hint.rs` of the solver | [Hints](#hints) |
-| The hint of last resort, for a board on which the solver has no step | the first hidden elimination on its way from the givens that has a what-if on the board | `hidden_elimination` in `logic/three/hint.rs` of the solver | [the argument](#why-a-board-can-need-a-hint-of-last-resort), [Hints](#hints) |
+| The hint of last resort, for a board on which the solver, with what a hint reads off the notes, has no step | the first hidden elimination on its way from the givens that has a what-if on the board | `hidden_elimination` in `logic/three/hint.rs` of the solver | [the argument](#why-a-board-can-need-a-hint-of-last-resort), [Hints](#hints) |
 
 ### The tiers with three hands
 
@@ -2897,7 +2897,14 @@ and 0.4 % at 9x9. The hard puzzles without signs have hardly a step that only ru
 there 88.6 % of the games stay on the way. On the master puzzles without signs 19.0 % do. Some games
 from the filled cells alone even come to a board on which the solver has no step: 40 of 1,000 on the
 master puzzles of 9x9 with many signs, 11 with mixed clues, and 2 on those of 6x6 with many signs.
-With the notes none does.
+With the notes none does. The hints from the filled cells alone take no [look of last
+resort](#why-a-board-can-need-a-hint-of-last-resort), so these games end there.
+
+So the column *Cells: stuck* does not count boards on which the solver has no hint. A run outside
+the repository asked it for one on about four hundred thousand boards without a single note, on all
+five lines that have master puzzles: the boards on which these games end, the filled cells at every
+point of the solver's way, and right entries at random. Every one had a hint. A board that keeps
+some notes and lacks others [can be without one](#the-three-hand-game-the-limits-of-the-method).
 
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
 of them the player has. So a note is read in two places and nowhere else: where a step of the
@@ -2929,24 +2936,26 @@ solves the puzzle from its givens. The cause is known. On that way the solver ru
 cell and leaves a mark there, and a later what-if rests on that mark. After the entry the board can
 show the same hand as ruled out by itself, through one sign or several at empty neighbours. No step
 is made of what the board shows by itself, so the mark never comes. A chain looks through one sign
-at most, so it does not see the hand as ruled out either, and the later what-if comes to nothing.
-Before, one such board was known on a puzzle of the generator, and it was left without a hint. With
-master puzzles that need many what-ifs a prototype found many more, so the gap was closed.
+at most, so it can miss that the hand is ruled out, and then the later what-if is lost. Before, one
+such board was known on a puzzle of the generator, and it was left without a hint. With master
+puzzles that need many what-ifs a prototype found many more, so the gap was closed.
 
-**Where the solver has no step, a hint takes a last look.** The board has to be without a mistake
-and not full, and the configuration has to allow a what-if. Then the hint goes through the puzzle
-from its givens once more and takes the eliminations of that way in their order. It looks for one
-that is **hidden** on the board: the cell is empty, and the hand is ruled out there, but not
-directly. Directly means by a mark of the cell, by its row or column, which holds the hand as often
-as it may, by two equal filled cells next to it that would become three in a row, or by a filled
-neighbour across an `x` that holds the hand. So a hidden elimination takes a look through one sign
-or more at an empty neighbour, behind an `=` or a sign that names the winner. The first hidden one
-that has a what-if on the board is the hint. It is an ordinary `what-if-short` or `what-if-long`
-that rules this one hand out. Once the player has noted it, the next hint takes it for known.
+**Where the solver, with what a hint reads off the notes, has no step, a hint takes a last look.**
+The board has to be without a mistake and not full, and the configuration has to allow a what-if.
+Then the hint goes through the puzzle from its givens once more and takes the eliminations of that
+way in their order. It looks for one that is **hidden** on the board: the cell is empty, and the
+hand is ruled out there, but not directly. Directly means by a mark of the cell, by its row or
+column, which holds the hand as often as it may, by two equal filled cells next to it that would
+become three in a row, or by a filled neighbour across an `x` that holds the hand. So a hidden
+elimination takes a look through one sign or more at an empty neighbour, behind an `=` or a sign
+that names the winner. The first hidden one that has a what-if on the board is the hint. It is an
+ordinary `what-if-short` or `what-if-long` that rules this one hand out. Once the player has noted
+it, the next hint takes it for known.
 
 **What carries it** is an argument: it is sound, and it moves nothing else. It refutes what it
 supposes, as every what-if does. The ratings, the way of the solver, the generator and every puzzle
-are what they would be without it. A hint on a board on which the solver has a step is that step.
+are what they would be without it. And where the solver, with what a hint reads off the notes, has a
+step, the hint is that step.
 
 **How often it comes** is in the second table on [hints](#hints), in the column *Last resort*. Of
 10,000 games on master puzzles of 9x9 with many signs, 23, 21 and 6 had such a hint, with entries of
@@ -3108,6 +3117,9 @@ of the three-hand game were, because no full run of it was free of disturbance:
 cargo run --release -p guchopa-analysis -- report yield times --hands 3 --times \
     --attempts 5000,1000,3000 --timed 200,100
 ```
+
+Single calls of the two-hand run in the file were disturbed as well: some of its *Longest* cells are
+far too high, and some of its averages a little too high.
 
 The samples are larger than the usual ones, which are small on the boards above 8x8. All tables but
 the times come out the same on every machine. A single part can be printed on its own, on the same
