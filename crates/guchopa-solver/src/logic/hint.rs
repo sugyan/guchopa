@@ -19,7 +19,10 @@ pub enum Hint {
         /// at least one.
         cells: Vec<Cell>,
     },
-    /// The step that the solver takes first on the board.
+    /// The step that the solver takes first on the board. In the three-hand
+    /// game it can also be the what-if that the look of last resort has found,
+    /// on a board on which the solver has no step; [`LogicSolver::hint`] says
+    /// what that is.
     ///
     /// In the three-hand game a step can rule hands out without filling a
     /// cell. A step that does nothing else and that the notes of the board
@@ -27,14 +30,16 @@ pub enum Hint {
     Step(Step),
     /// Every cell is filled and the board is the solution.
     Solved,
-    /// No technique that the solver may use applies to the board. This
-    /// happens with a solver whose configuration allows less than the
-    /// default one, and on boards that take more than one assumption at a
-    /// time. Every puzzle with one solution that the solver does not rate has
-    /// such a board. A puzzle with a rating can have one as well, once the
-    /// player has filled cells that the solver would have come to later. With
-    /// the default configuration such boards of generated puzzles are known
-    /// in the three-hand game.
+    /// No technique that the solver may use applies to the board, and in the
+    /// three-hand game the look of last resort has found nothing either;
+    /// [`LogicSolver::hint`] says what that is. This happens with a solver
+    /// whose configuration allows less than the default one, and on boards
+    /// that take more than one assumption at a time. Every puzzle with one
+    /// solution that the solver does not rate has such a board. A puzzle with
+    /// a rating can have one as well, once the player has filled cells that
+    /// the solver would have come to later. With the default configuration
+    /// such boards of generated puzzles are known in the three-hand game, and
+    /// all of them lack notes that the hints up to there would have left.
     Stuck,
 }
 
@@ -138,8 +143,12 @@ impl LogicSolver {
     /// 3. If the board is full, the hint is [`Hint::Solved`].
     /// 4. Otherwise the hint is the step that the solver takes first when
     ///    every filled cell of the board is known, as
-    ///    [`LogicSolver::next_step`] returns it.
-    /// 5. If there is no such step, the hint is [`Hint::Stuck`].
+    ///    [`LogicSolver::next_step`] returns it. With three hands the notes of
+    ///    the board count as well, as told below.
+    /// 5. If there is no such step, a solver that may use a what-if takes a
+    ///    look of last resort in the three-hand game, which can find one more
+    ///    what-if. It is told below, too.
+    /// 6. If there is still nothing, the hint is [`Hint::Stuck`].
     ///
     /// Nothing is ever concluded from the notes of the board, and they are
     /// never a mistake: they tell what the player thinks. With two hands
@@ -197,6 +206,51 @@ impl LogicSolver {
     /// out. When the solver finds another step first on a later board, the
     /// note of that elimination is not read, and the hint can be harder than
     /// the notes would allow.
+    ///
+    /// # A look of last resort with three hands
+    ///
+    /// The solver keeps a table of the hands that the filled cells and the
+    /// signs rule out in the empty cells of a board, each with the number of
+    /// signs that it takes to see it. No step says once more what the table
+    /// has, and a technique uses only what is near enough for it. So a hand
+    /// that a step has ruled out on the way from the givens can be in the
+    /// table already on a board on which the player has filled another cell.
+    /// No step says it there, and a later what-if that needs it is out of
+    /// reach. This is how a player can come from a puzzle that the solver
+    /// solves to a board on which it has no step.
+    ///
+    /// There, and only there, the hint is looked for once more. The solver
+    /// goes through the puzzle from its givens again, as
+    /// [`LogicSolver::solve_with_difficulty`] does, and the look takes the
+    /// eliminations of these steps in their order. It considers those whose
+    /// hand the board rules out in the cell only through a sign or more: not
+    /// by the filled cells of the row and the column, and not by a note of the
+    /// cell itself. The first one of them that also leads to a contradiction
+    /// when the hand is assumed on the board is the hint. It is a step of
+    /// [`Technique::WhatIfShort`](super::Technique::WhatIfShort) or
+    /// [`Technique::WhatIfLong`](super::Technique::WhatIfLong), by its length,
+    /// and its one action is to rule this hand out. The chain uses the
+    /// techniques and ends in the contradictions of every other what-if, and
+    /// it is the shortest that the solver finds for this hand. Once the player
+    /// has written it down, the solver has the elimination from the start, as
+    /// told above.
+    ///
+    /// The configuration holds here as everywhere. A solver whose
+    /// [`max_tier`](super::LogicConfig::max_tier) is below master takes no
+    /// such look, a limit on the length of a chain
+    /// ([`long_chain`](super::LogicConfig::long_chain)) holds for this what-if
+    /// as for any other, and the way from the givens is that of the solver
+    /// with the same configuration.
+    ///
+    /// Such a hint says nothing that is wrong, but the look need not find one.
+    /// Boards of puzzles with a rating are known on which it does not: their
+    /// entries are right, and they lack notes that a game of hints would have
+    /// left. On a puzzle that the solver does not solve, the look leads no
+    /// further than the solver gets on its way.
+    ///
+    /// Neither the first step of the solver nor the rating of a puzzle knows
+    /// of this look: where [`LogicSolver::next_step_with_marks`] returns
+    /// nothing, a hint may still be there.
     ///
     /// # Errors
     ///

@@ -62,7 +62,9 @@
 //!
 //! A hint reads the notes of a player in this game, because these are where
 //! the eliminations of earlier steps can be seen; [`LogicSolver::hint`] says
-//! how.
+//! how. Where the solver finds no step on the board of a player, a hint can
+//! still show by a what-if one of the hands that the solver has ruled out on
+//! its way from the givens.
 
 use std::fmt;
 use std::ops::ControlFlow;
