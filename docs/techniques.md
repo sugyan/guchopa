@@ -1524,7 +1524,8 @@ explained [above](#three-hands-why-a-cell-cannot-hold-a-hand).
 This is no mistake. On its own way the solver ruled this hand out with a step, before the board
 showed it, and a later "what if?" can rest on that. On your board the solver has no such step,
 because the board and your other notes show it already. So the hint proves it once more, with a
-chain, and asks you to write it down. With that note the hints can go on.
+chain, and asks you to write it down. With that note, and with those of the earlier hints, the hints
+can go on.
 
 Keep the notes that the hints ask for. As long as you do, no board without a hint is known in a
 puzzle that the game makes. Where some of them are missing, a board of a master puzzle can be
