@@ -368,6 +368,12 @@ fn puzzle(rated: &Rated) -> Puzzle {
     text.parse().expect("the text is a puzzle")
 }
 
+/// The one of the puzzles that the solver does not rate.
+pub fn beyond_the_ladder() -> Puzzle {
+    let beyond = RATED.iter().find(|rated| rated.difficulty.is_none());
+    puzzle(beyond.expect("one of the puzzles has no rating"))
+}
+
 #[test]
 fn the_rated_puzzles_keep_their_rating_and_their_steps() {
     for rated in &RATED {
@@ -438,8 +444,7 @@ fn the_rated_puzzles_cover_the_tiers_and_the_techniques() {
 
 #[test]
 fn a_puzzle_beyond_the_ladder_ends_where_no_technique_helps() {
-    let beyond = RATED.iter().find(|rated| rated.difficulty.is_none());
-    let puzzle = puzzle(beyond.expect("one of the puzzles has no rating"));
+    let puzzle = beyond_the_ladder();
     let solver = LogicSolver::default();
     let result = solver.solve_with_difficulty(&puzzle).unwrap();
     // The steps up to there are listed all the same. They leave cells empty,

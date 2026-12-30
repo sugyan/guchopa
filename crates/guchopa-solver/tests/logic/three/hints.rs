@@ -8,7 +8,10 @@
 //! generator makes for everything that it offers, and with entries of the
 //! player and notes of every kind between the hints, where nothing is
 //! promised but that a hint is right, that its certificates can be checked
-//! with the notes, and that the game comes to an end.
+//! with the notes, and that the game comes to an end. On master puzzles of
+//! the generator such games come to boards on which the solver has no step.
+//! None is known in which a player who writes down every elimination of the
+//! hints is left without one there.
 
 use guchopa_core::{Board, Cell, Hand, HandSet, Hands, Line, Puzzle, Solution};
 use guchopa_generator::{GeneratorParams, Style, capabilities, generate_seeded};
@@ -20,7 +23,7 @@ use guchopa_solver::logic::{
 use guchopa_solver::{ExactSolver, Solver};
 use serde_json::{Value, json};
 
-use super::{THREE, full_board, minimal_puzzle, puzzle_within};
+use super::{THREE, full_board, minimal_puzzle, puzzle_within, ratings};
 use crate::common::Lcg;
 
 /// Requests with their answers: each has a name, a drawing, the board as the
@@ -69,12 +72,13 @@ fn document(request: &Request) -> Value {
     if request.notes.is_empty() {
         return json!({ "cells": cells });
     }
-    let mut notes = vec![vec![json!([]); 6]; 6];
+    let n = usize::from(request.puzzle.size());
+    let mut notes = vec![vec![json!([]); n]; n];
     for note in request.notes.split(';') {
         let (cell, hands) = note.split_once(':').expect("a cell and its note");
         let (row, col) = cell.split_once(',').expect("a row and a column");
         let (row, col): (usize, usize) = (row.parse().unwrap(), col.parse().unwrap());
-        notes.resize(notes.len().max(row + 1), vec![json!([]); 6]);
+        notes.resize(notes.len().max(row + 1), vec![json!([]); n]);
         notes[row][col] = Value::Array(hands.chars().map(number).collect());
     }
     json!({ "cells": cells, "notes": notes })
@@ -104,7 +108,7 @@ fn every_request_has_the_answer_that_is_written_down_for_it() {
         assert_eq!(found, request.answer, "{}", request.name);
         seen += 1;
     }
-    assert_eq!(seen, 24);
+    assert_eq!(seen, 26);
 }
 
 #[test]
@@ -211,17 +215,19 @@ fn a_chain_of_forty_nine_deductions_is_a_step_and_a_hint() {
 #[test]
 fn a_wrong_board_is_refused_before_the_puzzle_is_solved() {
     let solver = LogicSolver::default();
-    let large = Board::new(guchopa_core::Grid::new(9));
     for request in requests() {
         // Also the puzzles without a solution and with several.
+        let n = request.puzzle.size();
+        let other = if n == 6 { 9 } else { 6 };
         let refused = Err(HintError::InvalidBoard(InvalidBoard::Size {
-            board: 9,
-            puzzle: 6,
+            board: other,
+            puzzle: n,
         }));
-        assert_eq!(solver.hint(&request.puzzle, &large), refused);
+        let board = Board::new(guchopa_core::Grid::new(other));
+        assert_eq!(solver.hint(&request.puzzle, &board), refused);
         let first = request.puzzle.givens().filled().next();
         let (cell, _) = first.expect("every one of the puzzles has a given");
-        let empty = Board::new(guchopa_core::Grid::new(6));
+        let empty = Board::new(guchopa_core::Grid::new(n));
         let refused = Err(HintError::InvalidBoard(InvalidBoard::Given { cell }));
         assert_eq!(solver.hint(&request.puzzle, &empty), refused);
     }
@@ -327,6 +333,9 @@ struct Seen {
     /// with entries of the player. Only the tiers are compared, so a master
     /// puzzle never has one, however long the chain of a what-if is.
     above: usize,
+    /// The hints on boards on which the solver has no step with everything
+    /// that the notes show, in the games with entries of the player.
+    last_resort: usize,
 }
 
 /// Checks a step that a hint shows on `board`: it says nothing that is wrong
@@ -414,6 +423,22 @@ fn play_with_hints_alone(puzzle: &Puzzle, solution: &Solution, automatic: bool, 
     if let Some(rating) = result.difficulty {
         seen.rated[rating as usize] += 1;
     }
+}
+
+#[test]
+fn hints_alone_do_not_finish_a_puzzle_that_the_solver_does_not_rate() {
+    let puzzle = ratings::beyond_the_ladder();
+    let solutions = ExactSolver::new().solve(&puzzle, 2);
+    let [solution] = &solutions[..] else {
+        panic!("the puzzle has one solution:\n{puzzle}");
+    };
+    // Every elimination of the solver is in the notes in the end, so the look
+    // of last resort finds none there that is hidden.
+    let mut seen = Seen::default();
+    for automatic in [false, true] {
+        play_with_hints_alone(&puzzle, solution, automatic, &mut seen);
+    }
+    assert_eq!((seen.games, seen.stuck, seen.rated), (2, 2, [0; 5]));
 }
 
 /// Plays puzzles with hints alone, for every size as many of every style and
@@ -531,6 +556,18 @@ fn scribble(rng: &mut Lcg, board: &mut Board) {
     }
 }
 
+/// Whether `step`, the hint for `board`, is a what-if on a board on which the
+/// solver has no step with everything that the notes show. It rules out one
+/// hand then, as every what-if does.
+fn is_last_resort(puzzle: &Puzzle, board: &Board, step: &Step) -> bool {
+    if !matches!(step.reason, Reason::WhatIf { .. }) {
+        return false;
+    }
+    assert!(matches!(step.actions[..], [Action::Eliminate { .. }]));
+    let own = LogicSolver::default().next_step_with_marks(puzzle, board.cells(), &shown(board));
+    own.expect("a puzzle with three hands").is_none()
+}
+
 /// Plays `puzzle`, which the solver rates, with a hint in most turns and a
 /// right entry of the player in a random cell in about `percent` in a hundred
 /// of them. With `scribbled` the player also writes notes that may be wrong.
@@ -566,6 +603,7 @@ fn play_with_entries(
             Hint::Step(step) => {
                 check(puzzle, solution, &board, &step, seen);
                 seen.above += usize::from(step.technique.difficulty() > rating);
+                seen.last_resort += usize::from(is_last_resort(puzzle, &board, &step));
                 accept(&mut board, &step);
             }
             Hint::Solved => {
@@ -623,6 +661,45 @@ fn hints_are_right_in_many_games_with_entries_and_notes() {
     assert_eq!(seen.games, 3 * 4 * 109);
     assert!(seen.steps.iter().all(|&count| count > 20), "{seen:?}");
     assert_eq!(seen.above, 0, "{seen:?}");
+}
+
+/// Plays `games` games with right entries of the player for each of three
+/// shares of them on a master puzzle of the generator at 9x9. The player
+/// writes down what the hints rule out and nothing else.
+fn games_on_a_master_puzzle(style: Style, seed: u64, games: usize, seen: &mut Seen) {
+    let params = GeneratorParams {
+        style,
+        difficulty: Some(Difficulty::Master),
+        ..GeneratorParams::new(THREE, 9)
+    };
+    let made = generate_seeded(seed, &params).expect("an offered request");
+    let mut rng = Lcg::new(seed);
+    for percent in [5, 15, 30] {
+        for _ in 0..games {
+            let how = (percent, false);
+            play_with_entries(&made.puzzle, &made.solution, how, &mut rng, seen);
+        }
+    }
+}
+
+#[test]
+#[ignore = "slow without optimization: more than a thousand games on master puzzles of 9x9"]
+fn no_game_with_right_entries_on_a_master_puzzle_ends_without_a_hint() {
+    let mut seen = Seen::default();
+    for style in Style::ALL {
+        for seed in 0..12 {
+            games_on_a_master_puzzle(style, seed, 10, &mut seen);
+        }
+    }
+    // Puzzles on which such games are known to come to boards without a step
+    // of the solver.
+    for seed in [213, 392, 637, 958, 970] {
+        games_on_a_master_puzzle(Style::SignHeavy, seed, 40, &mut seen);
+    }
+    println!("{seen:?}");
+    assert_eq!((seen.games, seen.stuck), (3 * (3 * 12 * 10 + 5 * 40), 0));
+    // Without a look of last resort, all of these would be the end of a game.
+    assert!(seen.last_resort > 10, "{seen:?}");
 }
 
 #[test]
