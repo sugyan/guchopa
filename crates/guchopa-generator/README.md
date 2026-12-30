@@ -330,8 +330,8 @@ A call of `generate` without a difficulty is one attempt under the cap `master`.
 difficulty, the slowest are those for a master puzzle of 12x12 with many signs. They are nearly
 always one attempt as well and took some 190 milliseconds on average. Next come those for a master
 puzzle of 8x8 without signs, with about twelve attempts and some 120 milliseconds. All others took
-less than 70 milliseconds on average. The slowest single call of that run took 670 milliseconds, for
-a master puzzle of 8x8 without signs. A seed can take longer still.
+less than 70 milliseconds on average. The slowest single call of that run took more than half a
+second, for a master puzzle of 8x8 without signs. A seed can take longer still.
 
 The [table of times](../../docs/logic-solver-analysis.md#times-1) of the three-hand game was made in
 the same way. An attempt under a cap that is offered took 2 to 9 milliseconds on average at 6x6 and
