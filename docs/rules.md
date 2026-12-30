@@ -448,9 +448,9 @@ played in a random order, it happens in a little less than half of the games. Wi
 is about two games in three, and with hands only about one in nine. On bigger boards it happens more
 often: on one of 12x12 with mostly signs, in nine games out of ten. With three hands and a board of
 6x6 it is a little more than half of the games with mixed clues, and about three in four with mostly
-signs. With hands only it did not happen in a single one. Without the condition it would happen far
-more often, except in those last puzzles, which hardly ever need it. The record of the measurements
-has the numbers for every board, with [two hands](logic-solver-analysis.md#comfort) and with
+signs. With hands only it did not happen in a single one. Without the condition it would happen more
+often, except in those last puzzles, which hardly ever need it. The record of the measurements has
+the numbers for every board, with [two hands](logic-solver-analysis.md#comfort) and with
 [three](logic-solver-analysis.md#comfort-1).
 
 Hard, expert and master puzzles make no such promise. Neither does a puzzle for which you left the
