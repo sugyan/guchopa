@@ -1071,8 +1071,8 @@ the command.
    in `src/explain/reader/` what they claim. The help of `--difficulty` in `src/main.rs` says what a
    tier means, and the tests in `src/main.rs` and `tests/cli.rs` have the list of what is offered.
    `tests/cli.rs` also has puzzles that are there for their rating or their steps, and one that
-   loses them has to be replaced. So has a pinned seed in the unit tests of `reduce.rs` or, in the
-   analysis, of `src/profile.rs`, when it no longer shows what its test is about.
+   loses them has to be replaced. So has a pinned seed in the unit tests of `reduce.rs` or in the
+   tests of the analysis, when it no longer shows what its test is about.
 8. **The module.** `tests/contract.rs` gets calls that show the new step in each of its forms and
    asks for them. The calls that are there can need another seed or another number of hints, or
    another name, where the name speaks of what has changed; no test shows that. Then write the
