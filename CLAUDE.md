@@ -736,9 +736,9 @@ itself.
   first kind to `LogicSolver::hint`. The look of last resort is not written again: where the way
   leads to no step, a game with the hints of the solver asks `LogicSolver::hint`, and a game from
   the filled cells alone ends (the column *Cells: stuck*). A hint counts as above the rating when
-  its tier is higher, so no hint on a master puzzle does. A game that changes nothing in a turn, or
-  comes to a step a second time, stops the program, and so does a game with hints of the solver
-  alone that ends without a hint (`src/report/hints.rs`).
+  its tier is higher, so no hint on a master puzzle does. A turn that does not bring a game further
+  stops the program, and so do a step on the way to a hint that marks nothing new and a game with
+  hints of the solver alone that ends without a hint (`src/report/hints.rs`).
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
   table asks for it, and the other limits with which attempts are made.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
