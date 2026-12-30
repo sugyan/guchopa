@@ -82,18 +82,28 @@ body {
 }
 
 /*
- * The whole game comes into view first, and then the board gets what is left of
- * the window, whatever its width. `--app-around` is the height of all that
- * stands in the window with the board: from the top of the page to the lower
- * edge of the line that says "Solved!" and has the button for the next puzzle.
- * That is 256 pixels with two hands and 364 with three, which have a palette
- * under the board, for every size of a game. The value of each is 8 pixels more,
- * since the line under the title is higher in some fonts.
+ * The board gets what the rest of the game leaves of the window, whatever its
+ * width. `--app-around` is the height of all that stands in the window with the
+ * board: from the top of the page to the lower edge of the line that says
+ * "Solved!" and has the button for the next puzzle. That is 256 pixels with two
+ * hands and 364 with three, which have a palette under the board, for every size
+ * of a game. The value of each is 8 pixels more, since the line under the title is
+ * higher in some fonts.
  *
- * The rule leaves a board 35rem at most, which is the default of the player, and
- * 20.75rem at least, at which one of 12 by 12 cells has the least size of the
- * player for them, 24 pixels. Where the window is lower than that together with
- * what stands around it, the page scrolls.
+ * The rule leaves a board 35rem at most, which is the default of the player. For
+ * the sake of the window's height a board gives way until its cells are 2rem, and
+ * from there on the page scrolls. For the sake of the width the player's own least
+ * counts, 1.5rem, and then the board scrolls in its frame. That is because a board
+ * that scrolls sideways hides a part of every row, while a page that is a little
+ * higher than its window scrolls as any page does.
+ *
+ * `--app-size` is the number of cells per side of the game on the page. `App` sets
+ * it as long as the game is there. The form has none, and the rule then counts
+ * with 12, the largest size of today.
+ *
+ * The pictures in the rules of the game take the same property. With a small game
+ * open in a low window their cells are smaller than the 2rem that the player gives
+ * them, 21 pixels at the least.
  *
  * The small height of the window counts, so a board does not change its size
  * when the bars of a browser go.
@@ -107,5 +117,11 @@ body {
 }
 
 .guchopa-player {
-  --guchopa-board-max: min(35rem, max(20.75rem, 100svh - var(--app-around)));
+  --guchopa-board-max: min(
+    35rem,
+    max(
+      var(--app-size, 12) * 2rem + (var(--app-size, 12) - 1) * var(--guchopa-gap),
+      100svh - var(--app-around)
+    )
+  );
 }
