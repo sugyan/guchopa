@@ -102,8 +102,9 @@ The length of a chain is the number of its deductions: the runs of moves with th
 same reason, which stand together in the chain. With three hands, a cell that is left without a hand
 and a line that is left without a place for one count as one deduction more. A `what-if-short` has a
 length of 4 at most, and a `what-if-long` a greater one, without a limit. A master puzzle can need
-any number of what-ifs of either kind, and the tables on what-ifs in the
-[record](../../docs/logic-solver-analysis.md#what-ifs) tell how many and how long they are. On a
+any number of what-ifs of either kind, and the tables on what-ifs in the record, for
+[two hands](../../docs/logic-solver-analysis.md#what-ifs) and for
+[three](../../docs/logic-solver-analysis.md#what-ifs-1), tell how many and how long they are. On a
 large board an explanation can be a very long one.
 
 A player who only follows the hints gets none that is harder than the `difficulty` of the puzzle.
