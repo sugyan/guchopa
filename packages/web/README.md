@@ -52,5 +52,6 @@ way from there to the page.
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then
 stands still until the puzzle is there. That takes less than a tenth of a second for most requests.
 Where the generator needs many attempts, as for some master puzzles of 8x8 without signs, it can
-take more than a second on a desktop machine. A phone needs longer. "Cancel", which the page shows
-while a puzzle is made, has no effect, because the engine holds the thread of the page.
+take more than a second on a desktop machine. A phone needs longer. The player offers "Cancel" when a
+puzzle takes longer than a second, but on this page only while a link waits for the WebAssembly to
+arrive: once the engine runs, it holds the thread, and no button could come up.

@@ -11,7 +11,7 @@ import { parseRequest } from "./url.ts";
  * thread of the page, which draws nothing while it works. Without this wait the
  * form would say that it makes a puzzle only when the puzzle is there, and a hint
  * would come before the tap that asked for it is over: the browser then puts
- * the ring of the keyboard focus around the button of the hint.
+ * the ring of the keyboard focus around the button "Next" of the hint.
  *
  * A page in the background gets no frame to wait for, and a link that is
  * opened there has to lead to its puzzle all the same.
