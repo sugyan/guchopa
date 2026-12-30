@@ -548,9 +548,9 @@ neither on its way from the givens nor on a later board. The note of it is not r
 later hint can be harder than the notes would allow.
 
 An entry of one's own can also leave the solver without a step on a board of a puzzle that it
-solves. The hint can then be one of last resort: it rules a hand out that the board rules out
-already, though only by a look through a sign at an empty neighbour. It is told as a what-if like
-any other, and its note counts like those of the solver's own steps.
+solves. The hint can then be one of last resort: it rules a hand out that the board and the notes
+rule out already, though only by a look through a sign at an empty neighbour. It is told as a
+what-if like any other, and its note counts like those of the solver's own steps.
 
 In the two-hand game a hand that is ruled out fills the cell with the other one. The option is
 accepted there as well, but the file is not read.
