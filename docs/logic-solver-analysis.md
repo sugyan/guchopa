@@ -113,8 +113,8 @@ made. No table here compares it with another value.
 `None`. Before, a rating followed a what-if up to 12 deductions, and a puzzle that needed a longer
 one had no rating. Why that limit was given up is told with [the master
 puzzles](#what-a-master-puzzle-may-ask). A limit can still be set, and only the tests and the
-program behind these tables do so. It then holds for a rating, for a hint and for the generator
-alike.
+program behind these tables do so. It then holds for a rating and for a hint alike. The generator
+always asks the solver with its default limits.
 
 The first table on [other limits](#ratings-under-other-limits) tells what a limit would take away.
 Without one, 1.1 % of the minimal puzzles of 6x6 have no rating, all styles taken together. With the
