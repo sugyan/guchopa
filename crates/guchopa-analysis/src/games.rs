@@ -133,7 +133,11 @@ impl Way<'_> {
         let mut is_above = false;
         let mut is_last_resort = false;
         let mut is_stuck = false;
+        let mut last = None;
         while !board.cells().is_full() {
+            // A turn that changes nothing would come again and again.
+            assert_ne!(last.as_ref(), Some(&board), "the last turn changed nothing");
+            last = Some(board.clone());
             if let Some(cell) = entry(&board) {
                 board.set(cell, Some(self.solution.get(cell)));
                 continue;
@@ -173,13 +177,17 @@ impl Way<'_> {
             }
         }
         let mut position = Position::with(self.puzzle, board.cells().clone(), marks);
+        let mut last = None;
         loop {
             let step = position.next_step(&self.solver)?;
+            // A step that is applied does not come again.
+            assert_ne!(last.as_ref(), Some(&step), "the last step was not applied");
             // What the player has already is no hint.
             if !step.actions.iter().all(|action| shows(board, action)) {
                 return Some(step);
             }
             position.apply(&step);
+            last = Some(step);
         }
     }
 
@@ -292,7 +300,7 @@ mod tests {
                     let hint = solver.hint(&puzzle, &board);
                     assert_eq!(hint, Ok(Hint::Step(step.clone())), "seed {seed}: {board:?}");
                     boards += 1;
-                    accept(&mut board, &step);
+                    accept_a_change(&mut board, &step);
                     let last = empty_cells(&board).pop();
                     if let Some(cell) = last.filter(|_| rng.below(100) < percent) {
                         board.set(cell, Some(way.solution.get(cell)));
@@ -312,6 +320,7 @@ mod tests {
         let mut boards = Vec::new();
         let game = way.play(Start::Notes, |board| {
             boards.push(board.clone());
+            assert!(boards.len() < 100, "the game does not end");
             (boards.len() == 13).then_some(Cell::new(5, 1))
         });
         // The game has two hints of last resort and is one game with such
@@ -354,8 +363,16 @@ mod tests {
             hint => panic!("{hint:?}: {board:?}"),
         };
         let mut next = board.clone();
-        accept(&mut next, &step);
+        accept_a_change(&mut next, &step);
         next
+    }
+
+    /// Does what a hint says, which has to change the board: otherwise the
+    /// next hint would be the same one, and a game would never end.
+    fn accept_a_change(board: &mut Board, step: &Step) {
+        let before = board.clone();
+        accept(board, step);
+        assert_ne!(*board, before, "the hint changes nothing: {step:?}");
     }
 
     #[test]
@@ -393,7 +410,7 @@ mod tests {
         let mut long = 0;
         while let Some(step) = way.step(&board, Start::Cells) {
             long += u32::from(is_long(&step));
-            accept(&mut board, &step);
+            accept_a_change(&mut board, &step);
         }
         assert!(board.cells().is_full() && long > 0);
         assert_eq!(way.play(Start::Cells, |_| None).above, 0);
