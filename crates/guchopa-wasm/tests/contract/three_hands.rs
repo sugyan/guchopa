@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use guchopa_core::{Board, Cell, Dir, Edge, Grid, Hand, HandSet, Hands, Puzzle, Sign, Signs};
 use guchopa_generator::{GameRng, Style, capabilities, reduce_within, sample_solution};
 use guchopa_solver::logic::{
-    Action, Difficulty, Hint, LogicSolver, Reason, Technique, chain_length,
+    Action, Difficulty, Hint, LogicSolver, Marks, Reason, Technique, chain_length,
 };
 use guchopa_wasm::api::{ErrorCode, GenerateResult};
 use serde_json::{Value, json};
@@ -35,6 +35,31 @@ hands=3
 |             |
 | . . . . . . |
 +-------------+
+";
+
+/// A master puzzle with many signs. The solver solves it from the givens and
+/// has no step on the board of [`without_a_step`].
+const MASTER: &str = "\
+hands=3
++-------------------+
+| . .<. . .=.<. . . |
+|                 = |
+| . . . . . .>. . . |
+|       =     ^ v   |
+| . . . .>. . . .=. |
+| =                 |
+| . .<. .<. .<. . . |
+|         ^ ^       |
+| . .=. . . . .<. . |
+|       = =     ^   |
+| . .>. .<. . .<.<. |
+|     v           ^ |
+| . . . P<.<.<. . . |
+|             ^     |
+| . . . . . . . . . |
+|         = =     v |
+| . . . .>. .<. . . |
++-------------------+
 ";
 
 /// Boards for a step of every technique, of every kind of reason and of
@@ -273,6 +298,48 @@ fn with_a_differ() -> (Puzzle, usize) {
     (puzzle, 16)
 }
 
+/// A board of [`MASTER`] with the notes of someone who has followed the hints
+/// and who has filled a few cells rightly without one. An entry has cost the
+/// solver its next step. The solver of the hints has none with everything that
+/// the notes show, so a hint for the board is one of last resort.
+fn without_a_step() -> (Puzzle, Board) {
+    let puzzle: Puzzle = MASTER.parse().expect("a puzzle in the text format");
+    let rows = [
+        "...PRRP..",
+        "...RP....",
+        "...RS....",
+        ".SRPS....",
+        ".PPSR....",
+        "...SR....",
+        "...PSRP..",
+        "...RP.S..",
+        "...SP....",
+    ];
+    let mut board = Board::new(puzzle.givens().clone());
+    for (cell, letter) in Cell::all(9).zip(rows.concat().chars()) {
+        board.set(cell, Hand::from_letter(letter));
+    }
+    let (rock, paper, scissors) = (Hand::Rock, Hand::Paper, Hand::Scissors);
+    let notes = [
+        (Cell::new(3, 0), [rock, paper]),
+        (Cell::new(3, 5), [paper, scissors]),
+        (Cell::new(3, 7), [rock, paper]),
+        (Cell::new(3, 8), [rock, paper]),
+        (Cell::new(4, 6), [rock, scissors]),
+        (Cell::new(4, 8), [paper, scissors]),
+    ];
+    let mut marks = Marks::new(9);
+    for (cell, hands) in notes {
+        board.set_note(cell, HandSet::from_iter(hands));
+        for hand in Hand::ALL.into_iter().filter(|hand| !hands.contains(hand)) {
+            marks.insert(cell, hand);
+        }
+    }
+    let step = LogicSolver::default().next_step_with_marks(&puzzle, board.cells(), &marks);
+    assert_eq!(step, Ok(None));
+    (puzzle, board)
+}
+
 /// An easy puzzle of the largest size, which the generator does not offer. It
 /// is made from the parts of the generator.
 fn of_size_12() -> Puzzle {
@@ -410,6 +477,14 @@ pub(crate) fn hint_calls() -> Vec<Call> {
     assert_eq!(step.technique, Technique::WhatIfLong);
     let long = "what-if-long-with-more-than-twelve-deductions";
     add(long, &puzzle, &board);
+
+    // Where the solver has no step, a hint can still be a what-if, for a hand
+    // that the signs of the board rule out already.
+    let (puzzle, board) = without_a_step();
+    let found = super::step(&puzzle, &board);
+    assert_eq!(found.technique, Technique::WhatIfShort);
+    assert!(matches!(found.actions[..], [Action::Eliminate { .. }]));
+    add("of-last-resort", &puzzle, &board);
 
     // A puzzle with one solution that the techniques do not find.
     let puzzle = minimal(THREE, 6, Style::Mixed, 150);

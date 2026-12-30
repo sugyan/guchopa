@@ -18,7 +18,9 @@
 //!
 //! The boards of the hints are not written by hand: each is the board of a
 //! puzzle that the generator, or a part of it, makes, after a number of hints
-//! were followed from the givens.
+//! were followed from the givens. Only the one on which the solver of the
+//! three-hand game has no step is drawn, because a game rarely comes to such a
+//! board.
 //!
 //! The calls below are those of the two-hand game, and `contract/three_hands.rs`
 //! has those of the three-hand game. In the file, the calls of one kind stand
