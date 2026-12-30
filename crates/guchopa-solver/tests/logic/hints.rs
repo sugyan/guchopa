@@ -26,7 +26,7 @@ use guchopa_solver::{ExactSolver, Uniqueness};
 use crate::common::{Lcg, TWO, styled_puzzle};
 
 /// The number of deductions from which on the tests call a chain a very long
-/// one. Few puzzles have a what-if with such a chain.
+/// one and hold its step to the definition as well.
 const VERY_LONG: usize = 13;
 
 /// What a number of games have shown.
@@ -672,8 +672,8 @@ fn hints_never_leave_a_player_alone_on_a_large_sample() {
 /// made and that have a what-if with a chain of eleven deductions or more on
 /// its way.
 #[test]
-#[ignore = "plays the hardest of 6,000 puzzles from 30 boards each; run it in release mode"]
-fn hints_never_leave_a_player_of_a_harder_puzzle_alone() {
+#[ignore = "plays puzzles with a long what-if from 30 boards each; run it in release mode"]
+fn hints_never_leave_a_player_of_a_puzzle_with_a_long_what_if_alone() {
     let solver = LogicSolver::default();
     let is_long = |step: &Step| chain_of(step).is_some_and(|length| length >= 11);
     let mut rng = Lcg::new(13);
