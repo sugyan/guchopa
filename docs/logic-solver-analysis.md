@@ -2896,9 +2896,9 @@ most games on puzzles with signs leave that way. The hard puzzles of 6x6 with mi
 and there 30.2 % of the games stay on it. In the master puzzles with many signs it is 0.7 % at 6x6
 and 0.4 % at 9x9. The hard puzzles without signs have hardly a step that only rules hands out, and
 there 88.6 % of the games stay on the way. On the master puzzles without signs 19.0 % do. Some games
-from the filled cells alone even come to a board on which the solver has no step: 40 of 1,000 on the
-master puzzles of 9x9 with many signs, 11 with mixed clues, and 2 on those of 6x6 with many signs.
-With the notes none does. The hints from the filled cells alone take no [look of last
+from the filled cells alone even end on a board without such a hint: 40 of 1,000 on the master
+puzzles of 9x9 with many signs, 11 with mixed clues, and 2 on those of 6x6 with many signs. With the
+notes none does. The hints from the filled cells alone take no [look of last
 resort](#why-a-board-can-need-a-hint-of-last-resort), so these games end there.
 
 So the column *Cells: stuck* does not count boards on which the solver has no hint. A run outside

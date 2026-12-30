@@ -2501,9 +2501,9 @@ fn the_small_counts_in_the_text_on_three_hands_are_in_their_cells() {
     ]
     .map(|(size, style)| stuck(size, style));
     let sentence = format!(
-        "Some games from the filled cells alone even come to a board on which the solver has no \
-         step: {many_9} of 1,000 on the master puzzles of 9x9 with many signs, {mixed_9} with \
-         mixed clues, and {many_6} on those of 6x6 with many signs."
+        "Some games from the filled cells alone even end on a board without such a hint: \
+         {many_9} of 1,000 on the master puzzles of 9x9 with many signs, {mixed_9} with mixed \
+         clues, and {many_6} on those of 6x6 with many signs."
     );
     check_told(text, &sentence);
     let told = [many_9, mixed_9, many_6].map(|cell| cell.parse::<u32>().expect("a count"));

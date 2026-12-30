@@ -162,11 +162,10 @@ solver, `LogicSolver::hint`. The columns under *Notes* tell how many of these ga
 steps of the rating one by one and how many have a hint of a higher tier than the rating. A second
 game takes other hints, which know nothing but the filled cells and only leave out a step that the
 notes show already. They take no
-[look of last resort](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands), so the
-game ends where the solver has no step from the filled cells alone. The columns under *Cells* tell
-the same of these games, and *Cells: stuck* counts those that end on a board without such a hint.
-There is no such column for the hints of the solver: the program stops with an error if a game with
-them alone ends so.
+[look of last resort](../guchopa-solver/README.md#a-hint-of-last-resort-with-three-hands). The
+columns under *Cells* tell the same of these games, and *Cells: stuck* counts those that end on a
+board without such a hint. There is no such column for the hints of the solver: the program stops
+with an error if a game with them alone ends so.
 
 The second table is about games on the expert and the master puzzles in which the player, on a share
 of the turns, fills an empty cell rightly without a hint. The hints are those of the solver. *Above*
