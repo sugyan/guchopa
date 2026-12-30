@@ -574,10 +574,10 @@ fn hints_never_leave_a_player_of_a_generated_puzzle_alone() {
     assert_eq!(seen.games, games_of(&sizes, 3));
     assert_eq!(seen.stuck, 0, "{seen:?}");
     assert_eq!(seen.unaided, seen.games, "{seen:?}");
-    // No puzzle of the generator needs a long what-if. Only the entries of the
-    // player can bring one up, and the large sample has some.
-    let [.., rectangle, short, _] = seen.steps;
-    assert!(rectangle > 0 && short > 0, "{seen:?}");
+    // The hints show the last three techniques of the ladder. Long what-ifs are
+    // among them, because a master puzzle can need what-ifs of any length.
+    let [.., rectangle, short, long] = seen.steps;
+    assert!(rectangle > 0 && short > 0 && long > 0, "{seen:?}");
     // No step is of a higher tier than the rating. That says nothing about the
     // master puzzles, on which a what-if can still have a longer chain than any
     // on the way of the rating.
