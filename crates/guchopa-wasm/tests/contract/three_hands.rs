@@ -480,7 +480,7 @@ pub(crate) fn hint_calls() -> Vec<Call> {
     add(long, &puzzle, &board);
 
     // Where the solver has no step, a hint can still be a what-if, for a hand
-    // that the signs of the board rule out already.
+    // that the board and its notes rule out already.
     let (puzzle, board) = without_a_step();
     let found = super::step(&puzzle, &board);
     assert_eq!(found.technique, Technique::WhatIfShort);

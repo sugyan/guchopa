@@ -78,7 +78,7 @@ pub fn part(samples: &Samples<'_>) -> String {
          games on each of the first {} of every line. *Above* counts the games with a hint that is \
          harder than the puzzle, as before. *Last resort* counts those with a hint for a board on \
          which the solver, with what a hint reads off the notes, has no step: a what-if for a hand \
-         that the signs of the board rule out already. *Stuck* counts those that came to a board \
+         that the board and the notes rule out already. *Stuck* counts those that came to a board \
          without a hint.",
         scope.amounts.orders,
         played.describe(&scope.sizes, "puzzles"),

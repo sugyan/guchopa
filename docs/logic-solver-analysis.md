@@ -2616,7 +2616,7 @@ moves without a hint: on the given share of the turns, an empty cell that is dra
 its right hand. The hints are those of the solver. There are 20 games on each of the first 500
 puzzles at 6x6 and 9x9 of every line. *Above* counts the games with a hint that is harder than the
 puzzle, as before. *Last resort* counts those with a hint for a board on which the solver, with what
-a hint reads off the notes, has no step: a what-if for a hand that the signs of the board rule out
+a hint reads off the notes, has no step: a what-if for a hand that the board and the notes rule out
 already. *Stuck* counts those that came to a board without a hint.
 
 | Size | Style      | Difficulty | Entries | Games | Hints | Above | Last resort | Stuck |
@@ -2936,12 +2936,12 @@ have had a step on their boards. With hints alone, no note was left unread.
 
 On a master puzzle a right entry of the player can leave the solver without a step, although it
 solves the puzzle from its givens. The cause is known. On that way the solver rules a hand out of a
-cell and leaves a mark there, and a later what-if rests on that mark. After the entry the board can
-show the same hand as ruled out by itself, through one sign or several at empty neighbours. No step
-is made of what the board shows by itself, so the mark never comes. A chain looks through one sign
-at most, so it can miss that the hand is ruled out, and then the later what-if is lost. Before, one
-such board was known on a puzzle of the generator, and it was left without a hint. With master
-puzzles that need many what-ifs a prototype found many more, so the gap was closed.
+cell and leaves a mark there, and a later what-if rests on that mark. After the entry the board and
+the other marks can show the same hand as ruled out, through one sign or several at empty
+neighbours. No step says once more what they show already, so the mark never comes. A chain looks
+through one sign at most, so it can miss that the hand is ruled out, and then the later what-if is
+lost. Before, one such board was known on a puzzle of the generator, and it was left without a hint.
+With master puzzles that need many what-ifs a prototype found many more, so the gap was closed.
 
 **Where the solver, with what a hint reads off the notes, has no step, a hint takes a last look.**
 The board has to be without a mistake and not full, and the configuration has to allow a what-if.
