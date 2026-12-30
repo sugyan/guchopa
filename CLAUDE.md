@@ -1068,11 +1068,15 @@ the command.
 7. **The tool.** `src/explain/` needs the words for a new reason and, with three hands, the reader
    in `src/explain/reader/` what they claim. The help of `--difficulty` in `src/main.rs` says what a
    tier means, and the tests in `src/main.rs` and `tests/cli.rs` have the list of what is offered.
+   `tests/cli.rs` also has puzzles that are there for their rating or their steps, and one that
+   loses them has to be replaced. So has a pinned seed in the unit tests of `reduce.rs` or, in the
+   analysis, of `src/profile.rs`, when it no longer shows what its test is about.
 8. **The module.** `tests/contract.rs` gets calls that show the new step in each of its forms and
-   asks for them. The calls that are there can need another seed or another number of hints. Then
-   write the contract file anew, build the module and run its tests. Measure the times of the module
-   anew with Node.js, for every request that is offered: its README and that of the demo page tell
-   them, and no table of the record has them.
+   asks for them. The calls that are there can need another seed or another number of hints, or
+   another name, where the name speaks of what has changed; no test shows that. Then write the
+   contract file anew, build the module and run its tests. Measure the times of the module anew with
+   Node.js, for every request that is offered: its README and that of the demo page tell them, and
+   no table of the record has them.
 9. **The analysis.** Its texts name techniques, limits and caps, so read what `report --quick`
    prints for both games. A new limit joins `src/limits.rs`, `src/samples.rs` and the text of
    `src/report/ladder.rs`, and what `reduce.rs` asks of a puzzle is asked a second time in
