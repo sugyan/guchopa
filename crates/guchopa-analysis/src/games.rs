@@ -135,11 +135,16 @@ impl Way<'_> {
         let mut is_above = false;
         let mut is_last_resort = false;
         let mut is_stuck = false;
-        let mut last = None;
+        let mut before = None;
         while !board.cells().is_full() {
-            // A turn that changes nothing would come again and again.
-            assert_ne!(last.as_ref(), Some(&board), "the last turn changed nothing");
-            last = Some(board.clone());
+            // A game whose turns change nothing, or take back what others did,
+            // could go on for ever.
+            let now = Some(progress(&board));
+            assert!(
+                before < now,
+                "the last turn changed nothing or took something back: {board:?}"
+            );
+            before = now;
             if let Some(cell) = entry(&board) {
                 board.set(cell, Some(self.solution.get(cell)));
                 continue;
@@ -179,18 +184,17 @@ impl Way<'_> {
                 }
             }
         }
-        let mut position = Position::with(self.puzzle, board.cells().clone(), marks);
-        let mut last = None;
         loop {
+            let position = Position::with(self.puzzle, board.cells().clone(), marks.clone());
             let step = position.next_step(&self.solver)?;
-            // A step that is applied does not come again.
-            assert_ne!(last.as_ref(), Some(&step), "the last step was not applied");
             // What the player has already is no hint.
             if !step.actions.iter().all(|action| shows(board, action)) {
                 return Some(step);
             }
-            position.apply(&step);
-            last = Some(step);
+            // The step rules out a hand that is not marked yet, so this ends.
+            let before = marks.iter().count();
+            marks.record(&step);
+            assert!(marks.iter().count() > before, "no new mark: {step:?}");
         }
     }
 
@@ -210,6 +214,24 @@ impl Way<'_> {
 fn empty_cells(board: &Board) -> Vec<Cell> {
     let cells = Cell::all(board.size());
     cells.filter(|&cell| board.get(cell).is_none()).collect()
+}
+
+/// How far a game has come: three for every filled cell of the board, and for
+/// every empty one the number of hands that its note rules out. These are two
+/// at most, because a note that rules a hand out holds another one.
+///
+/// Every turn fills an empty cell or notes at least one more hand that is
+/// ruled out in one, and none takes anything back. So a game has at most three
+/// turns for each cell that is empty at the start.
+fn progress(board: &Board) -> usize {
+    let of_cell = |cell| {
+        let is_ruled_out = |&hand: &Hand| shows(board, &Action::Eliminate { cell, hand });
+        match board.get(cell) {
+            Some(_) => 3,
+            None => Hand::ALL.into_iter().filter(is_ruled_out).count(),
+        }
+    };
+    Cell::all(board.size()).map(of_cell).sum()
 }
 
 /// Whether the notes of a board show an elimination: the note of the cell,
@@ -371,12 +393,12 @@ mod tests {
         next
     }
 
-    /// Does what a hint says, which has to change the board: otherwise the
-    /// next hint would be the same one, and a game would never end.
+    /// Does what a hint says, which has to bring the game further, as every
+    /// turn does: a test that plays on might never end otherwise.
     fn accept_a_change(board: &mut Board, step: &Step) {
-        let before = board.clone();
+        let before = progress(board);
         accept(board, step);
-        assert_ne!(*board, before, "the hint changes nothing: {step:?}");
+        assert!(progress(board) > before, "no progress: {step:?}");
     }
 
     #[test]
