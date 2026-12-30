@@ -1,8 +1,8 @@
 # How the difficulty tiers were calibrated
 
 The logic solver of guchopa rates a puzzle by the hardest technique that it needs, and the generator
-makes puzzles for a rating. Both rest on decisions: which tier a technique belongs to, how long a
-chain of reasoning may be, what a puzzle of the hardest tier may ask for, which puzzles are
+makes puzzles for a rating. Both rest on decisions: which tier a technique belongs to, how much one
+step may ask of its reader, whether a puzzle of the hardest tier has bounds, which puzzles are
 comfortable enough to be called easy, and which difficulties are offered at all. This document is
 the record of these decisions. It is written for somebody who wants to change one of them, and it
 says for each what carries it, what else was tried, and how far the measurements reach.
@@ -29,15 +29,15 @@ there in addition.
 
 - An **attempt** is one round of the generator: it draws a full board and takes clues away for as
   long as the puzzle keeps a single solution and stays within reach of the techniques up to the
-  difficulty that was asked for, the **cap**. Some caps ask for more: easy and medium for
-  [comfort](#what-comfort-does-and-does-not-promise), and master for [few and short
-  what-ifs](#what-a-master-puzzle-may-ask). The attempt *reaches* the difficulty when the solver
-  rates the result with it.
+  difficulty that was asked for, the **cap**. The caps easy and medium ask for
+  [comfort](#what-comfort-does-and-does-not-promise) as well. The attempt *reaches* the difficulty
+  when the solver rates the result with it.
 - A **minimal** puzzle is made without asking the logic solver. It has lost every clue that its
   single solution does not need, so it can be beyond the techniques. It is then *unrated*.
 - A **deduction** is one use of a technique with all the cells that it fills.
 - A **what-if** supposes a hand in a cell and follows what it forces until something breaks. Its
-  length is the number of deductions in its chain.
+  length is the number of deductions in its chain. Up to a length of 4 it is a **short** what-if,
+  and beyond it a **long** one.
 - A board with a **single place to look** has two or more empty cells, and every deduction on it
   fills the same cells.
 - The clues are **mixed** (`mixed`), with **many signs** (`sign-heavy`) or **without signs**
@@ -54,15 +54,16 @@ there in addition.
 | The groups that a `group-count` counts | any that share no cell, with the cap of a pair on either side of it or between its cells | `logic/techniques/group_count.rs` | [the argument](#why-group-count-takes-any-groups-that-share-no-cell), [Use of the techniques](#use-of-the-techniques) |
 | `rectangle` | expert, the one technique of that tier | the tier in `logic/step.rs`, the technique in `logic/rectangle.rs` | [the argument](#why-rectangle-is-the-expert-technique), [Yield](#yield-of-every-difficulty), [Use of the techniques](#use-of-the-techniques) |
 | The measure of a chain | the number of its deductions, each counted once | `chain_length` in `logic/step.rs`, the choice of the deductions in `logic/chain.rs` | [the argument](#why-a-chain-is-counted-in-deductions), [What-ifs](#what-ifs) |
-| `short_chain`, the longest chain in a puzzle that is made | 4 deductions | `logic/step.rs` | [Ratings under other limits](#ratings-under-other-limits) |
-| `long_chain`, the border between master and unrated | 12 deductions | `logic/step.rs` | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits) |
+| `short_chain`, the border between a `what-if-short` and a `what-if-long` | 4 deductions | `logic/step.rs` | it was kept from before and decides a name, [no rating and no puzzle](#the-three-limits) |
+| `long_chain`, a limit on the length of a what-if | none | the default in `logic/step.rs`, the option in `logic.rs` | [the argument](#what-a-master-puzzle-may-ask), no table; [Ratings under other limits](#ratings-under-other-limits) shows what a limit would take away |
 | `max_completions` of a `line-enumeration` and of a `rectangle` | 3 | `logic/step.rs` | a limit for the reader; [Ratings under other limits](#ratings-under-other-limits) |
-| `MAX_WHAT_IF_STEPS`, the what-ifs in a master puzzle that is made, in both games | at most 3 on the way of the solver, each of them short | the number in `lib.rs` of the generator, the test in `reduce.rs` | [the argument](#what-a-master-puzzle-may-ask), [Ratings under other limits](#ratings-under-other-limits), [What-ifs](#what-ifs) |
+| What a master puzzle may ask, in both games | whatever the solver can explain: any number of what-ifs of any length | the test of the removal, `acceptable` and `is_solved_by` in `reduce.rs` of the generator | [the argument](#what-a-master-puzzle-may-ask), no table; [What-ifs](#what-ifs) shows how far such puzzles spread |
+| What a hint shows | the step that the solver takes first on the board | `LogicSolver::hint` in `logic/hint.rs` of the solver | [an argument](#what-a-rating-says-about-a-hint), no table |
 | Comfort | asked of a puzzle that is requested as easy or medium, on two orders of play | `logic/comfort.rs` of the solver, `reduce.rs` of the generator | [Comfort](#comfort) |
 | What is offered | the capability table, with a rule as its reason | `capability.rs` of the generator | [the rule](#the-rule-of-the-capability-table), [Yield](#yield-of-every-difficulty), [Times](#times) |
 | The time that a puzzle may take | 400 ms, as in the three-hand game; it was 50 ms while the boards ended at 8x8 | `rule.rs` of the analysis program | [the argument](#the-boards-of-10x10-and-12x12), [Times](#times) |
 | A request without a difficulty | one attempt under the cap master, whatever its rating is | `GeneratorParams::cap` in `lib.rs` of the generator | [Texture](#texture), the lines for *any* difficulty |
-| Which puzzle a seed gives | that of version 4 of the generator | `GENERATOR_VERSION` in `lib.rs` of the generator | [what changed with this version](#which-puzzles-a-seed-gives) |
+| Which puzzle a seed gives | that of version 5 of the generator | `GENERATOR_VERSION` in `lib.rs` of the generator | [what changed with this version](#which-puzzles-a-seed-gives) |
 | The largest boards | 12x12; those of 14x14 and 16x16 are held back | `capability.rs` of the generator, `rule.rs` of the analysis program | [Yield](#yield-of-every-difficulty) and [Times](#times) up to 12x12; no table for the larger ones |
 
 ### What the tiers mean
@@ -85,6 +86,13 @@ The tables of before are in the history of this file, and they are about the sam
 Of those that were expert then, most are master puzzles now from 8x8 on, and with three hands nearly
 all. At 4x4 most of them are still expert.
 
+**The word master says little about one puzzle.** A tier names the hardest kind of step in a puzzle
+and not the amount of work. Up to expert the size of a step is bound. That of a what-if is not, and
+neither is the number of what-ifs, so a puzzle with a single short one and a puzzle with more than
+thirty of any length have the same rating. What the word promises is that the solver can explain
+every step. [The section on master puzzles](#what-a-master-puzzle-may-ask) has the reasons, and it
+tells how far these puzzles spread.
+
 What would speak for another border is a player: somebody who finds a what-if of two or three
 deductions easier than a rectangle, time and again. No player was measured. The tiers stand in one
 table in `logic/step.rs` of the solver. A check beside it asks that both what-ifs have the same
@@ -93,48 +101,32 @@ configuration in `logic.rs` as well.
 
 ### The three limits
 
-**A short chain has at most 4 deductions.** The limit does two things. It tells `what-if-short` from
-`what-if-long`, which are both master steps. And it is the longest chain that a puzzle of the
-generator needs, which [the section on master puzzles](#what-a-master-puzzle-may-ask) is about. So
-it moves no puzzle to another tier, but it decides what a master puzzle can ask for.
+Three values of `LogicConfig` in `logic.rs`, with their defaults in `logic/step.rs`, were set as
+limits on what one step may ask of its reader. Only the last of them is one today.
 
-Behind 4, the number of chains drops. The minimal puzzles show it best, because no limit has shaped
-the chains in them. At 6x6 with mixed clues, 501 steps have chains of 4 deductions, and 209, 146 and
-96 have chains of 5, 6 and 7. With many signs it is 702, and then 391, 379 and 344. On every board
-with signs the chains of 4 are the most frequent ones, and there are at most a little more than half
-as many of 5.
+**`short_chain` is 4 and decides a name.** A what-if of up to 4 deductions is a `what-if-short`, and
+a longer one is a `what-if-long`. Both are master steps, so the value moves no rating and no puzzle.
+It was kept from before, when it was the length of the longest chain in a puzzle that the generator
+made. No table here compares it with another value.
 
-This does not make the longer chains rare when they are taken together. With mixed clues they are
-43.4 % of the steps at 6x6, 48.3 % at 8x8, and 57.5 % and 60.0 % on the larger boards. With many
-signs they are more than half from 6x6 on: 67.5 % there and 64.4 % at 8x8. So the limit does keep
-clues in a puzzle that longer chains would do without. It is set where the numbers drop. That a
-master step should not ask for more than that is a judgement about readers, like the next two
-limits.
+**`long_chain` is not set, so a chain can have any length.** It is an option, and its default is
+`None`. Before, a rating followed a what-if up to 12 deductions, and a puzzle that needed a longer
+one had no rating. Why that limit was given up is told with [the master
+puzzles](#what-a-master-puzzle-may-ask). A limit can still be set, and only the tests and the
+program behind these tables do so. It then holds for a rating, for a hint and for the generator
+alike.
 
-The last table on [other limits](#ratings-under-other-limits) tells what another value would do to
-the attempts. With a limit of 3, 0.3 % of them would give a master puzzle at 4x4 with many signs and
-4.7 % at 8x8 without signs. Both are below the 5 % that the capability table asks for. Behind 4 the
-gain is smaller on every line: with a limit of 5, 15.2 % of the attempts at 6x6 with mixed clues
-would reach the difficulty instead of 13.1 %, and 32.4 % with many signs instead of 24.5 %. No line
-that is offered needs that gain. So the tables speak against 3, and between 4 and more they leave
-the choice to the reader of the chain.
+The first table on [other limits](#ratings-under-other-limits) tells what a limit would take away.
+Without one, 1.1 % of the minimal puzzles of 6x6 have no rating, all styles taken together. With the
+limit of 12 it would be 2.5 %, and with short what-ifs alone 17.8 %. At 8x8 these numbers are 8.8 %,
+19.0 % and 37.0 %, at 10x10 23.0 %, 34.9 % and 54.4 %, and at 12x12 40.5 %, 50.6 % and 68.0 %. No
+table singles out a length at which the chains end. In the minimal puzzles of 8x8 with many signs,
+285 of the 2242 what-ifs have 13 to 20 deductions and 149 have more, and the longest has 36. At
+12x12 it has 78.
 
-**A long chain has at most 12 deductions.** This is a judgement about readers and not a point that a
-table singles out: somebody has to keep all of them in mind. No puzzle that is made depends on this
-limit. It decides which puzzles from elsewhere are rated master and which are unrated. The tables
-tell what it costs. At 6x6 it leaves 2.5 % of the minimal puzzles of all styles unrated, where 10
-would leave 4.3 %, 14 would leave 1.8 % and no limit at all 1.1 %. At 8x8 these numbers are 19.0 %,
-22.0 %, 16.6 % and 8.8 %. With many signs at 8x8 the long chains do not die out at 12: of the 2242
-steps in the minimal puzzles, 434 have a longer one, and the longest has 36 deductions. On the
-larger boards still more of the minimal puzzles are unrated, 34.9 % at 10x10 and 50.6 % at 12x12,
-but a smaller part of them for this limit: without it 23.0 % and 40.5 % would be left.
-
-The same table shows why the ladder has long what-ifs at all, although no puzzle that is made needs
-one. With the value 4 only the short ones are left, and then 17.8 % of the minimal puzzles of 6x6
-and 37.0 % of those of 8x8 would have no rating. A hint needs them too, on a board that a player has
-brought about. It is even allowed to show a chain beyond the limit when a board has no shorter one.
-That is about helping a player on a board that the solver would never have come to, and it touches
-no rating.
+A puzzle that has no rating without a limit has, at some board on the way of the solver, no
+technique with a step and no single what-if that ends in a contradiction. The solver has nothing to
+explain there, and the generator makes no such puzzle.
 
 **A step lists at most 3 completions.** Two or three ways to complete a row are a case by case
 argument that can be followed. A longer list is a table that has to be believed. The limit ends the
@@ -158,49 +150,55 @@ the expert puzzles of the large boards more frequent, and each of their steps ha
 A row with more completions can decide a cell that no step shows. So a what-if does not mean that no
 row and no column decides a cell. In the puzzles of 4x4 and 6x6 behind the tables it never happened
 that one did, and neither in those without signs. In the master puzzles of 8x8, a row or a column
-decides a cell at 12.7 % of the what-ifs with mixed clues and at 17.0 % with many signs, and in
-6.7 % and 9.3 % of these puzzles that is so at every what-if. At 12x12 it is so at 24.5 % and 21.3 %
-of the what-ifs, and at every one in 12.3 % and 6.0 % of the puzzles. Such a what-if can be very
-short. The tables have chains of two deductions from 8x8 on and at no smaller size, and at 10x10
-even a chain of one. So nothing may rely on a least length of a chain, and a master step is not
-always harder to follow than a hard one.
+decides a cell at 7.3 % of the what-ifs with mixed clues and at 7.0 % with many signs, and in 3.7 %
+and 0.7 % of these puzzles that is so at every what-if. At 12x12 it is so at 8.6 % and 7.2 % of the
+what-ifs, and at every one in 1.0 % of the puzzles with mixed clues and in none of those with many
+signs.
 
 ### What a master puzzle may ask
 
-**At most three what-ifs, and each of them short.** Under the cap master the removal keeps a clue
-when the solver would need, without it, more than `MAX_WHAT_IF_STEPS` what-ifs or one that is longer
-than `short_chain`. This holds in both games. The number stands in `lib.rs` of the generator and the
-test in `reduce.rs`, where the solver of this cap is one that follows short chains only.
+**Whatever the solver can explain.** A puzzle has a rating exactly when the solver solves it, and
+every puzzle that it solves and that needs a what-if is a master puzzle. How many what-ifs there are
+and how long their chains are has no say. Under the cap master the generator asks what it asks under
+hard and expert: one solution, and the solver with its default limits solves the puzzle. This holds
+in both games.
 
-What carries it is an argument. A difficulty names the hardest step of a puzzle and not the amount
-of work. To try a hand and to follow it is the most tiring step that a puzzle can ask for, and the
-fourth what-if is no harder idea than the first one, only more of the same. So the rating says which
-kind of step comes, and the generator sees to it that it does not come too often. The length is
-bound for another reason: `what-if-short` and `what-if-long` are steps of one tier, so no difficulty
-would tell a player that a long one waits.
+What carries it is an argument about what the last tier is for, and no measurement. Master is the
+highest difficulty, so nothing that the engine can explain step by step may lie above it. Before,
+some puzzles did. The generator made a master puzzle only if the solver finished it with at most
+three what-ifs, all of them short, and a rating followed no chain beyond 12 deductions. So there
+were puzzles that the hints lead through to the end and that the generator never made, and others
+that the hints could finish, because a hint looked further than a rating, and that had no rating at
+all. The bounds had been set so that a master puzzle stayed something that a person can plan to get
+through. That promise was given up on purpose. The tiers from easy to expert promise something about
+the reasoning, and nothing about them changed. Master promises that every step can be explained.
 
-**What a removal without these bounds makes** is in the table on the what-ifs of a master puzzle, in
-the section on [other limits](#ratings-under-other-limits). At 12x12 such a puzzle needs 8.17
-what-ifs on average with mixed clues and 8.94 with many signs, and up to 23 and 24. More than five
-are in 70.2 % and 73.6 % of the puzzles, and 86.5 % and 98.0 % have a long one. At 6x6 with mixed
-clues the average is 2.38 and the most in the sample 9. With short what-ifs in any number it is 3.65
-and 3.84 at 12x12, and 1.62 at 6x6.
+**How far master puzzles spread** is in the tables on [what-ifs](#what-ifs). At 6x6 with mixed
+clues, 44.7 % of them need a single what-if, and none in the sample needs more than 9. At 12x12 with
+mixed clues 3.7 % need a single one and 37.3 % need 13 or more, and the most is 34. The average
+grows with the board: with mixed clues it is 2.19 at 6x6, 4.15 at 8x8, 6.23 at 10x10 and 10.29 at
+12x12. The chains get longer too. The longest in these puzzles has 17 deductions at 6x6 and 67 at
+12x12, and with many signs it has 93 there. Without signs a master puzzle needs fewer what-ifs, 4.49
+on average at 12x12, and no chain is longer than 27. At 4x4 every one has a single what-if. How a
+person gets through the longest of these puzzles is not known, and nobody is expected to.
 
-**The bound on the number costs hardly an attempt, the one on the length costs more.** At 12x12 with
-mixed clues 78.3 % of the attempts give a master puzzle with at most three short what-ifs, and
-79.0 % do when there may be any number. At 6x6 it is 13.1 % and 13.3 %. Long what-ifs would add much
-more. The lines *any number* of the table are about short what-ifs alone and the lines *any number
-of any length* about both kinds. At 6x6 with many signs, 24.6 % of the attempts reach the difficulty
-in the first case and 50.1 % in the second, and at 8x8 56.7 % and 82.3 %. With the bounds of today
-it is 24.5 % and 56.7 %, so there are enough attempts without the long ones.
+**What the bounds of before would keep** is in the table on the what-ifs of a master puzzle, in the
+section on [other limits](#ratings-under-other-limits). Each of its lines is a removal that keeps a
+clue where the puzzle would otherwise go beyond the bound, and *at most 3 short ones* is the
+generator of before. On every line the bounds cost attempts. At 6x6 with many signs 24.5 % of them
+give a master puzzle with these bounds and 50.3 % without any, at 8x8 with many signs it is 56.7 %
+and 84.7 %, and at 12x12 with mixed clues 78.3 % and 93.3 %. The lines do not tell how many of the
+puzzles of today keep a bound. At 12x12 with mixed clues 68.7 % of the attempts reach the difficulty
+when one what-if is allowed, and without a bound only 3.6 % of the master puzzles have a single one:
+the removal goes as far as it may.
 
-**That it is three is a judgement.** A limit of two would pass the 5 % of the capability table on
-every line that is offered, although closely at 8x8 without signs, with 5.3 % of 300 attempts. A
-limit of one would not: that line would have 4.7 %. More than three would bring hardly another
-puzzle. Of the puzzles that are made at 6x6 with mixed clues, 63.0 % need one what-if, 23.7 % need
-two and 13.3 % three. On the largest boards three is the most frequent number, with 47.0 % and
-60.3 % of the puzzles of 12x12 with signs. Whoever finds these too long would look at the lines *at
-most 2* and *at most 1* first. A master puzzle of 4x4 never had more than one.
+**What would speak for a bound** is somebody who wants to know beforehand how much a master puzzle
+asks for. The attempts would be enough for one. But a bound needs a number, and no argument gives
+one, and the puzzles beyond it need a name. [What was
+tried](#the-two-hand-game-what-was-tried-and-not-adopted) has more on both. A bound on the length is
+a value for `long_chain` in `logic/step.rs`. One on the number is a condition of the removal, in
+`acceptable` in `reduce.rs`; the program behind these tables has such a condition of its own,
+`Demands` in its `making.rs`. Either one moves puzzles and needs a new version of the generator.
 
 ### The boards of 10x10 and 12x12
 
@@ -210,42 +208,42 @@ five difficulties, and without signs in all but expert. Two decisions led there.
 **One limit on the time for both games.** [The rule](#the-rule-of-the-capability-table) behind the
 capability table allows a puzzle 400 milliseconds on average. For this game it was 50 while the
 boards ended at 8x8, and the three-hand game had 400 from the start. A player waits for a puzzle in
-a browser. The module there is about two times slower than the native build of these tables, so 400
-milliseconds stand for about one second. That is a wait that a form with a busy button can ask for,
-in one game as in the other. And the larger boards are worth more than the promise of a tenth of a
-second. With the tiers of today, the old limit would keep out, even with the margin that it had, the
-medium and the master puzzles of 12x12 with many signs, which take 65.98 and 79.60 milliseconds, and
-the master puzzles of 8x8 without signs, with 130.73.
+a browser. The module there takes up to about twice the time of the native build of these tables,
+which a run with Node.js outside this repository showed on the same machine, so 400 milliseconds
+stand for less than a second. That is a wait that a form with a busy button can ask for, in one game
+as in the other. And the larger boards are worth more than the promise of a tenth of a second. The
+old limit, even with the margin that it had, would keep out five of the lines that are listed: the
+medium and the master puzzles of 12x12 with many signs, which take 65.39 and 188.89 milliseconds,
+the master puzzles of 12x12 with mixed clues, with 75.78, those of 10x10 with many signs, with
+61.66, and those of 8x8 without signs, with 115.37.
 
 **The sizes that this rule admits, up to 12x12.** With signs, every difficulty passes it at both
 sizes. Without signs the expert puzzles do not: 2.7 % and 3.4 % of the attempts reach them, which is
 [not enough](#why-expert-is-not-offered-without-signs). Everything that is offered there is far from
-the limits. The lowest share is the 17.3 % of the master puzzles of 10x10 without signs, and the
-longest time the 79.60 milliseconds of those of 12x12 with many signs. The boards of 14x14 and 16x16
-can be drawn and measured as well. They are held back by decision and not by the rule, and no table
-here is about them.
+the limits. The lowest share is the 22.5 % of the master puzzles of 10x10 without signs, and the
+longest time the 188.89 milliseconds of those of 12x12 with many signs. The boards of 14x14 and
+16x16 can be drawn and measured as well. They are held back by decision and not by the rule, and no
+table here is about them.
 
-The three limits and the comfort condition were set on the boards up to 8x8 and stayed as they were.
-The expert technique and the bounds of a master puzzle came later, when the large boards were there.
-This is what the tables say about all of them on these boards:
+The limit on a list and the comfort condition were set on the boards up to 8x8 and stayed as they
+were. The expert technique came later, when the large boards were there, and so did the decision
+that a master puzzle has no bounds. This is what the tables say about all of them on these boards:
 
-- **The chains** get rarer behind 4 deductions on these boards too, as long as there are signs.
-  Without signs the numbers go down step by step: the minimal puzzles of 12x12 have 416, 342, 251
-  and 170 chains of 3 to 6 deductions.
-- **The what-ifs of a master puzzle** grow in number with the board, but slowly. With mixed clues
-  there are 1.50 on average at 6x6, 1.81 at 8x8, 1.95 at 10x10 and 2.23 at 12x12, and with many
-  signs 2.48 at 12x12. The bound on their number matters most here: without it, 18.6 % and 19.4 % of
-  the master puzzles of 12x12 with signs would have more than five short ones.
+- **The chains** get longer with the board. The longest in the minimal puzzles has 21 deductions at
+  6x6, 36 at 8x8, 55 at 10x10 and 78 at 12x12, always in a puzzle with many signs.
+- **The what-ifs of a master puzzle** [grow in number](#what-a-master-puzzle-may-ask) with the
+  board. With mixed clues, 1.3 % of these puzzles need 13 or more at 8x8, 10.0 % at 10x10 and 37.3 %
+  at 12x12.
 - **Between the rectangle and the what-if** there is a gap that widens with the board. At 6x6 with
-  mixed clues, 9.9 % of the minimal puzzles are expert and 20.0 % master. At 12x12 it is 1.4 % and
-  41.5 %. The expert puzzles that are made there keep the clues that it takes to get along without a
+  mixed clues, 9.9 % of the minimal puzzles are expert and 20.4 % master. At 12x12 it is 1.4 % and
+  61.7 %. The expert puzzles that are made there keep the clues that it takes to get along without a
   what-if.
 - **Comfort** still takes most of the boards with a single place to look away. An average order of
   play on an easy puzzle of 12x12 with many signs meets 7.07 of them instead of 19.93. But the board
   is long, and 90.4 % of the random orders meet at least one.
 - **A request without a difficulty** is one attempt under the cap master, as on the small boards.
-  With signs that is mostly a master puzzle here: 62.1 % of the attempts at 10x10 and 78.1 % at
-  12x12 are one with mixed clues, and 78.8 % and 93.1 % with many signs.
+  With signs that is mostly a master puzzle here: 79.2 % of the attempts at 10x10 and 92.7 % at
+  12x12 are one with mixed clues, and 97.8 % and 99.7 % with many signs.
 
 ## The two-hand game: the measurements
 
@@ -1331,12 +1329,12 @@ techniques ask for, so it stands next to `last-one`.
 The tables show that it is rare where it could decide a rating. Of the medium puzzles with signs, it
 makes a step in 4.9 % at 6x6 and in 6.5 % at 8x8. On the larger boards it does so in 6.0 % and
 11.8 % of them. In the harder puzzles, which have fewer clues, it turns up more often: in 17.8 % of
-the expert and 23.9 % of the master puzzles at 6x6, in 27.7 % and 30.2 % at 8x8, and in 38.0 % and
-39.8 % at 12x12. It never makes a step at 4x4.
+the expert and 26.6 % of the master puzzles at 6x6, in 27.7 % and 30.0 % at 8x8, and in 38.0 % and
+33.2 % at 12x12. It never makes a step at 4x4.
 
 A what-if follows the easy and the medium techniques and nothing else. This is one rule and not a
 choice for each technique: the moves inside a chain are those that a player of medium puzzles knows.
-`last-pair` is among them for that reason. From 6x6 on it is 4.2 %, 4.2 %, 2.8 % and 3.0 % of the
+`last-pair` is among them for that reason. From 6x6 on it is 4.1 %, 4.0 %, 2.2 % and 1.9 % of the
 deductions in the chains, at every size far more than `equal-pair-quota`.
 
 ### Why `group-count` is hard and stays out of a what-if
@@ -1349,8 +1347,8 @@ look.
 It is a technique for large boards. A line of six cells has room for a single group, and a
 `last-one` then fills the same cells; the tests of the solver show this for every line of that
 length. So it makes no step at 4x4 and at 6x6. At 8x8 it is used in 43.0 % of the hard puzzles with
-signs and in 23.3 % and 26.7 % of the expert and master ones, and at 12x12 in 85.8 %, 81.3 % and
-85.3 % of them. A puzzle without signs has no `balanced-block`, which needs an `=`, so what makes
+signs and in 23.3 % and 21.3 % of the expert and master ones, and at 12x12 in 85.8 %, 81.3 % and
+79.2 % of them. A puzzle without signs has no `balanced-block`, which needs an `=`, so what makes
 one hard is a `group-count` or a `line-enumeration`. In the tables it is always the first: every
 hard puzzle without signs, at 10x10 and at 12x12, has a `group-count`, and none has a
 `line-enumeration`.
@@ -1419,11 +1417,11 @@ most sides need no list. With signs and lists alone the prototype found too litt
 
 **The tables show that one technique is enough for a tier, as long as there are signs.** With mixed
 clues, 13.1 % of the attempts at 4x4 reach the difficulty and 41.8 % at 12x12, and with many signs
-36.8 % and 79.9 %. Their expert puzzles are found in at most 51.92 milliseconds on average. Such a
+36.8 % and 79.9 %. Their expert puzzles are found in at most 51.84 milliseconds on average. Such a
 puzzle does not need the technique often: the average is 1.15 steps at 4x4, 1.31 at 6x6 and 1.68 at
-12x12. So there was no need for a limit on their number, as there is one on the what-ifs. A master
-puzzle with signs has a rectangle as well about every second time, in 45.0 % of the puzzles at 6x6
-and in 54.2 % at 12x12.
+12x12. So there was no need for a limit on their number. A master puzzle with signs often has a
+rectangle as well: from 6x6 on in about every third puzzle, 36.6 % of them at 6x6 and 35.5 % at
+12x12.
 
 **A rectangle also counts where its line has settled the cell already.** It can be that all ways of
 the line agree on a cell while they are too many to list. The relation then makes the list short
@@ -1463,16 +1461,19 @@ Whoever wants to change the technique finds its definition at the head of `logic
 the solver. The tables to look at are the shares in [Yield](#yield-of-every-difficulty) and the
 steps per puzzle in [Use of the techniques](#use-of-the-techniques). The expert tier is the one that
 could use a second technique: [minimal puzzles](#minimal-puzzles) show how much lies between the
-rectangle and the what-if. At 8x8 with mixed clues 7.3 % of them are expert and 45.5 % master, and
-at 12x12 1.4 % and 41.5 %.
+rectangle and the what-if. At 8x8 with mixed clues 7.3 % of them are expert and 50.5 % master, and
+at 12x12 1.4 % and 61.7 %.
 
 ### Why a chain is counted in deductions
 
 One deduction can fill several cells: a row that is full of rocks gives away all its other cells at
 once. A reader follows one argument there and not three. The table of the cells shows how far the
-two measures are apart. A chain of 4 deductions fills between 4 and 8 cells at 6x6 and between 4 and
-9 at 12x12. Counted in cells, the same length would stand for very different amounts of reasoning,
-and a puzzle could be left out because one full row happens to be long.
+two measures are apart. At 12x12 a chain of 1 to 4 deductions fills between 3 and 9 cells, and one
+of 5 to 8 between 5 and 14. So a number of cells does not tell how much there is to follow.
+
+What rests on the measure is which what-if the solver takes, because it takes the shortest one of
+the board, and which of the two names the step has. Before, it also decided about puzzles: a clue
+stayed in a master puzzle when a chain would have been too long without it.
 
 For the same reason a deduction counts once for everything that the chain takes from it. Two
 techniques often give the same cell in the same round. If the chain kept the first of them for every
@@ -1481,8 +1482,8 @@ backwards and takes, in every round, the deduction that gives the most cells tha
 The solver has a test for a chain that is shorter because of this.
 
 What the count does not see is how heavy a deduction is. A `last-one` that has to be tried in four
-cells counts as much as a `pair`. It is the most frequent deduction in the chains up to 8x8, with
-38.3 % at 4x4, 24.3 % at 6x6 and 23.5 % at 8x8. From 10x10 on the `pair` is, with 24.2 % and 24.6 %.
+cells counts as much as a `pair`. It is the most frequent deduction in the chains at 4x4 and 6x6,
+with 37.1 % and 22.3 %. From 8x8 on the `pair` is, with 25.7 %, 29.2 % and 31.9 %.
 
 ### What comfort does and does not promise
 
@@ -1513,7 +1514,7 @@ instead of 89.8 %.
 **A puzzle that was made without a difficulty is not held to any of this, whatever its rating.** It
 is an attempt under the cap master, and its rating is only known when the removal is over. The third
 table on comfort shows what that means. Of the puzzles of 6x6 with mixed clues that come out as easy
-or medium in this way, 91.9 % and 83.9 % are not comfortable, and 39.2 % and 22.2 % open fewer than
+or medium in this way, 91.7 % and 83.0 % are not comfortable, and 38.9 % and 20.2 % open fewer than
 three cells. With many signs hardly any of those of 6x6 is comfortable. So a page that offers
 puzzles should not hand out one of these to somebody who asked for an easy one.
 
@@ -1541,20 +1542,26 @@ one request in a million does. The time keeps a player from waiting; [the
 section](#the-boards-of-10x10-and-12x12) on the large boards says why it is 400 milliseconds.
 
 **The table follows the rule on every line, and the share alone decides each of them.** In the table
-of times no difficulty that is listed needs more than the 130.73 milliseconds of the master puzzles
-of 8x8 without signs, which is less than half of the time at which the margin begins. And nothing is
-left out for its time alone. The two longest times are 405.75 milliseconds for the expert puzzles of
-12x12 without signs and 395.96 for those of 8x8. Both are inside the margin, and with 3.4 % and
-1.9 % of the attempts the share keeps them out as well. The master puzzles of 4x4 with mixed clues
-show the share at work: one is found in 3.07 milliseconds, but only 3.3 % of the attempts give one.
+of times no difficulty that is listed needs more than the 188.89 milliseconds of the master puzzles
+of 12x12 with many signs, and the margin begins at 320. And nothing is left out for its time alone.
+The two longest times are 420.19 milliseconds for the expert puzzles of 8x8 without signs and 402.42
+for those of 12x12. Both are inside the margin, and with 1.9 % and 3.4 % of the attempts the share
+keeps them out as well. The master puzzles of 4x4 with mixed clues show the share at work: one is
+found in 2.99 milliseconds, but only 3.3 % of the attempts give one.
 
-**Two listed lines are close to the 5 %**, both with 5.8 %. For the master puzzles of 4x4 with many
-signs that is 291 of 5,000 attempts, enough for the rule. For those of 8x8 without signs it is 58 of
-1,000, fewer attempts than the rule asks for so close to its limit. With a standard error of 0.7
-points it could be below. Longer runs with other seeds, which are in no table, stayed above 5 % on
-both lines. Whoever makes the tables again should look at these two first, and at 8x8 with more
-attempts. They are also the lines with the most attempts for a puzzle, 16.61 and 14.42 on average,
-and 120 and 88 at most in the sample.
+**Master puzzles without bounds changed no line of the table.** On every line that lists them they
+are more frequent than those of before, as the [table on the former
+bounds](#ratings-under-other-limits) shows. The lines that were below the rule are still below it:
+those of 4x4 with mixed clues, with 3.3 %, of 4x4 without signs, where no attempt gives one, and of
+6x6 without signs, with 1.1 %.
+
+**The two listed lines with the lowest shares** are the master puzzles of 4x4 with many signs, with
+6.2 %, and those of 8x8 without signs, with 7.0 %. For the first that is 312 of 5,000 attempts,
+enough for the rule. For the second it is 70 of 1,000, fewer attempts than the rule asks for close
+to its limit, with a standard error of 0.8 points. Longer runs with other seeds, which are in no
+table, stayed above 5 % on both lines. Whoever makes the tables again should look at these two
+first, and at 8x8 with more attempts. They are also the lines with the most attempts for a puzzle,
+15.08 and 11.74 on average, and 120 and 63 at most in the sample.
 
 **A measurement does not change the table.** A test of the analysis program holds the table to the
 share, which is the same on every machine. It has a list of the difficulties that are left out for
@@ -1575,8 +1582,8 @@ goes on. The table on the yield agrees: none of its attempts at 4x4 is rated har
 medium techniques rest on a sign, and so does a `balanced-block`. At 4x4 every puzzle without signs
 in the tables is easy. At 6x6 no puzzle without signs can be hard at all: in a line of six cells
 without a sign, the easy and the medium techniques find everything as well, which the same test
-shows. And 0.7 % of the attempts there reach expert and 1.0 % master, which is too few. At 8x8 a
-hard puzzle is reached by 2.7 % of the attempts and a master puzzle by 5.8 %, so the list goes from
+shows. And 0.7 % of the attempts there reach expert and 1.1 % master, which is too few. At 8x8 a
+hard puzzle is reached by 2.7 % of the attempts and a master puzzle by 7.0 %, so the list goes from
 medium to master there. From 10x10 on a line has room for more: 23.4 % of the attempts reach hard,
 and 54.3 % at 12x12.
 
@@ -1586,7 +1593,7 @@ No size has expert puzzles without signs. The share is 0.7 % at 6x6, 1.9 % at 8x
 and 3.4 % at 12x12, always below the 5 % of the rule. The first two ways to know a side of a
 rectangle rest on a sign, and the count is of more use where an `x` pairs cells. Without signs only
 the last two empty cells of a line and a short list are left. The master puzzles show the same: at
-8x8 11.3 % of those without signs have a rectangle, against 44.5 % of those with signs.
+8x8 10.0 % of those without signs have a rectangle, against 34.7 % of those with signs.
 
 So the lists of 10x10 and 12x12 without signs have a gap between hard and master, and that of 8x8
 one between medium and master. The gap says nothing about how hard these puzzles are to play. A
@@ -1594,14 +1601,15 @@ player who knows every hard technique has to learn the what-if next there. A sec
 that needs no sign would close it.
 
 A puzzle that is made without a difficulty is the first attempt, whatever its rating. So it has now
-and then a rating that its list lacks. At 12x12 without signs, 35 of the 3,000 attempts under the
+and then a rating that its list lacks. At 12x12 without signs, 26 of the 3,000 attempts under the
 cap master are expert puzzles.
 
 ### What a rating says about a hint
 
-A rating belongs to the way of the solver through a puzzle. A player who only follows the hints
-stays on that way and gets no hint that is harder than the rating. Right entries of the player's own
-lead to boards that are not on it, and there a rating promises nothing. This is what is known:
+A rating belongs to the way of the solver through a puzzle, and **a hint is what the solver does
+first on the board** that the player has. A player who only follows the hints stays on that way and
+gets no hint that is harder than the rating. Right entries of the player's own lead to boards that
+are not on it, and there a rating promises nothing. This is what is known:
 
 - **On a puzzle rated easy, medium, hard or expert, no hint of a higher tier than the rating is
   known.** That is measured and not proven. While the expert tier was made, a few such hints did
@@ -1609,57 +1617,59 @@ lead to boards that are not on it, and there a rating promises nothing. This is 
   two causes that [the groups](#why-group-count-takes-any-groups-that-share-no-cell) and [the
   rectangle](#why-rectangle-is-the-expert-technique) were changed for. After both changes none was
   found in several million hints, on puzzles of every size.
-- **On a master puzzle no hint can be above the rating by its tier, but it can be longer than
-  expected.** The master puzzles of the generator need short what-ifs only, and after right entries
-  a hint on one of them can be a `what-if-long`. In samples at 6x6 with a single entry at the start
-  that was so in a few games of a thousand. A rated puzzle from elsewhere can need long what-ifs
-  itself, and after right entries the chain of a hint on it can even be longer than `long_chain`: a
-  hint shows the shortest chain that the solver finds on its board, whatever its length. That is
-  very rare, also on puzzles that need chains of nearly this length, and on a puzzle of the
-  generator it was not seen.
+- **On a master puzzle no hint can be above the rating,** because no tier is. A hint can still ask
+  for more than the puzzle itself does: with one right hand more on the board, the shortest what-if
+  can have a longer chain than any on the way of the solver.
 - **With two hands, no board without a hint is known on a puzzle with a rating.** With three hands
-  [one is known on a puzzle of the generator](#the-three-hand-game-the-limits-of-the-method), and
-  rated puzzles from elsewhere come to such boards as well.
+  the solver can be without a step on such a board. [A hint of last
+  resort](#why-a-board-can-need-a-hint-of-last-resort) is for these.
 
-No table here is about this for two hands. The tests in `tests/logic/hints.rs` of the solver hold
-it: they play puzzles of every size from boards with right entries, ask that no hint is of a higher
-tier than the rating and that every game comes to its end, and pin one example of each cause and one
-of a longer what-if. An ignored one plays rated puzzles that the generator does not make, and asks
-that some of the hints have a chain beyond `long_chain`. What is said above of several million hints
-and of a few games of a thousand comes from larger runs of the same kind outside the repository. A
-change to a technique up to expert can bring such hints back, so these tests, with the ignored ones
-among them, are the first to run after one.
+**A hint does not look further than a rating.** Before, a hint had a second look: on a board whose
+every what-if was longer than `long_chain`, it took the limit away and showed the shortest one.
+Without a limit there is nothing that this look could find and the first one does not. With a
+configuration that sets a limit, a board whose every what-if is longer is without a step for a
+rating and for a hint alike. That is one rule in place of two, and nothing but this argument carries
+it. It is set in `LogicSolver::hint` in `logic/hint.rs` of the solver. Somebody who sets a limit for
+the ratings and wants hints beyond it would bring the second look back.
+
+No table here is about two hands in this. The tests in `tests/logic/hints.rs` of the solver hold it.
+They play puzzles made as expert, as master and without a difficulty, at every size, the large
+boards in ignored tests. They start from boards with right entries and ask that no hint is of a
+higher tier than the rating and that every game comes to its end. They pin one example of each of
+the two causes, one of an entry that makes the shortest what-if longer, and one of a chain of 49
+deductions. What is said above of several million hints comes from larger runs of the same kind
+outside the repository. A change to a technique up to expert can bring such hints back, so these
+tests, with the ignored ones among them, are the first to run after one.
 
 ### Which puzzles a seed gives
 
-A seed gives the same puzzle for as long as `GENERATOR_VERSION` stays the same. It is 4 since the
-tiers were set as this record describes them. Not every request gives another puzzle than in version
-3:
+A seed gives the same puzzle for as long as `GENERATOR_VERSION` stays the same. It is 5 since a
+master puzzle has no bounds. Not every request gives another puzzle than in version 4:
 
-- Easy and medium puzzles are the same at every size, in both games. The new techniques and the
-  bounds of a master puzzle have no say under these caps.
-- Hard puzzles are the same with three hands, and with two hands at 6x6; at 4x4 none is offered.
-  With two hands from 8x8 on they can differ, because the wider `group-count` lets a clue go that
-  the removal had to keep before. In a comparison of the two versions that was so for well under one
-  request in a hundred at 8x8, and more often at 10x10 and 12x12. No table here shows it.
-- Expert puzzles can be others, and the larger the board, the more often they are. With two hands
-  the puzzle stayed for most of the seeds at 4x4, for fewer than half of them at 6x6 and for hardly
-  one at 12x12. With three hands nearly all those of 9x9 are others.
-- Nearly all master puzzles are others, at every size for which the generator made them before. With
-  three hands it made none.
-- Puzzles that are made without a difficulty stay when the removal meets no bound of a master puzzle
-  and no step that the solver did not know before, because then the same clues go. With two hands
-  nearly all of them stayed at 4x4. At 6x6 about nine in ten did with mixed clues, but only about
-  six in ten with many signs. On larger boards fewer did: with mixed clues about two in three at
-  8x8, and with many signs hardly one at 12x12. Without signs most of them stayed at every size.
-  With three hands [more of them did](#a-request-without-a-difficulty). A puzzle that stays can
-  still have another rating: mostly a higher one, because a short what-if is a master step now, and
-  with two hands now and then a lower one, because `rectangle` or the wider `group-count` takes the
-  place of a what-if.
+- **Easy, medium, hard and expert puzzles are the same,** in both games. The removal under these
+  caps never asked for the number or the length of what-ifs, because it allows none.
+- **A request for a master puzzle often gives another one.** The removal takes a clue away wherever
+  the solver still solves the puzzle, so it can go further than before, and an attempt that failed
+  can succeed. The puzzle stays where neither happens. That is the rarer, the larger the board is
+  and the more signs it has. With two hands and mixed clues about half of the seeds keep their
+  puzzle at 6x6, one in three at 8x8 and one in twelve at 12x12. With many signs it is one in six at
+  6x6 and hardly any at 12x12, without signs seven in ten at 8x8 and one in three at 12x12. At 4x4
+  with many signs nine in ten do. With three hands it is one in three at 6x6 with mixed clues and
+  one in fourteen with many signs, and at 9x9 one in twenty-four with mixed clues, hardly any with
+  many signs and more than one in three without signs.
+- **A request without a difficulty** mostly keeps its puzzle on more seeds. With two hands its cap
+  is master for all clues and sizes, so the puzzle can be another one also where no master puzzle is
+  offered. At 4x4 with mixed clues and without signs it was the same on every seed, and at 6x6
+  without signs it was another one on three in a thousand. With two hands about nine in ten of the
+  seeds keep their puzzle at 6x6 with mixed clues, more than half of them with many signs, and about
+  two in three at 8x8 with mixed clues. At 12x12 with signs few do. The section on [such requests
+  with three hands](#a-request-without-a-difficulty) tells about that game. Where the puzzle is
+  another one, it was a master puzzle on every seed: the removal goes the way of before up to a clue
+  that the bounds would have kept, and a puzzle without that clue needs a what-if.
 
-What is said here of expert and master puzzles and of those without a difficulty comes from a
-comparison of the two versions as well, on some dozens to some hundreds of seeds for every request.
-No table here shows it either.
+The shares come from a comparison of the two versions over the first thousand seeds of every request
+that is offered, and of those without a difficulty, and over the first two hundred at 10x10 and
+12x12. No table here shows them. What version 4 changed is in the history of this file.
 
 ## The two-hand game: what was tried and not adopted
 
@@ -1667,22 +1677,31 @@ What was tried for the two newest techniques stands with them, for
 [`group-count`](#why-group-count-takes-any-groups-that-share-no-cell) and for
 [`rectangle`](#why-rectangle-is-the-expert-technique). This is the rest.
 
-- **Long what-ifs in the puzzles that are made.** The generator could ask for them under a cap of
-  their own, or allow them under the cap master. In the second case no difficulty would name them,
-  and in the first there would be two difficulties with one kind of step. Many more attempts would
-  reach a master puzzle, as [the section](#what-a-master-puzzle-may-ask) on them shows, and none of
-  the listed lines needs that.
-- **Another number of what-ifs than three.** See the same section: with one, the master puzzles of
-  8x8 without signs would be below the 5 % of the rule, and with two every line passes it. The
-  choice between two, three and more is a judgement.
-- **A `short_chain` of 3 or of 5.** With 3, two of the listed lines would fall below 5 %. With 5 the
-  shares grow, and no line that is offered needs that. See [the limits](#the-three-limits).
-- **Another `long_chain`.** With 10, more of the minimal puzzles are unrated, and 14 brings little
-  at 6x6 and longer chains to the puzzles of the larger boards. See the same section. No puzzle that
-  is made would change.
+- **Bounds on a master puzzle.** Up to version 4 of the generator there were two: at most three
+  what-ifs, and each of them short. The first was there because the fourth what-if is no harder idea
+  than the first one, only more of the same, and the second because no difficulty would tell a
+  player that a long one waits. Both are still true. They were given up because they left puzzles
+  that the engine can explain [above its highest difficulty](#what-a-master-puzzle-may-ask).
+- **A longer limit in place of none.** A prototype made master puzzles with what the solver solves
+  when it follows chains of up to 12 deductions, its limit of before. The share of the attempts that
+  gave one was nearly the same as without a limit, and what differed was the length of the chains.
+  The last table on [other limits](#ratings-under-other-limits) shows the shares for each length.
+  The difference is largest at 8x8 with many signs, where 82.3 % of the attempts would give a master
+  puzzle with that limit instead of 84.7 %. It was not adopted because it leaves what was to go,
+  puzzles that the engine can explain and that have no rating. It would also need a number, and no
+  argument gives one.
+- **The largest limit that the type holds, as good as none.** No chain in the prototype came near
+  it. But a rating must not depend on the width of a field, and having no limit says it more
+  honestly.
+- **A bound on the number of what-ifs alone.** It leaves puzzles above the highest difficulty as
+  well.
+- **A name for what lies beyond master.** It would name a difficulty that nobody is asked to play. A
+  master without bounds says the same with one name less.
+- **Another `short_chain`.** It would give some what-ifs [the other name](#the-three-limits) and
+  change nothing else.
 - **Another `max_completions`, or none.** For the hard tier it hardly matters from 2 on. For the
   expert tier a longer list would make more puzzles, on the large boards above all, and steps that
-  are harder to check. See the same section.
+  are harder to check. See [the limits](#the-three-limits).
 - **Comfort on random orders of play.** The table shows that random orders are where the filter
   ends, so asking for them is the obvious next step. It was not taken. The filter would need random
   numbers of its own and many walks for every clue that is tried, it would keep more clues, and it
@@ -1693,24 +1712,26 @@ What was tried for the two newest techniques stands with them, for
   be told in another way: suppose the other hand in one cell, and a step or two in the same row
   break it. That would be one more technique between counting and the what-if, and it would suppose
   something below the master tier. A list of two or three completions shows as much, so it stayed.
-- **What-ifs inside a what-if.** They would bring some of the unrated minimal puzzles into reach.
-  The generator does not need these, and a hint with one would be hard to follow.
+- **What-ifs inside a what-if.** They would bring some of the minimal puzzles that are still unrated
+  into reach. The generator does not need these, and a hint with one would be hard to follow.
 - **The share alone as the rule of the capability table.** It would give the same table today,
   because the time leaves nothing out. The time stays in the rule for what comes next: on a larger
-  board an attempt takes longer, with many signs 27.19 milliseconds at 10x10 and 74.11 at 12x12
+  board an attempt takes longer, with many signs 60.30 milliseconds at 10x10 and 188.38 at 12x12
   under the cap master, and a rare difficulty would ask for many of them.
 - **Boards of 14x14 and 16x16.** See [above](#the-boards-of-10x10-and-12x12): they are held back,
   and not by the rule.
 
 No table here says what comfort on random orders of play, comfort for hard puzzles, the refutation
-inside a line or the what-if inside a what-if would do. These four were decided by argument.
+inside a line, the what-if inside a what-if or a name beyond master would do. These were decided by
+argument.
 
 ## The two-hand game: the limits of the method
 
 - **No player was measured.** The tiers order kinds of reasoning. That a medium puzzle feels easier
   than a hard one is an assumption, and single steps can go against it. Trying a `last-one` in four
   cells can take more thought than a `balanced-block`, and a what-if of two deductions less than a
-  rectangle.
+  rectangle. About the master puzzles with many and long what-ifs still less is known, and [the
+  rating](#what-the-tiers-mean) does not tell them from the others.
 - **The line between a relation and a supposition is drawn by what is written down.** A rectangle
   can be retold as "if this corner were a rock", and then it sounds like a what-if. Told as the
   solver tells it, nothing false is ever put on the board. A reader may draw the line elsewhere.
@@ -1722,11 +1743,15 @@ inside a line or the what-if inside a what-if would do. These four were decided 
   cheapest technique and, of the what-ifs, the shortest. The length of a chain is not monotone: a
   cell more on the board can make the shortest chain longer. [A player on another
   path](#what-a-rating-says-about-a-hint) can therefore meet a longer chain than the puzzle needs.
-  That no such player meets a technique above the rating is measured on samples and not proven. For
-  the techniques of one line every line of up to ten cells was looked at. For the rectangle the
-  argument that a right entry costs no step was made by hand.
+  That no such player meets a technique above a rating up to expert is measured on samples and not
+  proven. For the techniques of one line every line of up to ten cells was looked at. For the
+  rectangle the argument that a right entry costs no step was made by hand.
 - **A `balanced-block` still takes its blocks and pairs in one walk.** That is how `group-count`
   took its groups before. No board was seen on which it costs a step, so it stayed.
+- **A chain does not notice a line with too many pairs.** Two cells joined by an `x` take a rock and
+  a paper. Inside a chain a line can come to have more such pairs than it has room for, and
+  `cross-pair-count` finds nothing there, although the line is broken. No board without a hint was
+  ever seen from it, in any sample, so it was left as it is.
 - **Two-hand boards are drawn uniformly only up to 8x8.** There every full board is equally likely.
   The larger boards come from a chain of random moves. They are randomised but not proven uniform,
   and the README of [`guchopa-generator`](../crates/guchopa-generator/README.md#what-is-not-known)
@@ -1740,8 +1765,8 @@ inside a line or the what-if inside a what-if would do. These four were decided 
   starts with the same full board under every cap.
 - **Generated puzzles are shaped by their cap.** The removal goes as far as the cap allows, so the
   puzzles pile up near it. That is so for the lines for *any* difficulty as well: these puzzles are
-  made under the cap master, with at most three what-ifs of up to 4 deductions. What no cap has
-  shaped shows in the minimal puzzles alone.
+  made under the cap master, which allows whatever the solver solves. What no cap has shaped shows
+  in the minimal puzzles alone.
 - **The times are those of one machine on one day.** They were taken natively and on one thread,
   with nothing else running. They say nothing about a browser. The README of
   [`guchopa-wasm`](../crates/guchopa-wasm/README.md) has the times of the WebAssembly module.
