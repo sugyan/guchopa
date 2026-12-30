@@ -87,10 +87,11 @@ export function App() {
       </main>
       <footer className="app-footer">
         {/* In a tab of its own, because the entries of a game are lost with the page. */}
+        Hands drawn after Noto Emoji (
         <a href={notices} target="_blank">
-          The parts that come from others
-        </a>{" "}
-        are under licenses of their own.
+          Apache License 2.0
+        </a>
+        ).
       </footer>
     </div>
   );
