@@ -898,6 +898,70 @@ fn no_hint_is_harder_than_the_difficulty_as_far_as_is_known() {
     }
 }
 
+/// The puzzle of `WITHOUT_A_HINT` in the tests of the solver, which are in
+/// `logic/three/hint/tests.rs`.
+const WITHOUT_A_HINT: &str = "hands=3
+    +-------------------+
+    | .=. . . . . . . . |
+    |       ^     ^     |
+    | . . . . . .>. . . |
+    |       ^ v         |
+    | . .>. . . . .>. . |
+    | v                 |
+    | . . .<. . .>. . . |
+    |   ^   ^       = = |
+    | .<. . .<.>. . . . |
+    |                   |
+    | . . . . . . . . . |
+    |   ^     ^   v     |
+    | . .>. .<. . .>.<. |
+    | =           ^   v |
+    | . . P . . .>.<. . |
+    |   ^       =       |
+    | .<.>.>. .>.=. .<. |
+    +-------------------+";
+
+#[test]
+fn a_board_that_lacks_notes_can_be_without_any_hint() {
+    check_told(
+        &document("techniques.md"),
+        "Keep the notes that the hints ask for. As long as you do, no board without a hint is known \
+         in a puzzle that the game makes. Where some of them are missing, a board of a master \
+         puzzle can be without any hint.",
+    );
+    let puzzle: Puzzle = WITHOUT_A_HINT.parse().expect("the text draws a puzzle");
+    let solver = LogicSolver::default();
+    let solved = solver.solve_with_difficulty(&puzzle);
+    let solved = solved.expect("the solver knows the game");
+    assert_eq!(solved.difficulty, Some(Difficulty::Master));
+
+    // The board of that test, with its three entries and its notes.
+    let [rock, paper, scissors] = Hand::ALL;
+    let mut board = Board::new(puzzle.givens().clone());
+    for (row, col, hand) in [(0, 6, rock), (1, 5, scissors), (1, 6, paper)] {
+        board.set(Cell { row, col }, Some(hand));
+    }
+    for (row, col, hands) in [
+        (6, 6, [rock, paper]),
+        (8, 3, [rock, paper]),
+        (8, 8, [paper, scissors]),
+    ] {
+        board.set_note(Cell { row, col }, HandSet::from_iter(hands));
+    }
+    assert_eq!(solver.hint(&puzzle, &board), Ok(Hint::Stuck));
+
+    // With this note, which is missing on that board, there is a hint. It is a
+    // note that a hint asks for: the solver rules the rock out there on its way
+    // from the givens.
+    let cell = Cell { row: 8, col: 0 };
+    let asked = Action::Eliminate { cell, hand: rock };
+    let mut way = solved.steps.iter();
+    assert!(way.any(|step| step.actions.contains(&asked)));
+    board.set_note(cell, HandSet::from_iter([paper, scissors]));
+    let hint = solver.hint(&puzzle, &board);
+    assert!(matches!(hint, Ok(Hint::Step(_))), "{hint:?}");
+}
+
 /// Checks the boards on which `docs/rules.md` solves a puzzle from start to
 /// end: the first one is the easy puzzle of a seed with mixed clues, every
 /// other one has the same signs and more cells of the only solution, and the
@@ -1476,8 +1540,9 @@ fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
     // The game with three hands has two tables on hints. With hints alone, and
     // on an expert or a master puzzle also after entries of the player, no hint
     // is harder than the puzzle. A few games on master puzzles have a hint for
-    // a board on which the solver has no step. No game that keeps its notes
-    // comes to a board without a hint, and some that keep none do.
+    // a board on which the solver has no step. None of the games with entries
+    // comes to a board without a hint, and in all of them the player keeps the
+    // notes.
     let alone = Table::find(three, &["Notes: as rated", "Notes: above"]);
     let above = alone.counts("Notes: above", &[]);
     assert!(!above.is_empty() && above.iter().all(|games| *games == 0));
@@ -1498,15 +1563,20 @@ fn the_steps_and_hints_that_the_pages_count_are_in_the_record() {
     let games = hints.counts("Games", &["master"]);
     let mut lines = last_resort.iter().zip(&games);
     assert!(lines.all(|(last_resort, games)| 100 * last_resort < *games));
+    // What such a hint is about, and that it leads on, is held by the tests of
+    // the solver in `logic/three/hint/tests.rs`, on boards of such games.
+    check_told(
+        &techniques,
+        "The board and your notes show that already, by a pair or by a look through one sign or \
+         more, as explained",
+    );
+    check_told(&techniques, "With that note the hints can go on.");
     check_told(
         &techniques,
         "Keep the notes that the hints ask for. As long as you do, no board without a hint is known \
-         in a puzzle that the game makes. Where some of them are missing, a board of a master \
-         puzzle can be without any hint.",
+         in a puzzle that the game makes.",
     );
     assert_eq!(hints.counts("Stuck", &[]).iter().sum::<u32>(), 0);
-    let without_notes = alone.counts("Cells: stuck", &["master"]);
-    assert!(without_notes.iter().any(|games| *games > 0));
 }
 
 /// The numbers in a text that were measured, as far as they can be told
