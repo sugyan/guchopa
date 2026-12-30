@@ -1,9 +1,11 @@
-// The page in dist/ against the licenses of what it passes on. Those are the
-// license of the hands that the player draws, whose notices the page has to pass
-// on word for word and to link to, and that of React, whose text has to be in the
-// file that the build writes about the packages in the script.
+// The page in dist/ against the licenses of what it passes on.
 //
 //     npm run build && npm run test:build
+//
+// It proves that the page is published with the notices of the installed player,
+// word for word, with a script that holds their address, and with the licenses of
+// React and its scheduler. It reads the files of the build and opens no page, so it
+// does not prove that a link leads to that address, only that the script knows it.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -16,12 +18,12 @@ const file = readdirSync(new URL("../dist/assets", import.meta.url)).find(
 );
 assert(file, "dist/assets lacks the third-party-notices.txt of the installed puzzle-players.");
 
-// The script of the page draws the link. The file lies beside it, so its address
-// starts as that of the script does in index.html, with the path that the page is
-// served under.
+// The script draws the page and with it the link to the notices. They lie beside the
+// script, so their address starts as that of the script does in index.html, with the
+// path that the page is served under.
 const [, assets, script] = /<script [^>]*src="(.*\/)(.*?)"/.exec(read("dist/index.html"));
 const address = assets + file;
-assert(read(`dist/assets/${script}`).includes(address), `The page does not link to ${address}.`);
+assert(read(`dist/assets/${script}`).includes(address), `The script of the page lacks ${address}.`);
 
 const licenses = read("dist/licenses.txt").split(/^## /m);
 for (const name of ["react", "react-dom", "scheduler"]) {
