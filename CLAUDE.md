@@ -791,26 +791,27 @@ text tells it in words where the test would refuse its numbers.
 `crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
 out of the Markdown files and compares them with the solver and the generator. It solves every board
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
-against the solver and what a step concludes against the solutions of its board, asks that no clue
-of an example is spare but one of the `last-pair`, and holds the worked examples to the seeds that
-the page names. In `techniques.md`, every way to complete a line that the reason of a step lists has
-to stand in the text of its section, and so has every way to fill a group of three cells or more of
-a `line-count` or a `hand-fit`; the places for the hand of a `hand-fit` and the ways of a group of
-two cells are not looked up. Some more passages of the two pages have a test of their own, among
-them these: in how many ways the row of a rectangle can be completed without it, below each of its
-boards, that from 6x6 on these are usually more than three, and what the limit of three ways is a
-limit of; that three techniques of the two-hand game count the hands of their row alone; what both
-pages say of a hint that is harder than the difficulty; what `rules.md` calls comfortable; and the
-version that it names. It refuses the record when the tables of a game were made with another
-`GENERATOR_VERSION` or another ladder, or when the table of decisions or the section *Which puzzles
-a seed gives* names another version. Of the text on a game it takes every percentage, every number
-with a decimal point and every whole number from 100 on, and asks that it stands somewhere in the
-tables of that game or among the few others that the test lists; it does not know in which cell, and
-a wrong percentage is often in there as well. The smaller counts that were measured are looked up in
-their cells, each with its sentence, so such a sentence needs an entry in the test. No test reads
-the shares that the text tells in words under *Which puzzles a seed gives*, what only runs outside
-the repository have shown, the share of the lines that only a `long-line-fit` reaches, which the
-record and the README of the solver take from a test of the solver, or the shares of the random
+against the solver and what a step concludes against the solutions of its board, asks that no
+example but that of the `last-pair` has a clue to spare, and holds the worked examples to the seeds
+that the page names. In `techniques.md`, every way to complete a line that the reason of a step
+lists has to stand in the text of its section, and so has every way to fill a group of three cells
+or more of a `line-count` or a `hand-fit`; the places for the hand of a `hand-fit` and the ways of a
+group of two cells are not looked up. Some more passages of the two pages have a test of their own,
+among them these: in how many ways the row of a rectangle can be completed without it, below each of
+its boards, that from 6x6 on these are usually more than three, and what the limit of three ways is
+a limit of; that three techniques of the two-hand game count the hands of their row alone; that a
+master puzzle has no upper limit; what both pages say of a hint that is harder than the difficulty;
+what `rules.md` calls comfortable; and the version that it names. It refuses the record when the
+tables of a game were made with another `GENERATOR_VERSION` or another ladder, or when the table of
+decisions or the section *Which puzzles a seed gives* names another version. Of the text on a game
+it takes every percentage, every number with a decimal point and every whole number from 100 on, and
+asks that it stands somewhere in the tables of that game or among the few others that the test
+lists; it does not know in which cell, and a wrong percentage is often in there as well. The smaller
+counts that were measured are looked up in their cells, each with its sentence, so such a sentence
+needs an entry in the test. No test reads the shares that the text tells in words under *Which
+puzzles a seed gives* and, for three hands, under *A request without a difficulty*, what only runs
+outside the repository have shown, the share of the lines that only a `long-line-fit` reaches, which
+the record and the README of the solver take from a test of the solver, or the shares of the random
 orders in `rules.md`. Of the two tables of decisions it asks that every file in the column *Set in*
 is there in some crate, that each name in that column or in the column *Decision*, of `A::b` only
 the `b`, stands in one of the files of its row, as it is or in capitals, and that a name which is no
@@ -821,11 +822,11 @@ link of the documents and the READMEs, but none of this file.
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
 hands*; in that of the solver under *Logic solver*, up to *What-if*, and under *Three hands*, up to
-the first heading below it. Three sentences have an entry: the two in the README of the generator by
-which the share alone decides the lists, and the one in the README of the analysis on the line that
-rests on few attempts. The table of what is offered, which the READMEs of the generator, of the
-module and of the tool have, is held to the generator, and the words for how many techniques a game
-has, which this file has as well, are held to the ladders.
+the first heading below it. Three passages have an entry: in the README of the generator the one for
+each game by which the share alone decides the lists, and in that of the analysis the one on the
+share that is close to the limit. The table of what is offered, which the READMEs of the generator,
+of the module and of the tool have, is held to the generator, and the words for how many techniques
+a game has, which this file has as well, are held to the ladders.
 
 No test reads the other measurements in the READMEs. After a change to the solver or to the removal
 they are checked by hand, above all these: in that of the generator *The lists of two hands*, how
