@@ -299,9 +299,10 @@ fn with_a_differ() -> (Puzzle, usize) {
 }
 
 /// A board of [`MASTER`] with the notes of someone who has followed the hints
-/// and who has filled a few cells rightly without one. An entry has cost the
-/// solver its next step. The solver of the hints has none with everything that
-/// the notes show, so a hint for the board is one of last resort.
+/// and who has filled one cell rightly without one, the second of the fourth
+/// row. That entry has cost the solver its next step. The solver of the hints
+/// has none with everything that the notes show, so a hint for the board is one
+/// of last resort.
 fn without_a_step() -> (Puzzle, Board) {
     let puzzle: Puzzle = MASTER.parse().expect("a puzzle in the text format");
     let rows = [
