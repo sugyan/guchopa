@@ -805,8 +805,12 @@ technique or its tier, to the order of a list or to `GENERATOR_VERSION`:
 2. Bring the change to the player. The repository sugyan/rizume pins this one by a commit in its
    `Cargo.toml`, which can be one of a branch, and when that pin moves, its own tests play a puzzle
    of every combination that `info` offers to the end by hints.
-3. When the player there has learned the change, move `puzzle-players` in `packages/web/package.json`
-   to the tag of a build that has it, and the lock file with it (`npm install`).
+3. When the player there has learned the change, install a build that has it by its tag, in
+   `packages/web`: `npm install github:sugyan/rizume#players-<8 digits>`. That moves `package.json`
+   and the lock file. A plain `npm install` after an edit of `package.json` is not enough: the npm of
+   Node.js 22 keeps the commit of the old tag in the lock file and installs the old player. That npm
+   also takes the `libc` lines out of the lock file; put them back. In the end `npm ci` has to accept
+   both files.
 
 From the first step to the third `npm test` fails for every shape and every name that the installed
 player does not know. The workflows `web` and `deploy-web` run it, so the page is not published with
@@ -838,14 +842,62 @@ The player used to be in this repository. The branch `player-dist` and the tags 
 `player-dist-` hold its builds from that time. They stay, because the lock files of other projects
 name these builds, and they get no new ones.
 
-A board that is larger than those of today needs its own least width in `packages/web/src/app.css`,
-so that its cells stay at least 32 pixels wide: `--app-board-least` in the two-hand game, and with
-three hands the least value in `--guchopa-board-max`.
+`src/app.css` sets nothing inside the player but `--guchopa-board-max`, one of the custom properties
+that its package documents, and it does so on `.guchopa-player`. It selects nothing else of the
+player's markup, which can change with every build. One rule gives the board its size in every window:
+it gets the height that the rest of the game leaves. `--app-around` is the height of what stands in
+the window with the board, from the top of the page to the lower edge of the line with "Solved!" and
+"Next puzzle". With the installed player that is 256 pixels with two hands and 364 with three, which
+have a palette under the board. It is the same for every size of a game and for every width of the
+window from 320 pixels on. The value of each, 16.5rem and 23.25rem, is 8 pixels more, since the line
+under the title is higher in some fonts. After a change to what stands over or under the board, on the
+page or in the player, measure both again on a solved board. Which game is there, the page hears from
+the player: `App` keeps what the game was asked for with and puts two things of it on its own element
+for the stylesheet, the number of hands as `data-hands` and the number of cells per side as the
+property `--app-size`.
 
-The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module and
-of the player and publishes the page on GitHub Pages; where the repository has no site that is built
-by a workflow, or where `main` has gone on since the commit of the run, it ends with a notice and is no
-failure.
+So the cells are small where the window is low or narrow, and that is meant: the game in view comes
+before large cells. How small they may get differs. For the sake of the window's height a board gives
+way until its cells are 2rem, and from there on the page scrolls. For the sake of the width the
+player's own least counts, 1.5rem, and then the board scrolls in its frame. That is because a board
+that scrolls sideways hides a part of every row, while a page that is a little higher than its window
+scrolls as any page does. The rule works out the least board from the size of the game, so a larger
+game needs no change to it. The margin of the page belongs to a board of 12x12, the largest of today:
+it leaves such a board just the room that it needs in a window of 360 pixels, with cells of 24. A
+larger one scrolls there. Not every window has room for the whole game:
+
+- In one that is narrower than 360 pixels a board of 12x12 scrolls in its frame. It is the only one
+  that does in a window of 320 pixels and more; one of 10x10 scrolls in a window narrower than 304. A
+  swipe that goes on past the end of the board is left to the browser, since a rule against that would
+  have to select the frame of the player, for one board in one width.
+- In one that is too low for the least board and what stands around it, the page scrolls to the line
+  with "Solved!". With two hands that line is in view from 396 pixels of height on for 4x4 and from 72
+  more for every larger size, which makes 684 for 12x12. With three hands it is in view from 576 on
+  for 6x6 and from 684 on for 9x9. The buttons end 68 pixels above it, so they are in view in windows
+  that are as much lower.
+
+The pictures in the rules ("How to play") take the same property: while a game of 4x4 is open in a
+window lower than 471 pixels, or one of 6x6 with three hands in one lower than 684, their cells are
+smaller than the 2rem that the player gives them, 21 pixels at the least.
+
+The hands of the player are drawn after Noto Emoji and are under the Apache License 2.0, so the page
+passes on the file `third-party-notices.txt` of its package. `src/App.tsx` imports the address of that
+file from the installed package and links to it in the footer, which names that source and that
+license, and the build puts the file beside the script of the page. There is no copy in git, so it
+follows the player.
+
+The script of the page holds React as well, without its license comments. With `build.license` in
+`vite.config.ts` the build writes the licenses of the npm packages in the script into `licenses.txt`
+beside `index.html`: React, its scheduler and the player. No link leads there.
+
+`npm run test:build` (`tests/built-page.mjs`) fails when the built page lacks the notices of the
+installed player, when its script lacks their address, or when `licenses.txt` lacks the license of
+React or of its scheduler.
+
+The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module, of
+the player and of the built page and publishes the page on GitHub Pages; where the repository has no
+site that is built by a workflow, or where `main` has gone on since the commit of the run, it ends
+with a notice and is no failure.
 
 ## Development
 
@@ -876,8 +928,9 @@ WebAssembly module has to be built before `npm ci`:
 npm ci
 npm run lint
 npm run format:check
-npm test        # the player with the contract file of the engine
-npm run build   # the types, then the page
+npm test             # the player with the contract file of the engine
+npm run build        # the types, then the page
+npm run test:build   # the notices and licenses in that build
 ```
 
 Run `scripts/check-hygiene.sh` before publishing commits.

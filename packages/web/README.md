@@ -20,6 +20,12 @@ The address holds what the puzzle was asked for with, so a link leads to the sam
 without `style` its clues are mixed, and without `hands` it is one with two hands. An address with a
 parameter that is repeated or has a value that cannot be right leads to the form for a new puzzle.
 
+The hands in the player are drawn after Noto Emoji and are under the Apache License 2.0. Whoever
+passes them on has to pass on the license and the notices as well, so the build copies the file
+`third-party-notices.txt` from the installed player, and the page links to it at its foot. The build
+also writes the licenses of the packages in the script of the page, such as React's, into
+`licenses.txt`.
+
 ## Development
 
 Build the WebAssembly before `npm ci`, which installs it:
@@ -32,6 +38,7 @@ npm ci
 npm run dev            # start the development server
 npm test               # hold the player to the contract file of the engine
 npm run build          # check the types and build the page
+npm run test:build     # look for the notices and the licenses in that build
 npm run preview        # serve that build
 npm run lint           # ESLint
 npm run format:check   # Prettier
@@ -47,5 +54,6 @@ way from there to the page.
 The engine runs on the thread of the page. The page says that it is generating a puzzle and then
 stands still until the puzzle is there. That takes less than a tenth of a second for most requests.
 Where the generator needs many attempts, as for some master puzzles of 8x8 without signs, it can
-take more than a second on a desktop machine. A phone needs longer. "Cancel", which the page shows
-while a puzzle is made, has no effect, because the engine holds the thread of the page.
+take more than a second on a desktop machine. A phone needs longer. The player offers "Cancel" when a
+puzzle takes longer than a second, but on this page only while a link waits for the WebAssembly to
+arrive: once the engine runs, it holds the thread, and no button could come up.

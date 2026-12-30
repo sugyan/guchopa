@@ -498,8 +498,8 @@ On some boards it is a master puzzle more often than not. With mixed clues that 
 and at both 6x6 and 9x9 with three. When you want an easy or a medium puzzle that is
 [comfortable](#what-comfortable-means), ask for it by its difficulty.
 
-A board of 12x12 is wider than most phones. The app then shows a part of it, and you swipe sideways
-to see the rest.
+A board of 12x12 is whole on most phones as well, but its cells are small there. On a very narrow
+phone the app shows a part of it, and you swipe sideways to see the rest.
 
 ## Seeds: the same puzzle again
 

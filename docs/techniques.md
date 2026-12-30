@@ -1246,7 +1246,7 @@ never a rock, and the one in column 6 is never scissors.
 
 ## Three hands: expert
 
-### 11. Fitting a whole line from a longer list (`long-line-fit`)
+### 11. Fitting a whole line, 4 to 6 ways (`long-line-fit`)
 
 This is [fitting a whole line](#10-fitting-a-whole-line-line-fit) again, and it only asks for more
 patience. None of the ten techniques above works anywhere on the board. But some row can be
