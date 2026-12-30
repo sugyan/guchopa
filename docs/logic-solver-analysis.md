@@ -3097,12 +3097,21 @@ cargo run --release -p guchopa-analysis -- report --hands 3 --times --minimal 30
     --write docs/logic-solver-analysis.md
 ```
 
-The first one takes about 24 minutes on a machine with four cores, and the second one about 13. They
-have to run one after the other and with nothing else on the machine, because other work makes the
-times too long and nothing else shows it. A second run of `report times` on some of the boards tells
-whether that happened. The samples are larger than the usual ones, which are small on the boards
-above 8x8. All tables but the times come out the same on every machine. A single part can be printed
-on its own, on the same or on other samples:
+On a machine with four cores the first one took 32 and 42 minutes in two runs, and the second one 21
+to 27 minutes in three. They have to run one after the other and with nothing else on the machine,
+because other work makes the times too long and nothing else shows it. A second run of `report
+times` on some of the boards tells whether that happened. The times of a game can also be taken
+again alone, with the samples of the full command, and set into the part that this one wrote. Those
+of the three-hand game were, because no full run of it was free of disturbance:
+
+```bash
+cargo run --release -p guchopa-analysis -- report yield times --hands 3 --times \
+    --attempts 5000,1000,3000 --timed 200,100
+```
+
+The samples are larger than the usual ones, which are small on the boards above 8x8. All tables but
+the times come out the same on every machine. A single part can be printed on its own, on the same
+or on other samples:
 
 ```bash
 cargo run --release -p guchopa-analysis -- report yield --times
