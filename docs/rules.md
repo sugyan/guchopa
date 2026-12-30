@@ -348,8 +348,7 @@ This goes for both games.
 - **It has nothing to spare.** Take away any one of its hands or signs, and the puzzle breaks a
   promise of this page. It has more than one solution, or it is harder than it says. Or, if it is
   one of those that have to be comfortable, it is no longer so in the way described
-  [below](#what-comfortable-means). Or, if it is a master puzzle, it asks "what if?" more often or
-  with longer reasoning than [it may](#the-five-difficulties).
+  [below](#what-comfortable-means). Or, if it is a master puzzle, the techniques no longer solve it.
 
 ## Three kinds of clues
 
@@ -370,8 +369,13 @@ both games, but the techniques behind them are not.
 
 If you follow the hints of the app from the start, none of them is harder than the difficulty says.
 When you fill in cells of your own as well, no harder hint is known in an easy, a medium, a hard or
-an expert puzzle. In a master puzzle a hint can then ask for longer reasoning than the puzzle itself
-does. That is rare.
+an expert puzzle. In a master puzzle no hint can be harder, because master is the highest of the
+five.
+
+Master has no upper limit. Easy, medium, hard and expert each say which kind of reasoning is enough
+for the puzzle. Master only says that none of that is enough. Every step still has a proof, and the
+hints show it. A small master puzzle can be short work. A large one can be very long, and nobody is
+expected to get through it without the hints.
 
 ### The difficulties with two hands
 
@@ -390,13 +394,15 @@ does. That is rare.
   they agree on a cell. You still do not suppose anything.
 - **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
   suppose a hand in one cell and follow what it forces, until something breaks. So the cell holds
-  the other hand. That is a proof and no guess. There is a way through every master puzzle on which
-  you ask no more than three times, and never need more than four steps of reasoning for it.
+  the other hand. That is a proof and no guess. A master puzzle sets no limit to this. It can ask
+  "what if?" many times, and the reasoning behind one question can be long. Every puzzle that needs
+  a "what if?" at all is a master puzzle.
 
 The difficulty tells how hard the hardest step is, and not how much there is to do. A bigger board
 has more of everything. Most expert puzzles of 4x4 need just one rectangle, and one of 12x12 with
-mostly signs needs two on average. Most master puzzles of 6x6 ask "what if?" just once, and most of
-12x12 with mostly signs do it three times.
+mostly signs needs two on average. With master puzzles the spread is far wider. Most of those of 6x6
+ask "what if?" once or twice. One of 12x12 with mostly signs asks ten times on average, and about
+one of these questions in seventeen takes more than forty steps of reasoning.
 
 ### The difficulties with three hands
 
@@ -414,9 +420,14 @@ mostly signs needs two on average. Most master puzzles of 6x6 ask "what if?" jus
   not need a "what if?".
 - **Master.** At least once, none of these ideas gets you any further. Then you ask "what if?". You
   suppose a hand in one cell and follow what it forces, until something breaks. So the cell does not
-  hold that hand, and one or two others are left. That is a proof and no guess. There is a way
-  through every master puzzle on which you ask no more than three times, and never need more than
-  four steps of reasoning for it.
+  hold that hand, and one or two others are left. That is a proof and no guess. A master puzzle sets
+  no limit to this. It can ask "what if?" many times, and the reasoning behind one question can be
+  long. Every puzzle that needs a "what if?" at all is a master puzzle.
+
+With three hands, too, the difficulty does not tell how much there is to do. A master puzzle of 6x6
+with mixed clues asks "what if?" about six times on average, and one of 9x9 about sixteen times.
+With mostly signs it is about sixteen times at 9x9 as well, and about one of these questions in ten
+takes more than twenty steps of reasoning.
 
 ### What comfortable means
 
@@ -472,7 +483,7 @@ missing, each for a reason. With two hands:
 - **Hands only has fewer on the small boards.** Many of the harder ideas start from a sign, and here
   there is none. On the 4x4 board every such puzzle is easy. At 6x6 not even one try in fifty makes
   a puzzle that is harder than medium. At 8x8 about one try in forty makes a hard puzzle, and one in
-  seventeen makes a master puzzle. So the list has master there, but not hard. A row of ten or
+  fourteen makes a master puzzle. So the list has master there, but not hard. A row of ten or
   twelve cells has room for more, and hard puzzles come up often.
 - **No expert puzzles with hands only.** For a rectangle you have to know three sides, and two of
   the [four ways to know one](techniques.md#13-rectangle-rectangle) start from a sign. At 12x12
@@ -493,9 +504,9 @@ With three hands:
 The app starts with easy puzzles until you choose something else. You can also ask for any
 difficulty. Then you get the first puzzle that comes up, whatever it is, and you see its difficulty
 when it is there. Now and then it is one that the table does not have for its board and its clues.
-On some boards it is a master puzzle more often than not. With mixed clues that is so at 10x10 and
-12x12 with two hands, and at 9x9 with three. With mostly signs it is so from 8x8 on with two hands,
-and at both 6x6 and 9x9 with three. When you want an easy or a medium puzzle that is
+On many boards it is a master puzzle more often than not. With two hands that is so from 8x8 on with
+mixed clues, and from 6x6 on with mostly signs. With three hands it is so at both 6x6 and 9x9, with
+mixed clues as well as with mostly signs. When you want an easy or a medium puzzle that is
 [comfortable](#what-comfortable-means), ask for it by its difficulty.
 
 A board of 12x12 is whole on most phones as well, but its cells are small there. On a very narrow
@@ -519,4 +530,4 @@ out easy, but whoever asks for an *easy* one with the same seed can get another 
 
 There is one condition: both sides need the same version of the generator, the part of the program
 that makes the puzzles. When it is improved, a seed can start to give another puzzle, and the
-version goes up by one. This page was written for version 4.
+version goes up by one. This page was written for version 5.
