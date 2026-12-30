@@ -136,20 +136,20 @@ caller comes in as a callback, so the crate needs no random number generator.
   `count_steps`, `next_step` and `instances`, `LogicConfig` and `SolveResult`. The driver has three
   stages, each as far as the highest tier of the solver allows it (`Found`): the first instance of
   the cheapest technique that looks at one line; where there is none, the first `rectangle`; and
-  where there is none of these either, the what-if with the shortest chain. It applies what it finds
-  and starts over; the difficulty is the highest tier among the steps. The three-hand game has no
-  stage between the techniques of the board and the what-if. `instances` lists every instance of the
-  techniques of a line on a board as steps, in the order of the driver, and neither a `rectangle`
-  nor a what-if; its first entry is the step of `next_step` whenever it has one. `count_steps`
-  counts the steps of a solution by their technique (`StepCounts`) without building one,
-  `count_steps_up_to` gives up when a technique makes too many, and `solvable` is the count without
-  the numbers. All of them go through the one driver, whose visitor can end the way;
-  `tests/logic/counts.rs` holds the counts to the steps. These questions serve both games:
-  `LogicSolver` hands a puzzle of the three-hand game to `logic/three.rs`. The other modules of
-  `logic/` belong to the two-hand game, except for those that are described below as shared.
-  `next_step_with_marks` and `instances_with_marks` take the eliminations of earlier steps as well,
-  which only the three-hand game has. No question is refused for either game; the error
-  `Unsupported` is in the signatures for a further one.
+  where there is none of these either, the what-if with the shortest chain, however long that is. It
+  applies what it finds and starts over; the difficulty is the highest tier among the steps. The
+  three-hand game has no stage between the techniques of the board and the what-if. `instances`
+  lists every instance of the techniques of a line on a board as steps, in the order of the driver,
+  and neither a `rectangle` nor a what-if; its first entry is the step of `next_step` whenever it
+  has one. `count_steps` counts the steps of a solution by their technique (`StepCounts`) without
+  building one, `count_steps_up_to` gives up when a technique makes too many, which only
+  `guchopa-analysis` asks for, and `solvable` is the count without the numbers. All of them go
+  through the one driver, whose visitor can end the way; `tests/logic/counts.rs` holds the counts to
+  the steps. These questions serve both games: `LogicSolver` hands a puzzle of the three-hand game
+  to `logic/three.rs`. The other modules of `logic/` belong to the two-hand game, except for those
+  that are described below as shared. `next_step_with_marks` and `instances_with_marks` take the
+  eliminations of earlier steps as well, which only the three-hand game has. No question is refused
+  for either game; the error `Unsupported` is in the signatures for a further one.
 - `logic/comfort.rs`: `LogicSolver::comfortable(puzzle)`, the condition that the generator puts
   on a puzzle under the caps `easy` and `medium` (and under no other, whatever its rating turns
   out to be), for the techniques of a line up to the tier of the solver. A
@@ -168,28 +168,32 @@ caller comes in as a callback, so the crate needs no random number generator.
   `InvalidBoard`. It solves the puzzle exactly first, which has to have one solution; then it
   lists the filled cells that differ from the solution, in row-major order, or says that the
   full board is solved, or returns the first step of the solver on the filled cells, or says
-  that the solver is stuck. Where the solver has no step because every what-if of the board
-  is longer than `long_chain`, which right entries of a player can bring about on a rated
-  puzzle, the hint is the shortest what-if of any length as a `what-if-long`
-  (`LogicSolver::step_on`); ratings never see such a step. A board of another size or without
-  a given of the puzzle is an error, checked before anything that would panic on it. Nothing is
-  concluded from the notes of a board. With two hands they are not read; with three,
-  `logic/three/hint.rs` finds the step. The documentation of `hint` says what the rating of a puzzle
-  promises about its hints: a player who only follows them gets none that is harder; after right
-  entries of their own, no hint of a higher tier than the rating is known up to expert, which is
-  measured and not proven; and on a master puzzle a what-if can then be longer than any of the
-  rating. A document or a README that speaks of this says no more than that.
+  that the solver is stuck. A configuration that sets `long_chain` limits a hint as it limits a
+  rating: a longer what-if is no step and no hint. A board of another size or without a given of
+  the puzzle is an error, checked before anything that would panic on it. Nothing is concluded
+  from the notes of a board. With two hands they are not read; with three, `logic/three/hint.rs`
+  finds the step. Where the solver has none, it takes a look of last resort before the answer is
+  stuck; a rating and `next_step_with_marks` know nothing of that look. The documentation of
+  `hint` says what the rating of a puzzle promises about its hints. A player who only follows them
+  gets none that is harder. After right entries of their own, no hint of a higher tier than the
+  rating is known up to expert, which is looked for in many games and not proven. No hint is above
+  master, the last tier, but on a master puzzle a what-if can then have a longer chain than any step
+  on the way of the solver. And on such a board there can be no hint at all: with the default
+  configuration such boards of generated puzzles are known with three hands, and all of them lack
+  notes that the hints up to there would have left. A document or a README that speaks of this says
+  no more than that.
 - `logic/step.rs`, shared by the two games: `Difficulty`, `Technique` with its name, its tier,
   `LADDER` for two hands, `THREE_HAND_LADDER`, `ALL` and the question whether a what-if follows it
   (`is_followed`, answered by the `IN_CHAIN` of either game), `Action`, `Step` and `Reason` with its
   parts (`Blocked`, `CappedPair`, `Witness`, `Side` with its `Relation` and its `Link`,
   `Implication`, `Contradiction`, and for three hands `Excluded`, `Exclusion`, `Unit`, `UnitState`
   and `UnitStatus`). The types follow the engine contract field by field, in both games. A new
-  technique is declared where both ladders keep ascending. The tiers (`TIERS`), the default limits
-  of `LogicConfig` (`SHORT_CHAIN`, `LONG_CHAIN`, `MAX_COMPLETIONS`, `MAX_LONG_COMPLETIONS` and
-  `MAX_FITS`) and the reach that a technique of the medium tier looks at (`NEAR_REACH`) are
-  constants at the top of this file and nowhere else. The compiler checks there that both ladders
-  ascend and that the two what-ifs stand on one tier.
+  technique is declared where both ladders keep ascending. The tiers (`TIERS`), the defaults of
+  `LogicConfig` (`SHORT_CHAIN`, `LONG_CHAIN`, which is `None` for no limit, `MAX_COMPLETIONS`,
+  `MAX_LONG_COMPLETIONS` and `MAX_FITS`) and the reach that a technique of the medium tier and a
+  what-if with three hands look at (`NEAR_REACH`, which is no setting) are constants at the top of
+  this file and nowhere else. The compiler checks there that both ladders ascend and that the two
+  what-ifs stand on one tier.
 - `logic/marks.rs`: `Marks`, the hands that earlier steps have ruled out in cells that they left
   empty.
 - `logic/serde_impl.rs` (feature `serde`), shared by the two games: the JSON shapes of `Difficulty`,
@@ -280,7 +284,10 @@ caller comes in as a callback, so the crate needs no random number generator.
   sign, and nothing else is carried from round to round. An `Instance` tells its premises, and
   `Table::named` the placed cells that a certificate names. A change to one of the first five
   techniques, to their premises or to the length has to keep the arguments true.
-  `what_if/tests.rs` has a board for each point of the definition.
+  `what_if/tests.rs` has a board for each point of the definition. `Search::shortest` finds the
+  what-if of a board, and `Search::refutation` follows one assumption alone, which may be a hand
+  that the table excludes already. The solver never asks for such a one, only the look of last
+  resort does.
 - `logic/three/comfort.rs`: the condition of `logic/comfort.rs` for the three-hand game, whose
   instances can rule a hand out: a place to look is the set of cells to which an instance does
   something. Its tests hold the search to the list of all instances, and
@@ -292,7 +299,16 @@ caller comes in as a callback, so the crate needs no random number generator.
   game with hints alone equal to the steps of the rating, which a page relies on; the module
   documentation tells why the filled cells alone would not do. A note is read at these two points
   alone, so after an entry of the player a note of an earlier hint can stay unread; the record says
-  what that costs.
+  what that costs. Where this leads to no step and the configuration allows a what-if,
+  `hidden_elimination` takes the *look of last resort*, whose definition is the third point of the
+  module documentation. The solver goes through the puzzle from the givens again, and the first
+  elimination on its way that is *hidden* on the board and has a what-if there is the hint: the
+  table excludes the hand (`Level::Full`), but not directly (`Level::Direct`). The hint is a
+  `what-if-short` or a `what-if-long` like any other and does nothing but rule the hand out. It is
+  sound, but it does not reach every board: one that lacks notes which earlier hints would have left
+  can have no hint. `hint/tests.rs` has boards of rated puzzles on which the solver has no step:
+  five with a hint of last resort, four of which it plays on to the solution by hints alone, and one
+  that lacks notes, on which no hidden elimination has a what-if and the answer is stuck.
 - `logic/three/techniques/*.rs`: `sign`, the two families `last_hand` and `last_place`, and the
   techniques of a whole line. `units.rs` has the units of a line with the states that are left
   for them and the rule that turns refuted states into actions, which `line_count.rs` and
@@ -340,34 +356,45 @@ caller comes in as a callback, so the crate needs no random number generator.
   its order, to it. `verify/three/chain.rs` replays a what-if, and `definition/what_if.rs` follows
   every assumption to its end, with every round written down; its tests hold the search to it for
   every assumption, on the boards of a solver, on parts of a solution with right and wrong marks
-  and on boards that make no sense. All of this has to stay free of the code of `logic/three/`.
+  and on boards that make no sense. They do so as well for the hands that the table excludes, which
+  no step assumes but a hint of last resort can. All of this has to stay free of the code of
+  `logic/three/`.
 - `tests/logic/`: one test binary. It follows the solver over whole boards and lets the exact solver
-  judge every step; `examples.rs` holds the example puzzles of the documentation and `ratings.rs`
-  two or more puzzles of every tier with their rating and their steps, with a step of every
-  technique among them. `rectangle.rs` brings every rectangle of a board before the exact solver,
-  and not only the one that the driver takes. `certificates.rs` follows the solver on puzzles of the
-  generator in every style, from the givens and from boards with a part of the solution: every
-  action has to agree with the solution, every step has to pass the reader, and the reader has to
-  refuse every copy of a step with one wrong detail. `driver.rs` compares every step with
-  `first_step`, under every cap on the tier and under other limits, and checks what a cap does to
-  the steps, to the rating and to `solvable`. `hints.rs` plays generated puzzles from the givens to
-  the end by following the hints, with the solution and the reader as judges of every step, and
-  shows every board of a game with wrong entries and with notes as well. It also plays them on from
-  boards with right entries of the player and asks that no hint is of a higher tier than the rating,
-  and pins a master puzzle on which such an entry leaves a longer what-if than any of the rating.
-  `comfort.rs` is described with the module above. The generator is a dev-dependency for these
-  tests; it depends on this crate itself, which a dev-dependency may do. `three.rs` and `three/`
-  test the three-hand game: `three/examples.txt` has a board for every technique of the ladder and
-  for every kind of contradiction with its first step as JSON, `three/ratings.rs` has puzzles of
-  every tier with their steps, `three/driver.rs` compares the solver with the definition under every
-  cap and other limits on a what-if, `three/hints.txt` has boards with notes and their hints, which
-  `three/hints.rs` checks before it plays games with hints alone and with entries and notes of the
-  player, in which it asks the same of the tiers, and `three/certificates.rs` brings every instance
-  and every what-if of every board on the way through a puzzle before the solution, the reader and
-  the definition, and copies of it that are wrong in one detail before the reader. `common.rs` makes
-  the puzzles of a seed from the parts of the generator, `sample_solution` and `reduce`, and not
-  with `generate`: they are minimal for the uniqueness alone, so some of them are beyond the
-  techniques, which the tests need and which `generate` never returns.
+  judge every step; `examples.rs` holds the example puzzles of the documentation, a puzzle that
+  needs a what-if of 13 deductions and one that has no rating, and `ratings.rs` two or more puzzles
+  of every tier with their rating and their steps, with a step of every technique among them.
+  `rectangle.rs` brings every rectangle of a board before the exact solver, and not only the one
+  that the driver takes. `certificates.rs` follows the solver on puzzles of the generator in every
+  style, from the givens and from boards with a part of the solution: every action has to agree with
+  the solution, every step has to pass the reader, and the reader has to refuse every copy of a step
+  with one wrong detail. `driver.rs` compares every step with `first_step`, under every cap on the
+  tier and under other limits, and checks what a cap does to the steps, to the rating and to
+  `solvable`. `hints.rs` plays generated puzzles from the givens to the end by following the hints,
+  with the solution and the reader as judges of every step, and shows every board of a game with
+  wrong entries and with notes as well. It also plays puzzles of `generate` from boards with right
+  entries of the player and asks that hints alone lead on to the solution and that none is of a
+  higher tier than the rating. It pins a master puzzle on which such an entry leaves a longer
+  what-if than any of the rating, and a board whose step and whose hint have a chain of 49
+  deductions; a limit of 48 takes both away. `comfort.rs` is described with the module above. The
+  generator is a dev-dependency for these tests; it depends on this crate itself, which a
+  dev-dependency may do. `three.rs` and `three/` test the three-hand game: `three/examples.txt` has
+  a board for every technique of the ladder and for every kind of contradiction with its first step
+  as JSON, `three/ratings.rs` has puzzles of every tier with their steps and one without a rating,
+  `three/driver.rs` compares the solver with the definition under every cap and other limits on the
+  completions and on a what-if, and `three/certificates.rs` brings every instance and every what-if
+  of every board on the way through a puzzle before the solution, the reader and the definition, and
+  copies of it that are wrong in one detail before the reader. `three/hints.txt` has boards with
+  notes, each with its hint as JSON or with its error, a hint of last resort among them.
+  `three/hints.rs` checks them, pins a chain of 49 deductions as `hints.rs` does, and plays games:
+  with hints alone, where every hint has to be the step of the rating, and with entries and notes of
+  the player, where it asks the same of the tiers. After a change to the solver, to the notes or to
+  a hint, run the ignored tests of both files as well. Those whose names start with
+  `hints_never_leave` play puzzles of every size that the two-hand game offers, with entries, and
+  `no_game_with_right_entries_on_a_master_puzzle_ends_without_a_hint` plays master puzzles of 9x9,
+  some of which are known to need a hint of last resort. `common.rs` makes the puzzles of a seed
+  from the parts of the generator, `sample_solution` and `reduce`, and not with `generate`: they are
+  minimal for the uniqueness alone, so some of them are beyond the techniques, which the tests need
+  and which `generate` never returns.
 - `examples/step_lines.rs`: prints the steps of every puzzle of a file as lines of JSON, or its
   hints for the boards of another file, or compares them with such lines of another
   implementation. After a change to the three-hand solver, compare it on many puzzles.
@@ -375,11 +402,16 @@ caller comes in as a callback, so the crate needs no random number generator.
 The solver applies all fifteen techniques of the two-hand game and all thirteen of the three-hand
 game. A puzzle is rated expert when it needs the last technique before the what-ifs, a `rectangle`
 or a `long-line-fit`, and master when it needs a what-if of any length, so every puzzle up to expert
-is solved without supposing a hand. The limits of `LogicConfig` are a short chain of at most 4
-deductions, a long chain of at most 12, at most 3 completions in a `line-enumeration`, in a
-`line-fit` and in each list of a `rectangle`, at most 6 in a `long-line-fit`, and at most 3 fits in
-a `hand-fit`. `chain_length` in `logic/step.rs` is the length that the limits are about: the
-deductions of a chain, and one more for a what-if with three hands that ends in a cell without a
+is solved without supposing a hand. The solver takes as many what-ifs as a puzzle needs, one
+assumption at a time, and a chain can have any length. A puzzle has no rating when the solver comes
+to a board on which no technique has a step and no single assumption ends in a contradiction. The
+limits of `LogicConfig` are at most 3 completions in a `line-enumeration`, in a `line-fit` and in
+each list of a `rectangle`, at most 6 in a `long-line-fit`, and at most 3 fits in a `hand-fit`.
+`long_chain` can set a limit on a what-if as well and has none by default: with one, a chain that is
+longer than it and than `short_chain` makes no step. `short_chain`, which is 4, is the longest chain
+of a `what-if-short`. It decides which of the two names a what-if has and moves no rating, since
+both are master. `chain_length` in `logic/step.rs` is the length that these two fields are about:
+the deductions of a chain, and one more for a what-if with three hands that ends in a cell without a
 hand or in a line without enough places.
 
 Like the core crate, this crate lists itself as a dev-dependency, with the features `serde` and
@@ -437,20 +469,22 @@ never add `rand` or `getrandom` to it.
   removal when the exact solver still counts one solution; it works for both games, and its puzzles
   can be beyond the techniques. `reduce_within` also asks the logic solver with the techniques up to
   a tier, the *cap*, whether it still solves the puzzle, after the cheaper test of the uniqueness,
-  and repeats its passes over the clues until one removes nothing. Under the caps `easy` and
-  `medium` it asks for a comfortable puzzle as well (`LogicSolver::comfortable`); such a puzzle with
-  one solution is solved by the solver, so the test under these caps is one solution and comfort.
-  Under the cap `master` of either game the solver of the removal follows no chain beyond
-  `short_chain`, so that no puzzle needs a `what-if-long`, and its path may have at most
-  `MAX_WHAT_IF_STEPS` steps of `what-if-short` (`LogicSolver::count_steps_up_to`). Neither condition
-  draws a random number or changes anything about the order or the passes. The repetition is needed
-  for a result that is minimal under the cap: a what-if counts the deductions up to the first
-  contradiction, and a side of a `rectangle` can rest on what the signs pair up, so one clue more
-  can make a puzzle harder for the solver, and one clue more can take a place to look away; a clue
-  that could not go at first can therefore go later, rarely under the caps above `medium` and often
-  under the two with comfort. Both functions share `Removal` and serve both games at every size; the
-  test of `reduce_within` is the function `acceptable`, which the unit tests hold to its definition,
-  and a further condition on a removal belongs there.
+  and repeats its passes over the clues until one removes nothing. That solver has the default
+  limits (`solver_of`). Under the caps `easy` and `medium` the function asks for a comfortable
+  puzzle as well (`LogicSolver::comfortable`); such a puzzle with one solution is solved by the
+  solver, so the test under these caps is one solution and comfort. The caps `hard`, `expert` and
+  `master` have no condition of their own. A puzzle made under `master` can therefore need any
+  number of what-ifs of any length, and the unit tests look for puzzles with many and with long ones
+  in both games. The passes are repeated for a result that is minimal under the cap, because a clue
+  more can take a step of the solver or a place to look away. A sign can change the pairs that a
+  side of a `rectangle` rests on. With three hands a sign can also rule a hand out through two signs
+  or more: no step says so, since the board shows it, and a what-if, which looks through one sign at
+  most, does not know of it and can miss its contradiction. So a clue that could not go at first can
+  sometimes go once others are gone, rarely under the caps above `medium` and often under the two
+  with comfort. `one_pass_under_a_cap_is_not_always_enough` has a board for each of the two reasons
+  with a sign. Both functions share `Removal` and serve both games at every size; the test of
+  `reduce_within` is the function `acceptable`, which the unit tests hold to its definition, and a
+  further condition on a removal belongs there.
 - `capability.rs`: `capabilities()`, the table of what `generate` offers: the difficulties for every
   game, size and style. The table is a decision, and a rule is its reason: at least 5 % of the
   attempts have to reach a difficulty, and a puzzle of it must take at most 400 ms on average, in
@@ -463,25 +497,26 @@ never add `rand` or `getrandom` to it.
   need not have every difficulty between the first and the last of a line: the rule decides on each
   of them alone.
 - `lib.rs`: `generate(rng, params)` and `generate_seeded(seed, params)` with `GeneratorParams`,
-  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS`, `MAX_WHAT_IF_STEPS` and
-  `GENERATOR_VERSION`. A request that the table does not list is refused before a random number is
-  drawn (`GeneratorParams::is_offered`), which includes the larger boards that `sample_solution`
-  draws. `generate` makes attempts, each from where the random numbers of the one before stopped:
-  a full board, the removal under the cap and the rating by the logic solver with its default
-  limits. The cap is the difficulty of the request; without one it is `master` with two hands and
-  the last difficulty of the line of the table with three (`GeneratorParams::cap`). Without a
-  difficulty the first attempt is the puzzle; with one, the first attempt whose rating is that
-  difficulty. After `MAX_ATTEMPTS` the error is `TargetNotReached` with the ratings that were seen.
-  `supported_sizes` lists the sizes of a game that the table has.
+  `Generated`, `Stats`, `GenerateError`, `MAX_ATTEMPTS` and `GENERATOR_VERSION`. A request that the
+  table does not list is refused before a random number is drawn (`GeneratorParams::is_offered`),
+  which includes the larger boards that `sample_solution` draws. `generate` makes attempts, each
+  from where the random numbers of the one before stopped: a full board, the removal under the cap
+  and the rating by the logic solver with its default limits. The cap is the difficulty of the
+  request; without one it is `master` with two hands and the last difficulty of the line of the
+  table with three (`GeneratorParams::cap`). Without a difficulty the first attempt is the puzzle;
+  with one, the first attempt whose rating is that difficulty. After `MAX_ATTEMPTS` the error is
+  `TargetNotReached` with the ratings that were seen. `supported_sizes` lists the sizes of a game
+  that the table has.
 - What a seed means is fixed in both games. For two hands it is made of the draws of the board (rows
   up to 8x8; at 10x10 and 12x12 the start of the chain, its moves, the order of its draws and the
   number of its proposals), the order of the removal and its test, which rests on the techniques of
-  `LADDER`, the limits of `LogicConfig`, the comfort condition and `MAX_WHAT_IF_STEPS`. For three
-  hands it is made of the draws of the board (rows at 6x6, squares at 9x9), the order of the removal
-  and its test, which rests on the techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig`,
-  the comfort condition and `MAX_WHAT_IF_STEPS`. A change to any of them needs a new
-  `GENERATOR_VERSION`, and so does a new last difficulty of a three-hand line of the table, because
-  it moves the puzzles without a difficulty. A request that was refused before needs none.
+  `LADDER`, the limits of `LogicConfig` and the comfort condition. For three hands it is made of the
+  draws of the board (rows at 6x6, squares at 9x9), the order of the removal and its test, which
+  rests on the techniques of `THREE_HAND_LADDER`, the limits of `LogicConfig` and the comfort
+  condition. `short_chain` moves no puzzle: it decides between two names of the same tier. A change
+  to any of the others needs a new `GENERATOR_VERSION`, and so does a new last difficulty of a
+  three-hand line of the table, because it moves the puzzles without a difficulty. A request that
+  was refused before needs none.
 - `serde_impl.rs` (feature `serde`): `Style` as its name (`"mixed"`, `"sign-heavy"`, `"classic"`),
   read from the name only. `Stats` derives `Serialize` next to its definition. Like the core
   crate, this crate lists itself as a dev-dependency with the feature.
@@ -489,14 +524,17 @@ never add `rand` or `getrandom` to it.
   generators, among them one that repeats its first numbers, so that no attempt of `generate`
   differs from the first.
 - `tests/golden.rs`: the puzzles of a few seeds as text, with and without a difficulty, each with
-  its rating and its number of attempts; for two hands there is one of every size and one of every
-  style at 10x10 and at 12x12, and for three hands one for every request that the table offers, and
-  tests ask for them. A change that gives a seed another puzzle raises `GENERATOR_VERSION` and
-  replaces these texts; any other change must leave them alone. A change to the ladder of the logic
-  solver, to a technique, to a limit of `LogicConfig` or to the comfort condition moves the puzzles
-  as well, because the removal asks the solver. A few seeds are a small sample: a change of that
-  kind that leaves these texts alone can still move others, so compare a few thousand seeds of every
-  request with the tool from before the change.
+  its rating, its numbers of clues and its number of attempts. For two hands there is one of every
+  size and of every difficulty, and at 10x10 and at 12x12 one of every style; for three hands there
+  is one for every request that the table offers, with and without a difficulty. Tests ask for all
+  of these. They also ask that a pinned puzzle of each game has a what-if with a chain of more than
+  40 deductions, so that a search which gives up on long chains shows here. A change that gives a
+  seed another puzzle raises `GENERATOR_VERSION` and replaces these texts, and the long chains may
+  then need another seed; any other change must leave the texts alone. A change to the ladder of the
+  logic solver, to a technique, to a limit of `LogicConfig` or to the comfort condition moves the
+  puzzles as well, because the removal asks the solver. A few seeds are a small sample: a change of
+  that kind that leaves these texts alone can still move others, so compare a few thousand seeds of
+  every request with the tool from before the change.
 - `examples/sampler_stats/`: the measurements behind the large boards. `main.rs` has the sections
   for two hands: connectivity and exact mixing on the small boards, comparisons with all boards of
   8x8, the decay of the agreement with an earlier board, diagnostics at 10x10 to 16x16, the boards
@@ -549,8 +587,14 @@ puzzles come without their solutions. The crate depends on `wasm-bindgen`, `js-s
   second test holds the file to all of that. The calls of the three-hand game are in
   `tests/contract/three_hands.rs`: they cover every kind of exclusion, of contradiction and of
   action as well, and the notes of a board, which a hint can cite and which can make the engine pass
-  a step over. `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the
-  file anew after a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
+  a step over. Both games have a what-if with more than twelve deductions, and three hands a hint of
+  last resort; assertions where these calls are made hold them to that. The boards of the hints come
+  from puzzles of fixed seeds, most of them by following a number of hints. Only the hint of last
+  resort has its puzzle and its board written out in the source (`without_a_step`), because a game
+  rarely comes to such a one. A change that moves puzzles or steps can leave a call without what it
+  is there for; a test fails then, and another seed or another number of hints has to be looked for.
+  `GUCHOPA_UPDATE_FIXTURES=1 cargo test -p guchopa-wasm --test contract` writes the file anew after
+  a change that is meant to move an answer, such as a new `GENERATOR_VERSION`.
 - `tests/node/`: the tests of the built module, which need Node.js and no package.
   `contract.test.mjs` replays `contract.json` on it, so the puzzle of a seed is the same natively and
   in a browser. `requests.test.mjs` has the requests that only JavaScript can make, on which `check`
@@ -672,22 +716,31 @@ itself.
   is a `PerSize`, one for the boards up to 6x6, one for 8x8 and one for larger ones.
 - `src/parallel.rs`: `per_seed`, the threads. It gathers the results in the order of the seeds.
 - `src/limits.rs`: `Limit`, a limit of the solver or of the removal with a value, and the other
-  values of the limits that the minimal puzzles are rated with. A new limit joins the tables here,
-  and its value stands in the text of the part `ladder` (`src/report/ladder.rs`).
-- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal with other limits,
-  without the comfort condition or with it under a cap that does not ask for it (`Demands`). That
-  removal is written a second time here, on the public parts of the generator, so that the generator
-  needs no switch for a measurement; the tests hold it to `reduce_within` in both games.
+  values of the limits that the minimal puzzles are rated with. A what-if has no limit, neither on
+  its length nor on the number that a puzzle needs, so the tables show what one would do (`LENGTHS`
+  and `NUMBERS`). A new limit joins the tables here and those on attempts in `src/samples.rs`, and
+  its value stands in the text of the part `ladder` (`src/report/ladder.rs`).
+- `src/making.rs`: the puzzles: attempts, minimal puzzles, and the removal with other limits of the
+  solver, with a limit on the number of what-ifs, without the comfort condition or with it under a
+  cap that does not ask for it (`Demands`). That removal is written a second time here, on the
+  public parts of the generator, so that the generator needs no switch for a measurement; the tests
+  hold it to `reduce_within` under every cap in both games.
 - `src/profile.rs`, `src/orders.rs`: what the solver meets on its way through a puzzle, with the
   width of the boards, and random orders of play. Both go from board to board with `Position`,
   which carries the marks of the three-hand game along.
 - `src/rungs.rs`: which puzzles of the three-hand game would have another rating if a technique
   stood on another rung of the ladder, found out with the instances of the solver.
-- `src/games.rs`: games with hints on puzzles of the three-hand game, with hints that read the
-  notes and with hints that do not. The way to a hint is written a second time here for the
-  comparison, and a test holds the first kind to `LogicSolver::hint`.
+- `src/games.rs`: games with hints on puzzles of the three-hand game, with the hints of the solver,
+  which read the notes, and with hints that start from the filled cells alone, which nobody else
+  needs. The way to a hint is written a second time here for the comparison, and a test holds the
+  first kind to `LogicSolver::hint`. The look of last resort is not written again: where the way
+  leads to no step, a game with the hints of the solver asks `LogicSolver::hint`, and a game from
+  the filled cells alone ends (the column *Cells: stuck*). A hint counts as above the rating when
+  its tier is higher, so no hint on a master puzzle does. A game that changes nothing in a turn, or
+  comes to a step a second time, stops the program, and so does a game with hints of the solver
+  alone that ends without a hint (`src/report/hints.rs`).
 - `src/samples.rs`: `Samples`, the puzzles behind the tables, each sample made when the first
-  table asks for it.
+  table asks for it, and the other limits with which attempts are made.
 - `src/report.rs` and `src/report/*.rs`: one module per part of the report, with the texts and the
   tables. `changed.rs` has what the generator would make with other limits, and `rungs.rs` tables
   that only the three-hand game has. The texts state what was measured and how; what follows from it
@@ -725,41 +778,45 @@ text tells it in words where the test would refuse its numbers.
   show is the first one there. A sentence about a cell names the cell and not its line, because the
   line can well hold the hand that the cell cannot.
 - `logic-solver-analysis.md` is the record of the calibration, for somebody who wants to change a
-  tier, a limit or the capability table: every decision with the table that carries it, what was
-  not adopted, and how far the method reaches. Where a table does not carry a decision, the text
-  says so. Each game has its own part, and the headings of the sections name it. The text between
-  the two markers of a game is generated by `guchopa-analysis report --times --write` and never
-  edited by hand; the last section of the document has the command for each game with the samples
-  that belong to it. The numbers in the text around the tables are taken from there by hand. The two
-  reports have equal headings, so a link to a table of the three-hand game ends in `-1`.
+  tier, a limit or the capability table: every decision with the table that carries it, what was not
+  adopted, and how far the method reaches. Where a table does not carry a decision, the text says
+  so. Each game has its own part, and the headings of the sections name it. The text between the two
+  markers of a game is generated by `guchopa-analysis report --times --write` and never edited by
+  hand; the last section of the document has the command for each game with the samples that belong
+  to it. Only its section *Times* may be replaced on its own, by that of a run of the parts `yield`
+  and `times` with the same samples, because everything else in a report is the same in every run.
+  The numbers in the text around the tables are taken from there by hand. The two reports have equal
+  headings, so a link to a table of the three-hand game ends in `-1`.
 
 `crates/guchopa-analysis/tests/documents.rs` reads the examples and the table of the difficulties
 out of the Markdown files and compares them with the solver and the generator. It solves every board
 by trying every hand, checks the steps, the chains, the reasons and the ratings of the examples
 against the solver and what a step concludes against the solutions of its board, asks that no clue
-of an example is spare, and holds the worked examples to the seeds that the page names. In
-`techniques.md`, every way to complete a line that the reason of a step lists has to stand in the
-text of its section, and so has every way to fill a group of three cells or more of a `line-count`
-or a `hand-fit`; the places for the hand of a `hand-fit` and the ways of a group of two cells are
-not looked up. Some more passages of the two pages have a test of their own, among them these: in
-how many ways the row of a rectangle can be completed without it, below each of its boards, that
-from 6x6 on these are usually more than three, and what the limit of three ways is a limit of; that
-three techniques of the two-hand game count the hands of their row alone; and what `rules.md` calls
-comfortable. It refuses the record when the tables of a game were made with another
+of an example is spare but one of the `last-pair`, and holds the worked examples to the seeds that
+the page names. In `techniques.md`, every way to complete a line that the reason of a step lists has
+to stand in the text of its section, and so has every way to fill a group of three cells or more of
+a `line-count` or a `hand-fit`; the places for the hand of a `hand-fit` and the ways of a group of
+two cells are not looked up. Some more passages of the two pages have a test of their own, among
+them these: in how many ways the row of a rectangle can be completed without it, below each of its
+boards, that from 6x6 on these are usually more than three, and what the limit of three ways is a
+limit of; that three techniques of the two-hand game count the hands of their row alone; what both
+pages say of a hint that is harder than the difficulty; what `rules.md` calls comfortable; and the
+version that it names. It refuses the record when the tables of a game were made with another
 `GENERATOR_VERSION` or another ladder, or when the table of decisions or the section *Which puzzles
 a seed gives* names another version. Of the text on a game it takes every percentage, every number
 with a decimal point and every whole number from 100 on, and asks that it stands somewhere in the
-tables of that game; it does not know in which cell, and a wrong percentage is often in there as
-well. The smaller counts that were measured are looked up in their cells, each with its sentence, so
-such a sentence needs an entry in the test. No test reads the shares that the text tells in words
-under *Which puzzles a seed gives*, what only runs outside the repository have shown, the share of
-the lines that only a `long-line-fit` reaches, which the record and the README of the solver take
-from a test of the solver, or the shares of the random orders in `rules.md`. Of the two tables of
-decisions it asks that every file in the column *Set in* is there in some crate, that each name in
-that column or in the column *Decision*, of `A::b` only the `b`, stands in one of the files of its
-row, as it is or in capitals, and that a name which is no technique is defined in one of them as a
-constant or as a function. It does not read which crate a cell names, and it cannot tell whether the
-decision is made there. It also follows every relative link of the documents and the READMEs.
+tables of that game or among the few others that the test lists; it does not know in which cell, and
+a wrong percentage is often in there as well. The smaller counts that were measured are looked up in
+their cells, each with its sentence, so such a sentence needs an entry in the test. No test reads
+the shares that the text tells in words under *Which puzzles a seed gives*, what only runs outside
+the repository have shown, the share of the lines that only a `long-line-fit` reaches, which the
+record and the README of the solver take from a test of the solver, or the shares of the random
+orders in `rules.md`. Of the two tables of decisions it asks that every file in the column *Set in*
+is there in some crate, that each name in that column or in the column *Decision*, of `A::b` only
+the `b`, stands in one of the files of its row, as it is or in capitals, and that a name which is no
+technique is defined in one of them as a constant or as a function. It does not read which crate a
+cell names, and it cannot tell whether the decision is made there. It also follows every relative
+link of the documents and the READMEs, but none of this file.
 
 Of the READMEs the test reads less. In two of them it looks up the numbers in the same way: in that
 of the generator under *Comfort*, up to the paragraph on `reduce`, and under *The lists of three
@@ -773,8 +830,9 @@ has, which this file has as well, are held to the ladders.
 No test reads the other measurements in the READMEs. After a change to the solver or to the removal
 they are checked by hand, above all these: in that of the generator *The lists of two hands*, how
 often a later pass of the removal takes a clue, what a style leaves of the clues, and *Time*; in
-that of the module the ratings that a list lacks, and *Time*. Not all of them are in the tables: the
-times of the module, for one, were measured with Node.js.
+that of the module the ratings that a list lacks, and *Time*; in that of the demo page which
+requests are slow. Not all of them are in the tables: the times of the module, for one, were
+measured with Node.js.
 
 Most of what the prose says about a board is not read by any test, and no test here holds the names
 of the techniques to those that the player shows. No test notices tables that were made with an
@@ -874,7 +932,10 @@ larger one scrolls there. Not every window has room for the whole game:
   with "Solved!". With two hands that line is in view from 396 pixels of height on for 4x4 and from 72
   more for every larger size, which makes 684 for 12x12. With three hands it is in view from 576 on
   for 6x6 and from 684 on for 9x9. The buttons end 68 pixels above it, so they are in view in windows
-  that are as much lower.
+  that are as much lower. These are the heights for cells of 2rem, for which the window has to be
+  wide enough: 456 pixels for 12x12, 384 for 10x10, 348 for 9x9, and no more than 320 for a smaller
+  board. In a narrower window the width makes the board smaller, and its line is in view in lower
+  windows too.
 
 The pictures in the rules ("How to play") take the same property: while a game of 4x4 is open in a
 window lower than 471 pixels, or one of 6x6 with three hands in one lower than 684, their cells are
@@ -959,7 +1020,8 @@ the command.
 1. **Decide first.** Write the definition down before the code. `guchopa-analysis report limits`
    rates puzzles and makes attempts with other values of the limits, so a limit can be judged before
    it is set. The record gets the decision with the table that carries it and with what was not
-   adopted.
+   adopted. Build the command-line tool before the first change and keep it: point 6 compares with
+   it.
 2. **The solver.** `logic/step.rs` declares the technique with its name and its place in the ladder,
    the tier and the limits. A limit is also a field of `LogicConfig`. A reason with a new part needs
    its type there and its shape in `logic/serde_impl.rs`. A technique of a line joins `IN_LINE` or
@@ -969,48 +1031,68 @@ the command.
    `logic/chain.rs` or `logic/three/what_if.rs` true.
 3. **The second opinion.** The reader and the definition in `logic/verify/` follow the written
    definition and not the code of the solver, and `definition.rs` has an order of its own for each
-   game. The tests of the reader get a certificate of every kind and copies of it that are wrong in
-   one detail; `tests/logic/certificates.rs` and `three/certificates.rs` make such copies of real
-   steps, and nothing there asks for those of a new part of a reason. The driver, the scans and the
-   search are compared with the definition again.
+   game. Both read the limits of `LogicConfig` themselves, so a limit that comes, goes or changes
+   its meaning does so there as well. The tests of the reader get a certificate of every kind and
+   copies of it that are wrong in one detail; `tests/logic/certificates.rs` and
+   `three/certificates.rs` make such copies of real steps, and nothing there asks for those of a new
+   part of a reason. The driver, the scans and the search are compared with the definition again.
 4. **The pinned puzzles of the solver**: `tests/logic/ratings.rs`, `examples.rs`, `three/ratings.rs`
    and `three/examples.txt` with a step of every technique, and the documents of
    `logic/serde_impl/tests.rs`.
 5. **The hints.** `tests/logic/hints.rs` and `three/hints.rs` play games with right entries of a
-   player and ask whether a hint is of a higher tier than the rating. An entry can take a technique
-   its premise and leave the cell to a harder one, so their ignored tests, which play many more
-   games, matter here. What they show decides what the documentation of `LogicSolver::hint` and
-   every document may say. A new technique that can rule a hand out also gets a board with notes in
-   `three/hints.txt`, as `long-line-fit` has.
-6. **The generator.** Look at what each cap asks of the solver in `reduce.rs` (comfort,
-   `MAX_WHAT_IF_STEPS`, the longest chain). Then measure both parts of the rule with
-   `report yield --times` for both games, and decide on every line of `capability.rs` on which the
-   rule and the table disagree. The table comes before the pinned puzzles, because they depend on
-   it: `tests/golden.rs` has a puzzle for everything that is offered with three hands, and a
-   three-hand puzzle without a difficulty is made under the last difficulty of its line. When a seed
-   gives another puzzle, raise `GENERATOR_VERSION` and replace the texts of `tests/golden.rs`. These
-   few seeds do not show every such change, so compare a few thousand of every request with the tool
-   from before it. What the comparison shows goes into the section *Which puzzles a seed gives* of
-   the record, which is written anew for every version.
+   player and ask that no hint is of a higher tier than the rating. The first also asks that none of
+   these games ends without a hint, and in the second an ignored test asks it on master puzzles of
+   9x9. An entry can take a technique its premise and leave the cell to a harder one, to a longer
+   what-if or to no step at all, so their ignored tests, which play many more games, matter here.
+   What they show decides what may be promised: that none is known, never that there is none. The
+   promise stands in the documentation of `LogicSolver::hint`, in the entry on `logic/hint.rs`
+   above, in the READMEs of the solver, of the module and of the tool, in both pages for players and
+   in the record. The look of last resort rests on the exclusion table, on the way of the solver and
+   on the what-if. `logic/three/hint/tests.rs` has boards on which the solver has no step; where a
+   change gives it one, the test needs another board. A new technique that can rule a hand out also
+   gets a board with notes in `three/hints.txt`, as `long-line-fit` has.
+6. **The generator.** Look at what each cap asks in `reduce.rs`: one solution, that the solver with
+   its default limits finds it, and comfort under `easy` and `medium`. A technique or a limit of the
+   solver therefore moves the puzzles without a new line in the generator. Then measure both parts
+   of the rule with `report yield --times` for both games, and decide on every line of
+   `capability.rs` on which the rule and the table disagree. The table comes before the pinned
+   puzzles, because they depend on it: `tests/golden.rs` has a puzzle for everything that is offered
+   with three hands, and a three-hand puzzle without a difficulty is made under the last difficulty
+   of its line. When a seed gives another puzzle, raise `GENERATOR_VERSION` and replace the texts of
+   `tests/golden.rs`. These few seeds do not show every such change, so compare the whole answers
+   for a few thousand seeds of every request, also of those without a difficulty, with the answers
+   of the tool from before. What the comparison shows goes into the section *Which puzzles a seed
+   gives* of the record, which is written anew for every version: also which requests keep their
+   puzzles.
 7. **The tool.** `src/explain/` needs the words for a new reason and, with three hands, the reader
    in `src/explain/reader/` what they claim. The help of `--difficulty` in `src/main.rs` says what a
    tier means, and the tests in `src/main.rs` and `tests/cli.rs` have the list of what is offered.
 8. **The module.** `tests/contract.rs` gets calls that show the new step in each of its forms and
-   asks for them; then write the contract file anew, build the module and run its tests.
+   asks for them. The calls that are there can need another seed or another number of hints. Then
+   write the contract file anew, build the module and run its tests. Measure the times of the module
+   anew with Node.js, for every request that is offered: its README and that of the demo page tell
+   them, and no table of the record has them.
 9. **The analysis.** Its texts name techniques, limits and caps, so read what `report --quick`
-   prints for both games. A new limit joins `src/limits.rs` and the text of `src/report/ladder.rs`,
-   and what `reduce.rs` asks of a puzzle is asked a second time in `src/making.rs`. `src/games.rs`
-   says which hint is harder than its puzzle: one of a higher tier, or a `what-if-long`. The entries
-   of `tests/program.rs` follow the output: how many tables a part has and how many lines, and which
+   prints for both games. A new limit joins `src/limits.rs`, `src/samples.rs` and the text of
+   `src/report/ladder.rs`, and what `reduce.rs` asks of a puzzle is asked a second time in
+   `src/making.rs`. `src/games.rs` has the way to a hint a second time and says which hint is above
+   the rating: one of a higher tier. The entries of `tests/program.rs` follow the output: how many
+   tables a part has and how many lines, what some of the columns are and add up to, and which
    difficulties have a what-if to describe. The README of the crate says what every part shows and
    how long a report takes.
 10. **The record.** Make the tables of both games anew, also when only one has changed, because both
     parts name the version; the last section of the record has the commands. Do that last, on the
-    final engine and with nothing else running, since they hold times. Then read the text around the
-    tables, and the READMEs of the generator, of the solver and of the module, for numbers and for
-    sentences that the new tables make untrue. `crates/guchopa-analysis/tests/documents.rs` has the
-    sentences with small counts word for word, so its entries follow the text, and a new count needs
-    one. The section on the [documents](#documents-docs) names shares and counts that no test reads.
+    final engine and with nothing else running, since they hold times. Compare the new tables with
+    those of before: a cell that has moved although the change should have left it alone is a
+    finding. Then read the text around the tables, and the READMEs of the generator, of the solver,
+    of the module and of the analysis, for numbers and for sentences that the new tables make
+    untrue. `crates/guchopa-analysis/tests/documents.rs` has the sentences with small counts word
+    for word, so its entries follow the text, and a new count needs one. An entry finds its cell by
+    the names of the row and of the column. Where a table has got another shape, the entry needs
+    another cell, and a sentence that no cell carries any more goes. The section on the
+    [documents](#documents-docs) names shares and counts that no test reads. A count that only a run
+    outside the repository has shown holds for the version of that run: count it again, or say in
+    the text which version it was.
 11. **The documents.** Each of them has its part:
     - `docs/techniques.md`: every technique in a section with an example.
     - `docs/rules.md`: what the difficulties mean, the table of what is offered with the reasons for
@@ -1020,7 +1102,8 @@ the command.
       puzzles of an open difficulty and the exception.
     - The top README: the sizes and the difficulties of each game, and what only a master puzzle
       asks for.
-    - The README of the solver: the definition of every technique and of every JSON shape.
+    - The README of the solver: the definition of every technique and of every JSON shape, the
+      limits, and how hard a hint can be.
     - Those of the generator, of the module and of the tool: the table of what is offered. That of
       the generator also says what each cap asks of a puzzle, that of the module has the version in
       its examples, how hard a hint can be, and times, and that of the tool shows what the program

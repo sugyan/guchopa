@@ -2,7 +2,7 @@
 # has to give the answers of the contract file; then come the lint, the
 # formatting, the player, which has to understand the calls of that file, the
 # types and the production build of the page, which needs the module, and the
-# notices that this page has to pass on.
+# notices and the licenses that this page has to pass on.
 #
 # The workflow runs for changes to the Rust crates as well, because the module
 # is compiled from them.
