@@ -124,6 +124,91 @@ fn a_limit_on_the_length_of_a_what_if_holds_for_a_hint_as_well() {
 }
 
 #[test]
+fn a_chain_of_forty_nine_deductions_is_a_step_and_a_hint() {
+    // A master puzzle that the generator makes with many signs. A lower limit in
+    // the search takes the step away, and one that only a hint has takes the hint
+    // away.
+    let puzzle: Puzzle = "
+        hands=3
+        +-------------------+
+        | . .<. . . . . . . |
+        |       ^ =         |
+        | . .=. . . . .=.>. |
+        |               =   |
+        | . . . . . . . . . |
+        |                   |
+        | .<.<. .<. . .>.=. |
+        | ^       ^   =   = |
+        | . R . . .=. . . . |
+        |     v       ^     |
+        | .>. .<. . . . . . |
+        |         =         |
+        | . . .<. .=. .<. . |
+        | = v     ^         |
+        | .>. . . . . . . . |
+        | ^       ^ ^   ^   |
+        | . . . . . . .=. . |
+        +-------------------+"
+        .parse()
+        .expect("the text draws a puzzle");
+    // The first six steps of the solver fill no cell. These are the notes of a
+    // player who has followed them.
+    let notes = "
+        .  .  .  .  RS .  .  .  .
+        .  .  .  .  RS .  .  .  .
+        .  .  .  .  PS .  .  .  .
+        .  .  .  RS RP RP RS .  .
+        .  .  .  .  .  .  .  .  .
+        .  .  .  .  RP .  .  .  .
+        RS .  .  .  RP .  PS .  .
+        .  .  .  .  PS .  .  .  .
+        .  .  .  .  RS .  .  .  .";
+    let mut board = Board::new(puzzle.givens().clone());
+    for (cell, note) in Cell::all(9).zip(notes.split_whitespace()) {
+        board.set_note(cell, note.chars().filter_map(Hand::from_letter).collect());
+    }
+    let marks = shown(&board);
+    let solver = LogicSolver::default();
+    let rated = solver.solve_with_difficulty(&puzzle).unwrap();
+    assert_eq!(rated.difficulty, Some(Difficulty::Master));
+    let mut ruled_out = Marks::new(9);
+    for step in &rated.steps[..6] {
+        ruled_out.record(step);
+    }
+    assert_eq!(marks, ruled_out);
+
+    let step = &rated.steps[6];
+    let length = match &step.reason {
+        Reason::WhatIf {
+            chain,
+            contradiction,
+            ..
+        } => chain_length(chain, contradiction),
+        reason => panic!("the step is a what-if: {reason:?}"),
+    };
+    assert_eq!((step.technique, length), (Technique::WhatIfLong, 49));
+    let config = solver.config();
+    let read = verify_step_with_marks(&puzzle, board.cells(), &marks, step, &config);
+    assert_eq!(read, Ok(()));
+    let next = |solver: &LogicSolver| solver.next_step_with_marks(&puzzle, board.cells(), &marks);
+    let hint = |solver: &LogicSolver| solver.hint(&puzzle, &board);
+    let limited = |limit| {
+        LogicSolver::new(LogicConfig {
+            long_chain: Some(limit),
+            ..config
+        })
+    };
+    // A limit of just this length changes nothing. Below it the solver has no
+    // step, and the hint says so.
+    for solver in [solver, limited(49)] {
+        assert_eq!(next(&solver), Ok(Some(step.clone())));
+        assert_eq!(hint(&solver), Ok(Hint::Step(step.clone())));
+    }
+    assert_eq!(next(&limited(48)), Ok(None));
+    assert_eq!(hint(&limited(48)), Ok(Hint::Stuck));
+}
+
+#[test]
 fn a_wrong_board_is_refused_before_the_puzzle_is_solved() {
     let solver = LogicSolver::default();
     let large = Board::new(guchopa_core::Grid::new(9));

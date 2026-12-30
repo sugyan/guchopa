@@ -561,6 +561,63 @@ fn an_entry_can_leave_a_longer_what_if_than_any_of_the_rating() {
     assert_eq!(what_if(&board), (Technique::WhatIfLong, 5));
 }
 
+#[test]
+fn a_chain_of_forty_nine_deductions_is_a_step_and_a_hint() {
+    // A master puzzle that the generator makes with many signs, on the board
+    // after the first six steps of the solver. A lower limit in the search takes
+    // the step away, and one that only a hint has takes the hint away.
+    let text = "
+        +---------------------+
+        | . . .=. . . . . . . |
+        | x             x     |
+        | . . . . .x. . . .x. |
+        |       x             |
+        | . .=. . . . . . .=. |
+        |               =   = |
+        | . . . . . . . . . . |
+        |       =     x       |
+        | . . . . .=. . . . . |
+        |                     |
+        | . . .=. . . . . . . |
+        |                     |
+        | . . .=. . . . . . . |
+        |         x         x |
+        | . PxR . . . . . . . |
+        |                     |
+        | . . P R . . . . .=. |
+        |     =             = |
+        | . R P=P RxP . .x. . |
+        +---------------------+";
+    let puzzle: Puzzle = text.parse().expect("the text draws a puzzle");
+    let board = Board::new(puzzle.givens().clone());
+    let solver = LogicSolver::default();
+    let Ok(Hint::Step(step)) = solver.hint(&puzzle, &board) else {
+        panic!("the board has a hint");
+    };
+    check_step(&solver, &puzzle, board.cells(), &step);
+    assert_eq!(step.technique, Technique::WhatIfLong);
+    assert_eq!(chain_of(&step), Some(49));
+    let filled = Action::Place {
+        cell: Cell::new(0, 7),
+        hand: Hand::Rock,
+    };
+    assert_eq!(step.actions, [filled]);
+
+    // A limit of just this length changes nothing. Below it the solver has no
+    // step, and the hint says so.
+    let limited = |long_chain| {
+        LogicSolver::new(LogicConfig {
+            long_chain: Some(long_chain),
+            ..LogicConfig::default()
+        })
+    };
+    let next = limited(49).next_step(&puzzle, board.cells());
+    assert_eq!(next, Ok(Some(step.clone())));
+    assert_eq!(limited(49).hint(&puzzle, &board), Ok(Hint::Step(step)));
+    assert_eq!(limited(48).next_step(&puzzle, board.cells()), Ok(None));
+    assert_eq!(limited(48).hint(&puzzle, &board), Ok(Hint::Stuck));
+}
+
 /// The number of the games of [`games_after_entries`].
 fn games_of(sizes: &[(u8, u64)], boards: usize) -> usize {
     let puzzles = |&(size, puzzles): &(u8, u64)| hard_requests(size).len() * puzzles as usize;
