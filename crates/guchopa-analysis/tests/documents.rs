@@ -1625,32 +1625,33 @@ fn the_times_decide_no_list_of_the_readme() {
 }
 
 /// The README of this crate says how many attempts the rule of the capability
-/// table asks for where a share is close to its limit, and names the one line
-/// that has fewer.
+/// table asks for where a share is close to its limit, and names the one share
+/// that is, which rests on enough of them.
 #[test]
-fn the_readme_names_the_line_that_rests_on_few_attempts() {
+fn the_readme_names_the_share_that_is_close_to_the_limit() {
     let record = record();
-    let mut few = Vec::new();
-    for tables in &record.generated {
+    let mut close = Vec::new();
+    for (hands, tables) in [2, 3].into_iter().zip(&record.generated) {
         let yields = Table::find(tables, &["Reached", "5 % or more"]);
         for (index, share) in yields.column("Reached", &[]).into_iter().enumerate() {
             let line = yields.lines[index][..3].to_vec();
             let attempts = attempts_of(&yields, &line);
-            if (4.0..=6.0).contains(&percentage(share)) && attempts < 3_000 {
-                few.push((line, share, attempts));
+            if (4.0..=6.0).contains(&percentage(share)) {
+                assert!(attempts >= 3_000, "{hands} hands, {line:?}: {attempts}");
+                close.push((hands, line, share, attempts));
             }
         }
     }
-    let [(line, share, 1_000)] = &few[..] else {
-        panic!("not the one line: {few:?}");
+    let [(3, line, share, 5_000)] = &close[..] else {
+        panic!("not the one share: {close:?}");
     };
-    assert_eq!(line[..], ["8x8", "classic", "master"]);
+    assert_eq!(line[..], ["6x6", "sign-heavy", "expert"]);
 
     let readme = text(&root().join("crates/guchopa-analysis/README.md"));
     let sentence = format!(
-        "from 4 to 6 %, the rule asks for 3,000 attempts or more. One line of the table rests on \
-         fewer so far: the master puzzles of 8x8 without signs are listed with {share} of 1,000 \
-         attempts."
+        "from 4 to 6 %, the rule asks for 3,000 attempts or more. One share in the tables of the \
+         record is so close to the limit, that of the expert puzzles of 6x6 with many signs in \
+         the three-hand game: {share} of 5,000 attempts, which is too few for the list."
     );
     check_told(&readme, &sentence);
 }
