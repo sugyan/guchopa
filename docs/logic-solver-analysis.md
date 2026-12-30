@@ -2897,7 +2897,14 @@ and 0.4 % at 9x9. The hard puzzles without signs have hardly a step that only ru
 there 88.6 % of the games stay on the way. On the master puzzles without signs 19.0 % do. Some games
 from the filled cells alone even come to a board on which the solver has no step: 40 of 1,000 on the
 master puzzles of 9x9 with many signs, 11 with mixed clues, and 2 on those of 6x6 with many signs.
-With the notes none does.
+With the notes none does. The hints from the filled cells alone take no [look of last
+resort](#why-a-board-can-need-a-hint-of-last-resort), so these games end there.
+
+So the column *Cells: stuck* does not count boards on which the solver has no hint. A run outside
+the repository asked for one on about four hundred thousand boards of master puzzles without a
+single note, from all five lines: the boards on which these games end, the filled cells at every
+point of the solver's way, and right entries at random. Every one had a hint. A board that keeps
+some notes and lacks others [can be without one](#the-three-hand-game-the-limits-of-the-method).
 
 A note is still no premise. The solver finds every elimination itself, and the notes only tell which
 of them the player has. So a note is read in two places and nowhere else: where a step of the
