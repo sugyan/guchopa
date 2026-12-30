@@ -23,16 +23,20 @@ pub fn part(samples: &Samples<'_>) -> String {
         "Notes: above",
         "Cells: as rated",
         "Cells: above",
+        "Cells: stuck",
     ]);
     let mut entries = table(&["Entries", "Games", "Hints", "Above", "Last resort", "Stuck"]);
     for hinted in &hinted {
         let [notes, cells] = &hinted.alone;
+        // The text says that no game with the hints of the solver ended so.
+        assert_eq!(notes.stuck, 0, "{:?}", hinted.request);
         let mut row = request_cells(&hinted.request);
         row.extend([notes.games.to_string(), mean(notes.hints, notes.games)]);
         for followed in [notes, cells] {
             row.push(percent(followed.on_the_path, followed.games));
             row.push(followed.above.to_string());
         }
+        row.push(cells.stuck.to_string());
         alone.row(row);
         for (percent, followed) in ENTRIES.iter().zip(&hinted.with_entries) {
             let mut row = request_cells(&hinted.request);
@@ -59,7 +63,9 @@ pub fn part(samples: &Samples<'_>) -> String {
          hint that is harder than the puzzle: one of a higher tier than the rating. On a \
          master puzzle no hint can be that, however long its what-if is. The columns under *Notes* \
          are about the hints of the solver. Those under *Cells* are about hints that start from \
-         the filled cells alone and only leave out a step that the notes show already. {}",
+         the filled cells alone and only leave out a step that the notes show already. *Stuck* is \
+         the number of games with these hints that ended on a board without one. None of the \
+         games under *Notes* did. {}",
         scope.amounts.puzzles.describe(&scope.sizes, "puzzles"),
         first_seed(scope),
     ));

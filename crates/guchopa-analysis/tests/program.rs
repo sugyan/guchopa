@@ -366,7 +366,7 @@ fn the_quick_report_on_three_hands_has_every_table() {
         assert!(above.iter().all(|games| games == "0"), "{name}: {above:?}");
     }
 
-    // And no game ends on a board without a hint.
+    // And no game with entries of the player ends on a board without a hint.
     let stuck = column(&hints.tables[1], "Stuck", every);
     assert!(stuck.iter().all(|games| games == "0"), "{stuck:?}");
 
@@ -423,6 +423,23 @@ fn the_parts_on_offered_puzzles_leave_out_a_size_that_is_not_offered() {
     assert_eq!(tables, [1, 0, 0, 0, 0, 0]);
     let none = "The generator offers none of the sizes and the styles.";
     assert!(report.matches(none).count() >= 5, "{report}");
+}
+
+#[test]
+fn the_games_from_the_filled_cells_that_end_without_a_hint_are_in_the_last_column() {
+    // With hints that start from the filled cells alone, the games on two of
+    // the three master puzzles end so.
+    let arguments = "report hints --hands 3 --sizes 9 --styles sign-heavy --first-seed 333 \
+                     --puzzles 3 --played 1 --orders 1";
+    let report = printed(&arguments.split_whitespace().collect::<Vec<_>>());
+    let sections = sections(&report);
+    let games = &sections[0].tables[0];
+    let last = games[0].last().map(String::as_str);
+    assert_eq!(last, Some("Cells: stuck"));
+    let every = |_: &[String]| true;
+    let lines = column(games, "Difficulty", every);
+    assert_eq!(lines, ["hard", "expert", "master"]);
+    assert_eq!(column(games, "Cells: stuck", every), ["0", "0", "2"]);
 }
 
 #[test]
