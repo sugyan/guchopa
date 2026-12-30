@@ -874,8 +874,15 @@ The hands of the player are drawn after Noto Emoji and are under the Apache Lice
 passes on the file `third-party-notices.txt` of its package. `src/App.tsx` imports the address of that
 file from the installed package and links to it in the footer, which names that source and that
 license, and the build puts the file beside the script of the page. There is no copy in git, so it
-follows the player. `npm run test:build` (`tests/built-page.mjs`) fails when the
-built page lacks the file or the link.
+follows the player.
+
+The script of the page holds React as well, without its license comments. With `build.license` in
+`vite.config.ts` the build writes the licenses of the npm packages in the script into `licenses.txt`
+beside `index.html`: React, its scheduler and the player. No link leads there.
+
+`npm run test:build` (`tests/built-page.mjs`) fails when the built page lacks the notices of the
+installed player, when its script lacks their address, or when `licenses.txt` lacks the license of
+React or of its scheduler.
 
 The workflow `deploy-web` builds the module and the page from `main`, runs the tests of the module, of
 the player and of the built page and publishes the page on GitHub Pages; where the repository has no
@@ -913,7 +920,7 @@ npm run lint
 npm run format:check
 npm test             # the player with the contract file of the engine
 npm run build        # the types, then the page
-npm run test:build   # the notices of the player in that build
+npm run test:build   # the notices and licenses in that build
 ```
 
 Run `scripts/check-hygiene.sh` before publishing commits.

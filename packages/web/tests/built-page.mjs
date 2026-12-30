@@ -1,6 +1,7 @@
-// The page in dist/ against the license of the hands that the player draws. It
-// has to pass on the notices of the installed player, word for word, and to link
-// to them.
+// The page in dist/ against the licenses of what it passes on. Those are the
+// license of the hands that the player draws, whose notices the page has to pass
+// on word for word and to link to, and that of React, whose text has to be in the
+// file that the build writes about the packages in the script.
 //
 //     npm run build && npm run test:build
 
@@ -22,4 +23,14 @@ const [, assets, script] = /<script [^>]*src="(.*\/)(.*?)"/.exec(read("dist/inde
 const address = assets + file;
 assert(read(`dist/assets/${script}`).includes(address), `The page does not link to ${address}.`);
 
+const licenses = read("dist/licenses.txt").split(/^## /m);
+for (const name of ["react", "react-dom", "scheduler"]) {
+  const text = read(`node_modules/${name}/LICENSE`).trim();
+  assert(
+    licenses.some((part) => part.startsWith(`${name} - `) && part.includes(text)),
+    `dist/licenses.txt lacks the license of ${name}.`,
+  );
+}
+
 console.log(`The page passes on the notices of the player as ${address}`);
+console.log("and the licenses of React and the other packages in its script as licenses.txt");

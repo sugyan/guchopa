@@ -6,6 +6,9 @@ export default defineConfig({
   // the root of their domain.
   base: process.env.BASE_PATH ?? "/",
   plugins: [react()],
+  // The script is built without the license comments of the packages in it, such
+  // as React's. Their licenses go into a file that is published with it.
+  build: { license: { fileName: "licenses.txt" } },
   // guchopa-wasm looks for its .wasm file beside itself, where a bundle would
   // not have it.
   optimizeDeps: { exclude: ["guchopa-wasm"] },

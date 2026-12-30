@@ -22,7 +22,9 @@ parameter that is repeated or has a value that cannot be right leads to the form
 
 The hands in the player are drawn after Noto Emoji and are under the Apache License 2.0. Whoever
 passes them on has to pass on the license and the notices as well, so the build copies the file
-`third-party-notices.txt` from the installed player, and the page links to it at its foot.
+`third-party-notices.txt` from the installed player, and the page links to it at its foot. The build
+also writes the licenses of the packages in the script of the page, such as React's, into
+`licenses.txt`.
 
 ## Development
 
@@ -36,7 +38,7 @@ npm ci
 npm run dev            # start the development server
 npm test               # hold the player to the contract file of the engine
 npm run build          # check the types and build the page
-npm run test:build     # look for the notices of the player in that build
+npm run test:build     # look for the notices and the licenses in that build
 npm run preview        # serve that build
 npm run lint           # ESLint
 npm run format:check   # Prettier
