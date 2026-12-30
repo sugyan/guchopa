@@ -1012,7 +1012,8 @@ the command.
 1. **Decide first.** Write the definition down before the code. `guchopa-analysis report limits`
    rates puzzles and makes attempts with other values of the limits, so a limit can be judged before
    it is set. The record gets the decision with the table that carries it and with what was not
-   adopted.
+   adopted. Build the command-line tool before the first change and keep it: point 6 compares with
+   it.
 2. **The solver.** `logic/step.rs` declares the technique with its name and its place in the ladder,
    the tier and the limits. A limit is also a field of `LogicConfig`. A reason with a new part needs
    its type there and its shape in `logic/serde_impl.rs`. A technique of a line joins `IN_LINE` or
@@ -1022,48 +1023,67 @@ the command.
    `logic/chain.rs` or `logic/three/what_if.rs` true.
 3. **The second opinion.** The reader and the definition in `logic/verify/` follow the written
    definition and not the code of the solver, and `definition.rs` has an order of its own for each
-   game. The tests of the reader get a certificate of every kind and copies of it that are wrong in
-   one detail; `tests/logic/certificates.rs` and `three/certificates.rs` make such copies of real
-   steps, and nothing there asks for those of a new part of a reason. The driver, the scans and the
-   search are compared with the definition again.
+   game. Both read the limits of `LogicConfig` themselves, so a limit that comes, goes or changes
+   its meaning does so there as well. The tests of the reader get a certificate of every kind and
+   copies of it that are wrong in one detail; `tests/logic/certificates.rs` and
+   `three/certificates.rs` make such copies of real steps, and nothing there asks for those of a new
+   part of a reason. The driver, the scans and the search are compared with the definition again.
 4. **The pinned puzzles of the solver**: `tests/logic/ratings.rs`, `examples.rs`, `three/ratings.rs`
    and `three/examples.txt` with a step of every technique, and the documents of
    `logic/serde_impl/tests.rs`.
 5. **The hints.** `tests/logic/hints.rs` and `three/hints.rs` play games with right entries of a
-   player and ask whether a hint is of a higher tier than the rating. An entry can take a technique
-   its premise and leave the cell to a harder one, so their ignored tests, which play many more
-   games, matter here. What they show decides what the documentation of `LogicSolver::hint` and
-   every document may say. A new technique that can rule a hand out also gets a board with notes in
-   `three/hints.txt`, as `long-line-fit` has.
-6. **The generator.** Look at what each cap asks of the solver in `reduce.rs` (comfort,
-   `MAX_WHAT_IF_STEPS`, the longest chain). Then measure both parts of the rule with
-   `report yield --times` for both games, and decide on every line of `capability.rs` on which the
-   rule and the table disagree. The table comes before the pinned puzzles, because they depend on
-   it: `tests/golden.rs` has a puzzle for everything that is offered with three hands, and a
-   three-hand puzzle without a difficulty is made under the last difficulty of its line. When a seed
-   gives another puzzle, raise `GENERATOR_VERSION` and replace the texts of `tests/golden.rs`. These
-   few seeds do not show every such change, so compare a few thousand of every request with the tool
-   from before it. What the comparison shows goes into the section *Which puzzles a seed gives* of
-   the record, which is written anew for every version.
+   player and ask that no hint is of a higher tier than the rating and that no game ends without
+   one. An entry can take a technique its premise and leave the cell to a harder one, to a longer
+   what-if or to no step at all, so their ignored tests, which play many more games, matter here.
+   What they show decides what may be promised: that none is known, never that there is none. The
+   promise stands in the documentation of `LogicSolver::hint`, in the entry on `logic/hint.rs`
+   above, in the READMEs of the solver, of the module and of the tool, in both pages for players and
+   in the record. The look of last resort rests on the exclusion table, on the way of the solver and
+   on the what-if. `logic/three/hint/tests.rs` has boards on which the solver has no step; where a
+   change gives it one, the test needs another board. A new technique that can rule a hand out also
+   gets a board with notes in `three/hints.txt`, as `long-line-fit` has.
+6. **The generator.** Look at what each cap asks in `reduce.rs`: one solution, that the solver with
+   its default limits finds it, and comfort under `easy` and `medium`. A technique or a limit of the
+   solver therefore moves the puzzles without a new line in the generator. Then measure both parts
+   of the rule with `report yield --times` for both games, and decide on every line of
+   `capability.rs` on which the rule and the table disagree. The table comes before the pinned
+   puzzles, because they depend on it: `tests/golden.rs` has a puzzle for everything that is offered
+   with three hands, and a three-hand puzzle without a difficulty is made under the last difficulty
+   of its line. When a seed gives another puzzle, raise `GENERATOR_VERSION` and replace the texts of
+   `tests/golden.rs`. These few seeds do not show every such change, so compare the whole answers
+   for a few thousand seeds of every request, also of those without a difficulty, with the answers
+   of the tool from before. What the comparison shows goes into the section *Which puzzles a seed
+   gives* of the record, which is written anew for every version: also which requests keep their
+   puzzles.
 7. **The tool.** `src/explain/` needs the words for a new reason and, with three hands, the reader
    in `src/explain/reader/` what they claim. The help of `--difficulty` in `src/main.rs` says what a
    tier means, and the tests in `src/main.rs` and `tests/cli.rs` have the list of what is offered.
 8. **The module.** `tests/contract.rs` gets calls that show the new step in each of its forms and
-   asks for them; then write the contract file anew, build the module and run its tests.
+   asks for them. The calls that are there can need another seed or another number of hints. Then
+   write the contract file anew, build the module and run its tests. Measure the times of the module
+   anew with Node.js, for every request that is offered: its README and that of the demo page tell
+   them, and no table of the record has them.
 9. **The analysis.** Its texts name techniques, limits and caps, so read what `report --quick`
-   prints for both games. A new limit joins `src/limits.rs` and the text of `src/report/ladder.rs`,
-   and what `reduce.rs` asks of a puzzle is asked a second time in `src/making.rs`. `src/games.rs`
-   says which hint is harder than its puzzle: one of a higher tier, or a `what-if-long`. The entries
-   of `tests/program.rs` follow the output: how many tables a part has and how many lines, and which
+   prints for both games. A new limit joins `src/limits.rs`, `src/samples.rs` and the text of
+   `src/report/ladder.rs`, and what `reduce.rs` asks of a puzzle is asked a second time in
+   `src/making.rs`. `src/games.rs` has the way to a hint a second time and says which hint is above
+   the rating: one of a higher tier. The entries of `tests/program.rs` follow the output: how many
+   tables a part has and how many lines, what some of the columns are and add up to, and which
    difficulties have a what-if to describe. The README of the crate says what every part shows and
    how long a report takes.
 10. **The record.** Make the tables of both games anew, also when only one has changed, because both
     parts name the version; the last section of the record has the commands. Do that last, on the
-    final engine and with nothing else running, since they hold times. Then read the text around the
-    tables, and the READMEs of the generator, of the solver and of the module, for numbers and for
-    sentences that the new tables make untrue. `crates/guchopa-analysis/tests/documents.rs` has the
-    sentences with small counts word for word, so its entries follow the text, and a new count needs
-    one. The section on the [documents](#documents-docs) names shares and counts that no test reads.
+    final engine and with nothing else running, since they hold times. Compare the new tables with
+    those of before: a cell that has moved although the change should have left it alone is a
+    finding. Then read the text around the tables, and the READMEs of the generator, of the solver,
+    of the module and of the analysis, for numbers and for sentences that the new tables make
+    untrue. `crates/guchopa-analysis/tests/documents.rs` has the sentences with small counts word
+    for word, so its entries follow the text, and a new count needs one. An entry finds its cell by
+    the names of the row and of the column. Where a table has got another shape, the entry needs
+    another cell, and a sentence that no cell carries any more goes. The section on the
+    [documents](#documents-docs) names shares and counts that no test reads. A count that only a run
+    outside the repository has shown holds for the version of that run: count it again, or say in
+    the text which version it was.
 11. **The documents.** Each of them has its part:
     - `docs/techniques.md`: every technique in a section with an example.
     - `docs/rules.md`: what the difficulties mean, the table of what is offered with the reasons for
@@ -1073,7 +1093,8 @@ the command.
       puzzles of an open difficulty and the exception.
     - The top README: the sizes and the difficulties of each game, and what only a master puzzle
       asks for.
-    - The README of the solver: the definition of every technique and of every JSON shape.
+    - The README of the solver: the definition of every technique and of every JSON shape, the
+      limits, and how hard a hint can be.
     - Those of the generator, of the module and of the tool: the table of what is offered. That of
       the generator also says what each cap asks of a puzzle, that of the module has the version in
       its examples, how hard a hint can be, and times, and that of the tool shows what the program
